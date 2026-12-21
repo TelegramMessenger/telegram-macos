@@ -139,6 +139,7 @@ final class PeerMediaListPresentation {
         fields["loading"] = .bool(loading)
         fields["mode"] = .string(provider)
         fields["search"] = .list([.string(search.request), .bool(search.state == .Focus), .bool(search.responder)])
+        fields["timeDifference"] = .double(context.timeDifference)
         fields["rows"] = .list(rows)
         fields["selecting"] = .bool(interface.presentation.isSelecting)
         fields["onStage"] = .bool(onStage)
@@ -172,8 +173,7 @@ final class PeerMediaListPresentation {
             "status": .string(""),
             "hasVideo": .bool(hasVideo),
             "progress": .int(0),
-            "title": .string(""),
-            "subtitle": .string(""),
+            "postedAt": .int(Int(message.timestamp)),
             "thumb": .string(""),
         ]
         switch status {
@@ -193,26 +193,24 @@ final class PeerMediaListPresentation {
             fields["kind"] = .string("unsupported")
             return fields
         }
-        let date = Date(timeIntervalSince1970: TimeInterval(message.timestamp) - context.timeDifference)
         switch tags {
         case .file:
             fields["kind"] = .string("file")
             fields["title"] = file.fileName.map(Value.string)
-            fields["bytes"] = .int(Int(file.size ?? 0))
-            fields["date"] = .string(DateSelectorUtil.mediaFileDate.string(from: date))
+            fields["bytes"] = file.size.map { .int(Int($0)) }
             if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) {
                 fields["thumb"] = .string(store(id, thumb))
                 fields["hasDimensions"] = .bool(thumb.dimensions != nil)
             }
         case .music:
             fields["kind"] = .string("music")
-            let (title, performer) = file.musicText
-            fields["title"] = .string(title)
-            if !performer.isEmpty {
-                fields["subtitle"] = .string(performer)
-                fields["durationText"] = file.duration.map { .string(timerText(Int($0))) }
-            } else if let size = file.size {
-                fields["subtitle"] = .string(String.prettySized(with: size))
+            fields["fileName"] = file.fileName.map(Value.string)
+            fields["size"] = file.size.map { .int(Int($0)) }
+            fields["duration"] = file.duration.map(Value.double)
+            for case let .Audio(_, _, title, performer, _) in file.attributes {
+                fields["title"] = title.map(Value.string)
+                fields["performer"] = performer.map(Value.string)
+                break
             }
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
             if let resource = peerMediaMusicArtworkResource(file) {
@@ -225,12 +223,11 @@ final class PeerMediaListPresentation {
             }
         default:
             fields["kind"] = .string("voice")
-            fields["title"] = .string(DateSelectorUtil.mediaMediumDate.string(from: date))
             var author = message.chatPeer(context.peerId)?.displayTitle ?? ""
             if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
                 author = channel.displayTitle
             }
-            fields["subtitle"] = .string(author)
+            fields["author"] = .string(author)
             fields["consumed"] = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first.map { .bool($0.consumed) }
             fields["instantVideo"] = .bool(file.isInstantVideo)
             if file.isInstantVideo, let representation = file.previewRepresentations.first {
@@ -315,7 +312,7 @@ final class PeerMediaListPresentation {
         }
 
         let entities = previewLinks && !subtitle.isEmpty ? PeerMediaUIHooks.shared.previewLinks(subtitle, context, interface.openInfo).map(\.entity) : []
-        return ["kind": .string("link"), "postedAt": .int(Int(message.timestamp)), "message": .string(message.text), "hasPage": .bool(previewLinks), "title": .string(title), "subtitle": .string(subtitle), "entities": LoomInputRichText.displayRecords(entities),
+        return ["kind": .string("link"), "message": .string(message.text), "hasPage": .bool(previewLinks), "title": .string(title), "subtitle": .string(subtitle), "entities": LoomInputRichText.displayRecords(entities),
                 "initial": .string(initial), "thumb": .string(thumb ?? ""), "instant": .bool(instant), "links": .list(records)]
     }
 

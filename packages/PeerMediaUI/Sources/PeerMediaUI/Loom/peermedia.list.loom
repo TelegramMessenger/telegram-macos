@@ -8,6 +8,7 @@ import ui
 import navigate
 import media
 import entities from "telegram:entities"
+import "./peermedia.track.loom"
 
 state session = ""
 state data = ["ready": false, "rows": [], "mode": "history", "loading": true, "search": nil, "selecting": false] from media.shared(session)
@@ -46,7 +47,16 @@ func fileSizeText(size, separator) {
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
-func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + row.date
+func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style)
+func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, ["pattern": "MMM d, yyyy"])
+
+func formattedRow(row) {
+    if row.kind == "file" { return [...row, "title": row.title ?? l10n("Media.UnknownFileName"), "subtitle": fileSubtitle(row)] }
+    if row.kind == "music" { return [...row, "title": trackTitle(row), "subtitle": trackSubtitle(row)] }
+    if row.kind == "voice" { return [...row, "title": mediaDate(row, "medium"), "subtitle": row.author ?? ""] }
+    return row
+}
+
 func thumbnailRadius(row) = row.kind == "music" ? 8 : row.kind == "voice" ? 20 : row.kind == "link" || row.hasDimensions ? 5 : 0
 func fileCaptionTop() = 38 - (data.captionHeight ?? 15)
 
@@ -121,7 +131,7 @@ component MediaThumb(row) {
 
 component FileText(row) {
     ZStack(alignment: .topLeading) {
-        TintedLabel(text: row.title ?? l10n("Media.UnknownFileName"), font: 13, ink: data.text, weight: "medium").lineLimit(1).padding(top: 2)
+        TintedLabel(text: row.title, font: 13, ink: data.text, weight: "medium").lineLimit(1).padding(top: 2)
         if row.status == "local" && row.complete && canSave(row) {
             TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link")
                 .lineLimit(1).margin(top: fileCaptionTop()).id("finder_\(row.id)").onTap {
@@ -133,7 +143,7 @@ component FileText(row) {
                 if row.status != "" {
                     PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: data.accent, tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
                 }
-                TintedLabel(text: fileSubtitle(row), font: 12.5, ink: data.secondary)
+                TintedLabel(text: row.subtitle, font: 12.5, ink: data.secondary)
                     .lineLimit(1).margin(top: fileCaptionTop())
             }
         }
@@ -219,12 +229,12 @@ component MediaText(row) {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 5) {
                 TintedLabel(text: row.title, font: 13, ink: data.text, weight: "medium").lineLimit(1)
-                if row.kind == "voice" && row.consumed != true { DataDot(color: data.accent) }
+                if row.kind == "voice" && row.consumed != true { DataDot(color: data.accent).id("unheard_\(row.id)") }
             }.padding(top: row.kind == "voice" ? 3 : (row.subtitle != "" ? 2 : 0))
             if row.subtitle != "" {
                 Spacer()
                 HStack(spacing: 2, alignment: .bottom) {
-                    TintedLabel(text: row.durationText == nil ? row.subtitle : row.durationText + " • " + row.subtitle, font: 12, ink: data.secondary).lineLimit(1)
+                    TintedLabel(text: row.subtitle, font: 12, ink: data.secondary).lineLimit(1)
                 }.padding(bottom: row.kind == "voice" ? 3 : 2)
             }
         }.frame(height: 40).fillWidth()
@@ -281,7 +291,7 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
     }
 }
 
-component MediaRow(row) {
+component MediaRow(row, announceAudio = row.kind != "link" && !data.selecting && row.title != "") {
     if row.directory {
         VStack(spacing: 0, alignment: .leading) {
             if row.day != "" {
@@ -297,7 +307,7 @@ component MediaRow(row) {
         }.fillWidth()
     } else if row.kind == "file" {
         MediaRowBody(row: row)
-            .accessibility(row.title ?? l10n("Media.UnknownFileName"), role: "button", value: fileSubtitle(row))
+            .accessibility(row.title, role: "button", value: row.subtitle)
             .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !data.selecting ? l10n("Context.ShowInFinder") : "") {
                 if row.status == "local" && row.complete && canSave(row) && !data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "finder"]) }
             }
@@ -312,7 +322,7 @@ component MediaRow(row) {
                 }
             }
     } else {
-        MediaRowBody(row: row)
+        MediaRowBody(row: row).accessibility(announceAudio ? row.title : "", value: announceAudio ? row.subtitle : nil)
     }
 }
 
@@ -339,7 +349,7 @@ ScrollView {
                     MediaMonthHeader(text: row.title, ink: data.section, fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
-                    else { MediaRow(row: row) }
+                    else { MediaRow(row: formattedRow(row)) }
                 }
             }
         }
