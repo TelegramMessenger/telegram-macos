@@ -1038,7 +1038,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             if let address = link.item.tonAddress {
                 if address.utf8.count == 48 { interaction.openTonAddressContextMenu(address) }
             } else if url.hasPrefix("tg://user?id=") {
-                if case let .mention(peerId) = chatRichTextEditorLink(url) { interaction.openInfo(peerId, false, nil, nil) }
+                if case let .mention(peerId) = ChatInputRichTextEditorLink.parse(url) { interaction.openInfo(peerId, false, nil, nil) }
             } else if url.hasPrefix("tel:") {
                 interaction.openPhoneNumberContextMenu(String(url.dropFirst("tel:".count)))
             } else {

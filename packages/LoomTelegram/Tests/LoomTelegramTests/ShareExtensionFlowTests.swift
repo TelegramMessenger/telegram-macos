@@ -23,37 +23,13 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func realizeLists(_ runtime: LoomRuntime) {
         _ = runtime.flush()
-        func visit(_ e: Element) {
-            if e.lazyRows != nil {
-                for i in 0..<e.rowCount where e.lazyRows?[i] == nil {
-                    _ = runtime.realize(e, row: i)
-                }
-            }
-            for child in e.children { visit(child) }
-            if let rows = e.lazyRows {
-                for case let row? in rows { visit(row) }
-            }
-        }
-        visit(runtime.root)
+        runtime.realizeFixtureRows()
         _ = runtime.flush()
     }
 
-    private func elements(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
-        realizeLists(runtime)
-        var out: [Element] = []
-        func visit(_ e: Element) {
-            if match(e) { out.append(e) }
-            for child in e.children { visit(child) }
-            if let rows = e.lazyRows {
-                for case let row? in rows { visit(row) }
-            }
-        }
-        visit(runtime.root)
-        return out
-    }
-
     private func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
-        elements(runtime, { $0.style.id == id }).first
+        realizeLists(runtime)
+        return runtime.fixtureElement(id)
     }
 
     private func tap(_ runtime: LoomRuntime, _ id: String) throws {
