@@ -29,7 +29,7 @@
   "packages/ChannelSettingsUI:sources": 839,
   "packages/ChannelSettingsUI:tests": 29,
   "packages/ChatCompactRows:sources": 12975,
-  "packages/ChatCore:sources": 15753,
+  "packages/ChatCore:sources": 15752,
   "packages/ChatCore:tests": 104,
   "packages/ChatDrawnRows:sources": 17697,
   "packages/ChatExportUI:sources": 6508,

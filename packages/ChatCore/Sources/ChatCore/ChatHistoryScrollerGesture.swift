@@ -1,4 +1,5 @@
 import AppKit
+import HistoryPointer
 import LoomUI
 
 public final class ChatHistoryScrollerGesture {
@@ -7,27 +8,26 @@ public final class ChatHistoryScrollerGesture {
     public init() {}
 
     public static func contains(_ point: CGPoint, frame: CGRect, contentHeight: CGFloat, showsIndicator: Bool) -> Bool {
-        showsIndicator && contentHeight > frame.height + 1 && frame.contains(point) && point.x >= frame.maxX - 12
+        HistoryPointer.contains(point, frame: frame, contentHeight: contentHeight, showsIndicator: showsIndicator)
     }
 
     public func handle(_ event: NSEvent, scroller: @autoclosure () -> LoomView?, willBegin: () -> Void) -> Bool {
+        let phase: HistoryPointer
         switch event.type {
-        case .leftMouseDown:
-            view = scroller()
-            guard let view else { return false }
+        case .leftMouseDown: phase = .down
+        case .leftMouseDragged: phase = .drag
+        case .leftMouseUp: phase = .up
+        case .pressure: phase = .pressure
+        default: return false
+        }
+        guard let view = phase.target(&self.view, hit: scroller) else { return false }
+        switch phase {
+        case .down:
             willBegin()
             view.mouseDown(with: event)
-        case .leftMouseDragged:
-            guard let view else { return false }
-            view.mouseDragged(with: event)
-        case .leftMouseUp:
-            guard let view else { return false }
-            self.view = nil
-            view.mouseUp(with: event)
-        case .pressure:
-            return view != nil
-        default:
-            return false
+        case .drag: view.mouseDragged(with: event)
+        case .up: view.mouseUp(with: event)
+        case .pressure: break
         }
         return true
     }
