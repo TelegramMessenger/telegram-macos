@@ -54,9 +54,6 @@ enum L {
         static var controllerBlockBot: String { Localization.translate(key: "Chat.Controller.BlockBot", hash: 0x7ec31375e8564fd1) }
         static var controllerInvitationReported: String { Localization.translate(key: "Chat.Controller.InvitationReported", hash: 0x9ef2550339821e92) }
         static var controllerReportThePersonWhoInvitedYouToThisBot: String { Localization.translate(key: "Chat.Controller.ReportThePersonWhoInvitedYouToThisBot", hash: 0x7b7af7da5cb5a41f) }
-        static func dateScheduledFor(_ p1: String) -> String { Localization.translate(key: "Chat.Date.ScheduledFor", hash: 0xb3776b4157c0cdb7, [p1]) }
-        static var dateScheduledForToday: String { Localization.translate(key: "Chat.Date.ScheduledForToday", hash: 0xf0034b86a64eb6ce) }
-        static var dateScheduledUntilOnline: String { Localization.translate(key: "Chat.Date.ScheduledUntilOnline", hash: 0xb5801ea1333cc9f9) }
         static var disableAdTooltip: String { Localization.translate(key: "Chat.DisableAd.Tooltip", hash: 0x8a1d62821e909cf4) }
         static var discussionMessageDeleted: String { Localization.translate(key: "Chat.Discussion.MessageDeleted", hash: 0xc222e2537a4b3614) }
         static var editCancelText: String { Localization.translate(key: "Chat.Edit.Cancel.Text", hash: 0x198a91fc0abed95f) }
@@ -142,10 +139,6 @@ enum L {
     enum context {
         static var alertCopied: String { Localization.translate(key: "Context.Alert.Copied", hash: 0x62453beeeb0a5baf) }
         static var alertCopyPrivate: String { Localization.translate(key: "Context.Alert.CopyPrivate", hash: 0x83cd8864bca44298) }
-    }
-
-    enum date {
-        static var today: String { Localization.translate(key: "Date.Today", hash: 0x3deb170a03067d18) }
     }
 
     enum deleteGroupMessages {

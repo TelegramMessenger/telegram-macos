@@ -214,10 +214,6 @@ func peerInfoProfileUsernames(_ peer: Peer) -> [UserInfoAddress] {
     return [.init(username: address)]
 }
 
-func peerInfoCountText(_ count: Int32?) -> String {
-    count.flatMap { $0 > 0 ? "\($0)" : nil } ?? ""
-}
-
 enum PeerInfoSharedRows {
     static func scam<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, title: String, text: String, viewType: PeerInfoViewType, context: Context) -> TextAndLabelItem {
         TextAndLabelItem(size, stableId: stableId, label: title, copyMenuText: L.text.copy, labelColor: theme.colors.redUI, text: text, context: context, viewType: viewType, profileStyle: true, detectLinks: false)

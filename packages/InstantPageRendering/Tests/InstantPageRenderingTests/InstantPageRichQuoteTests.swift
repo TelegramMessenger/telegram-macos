@@ -67,7 +67,7 @@ final class InstantPageRichQuoteTests: XCTestCase {
 
     func testStyleStackKeepsInnerFontAndLinkColorAndSuppressesUnderlinedSubscript() {
         let style = InstantPageTextStyleStack()
-        for value: InstantPageTextStyle in [.fontSize(50), .fontSize(20), .fontFixed(true), .bold, .italic,
+        for value: InstantPageTextStyle<NSColor> in [.fontSize(50), .fontSize(20), .fontFixed(true), .bold, .italic,
                                               .textColor(.black), .linkColor(.blue), .linkColor(.red), .link(true),
                                               .linkMarkerColor(.yellow), .markerColor(.green), .marker, .subscript, .underline] {
             style.push(value)

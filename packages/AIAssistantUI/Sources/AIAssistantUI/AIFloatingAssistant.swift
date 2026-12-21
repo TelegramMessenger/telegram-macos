@@ -116,7 +116,6 @@ public final class AIFloatingAssistant {
     private static let shownKey = "ai_floating_assistant_shown"
     private static let positionKey = "ai_floating_assistant_position"
     private static let screenKey = "ai_floating_assistant_screen"
-    private static let margin: CGFloat = 16
 
     public static var isShown: Bool {
         get { UserDefaults.standard.object(forKey: shownKey) as? Bool ?? true }
@@ -540,18 +539,12 @@ public final class AIFloatingAssistant {
     }
 
     private func restoredScreen() -> PlatformScreen? {
-        let screens = Platform.current.screens
         let stored = UserDefaults.standard.object(forKey: AIFloatingAssistant.screenKey) as? NSNumber
-        return screens.screen(displayID: stored?.uint32Value) ?? window.flatMap { screens.screen(for: $0.frame) } ?? screens.main ?? screens.primary
-    }
-
-    static func overlayFrame(_ screen: PlatformScreen) -> NSRect {
-        let frame = screen.frame
-        return NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: screen.visibleFrame.maxY - frame.minY)
+        return AIFloatingPlacement.screen(in: Platform.current.screens, saved: stored?.uint32Value, near: window?.frame)
     }
 
     private func makeOverlay(on screen: PlatformScreen) -> Window {
-        let rect = AIFloatingAssistant.overlayFrame(screen)
+        let rect = AIFloatingPlacement.space(on: screen)
         let overlay = AIFloatingOverlayWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         overlay.closeRequest = { [weak self] in self?.close(animated: true, reason: "window close request") }
         overlay.passesAccessibility = { [weak self] point in self?.accessibilityPasses(at: point) ?? true }
@@ -573,9 +566,7 @@ public final class AIFloatingAssistant {
         overlay.appearance = theme.appearance
         overlay.contentView?.wantsLayer = true
         overlay.setFrame(rect, display: false)
-        overlaySpace = rect
-        viewportRect = NSRect(origin: .zero, size: rect.size)
-        compactSince = nil
+        setOverlaySpace(rect, display: false)
         return overlay
     }
 
@@ -593,7 +584,8 @@ public final class AIFloatingAssistant {
             guard let host, let content = bubble.content else { return }
             host.addSubview(content)
             bubble.attached()
-            physics = AIFloatingPhysics(position: restoredPosition(in: fullSpace))
+            let stored = UserDefaults.standard.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
+            physics = AIFloatingPhysics(position: AIFloatingPlacement.restored(stored, in: fullSpace, size: AIFloatingBubbleView.size, flipped: bubble.content?.superview?.isFlipped == true))
             apply()
             overlay.orderFrontRegardless()
             startPassThrough()
@@ -706,7 +698,7 @@ public final class AIFloatingAssistant {
         if pressPoint != nil {
             _ = stopHovering()
             if host != nil {
-                physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
+                physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingPlacement.margin)
                 startTicking()
             }
         }
@@ -723,16 +715,16 @@ public final class AIFloatingAssistant {
 
     private func toScreen(_ point: NSPoint) -> NSPoint? {
         guard let overlay, let host else { return nil }
-        return overlay.convertPoint(toScreen: host.convert(point, to: nil))
+        return AIFloatingPlacement.toScreen(point, window: overlay.frame, bounds: host.bounds, flipped: host.isFlipped)
     }
 
     private func fromScreen(_ point: NSPoint) -> NSPoint? {
         guard let overlay, let host else { return nil }
-        return host.convert(overlay.convertPoint(fromScreen: point), from: nil)
+        return AIFloatingPlacement.fromScreen(point, window: overlay.frame, bounds: host.bounds, flipped: host.isFlipped)
     }
 
     private func moveOverlay(to screen: PlatformScreen) {
-        let frame = AIFloatingAssistant.overlayFrame(screen)
+        let frame = AIFloatingPlacement.space(on: screen)
         guard overlay != nil, overlaySpace != frame else { return }
         let position = toScreen(physics.position)
         let target = physics.target.flatMap { toScreen($0) }
@@ -982,22 +974,9 @@ public final class AIFloatingAssistant {
         }
     }
 
-    private func restoredPosition(in bounds: NSRect) -> CGPoint {
-        let size = AIFloatingBubbleView.size
-        let margin = AIFloatingAssistant.margin
-        let stored = UserDefaults.standard.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
-        let fromRight = stored.map { CGFloat($0[0]) } ?? (margin + size.width / 2 + 8)
-        let fromBottom = stored.map { CGFloat($0[1]) } ?? (margin + size.height / 2 + 64)
-        let y = bubble.content?.superview?.isFlipped == true ? bounds.maxY - fromBottom : bounds.minY + fromBottom
-        return AIFloatingPhysics.clamp(CGPoint(x: bounds.maxX - fromRight, y: y), in: bounds, size: size, margin: margin)
-    }
-
     private func savePosition() {
         guard host != nil else { return }
-        let bounds = fullSpace
-        let point = physics.target ?? physics.position
-        let fromBottom = bubble.content?.superview?.isFlipped == true ? bounds.maxY - point.y : point.y - bounds.minY
-        UserDefaults.standard.set([Double(bounds.maxX - point.x), Double(fromBottom)], forKey: AIFloatingAssistant.positionKey)
+        UserDefaults.standard.set(AIFloatingPlacement.saved(physics.target ?? physics.position, in: fullSpace, flipped: bubble.content?.superview?.isFlipped == true), forKey: AIFloatingAssistant.positionKey)
         if let overlay, let id = Platform.current.screens.screen(for: overlay.frame)?.displayID {
             UserDefaults.standard.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
         }
@@ -1122,7 +1101,7 @@ public final class AIFloatingAssistant {
         if !moved, panel != nil { close(animated: true, reason: "duck dragged") }
         moved = true
         let mouse = screenPoint(event)
-        if panel == nil, closingPanel == nil, let screen = Platform.current.screens.screen(containing: mouse), AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
+        if panel == nil, closingPanel == nil, let screen = Platform.current.screens.screen(containing: mouse), AIFloatingPlacement.space(on: screen) != overlaySpace {
             moveOverlay(to: screen)
         }
         let current = fromScreen(mouse) ?? point
@@ -1337,7 +1316,7 @@ public final class AIFloatingAssistant {
         if overlay == nil {
             updateVisibility()
         }
-        if let targetWindow = target.window, let screen = Platform.current.screens.screen(for: targetWindow.frame), AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
+        if let targetWindow = target.window, let screen = Platform.current.screens.screen(for: targetWindow.frame), AIFloatingPlacement.space(on: screen) != overlaySpace {
             moveOverlay(to: screen)
         }
         let windowTarget = makeFloatingWindowTarget(from: target, attachment: attachment)
@@ -1346,17 +1325,11 @@ public final class AIFloatingAssistant {
 
     private func syncPositionToDockedWindow(_ docked: NSWindow) {
         guard let overlay, host != nil else { return }
-        if let screen = Platform.current.screens.screen(for: docked.frame), AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
+        if let screen = Platform.current.screens.screen(for: docked.frame), AIFloatingPlacement.space(on: screen) != overlaySpace {
             moveOverlay(to: screen)
         }
         let localFrame = overlay.convertFromScreen(docked.frame)
-        let center = AIFloatingContextDropController.dockedBubbleCenter(
-            for: localFrame,
-            in: fullSpace,
-            bubbleSize: AIFloatingBubbleView.size,
-            margin: AIFloatingAssistant.margin
-        )
-        physics.target = center
+        physics.target = AIFloatingContextDropController.dockedBubbleCenter(for: localFrame, in: fullSpace, bubbleSize: AIFloatingBubbleView.size, margin: AIFloatingPlacement.margin)
         startTicking()
         if panel != nil {
             layoutPanel()
@@ -1453,7 +1426,7 @@ public final class AIFloatingAssistant {
             dragPoint = CGPoint(x: point.x + grabOffset.dx, y: point.y + grabOffset.dy)
             updateHover(allowsSlack: false)
         }
-        physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
+        physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingPlacement.margin)
         startTicking()
         #if DEBUG
         floatDebug("BUBBLEDBG release moved=\(moved) panel=\(panel != nil) closing=\(closingPanel != nil) active=\(Platform.current.application.isActive)")
@@ -1496,27 +1469,18 @@ public final class AIFloatingAssistant {
 
     private func screensChanged() {
         guard let overlay else { return }
-        let screens = Platform.current.screens
-        let screen = screens.screen(for: overlay.frame) ?? screens.main ?? screens.primary
-        if let screen, AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
-            setOverlaySpace(AIFloatingAssistant.overlayFrame(screen), display: true)
+        if let space = AIFloatingPlacement.screen(in: Platform.current.screens, near: overlay.frame).map(AIFloatingPlacement.space(on:)), space != overlaySpace {
+            setOverlaySpace(space, display: true)
         }
         guard host != nil else { return }
-        physics.settle(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
+        physics.settle(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingPlacement.margin)
         startTicking()
         layoutPanel()
     }
 
     private func panelFrame(in bounds: NSRect) -> NSRect {
-        let margin = AIFloatingAssistant.margin
-        let size = AIFloatingPanelResize.fitted(AIFloatingPanelResize.storedSize, in: bounds, margin: margin)
-        let center = physics.target ?? physics.position
-        let half = AIFloatingBubbleView.size.width / 2
-        var x = center.x > bounds.midX ? center.x + half - size.width : center.x - half
-        var y = center.y > bounds.midY ? center.y + half - size.height : center.y - half
-        x = min(max(x, bounds.minX + margin), bounds.maxX - margin - size.width)
-        y = min(max(y, bounds.minY + margin), bounds.maxY - margin - size.height)
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
+        let size = AIFloatingPanelResize.fitted(AIFloatingPanelResize.storedSize, in: bounds, margin: AIFloatingPlacement.margin)
+        return AIFloatingPlacement.panel(size, at: physics.target ?? physics.position, half: AIFloatingBubbleView.size.width / 2, in: bounds)
     }
 
     private func layoutPanel() {
@@ -2618,10 +2582,7 @@ public final class AIFloatingAssistant {
         }
         if !draggingPanel, hypot(point.x - press.point.x, point.y - press.point.y) < 4 { return event }
         draggingPanel = true
-        let margin = AIFloatingAssistant.margin
-        var frame = press.frame.offsetBy(dx: point.x - press.point.x, dy: point.y - press.point.y)
-        frame.origin.x = min(max(frame.minX, bounds.minX + margin), bounds.maxX - margin - frame.width)
-        frame.origin.y = min(max(frame.minY, bounds.minY + margin), bounds.maxY - margin - frame.height)
+        let frame = AIFloatingPlacement.contained(press.frame.offsetBy(dx: point.x - press.point.x, dy: point.y - press.point.y), in: bounds)
         placePanel(panel, in: frame, right: press.right, top: press.top)
         return nil
     }
@@ -2649,7 +2610,7 @@ public final class AIFloatingAssistant {
             return nil
         }
         let delta = CGVector(dx: point.x - press.point.x, dy: point.y - press.point.y)
-        let frame = AIFloatingPanelResize.resized(press.frame, edges: press.edges, by: delta, flipped: host.isFlipped, bounds: fullSpace, margin: AIFloatingAssistant.margin)
+        let frame = AIFloatingPanelResize.resized(press.frame, edges: press.edges, by: delta, flipped: host.isFlipped, bounds: fullSpace, margin: AIFloatingPlacement.margin)
         placePanel(panel, in: frame, right: press.right, top: press.top)
         Platform.current.cursor.set(AIFloatingPanelResize.cursor(for: press.edges))
         return nil

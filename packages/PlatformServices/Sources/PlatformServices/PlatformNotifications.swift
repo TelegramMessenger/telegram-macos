@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum PlatformNotificationAuthorization: Hashable {
     case notDetermined
@@ -17,15 +18,14 @@ public struct PlatformNotificationRequest {
     public var threadIdentifier: String?
     public var categoryIdentifier: String?
     public var userInfo: [String: Any]
-    public var attachmentURL: URL?
-    public var imageData: Data?
+    public var image: CGImage?
     public var hasActionButton: Bool
     public var dismissButtonTitle: String?
 
     public static let defaultSoundName = "default"
 
     public init(identifier: String, title: String, subtitle: String? = nil, body: String, soundName: String? = nil, threadIdentifier: String? = nil,
-                categoryIdentifier: String? = nil, userInfo: [String: Any] = [:], attachmentURL: URL? = nil, imageData: Data? = nil,
+                categoryIdentifier: String? = nil, userInfo: [String: Any] = [:], image: CGImage? = nil,
                 hasActionButton: Bool = true, dismissButtonTitle: String? = nil) {
         self.identifier = identifier
         self.title = title
@@ -35,8 +35,7 @@ public struct PlatformNotificationRequest {
         self.threadIdentifier = threadIdentifier
         self.categoryIdentifier = categoryIdentifier
         self.userInfo = userInfo
-        self.attachmentURL = attachmentURL
-        self.imageData = imageData
+        self.image = image
         self.hasActionButton = hasActionButton
         self.dismissButtonTitle = dismissButtonTitle
     }

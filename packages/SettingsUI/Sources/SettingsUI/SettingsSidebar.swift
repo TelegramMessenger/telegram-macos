@@ -429,9 +429,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "emojiStatus": .bool(peer.emojiStatus != nil),
             "avatar": .string(SettingsRootImages.avatarName(account: account, peerId: peer.id)),
             "video": .string(headerVideo?.resource.id.stringRepresentation ?? ""),
-            "premium": .bool(peer.isPremium),
+            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(account):\(peer.id.toInt64())"),
-            "statusRevision": .string(statusRevision(peer)),
             "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, true, left: false)?.width ?? 0)),
             "story": storyRecord(),
             "username": peer.username.map(Value.string) ?? .null,
@@ -456,8 +456,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "fake": .bool(peer.isFake),
             "verified": .bool(peer.isVerified),
             "verificationIcon": .bool(peer.verificationIconFileId != nil),
+            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(id):\(peer.id.toInt64())"),
-            "statusRevision": .string(statusRevision(peer)),
             "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 0)),
             "unread": .int(Int(unreadCounts[id] ?? 0)),
         ]
@@ -476,10 +476,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "hasUnseen": .bool(story.hasUnseen),
             "close": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems),
         ]
-    }
-
-    private func statusRevision(_ peer: Peer) -> String {
-        "\(peer.isPremium):\(peer.isVerified):\(peer.isScam):\(peer.isFake):\(String(describing: peer.emojiStatus))"
     }
 
     private func statusLayer(_ element: Element) -> LoomHostedLayer? {

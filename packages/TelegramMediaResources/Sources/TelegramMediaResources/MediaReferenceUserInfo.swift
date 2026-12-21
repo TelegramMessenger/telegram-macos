@@ -1,36 +1,21 @@
 import TelegramCore
 
-public extension FileMediaReference {
+public extension MediaReference {
     var userLocation: MediaResourceUserLocation {
-        switch self {
-        case let .message(message, _):
-            if let peerId = message.id?.peerId {
-                return .peer(peerId)
-            } else {
-                return .other
-            }
-        default:
-            return .other
+        if case let .message(message, _) = self, let peerId = message.id?.peerId {
+            return .peer(peerId)
         }
+        return .other
     }
+}
+
+public extension FileMediaReference {
     var userContentType: MediaResourceUserContentType {
         return .init(file: media)
     }
 }
 
 public extension ImageMediaReference {
-    var userLocation: MediaResourceUserLocation {
-        switch self {
-        case let .message(message, _):
-            if let peerId = message.id?.peerId {
-                return .peer(peerId)
-            } else {
-                return .other
-            }
-        default:
-            return .other
-        }
-    }
     var userContentType: MediaResourceUserContentType {
         return .image
     }

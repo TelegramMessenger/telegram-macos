@@ -2514,12 +2514,7 @@ private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: Instan
     stack.push(.markerColor(theme.markerColor))
     stack.push(.linkColor(theme.linkColor))
     stack.push(.linkMarkerColor(theme.linkHighlightColor))
-    switch attributes.font.style {
-    case .sans:
-        stack.push(.fontSerif(false))
-    case .serif:
-        stack.push(.fontSerif(true))
-    }
+    stack.push(.fontSerif(attributes.font.style == .serif))
     switch attributes.font.weight {
     case .regular:
         break

@@ -90,6 +90,26 @@
         "premiumPack": "1"
       }
     },
+    "wideStickerTallEffect": {
+      "state": {
+        "premiumPack": "1",
+        "premium": {
+          "id": "11", "label": "🦊", "premium": true, "mask": false,
+          "dimensions": {"width": 512, "height": 256},
+          "effectDimensions": {"width": 100, "height": 200}
+        }
+      }
+    },
+    "noEffectFrame": {
+      "state": {
+        "premiumPack": "1",
+        "premium": {
+          "id": "11", "label": "🦊", "premium": true, "mask": false,
+          "dimensions": {"width": 512, "height": 256},
+          "effectDimensions": null
+        }
+      }
+    },
     "emoji-packs": {
       "state": {
         "emoji": true,

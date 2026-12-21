@@ -115,3 +115,31 @@ test "Floating dates wake and click at viewport center instead of the old messag
     tap("date-press")
     expectEvent("datePress", args: [false], count: 1)
 }
+
+test "The title changes from a date to today at local midnight" {
+    expect(dateTitle(["timestamp": 1783987199 - dateParts(1783987199).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "13 July")
+    expect(dateTitle(["timestamp": 1783987200 - dateParts(1783987200).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "Today")
+    expect(dateTitle(["timestamp": 1784073599 - dateParts(1784073599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "Today")
+    expect(dateTitle(["timestamp": 1784073600 - dateParts(1784073600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "15 July")
+    handle("title", args: [["timestamp": 1784030400, "now": 1784030400.5, "scheduled": false, "language": "en"]])
+    expect(state("output") == "Today")
+}
+
+test "The title adds only another year and follows the language's day and month order" {
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "01 January")
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "hu"]) == "január 1.")
+    expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "31 December 2025")
+    expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "ru"]) == "31 декабря 2025")
+    expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "zh-hans-raw"]) == "2025年12月31日")
+    expect(datePatternIsMonthFirst("y 'd' MMMM d"))
+    expect(!datePatternIsMonthFirst("d 'M' MMMM"))
+}
+
+test "Scheduled titles name today, a date or the peer coming online" {
+    expect(dateTitle(["timestamp": 1784030400 - dateParts(1784030400).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for today")
+    expect(dateTitle(["timestamp": 1784116800 - dateParts(1784116800).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for 15 July")
+    expect(dateTitle(["timestamp": 2147483646, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled until online")
+    expect(dateTitle(["timestamp": 2147460000, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for " + formatDatePattern(2147460000, "dd MMMM yyyy", "en"))
+    expect(dateTitle(["timestamp": 2147483646, "now": 2147483646, "scheduled": true, "language": "en"]) == "Scheduled for today")
+    expect(dateTitle(["timestamp": 2147483646, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == formatDatePattern(2147483646, "dd MMMM yyyy", "en"))
+}

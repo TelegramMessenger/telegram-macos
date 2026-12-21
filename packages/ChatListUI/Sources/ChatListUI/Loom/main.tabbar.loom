@@ -46,14 +46,18 @@ func compactBadge(count, separator) = count <= 0 ? "" : replace(formatCompactNum
 func cappedBadge(count) = count <= 0 ? "" : (count > 99 ? "99+" : str(count))
 func presentTab(tab, separator, monochrome) {
     let avatar = tab.multipleAccounts && tab.sticker == "tab_settings"
-    let neutral = tab.globalBadge && monochrome == true
+    let globalBadge = tab.globalCount != nil
+    let unreadCount = globalBadge ? tab.globalCount : (tab.menuCount ?? 0)
+    let neutral = globalBadge && monochrome == true
     return [...tab,
         "avatar": avatar && !tab.privateSpace ? "mainTab.avatar:12:" + str(tab.revision) : nil,
         "hiddenAvatar": avatar && tab.privateSpace,
         "lottie": avatar ? nil : tab.lottie,
         "title": tab.title ?? "",
         "icon": avatar ? "avatar" : (tab.lottie != nil ? "lottie" : (tab.symbol != nil ? "symbol" : "image")),
-        "badge": tab.globalBadge ? compactBadge(tab.unreadCount, separator) : cappedBadge(tab.unreadCount),
+        "globalBadge": globalBadge,
+        "unreadCount": unreadCount,
+        "badge": globalBadge ? compactBadge(unreadCount, separator) : cappedBadge(unreadCount),
         "badgeFill": neutral ? "chatBadge" : "red",
         "badgeInk": neutral ? "accentText" : "white"
     ]

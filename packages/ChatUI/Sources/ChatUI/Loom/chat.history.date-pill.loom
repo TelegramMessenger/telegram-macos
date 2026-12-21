@@ -1,4 +1,5 @@
 import "./chat.history.date-pill.layout.loom"
+import dates from "telegram:dates"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -28,6 +29,32 @@ func clickDirectly(facts) = facts.floating && !facts.visibleDate
 func dateAction(facts) = facts.direct ? "direct"
     : (facts.mode == "history" || facts.mode == "thread") && !facts.log && !facts.search ? "calendar" : "jump"
 
+func datePatternIsMonthFirst(pattern) {
+    let fields = join(filter(split(pattern, "'"), (part, i) => i % 2 == 0), "")
+    let month = indexOf(fields, "M")
+    return month >= 0 && month < indexOf(fields, "d")
+}
+
+func dateTitlePattern(language, withYear) {
+    let localized = language == "en" ? nil : datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language)
+    return localized != nil && datePatternIsMonthFirst(localized) ? localized : withYear ? "dd MMMM yyyy" : "dd MMMM"
+}
+
+func datedTitle(facts, withYear) {
+    let pattern = dateTitlePattern(replace(facts.language, "-raw", ""), withYear)
+    let date = formatDatePattern(facts.timestamp, pattern, facts.language, nil, "current") ?? formatDatePattern(facts.timestamp, pattern, "en", nil, "current")
+    return facts.scheduled ? l10n("Chat.Date.ScheduledFor", date) : date
+}
+
+func dateTitle(facts) {
+    let day = dateParts(facts.timestamp)
+    let today = dateParts(facts.now)
+    return dates.sameDay(day, today) ? l10n(facts.scheduled ? "Chat.Date.ScheduledForToday" : "Date.Today")
+        : facts.scheduled && facts.timestamp > 2147460000 ? l10n("Chat.Date.ScheduledUntilOnline")
+        : datedTitle(facts, day.year != today.year)
+}
+
+on title(facts) { output = dateTitle(facts) }
 on hover(facts) { output = countAction(facts) }
 on reply(facts) { output = countReply(facts) }
 on expansion(facts) { output = countAnimation(facts) }

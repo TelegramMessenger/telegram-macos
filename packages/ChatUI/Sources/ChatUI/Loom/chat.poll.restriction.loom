@@ -1,13 +1,14 @@
 state output = nil
 
 on format(raw) {
-    let countries = raw.countries
+    let countries = raw.countries ?? []
     let size = count(countries)
     if size > 0 {
         let names = size == 1 ? countries[0] : join(slice(countries, 0, size - 1), ", ") + l10n("ChatMessageMenuItems.AndJoiner") + last(countries)
         output = l10n("ChatMessageMenuItems.OnlyUsersFromCountriesCanVote", names)
     } else if raw.restricted {
-        output = raw.peer == "" ? l10n("ChatMessageMenuItems.OnlyOldSubscribersCanVote") : l10n("ChatMessageMenuItems.OnlySubscribersOfCanVote", raw.peer)
+        let peer = raw.peer ?? ""
+        output = peer == "" ? l10n("ChatMessageMenuItems.OnlyOldSubscribersCanVote") : l10n("ChatMessageMenuItems.OnlySubscribersOfCanVote", peer)
     } else {
         output = nil
     }

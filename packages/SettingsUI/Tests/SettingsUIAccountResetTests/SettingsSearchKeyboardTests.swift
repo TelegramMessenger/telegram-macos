@@ -5,6 +5,44 @@ import XCTest
 @testable import SettingsUI
 
 final class SettingsSearchKeyboardTests: XCTestCase {
+    func testRouteDependsOnlyOnFocusAndKey() {
+        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: true) }, [.dismiss, .editor, .editor])
+        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: false) }, [.rejected, .rejected, .rejected])
+        XCTAssertEqual(SettingsSearchKeyRoute(.UpArrow, isFocused: true), .rejected)
+    }
+
+    func testReactivationSwitchingAndDeactivationLeaveNoStaleHandlers() throws {
+        let window = settingsTestWindow()
+        defer { window.close() }
+        let keyboard = SettingsSearchKeyboard()
+        let inputs = [0, 40].map { NSTextView(frame: NSRect(x: 0, y: $0, width: 240, height: 30)) }
+        inputs.forEach { window.contentView?.addSubview($0) }
+        let navigation = NSObject()
+        var log: [String] = []
+        for key in SettingsSearchKeyRoute.keys {
+            window.set(handler: { _ in log.append("navigation \(key)"); return .invoked }, with: navigation, for: key, priority: .medium)
+        }
+        func press(_ input: NSTextView, expecting expected: [String], line: UInt = #line) throws {
+            log = []
+            XCTAssertTrue(window.makeFirstResponder(input), line: line)
+            for key in SettingsSearchKeyRoute.keys { try send(Int(key.rawValue), characters: "", in: window) }
+            XCTAssertEqual(log, expected, line: line)
+        }
+        let navigated = SettingsSearchKeyRoute.keys.map { "navigation \($0)" }
+
+        keyboard.activate(in: window, input: inputs[0]) { log.append("first") }
+        keyboard.activate(in: window, input: inputs[0]) { log.append("duplicate") }
+        try press(inputs[0], expecting: ["first"])
+        try press(inputs[1], expecting: navigated)
+
+        keyboard.activate(in: window, input: inputs[1]) { log.append("second") }
+        try press(inputs[1], expecting: ["second"])
+        try press(inputs[0], expecting: navigated)
+
+        window.set(escape: { _ in keyboard.deactivate(); return .rejected }, with: navigation, priority: .supreme)
+        try press(inputs[1], expecting: navigated)
+    }
+
     func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() throws {
         let window = settingsTestWindow()
         let keyboard = SettingsSearchKeyboard()
@@ -30,15 +68,12 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         window.set(escape: handleNavigation, with: navigation, priority: .medium)
 
         var dismissedQueries: [String] = []
-        func activateSearch(_ input: NSTextView) {
-            keyboard.activate(in: window, input: input) { [weak keyboard, weak window] in
-                dismissedQueries.append(input.string)
-                input.string = ""
-                _ = window?.makeFirstResponder(nil)
-                keyboard?.deactivate()
-            }
+        keyboard.activate(in: window, input: input) { [weak keyboard, weak window] in
+            dismissedQueries.append(input.string)
+            input.string = ""
+            _ = window?.makeFirstResponder(nil)
+            keyboard?.deactivate()
         }
-        activateSearch(input)
         try send(kVK_LeftArrow, characters: "\u{F702}", in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 2, length: 0))
         try send(kVK_RightArrow, characters: "\u{F703}", in: window)
@@ -52,19 +87,9 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         XCTAssertEqual(dismissedQueries, ["privacy"])
         XCTAssertTrue(navigationKeys.isEmpty)
 
-        XCTAssertTrue(window.makeFirstResponder(input))
-        activateSearch(input)
-        let replacement = NSTextView(frame: input.frame)
-        window.contentView?.addSubview(replacement)
-        XCTAssertTrue(window.makeFirstResponder(replacement))
-        try send(kVK_LeftArrow, characters: "\u{F702}", in: window)
-        XCTAssertEqual(navigationKeys, [UInt16(kVK_LeftArrow)])
-
-        activateSearch(replacement)
         try send(kVK_Escape, characters: "\u{1B}", in: window)
-        XCTAssertEqual(dismissedQueries, ["privacy", ""])
-        try send(kVK_Escape, characters: "\u{1B}", in: window)
-        XCTAssertEqual(navigationKeys, [UInt16(kVK_LeftArrow), UInt16(kVK_Escape)])
+        XCTAssertEqual(dismissedQueries, ["privacy"])
+        XCTAssertEqual(navigationKeys, [UInt16(kVK_Escape)])
     }
 
     func testMenuPasteStaysInSearchUntilItsResponderRegistrationEnds() {

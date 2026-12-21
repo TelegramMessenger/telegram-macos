@@ -44,12 +44,12 @@ private func encodeVideoGeometry(encoder: MTLRenderCommandEncoder, placement: Re
     encoder.setVertexBytes(&rect, length: 4 * 4, index: 0)
     
     var mirror = SIMD2<UInt32>(
-        video.mirrorDirection.contains(.horizontal) ? 1 : 0,
-        video.mirrorDirection.contains(.vertical) ? 1 : 0
+        video.frame.mirrorDirection.contains(.horizontal) ? 1 : 0,
+        video.frame.mirrorDirection.contains(.vertical) ? 1 : 0
     )
     encoder.setVertexBytes(&mirror, length: 2 * 4, index: 1)
     
-    var angle: Float = -video.rotationAngle
+    var angle: Float = -video.frame.rotationAngle
     encoder.setVertexBytes(&angle, length: 4, index: 2)
     
     var edge = SIMD2<Float>(

@@ -135,3 +135,22 @@ test "file captions sit one caption line above the row's bottom" {
     expect(contains(fileDate(1699963200), "2023"))
     expect(fileDate(0) != "")
 }
+
+test "file metadata reads the decimal separator from shared locale and updates live during download" {
+    set(locale: nil, data: [
+        "ready": true,
+        "active": [
+            ["id": "d1", "fileName": "Notes.txt", "size": 1126, "timestamp": 1699963200, "thumb": "media:1", "previewCount": 0, "status": "fetching", "progress": 0.4, "copyProtected": false, "canForward": true],
+            ["id": "d2", "fileName": "Clip.mp4", "size": 1572864, "timestamp": 1699963200, "thumb": "media:2", "previewCount": 1, "status": "fetching", "progress": 0.75, "copyProtected": false, "canForward": true]
+        ],
+        "recent": []
+    ])
+    expect(element("d1").text == "Notes.txt 1.1 KB • " + fileDate(1699963200))
+    expect(element("d2").text == "Clip.mp4 1.5 MB • " + fileDate(1699963200))
+    set(locale: ["decimalSeparator": ","])
+    expect(element("d1").text == "Notes.txt 1,1 KB • " + fileDate(1699963200))
+    expect(element("d2").text == "Clip.mp4 1,5 MB • " + fileDate(1699963200))
+    set(locale: ["decimalSeparator": "."])
+    expect(element("d1").text == "Notes.txt 1.1 KB • " + fileDate(1699963200))
+    expect(element("d2").text == "Clip.mp4 1.5 MB • " + fileDate(1699963200))
+}

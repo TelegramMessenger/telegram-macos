@@ -243,15 +243,8 @@ public final class ChatTextComposer {
             var end = index + 1
             while end < cells.count, cells[end].sameRun(cell) { end += 1 }
             var run = LoomRun(location: index, length: end - index)
-            if cell.font != base {
-                if !fonts.contains(cell.font) { fonts.append(cell.font) }
-                run.fontName = "f\(fonts.firstIndex(of: cell.font) ?? 0)"
-            }
-            let ink = cell.color ?? color
-            if ink != color {
-                if !inks.contains(ink) { inks.append(ink) }
-                run.color = .token("c\(inks.firstIndex(of: ink) ?? 0)")
-            }
+            run.fontName = ChatTextSpans.reference(cell.font, base: base, prefix: "f", in: &fonts)
+            run.color = ChatTextSpans.reference(cell.color ?? color, base: color, prefix: "c", in: &inks).map { .token($0) }
             if let sticker = cell.sticker {
                 run.emoji = "\(emojis.count)"
                 emojis.append(ChatTextSpans.Emoji(range: run.range, sticker: stickers[sticker], text: storage.substring(with: run.range)))

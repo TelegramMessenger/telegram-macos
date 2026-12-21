@@ -5,9 +5,21 @@ test "premium preview defaults to a square and omits the missing effect" {
 }
 
 test "premium preview fits a landscape sticker and a portrait effect" {
-    set(premium: ["preview": "packPremium:1/11", "effect": "packEffect:1/11", "dimensions": ["width": 512, "height": 256], "effectDimensions": ["width": 100, "height": 200]])
+    scenario("wideStickerTallEffect")
     expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 79)
     expect(element("premiumEffect").frame.width == 59 && element("premiumEffect").frame.height == 118)
+    expect(abs(element("premiumSticker").frame.x + 159 / 2 - 175) <= 0.5)
+    expect(element("premiumSticker").frame.y == 50 + floor((118 - 79) / 2))
+    expect(element("premiumEffect").frame.x + 59 / 2 == element("premiumSticker").frame.x + 159 / 2)
+    expect(element("premiumEffect").frame.y == 50)
+}
+
+test "the same landscape sticker without an effect has no extra layer or vertical gap" {
+    scenario("noEffectFrame")
+    expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 79)
+    expect(abs(element("premiumSticker").frame.x + 159 / 2 - 175) <= 0.5)
+    expect(element("premiumSticker").frame.y == 50)
+    expect(!element("premiumEffect").exists)
 }
 
 test "premium preview fits a portrait sticker and a landscape effect" {

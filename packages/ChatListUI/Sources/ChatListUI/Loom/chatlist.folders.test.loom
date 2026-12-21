@@ -150,7 +150,8 @@ test "folder badges are the compact unread count measured in medium 12" {
     handle("folders", args: [[["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "unreadCount": 1234, "matchesSelection": true, "isAgents": false],
         ["id": "12", "title": "Home", "spans": [["text": "Home"]], "titleWidth": 36, "titleHeight": 16, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
         ["id": "13", "title": "Read", "spans": [["text": "Read"]], "titleWidth": 34, "titleHeight": 16, "unreadCount": 0, "matchesSelection": false, "isAgents": false]], false, true, nil])
-    expect(state("tabs")[0].badgeText == "1.2K")
+    expect(formatCompactNumber(1234, "en_US") == "1.2K")
+    expect(state("tabs")[0].badgeText == formatCompactNumber(1234))
     expect(state("tabs")[0].badgeWidth == badgeOf(1234)[1])
     expect(state("tabs")[0].badgeWidth > state("tabs")[0].badgeHeight)
     expect(state("tabs")[0].badgeHeight == 20)
@@ -169,4 +170,25 @@ test "folder title entities keep the same emoji and size through selection" {
     expect(tabs[0].activeSpans == tabs[0].spans && tabs[0].titleWidth > 0 && tabs[0].titleHeight > 0)
     expect(folderTitle(["title": "", "entities": []]).titleWidth == 0)
     expect(folderTitle(["title": "🔥", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "42"]], "animatesEmoji": true]).spans[0].emoji == "42")
+}
+
+test "a crowded strip reveals the selected title and large unread badge together" {
+    scenario("longFolderBadge")
+    handle("folders", args: [tabs, false, true, nil])
+    expect(selected == 1 && selectionKey[0] == "21" && selectionKey[3] == 999)
+    expect(revealTab == "folder.center.21")
+    expect(element("folder.21").text == "Project discussions 999")
+    expect(element("folder.badge.21").exists)
+    tap("folder.21")
+    expectEvent("openFolder", args: [1])
+}
+
+test "revealing the last folder preserves its absolute index" {
+    scenario("selectedLast")
+    handle("folders", args: [tabs, false, true, nil])
+    expect(selected == count(tabs) - 1 && selectionKey[0] == "49" && selectionKey[1] == 3)
+    expect(revealTab == "folder.center.49")
+    expect(element("folder.49").text == "Weekend plans")
+    tap("folder.49")
+    expectEvent("openFolder", args: [3])
 }

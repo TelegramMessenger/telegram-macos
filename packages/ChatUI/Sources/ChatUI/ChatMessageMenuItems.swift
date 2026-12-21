@@ -33,16 +33,9 @@ private func messageMenuPresentation(_ fields: [String: Value]) -> Value? {
 }
 
 func pollVoteRestrictionText(poll: TelegramMediaPoll, chatPeer: Peer?) -> String? {
-    guard !poll.countries.isEmpty || poll.restrictToSubscribers else { return nil }
-    let names: [String]
-    if poll.countries.isEmpty {
-        names = []
-    } else {
-        let locale = appAppearance.locale
-        names = poll.countries.map { locale.localizedString(forRegionCode: $0) ?? $0 }
-    }
-    let peer = names.isEmpty ? chatPeer?.displayTitle ?? "" : ""
-    let input: Value = .record(["countries": .list(names.map(Value.string)), "restricted": .bool(poll.restrictToSubscribers), "peer": .string(peer)])
+    let locale = appAppearance.locale
+    let names = poll.countries.map { Value.string(locale.localizedString(forRegionCode: $0) ?? $0) }
+    let input: Value = .record(["countries": .list(names), "restricted": .bool(poll.restrictToSubscribers), "peer": chatPeer.map { .string($0.displayTitle) } ?? .null])
     return pollRestrictionDocument.format(input)?.asString
 }
 

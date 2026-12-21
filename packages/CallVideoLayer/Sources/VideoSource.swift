@@ -5,17 +5,6 @@ import SwiftSignalKit
 
 
 public final class VideoSourceOutput {
-    public struct MirrorDirection: OptionSet {
-        public var rawValue: Int32
-        
-        public init(rawValue: Int32) {
-            self.rawValue = rawValue
-        }
-        
-        public static let horizontal = MirrorDirection(rawValue: 1 << 0)
-        public static let vertical = MirrorDirection(rawValue: 1 << 1)
-    }
-    
     open class DataBuffer {
         public init() {
         }
@@ -52,24 +41,16 @@ public final class VideoSourceOutput {
         }
     }
     
-    public let resolution: CGSize
+    public let frame: CallVideoFrame
     public let textureLayout: TextureLayout
     public let dataBuffer: DataBuffer
-    public let rotationAngle: Float
-    public let followsDeviceOrientation: Bool
-    public let mirrorDirection: MirrorDirection
-    public let sourceId: Int
     public private(set) var textureReferences: [CVMetalTexture]
     private let textureCache: CVMetalTextureCache?
     
-    public init(resolution: CGSize, textureLayout: TextureLayout, dataBuffer: DataBuffer, rotationAngle: Float, followsDeviceOrientation: Bool, mirrorDirection: MirrorDirection, sourceId: Int, textureReferences: [CVMetalTexture] = [], textureCache: CVMetalTextureCache? = nil) {
-        self.resolution = resolution
+    public init(frame: CallVideoFrame, textureLayout: TextureLayout, dataBuffer: DataBuffer, textureReferences: [CVMetalTexture] = [], textureCache: CVMetalTextureCache? = nil) {
+        self.frame = frame
         self.textureLayout = textureLayout
         self.dataBuffer = dataBuffer
-        self.rotationAngle = rotationAngle
-        self.followsDeviceOrientation = followsDeviceOrientation
-        self.mirrorDirection = mirrorDirection
-        self.sourceId = sourceId
         self.textureReferences = textureReferences
         self.textureCache = textureCache
     }

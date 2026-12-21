@@ -274,6 +274,7 @@ test "the title line reserves the status control, outgoing check, closed topic a
 test "unread badges, sender and topic captions are sized from the raw badge text and the list width" {
     expect(previewReserve(["badge": "8", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 25)
     expect(previewReserve(["badge": " ", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 25)
+    expect(previewReserve(["badge": ""]) == 0)
     expect(previewReserve(["badge": "12345", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 47)
     set(rows: ["head": [], "pinned": [], "rest": [], "width": 380])
     expect(senderLimits(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": "Design"]) == [96.5, 160])
@@ -282,6 +283,12 @@ test "unread badges, sender and topic captions are sized from the raw badge text
     expect(denseSenderMax(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": ""]) == 160)
     set(rows: ["head": [], "pinned": [], "rest": [], "width": 120])
     expect(senderLimits(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": "Design"]) == [6.5, 26.5])
+}
+
+test "a chat row speaks its unread count but not the silent dot" {
+    expect(chatLabel(["title": "Ada", "badge": ""]) == "Ada" && chatLabel(["title": "Ada", "badge": " "]) == "Ada")
+    expect(chatLabel(["title": "Ada", "badge": "1"]) == "Ada, 1" && chatLabel(["title": "Ada", "badge": "1234"]) == "Ada, 1234")
+    expect(chatLabel(["title": "", "badge": " ", "peerless": true]) == "" && chatLabel(["title": "", "badge": "7", "peerless": true]) == "7")
 }
 
 test "a new login can be confirmed or revoked only with a review id" {
