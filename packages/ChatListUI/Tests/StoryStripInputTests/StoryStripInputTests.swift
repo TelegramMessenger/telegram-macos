@@ -1,13 +1,12 @@
 import XCTest
-import Cocoa
-@testable import ChatListUI
+import StoryStripInput
 
-final class StoryStripScrollRouterTests: XCTestCase {
+final class StoryStripInputTests: XCTestCase {
     private var time: Double = 100
     private func now() -> Double { self.time += 1.0 / 120.0; return self.time }
 
-    private func route(_ router: inout StoryStripScrollRouter, _ phase: NSEvent.Phase, momentum: NSEvent.Phase = [], dx: CGFloat = 0, dy: CGFloat = 0, precise: Bool = true, expanded: Bool = true, atLeadingEdge: Bool = false) -> StoryStripScrollRoute {
-        router.route(phase: phase, momentumPhase: momentum, dx: dx, dy: dy, precise: precise, expanded: expanded, time: self.now(), composeAtLeadingEdge: atLeadingEdge)
+    private func route(_ router: inout StoryStripScrollRouter, _ phase: StoryStripPhase, momentum: StoryStripPhase = .none, dx: CGFloat = 0, dy: CGFloat = 0, precise: Bool = true, expanded: Bool = true, atLeadingEdge: Bool = false) -> StoryStripScrollRoute {
+        router.route(phase: phase, momentum: momentum, dx: dx, dy: dy, precise: precise, expanded: expanded, time: self.now(), composeAtLeadingEdge: atLeadingEdge)
     }
 
     private func gesture(_ router: inout StoryStripScrollRouter, _ deltas: [(CGFloat, CGFloat)], expanded: Bool = true) -> [StoryStripScrollRoute] {
@@ -22,8 +21,8 @@ final class StoryStripScrollRouterTests: XCTestCase {
 
         XCTAssertEqual(gesture(&r, [(0.3, -3), (2, -3), (6, -1)]), Array(repeating: .forward, count: 4))
         XCTAssertEqual(r.axis, .vertical)
-        XCTAssertEqual(route(&r, [], momentum: .began, dy: -8), .forward)
-        XCTAssertEqual(route(&r, [], momentum: .ended), .forward)
+        XCTAssertEqual(route(&r, .none, momentum: .began, dy: -8), .forward)
+        XCTAssertEqual(route(&r, .none, momentum: .ended), .forward)
 
         XCTAssertEqual(gesture(&r, [(-8, 0), (-8, 0)], expanded: false), [.forward, .forward, .forward])
 
@@ -35,12 +34,12 @@ final class StoryStripScrollRouterTests: XCTestCase {
         XCTAssertEqual(route(&fresh, .began, dx: -6, dy: 1), .native)
     }
 
-    func testNativeOwnershipTailTimeoutAndWheelRouting() {
+    func testNativeOwnershipTailTimeoutAndWheelLimits() {
         var r = StoryStripScrollRouter()
         XCTAssertEqual(route(&r, .began, dx: -6), .native)
         XCTAssertEqual(route(&r, .ended), .native)
-        XCTAssertEqual(route(&r, [], momentum: .began, dx: -8), .native)
-        XCTAssertEqual(route(&r, [], momentum: .ended), .native)
+        XCTAssertEqual(route(&r, .none, momentum: .began, dx: -8), .native)
+        XCTAssertEqual(route(&r, .none, momentum: .ended), .native)
         XCTAssertEqual(route(&r, .began), .forward)
         XCTAssertEqual(route(&r, .ended), .forward); XCTAssertNil(r.axis)
         XCTAssertEqual(route(&r, .changed, dx: -6), .forward)
@@ -56,29 +55,29 @@ final class StoryStripScrollRouterTests: XCTestCase {
         XCTAssertEqual(route(&stale, .changed, dx: 0.5, dy: 4), .forward); XCTAssertEqual(stale.axis, .vertical)
 
         var wheel = StoryStripScrollRouter()
-        XCTAssertEqual(route(&wheel, [], dy: 2, precise: false), .scrollHorizontally(2))
-        XCTAssertEqual(route(&wheel, [], dy: -1, precise: false), .scrollHorizontally(-1))
-        XCTAssertEqual(route(&wheel, [], dy: 1, precise: false, expanded: false), .forward)
-        XCTAssertEqual(route(&wheel, [], dx: 1, precise: false), .native)
-        XCTAssertEqual(route(&wheel, [], precise: false), .ignore)
-        XCTAssertEqual(route(&wheel, [], dy: 1, precise: true), .forward)
-        XCTAssertEqual(route(&wheel, [], dx: 1, precise: true), .native)
+        XCTAssertEqual(route(&wheel, .none, dy: 2, precise: false), .scrollHorizontally(2))
+        XCTAssertEqual(route(&wheel, .none, dy: -1, precise: false), .scrollHorizontally(-1))
+        XCTAssertEqual(route(&wheel, .none, dy: 1, precise: false, expanded: false), .forward)
+        XCTAssertEqual(route(&wheel, .none, dx: 1, precise: false), .native)
+        XCTAssertEqual(route(&wheel, .none, precise: false), .ignore)
+        XCTAssertEqual(route(&wheel, .none, dy: 1, precise: true), .forward)
+        XCTAssertEqual(route(&wheel, .none, dx: 1, precise: true), .native)
 
         for (cur, delta, limit, exp): (CGFloat, CGFloat, CGFloat, CGFloat?) in [(0, -1, 0, nil), (0, 2, 300, nil), (300, -2, 300, nil), (0, -2, 300, 20), (295, -2, 300, 300), (100, 3, 300, 70)] {
             XCTAssertEqual(StoryStripScrollRouter.wheelOffset(current: cur, delta: delta, limit: limit), exp)
         }
     }
 
-    func testLeadingEdgeComposePulls() {
+    func testLeadingEdgeComposePullReleaseCancelAndSingleOpen() {
         var r = StoryStripScrollRouter()
         XCTAssertEqual(route(&r, .began, atLeadingEdge: true), .forward)
         XCTAssertEqual(route(&r, .changed, dx: 32, atLeadingEdge: true), .composePull(distance: 32, open: false))
         XCTAssertEqual(route(&r, .changed, dx: 38, atLeadingEdge: true), .composePull(distance: 70, open: false))
         XCTAssertEqual(route(&r, .ended, atLeadingEdge: true), .composePull(distance: 0, open: true))
-        XCTAssertEqual(route(&r, [], momentum: .began, dx: 15, atLeadingEdge: true), .native)
+        XCTAssertEqual(route(&r, .none, momentum: .began, dx: 15, atLeadingEdge: true), .native)
 
         XCTAssertEqual(route(&r, .began, dx: 50, atLeadingEdge: true), .composePull(distance: 50, open: false))
-        XCTAssertEqual(route(&r, .changed, dx: 35, atLeadingEdge: true), .composePull(distance: 0, open: true))
+        XCTAssertEqual(route(&r, .changed, dx: 36, atLeadingEdge: true), .composePull(distance: 0, open: true))
         XCTAssertEqual(route(&r, .changed, dx: 10, atLeadingEdge: true), .composePull(distance: 0, open: false))
         XCTAssertEqual(route(&r, .ended, atLeadingEdge: true), .composePull(distance: 0, open: false))
 
@@ -92,7 +91,7 @@ final class StoryStripScrollRouterTests: XCTestCase {
         XCTAssertEqual(route(&r, .ended, atLeadingEdge: false), .native)
         XCTAssertEqual(route(&r, .began, dx: 50, expanded: false, atLeadingEdge: true), .forward)
         XCTAssertEqual(route(&r, .ended, expanded: false, atLeadingEdge: true), .forward)
-        XCTAssertEqual(route(&r, [], dx: 10, precise: false, atLeadingEdge: true), .native)
+        XCTAssertEqual(route(&r, .none, dx: 10, precise: false, atLeadingEdge: true), .native)
         XCTAssertEqual(route(&r, .began, dx: -10, atLeadingEdge: true), .native)
         XCTAssertEqual(route(&r, .began, dx: 2, dy: 10, atLeadingEdge: true), .forward)
         XCTAssertEqual(route(&r, .changed, dx: 80, atLeadingEdge: true), .forward)
