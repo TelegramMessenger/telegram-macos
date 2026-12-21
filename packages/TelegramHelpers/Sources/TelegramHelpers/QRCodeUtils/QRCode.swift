@@ -34,26 +34,29 @@ public enum QrCodeIcon {
     case cutout
     case proxy
     case custom(CGImage?)
+
+    var geometryChoice: QRCodeIconChoice {
+        switch self {
+        case .cutout: return .cutout
+        case .proxy: return .proxy
+        case .custom: return .custom
+        }
+    }
 }
 
-private func roundToContextPixels(_ value: CGFloat, scale: CGFloat) -> CGFloat {
-    return round(value * scale) / scale
+private extension QRCodeRect {
+    var cgRect: CGRect {
+        CGRect(x: x, y: y, width: width, height: height)
+    }
 }
 
 func qrCodeCutout(size: Int, dimensions: CGSize, scale: CGFloat) -> (Int, CGRect, CGFloat) {
-    var cutoutSize = Int(round(CGFloat(size) * 0.297))
-    if size == 39 {
-        cutoutSize = 11
-    } else if cutoutSize % 2 == 0 {
-        cutoutSize += 1
-    }
-    cutoutSize = min(23, cutoutSize)
-    
-    let quadSize = floorToScreenPixels(scale, dimensions.width / CGFloat(size))
-    let cutoutSide = quadSize * CGFloat(cutoutSize - 2)
-    let cutoutRect = CGRect(x: floorToScreenPixels(scale, (dimensions.width - cutoutSide) / 2.0), y: floorToScreenPixels(scale, (dimensions.height - cutoutSide) / 2.0), width: cutoutSide, height: cutoutSide)
-    
-    return (cutoutSize, cutoutRect, quadSize)
+    let cutout = QRCodeGeometry.cutout(
+        size: size,
+        dimensions: QRCodeSize(width: Double(dimensions.width), height: Double(dimensions.height)),
+        scale: Double(scale)
+    )
+    return (cutout.moduleCount, cutout.rect.cgRect, CGFloat(cutout.moduleSize))
 }
 
 public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, icon: QrCodeIcon, ecl: String = "M") -> Signal<(Int, (TransformImageArguments) -> CGContext?), NoError> {
@@ -90,31 +93,28 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
     return bitmap
         |> map { data, size, bytesPerRow in
             let pixels = [UInt8](data)
+            let matrix = QRCodeMatrix(size: size, bytesPerRow: bytesPerRow, pixels: pixels)
             let render: (TransformImageArguments) -> CGContext? = { arguments in
-                let context = CGContext.bitmap(size: arguments.drawingSize, scale: arguments.scale, clear: true)
-                
+                guard let matrix else { return nil }
                 let drawingRect = arguments.drawingRect
                 let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
                 let fittedRect = fittedSize.centered(in: drawingRect)
 
-                let (cutoutSize, clipRect, side) = qrCodeCutout(size: size, dimensions: fittedSize, scale: arguments.scale)
-                let padding: CGFloat = roundToContextPixels((arguments.drawingSize.width - CGFloat(side * CGFloat(size))) / 2.0, scale: arguments.scale)
-                
-                let cutoutStart = (size - cutoutSize) / 2
-                let cutoutEnd = cutoutStart + cutoutSize - 1
-                func valueAt(x: Int, y: Int) -> Bool {
-                    if x >= 0 && x < size && y >= 0 && y < size {
-                        if x > cutoutStart && x < cutoutEnd && y > cutoutStart && y < cutoutEnd {
-                            return false
-                        }
-                        
-                        let index = y * bytesPerRow + x * 4
-                        return index < pixels.count && pixels[index] < 255
-                    } else {
-                        return false
-                    }
+                guard let geometry = QRCodeGeometry.build(
+                    matrix: matrix,
+                    drawingSize: QRCodeSize(width: Double(arguments.drawingSize.width), height: Double(arguments.drawingSize.height)),
+                    fittedSize: QRCodeSize(width: Double(fittedSize.width), height: Double(fittedSize.height)),
+                    scale: Double(arguments.scale),
+                    icon: icon.geometryChoice
+                ) else {
+                    return nil
                 }
-                
+
+                let context = CGContext.bitmap(size: arguments.drawingSize, scale: arguments.scale, clear: true)
+                let side = CGFloat(geometry.moduleSize)
+                let padding = CGFloat(geometry.padding)
+                let clipRect = geometry.cutoutRect?.cgRect ?? .zero
+
                 let squareSize = CGSize(width: side, height: side)
                 let tmpContext = CGContext.bitmap(size: CGSize(width: squareSize.width * 4.0, height: squareSize.height), scale: arguments.scale, clear: true)
                 tmpContext.withContext { c in
@@ -143,7 +143,7 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
                 let scale = tmpContext.scale
                 let length = shapes.height
                 let half = length / 2
-                let quadrants: [(NSRectCorner, CGRect)] = [
+                let quadrants: [(QRCodeCorners, CGRect)] = [
                     (.topLeft, CGRect(x: 0, y: 0, width: half, height: half)),
                     (.topRight, CGRect(x: half, y: 0, width: length - half, height: half)),
                     (.bottomLeft, CGRect(x: 0, y: half, width: half, height: length - half)),
@@ -153,8 +153,7 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
                     quadrants.map { shapes.cropping(to: $0.1.offsetBy(dx: CGFloat(index * length), dy: 0)) }
                 }
 
-                func drawAt(x: Int, y: Int, fill: Bool, corners: NSRectCorner) {
-                    if !fill && corners.isEmpty { return }
+                func drawAt(x: Int, y: Int, fill: Bool, corners: QRCodeCorners) {
                     let left = padding + CGFloat(x) * side
                     let top = context.size.height - padding - CGFloat(y) * side
                     for (index, quadrant) in quadrants.enumerated() {
@@ -169,83 +168,19 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
                     c.setFillColor(backgroundColor.cgColor)
                     c.fill(arguments.drawingRect)
                     
-                    var markerSize: Int = 0
-                    for i in 1 ..< size {
-                        if !valueAt(x: i, y: 1) {
-                            markerSize = i - 1
-                            break
-                        }
+                    for cell in geometry.cells {
+                        drawAt(x: cell.x, y: cell.y, fill: cell.isFilled, corners: cell.corners)
                     }
-                    
-                    let nearMarkerEnd = markerSize + 1
-                    let farMarkerStart = size - markerSize - 2
-                    for y in 0 ..< size {
-                        for x in 0 ..< size {
-                            if (y < nearMarkerEnd && (x < nearMarkerEnd || x > farMarkerStart)) || (y > farMarkerStart && x < nearMarkerEnd) {
-                                continue
-                            }
-                            
-                            var corners: NSRectCorner = []
-                            if valueAt(x: x, y: y) {
-                                corners = .all
-                                if valueAt(x: x, y: y - 1) {
-                                    corners.remove(.topLeft)
-                                    corners.remove(.topRight)
-                                }
-                                if valueAt(x: x, y: y + 1) {
-                                    corners.remove(.bottomLeft)
-                                    corners.remove(.bottomRight)
-                                }
-                                if valueAt(x: x - 1, y: y) {
-                                    corners.remove(.topLeft)
-                                    corners.remove(.bottomLeft)
-                                }
-                                if valueAt(x: x + 1, y: y) {
-                                    corners.remove(.topRight)
-                                    corners.remove(.bottomRight)
-                                }
-                                drawAt(x: x, y: y, fill: true, corners: corners)
-                            } else {
-                                if valueAt(x: x - 1, y: y - 1) && valueAt(x: x - 1, y: y) && valueAt(x: x, y: y - 1) {
-                                    corners.insert(.topLeft)
-                                }
-                                if valueAt(x: x + 1, y: y - 1) && valueAt(x: x + 1, y: y) && valueAt(x: x, y: y - 1) {
-                                    corners.insert(.topRight)
-                                }
-                                if valueAt(x: x - 1, y: y + 1) && valueAt(x: x - 1, y: y) && valueAt(x: x, y: y + 1) {
-                                    corners.insert(.bottomLeft)
-                                }
-                                if valueAt(x: x + 1, y: y + 1) && valueAt(x: x + 1, y: y) && valueAt(x: x, y: y + 1) {
-                                    corners.insert(.bottomRight)
-                                }
-                                drawAt(x: x, y: y, fill: false, corners: corners)
-                            }
-                        }
-                    }
-                    
-                    c.translateBy(x: padding, y: padding)
-                   
 
-                    c.setLineWidth(squareSize.width)
                     c.setStrokeColor(color.cgColor)
                     c.setFillColor(color.cgColor)
-                    
-                    let markerSide = floorToScreenPixels(arguments.scale, CGFloat(markerSize - 1) * squareSize.width * 1.05)
-                    
-                    func drawMarker(x: CGFloat, y: CGFloat) {
-                        c.addPath(CGPath(roundedRect: CGRect(x: x + squareSize.width / 2.0, y: y + squareSize.width / 2.0, width: markerSide, height: markerSide), cornerWidth: markerSide / 3.5, cornerHeight: markerSide / 3.5, transform: nil))
+                    for marker in geometry.markers {
+                        c.setLineWidth(CGFloat(marker.lineWidth))
+                        c.addPath(CGPath(roundedRect: marker.outerRect.cgRect, cornerWidth: CGFloat(marker.outerCornerRadius), cornerHeight: CGFloat(marker.outerCornerRadius), transform: nil))
                         c.strokePath()
-                        
-                        let dotSide = markerSide - squareSize.width * 3.0
-                        c.addPath(CGPath(roundedRect: CGRect(x: x + squareSize.width * 2.0, y: y + squareSize.height * 2.0, width: dotSide, height: dotSide), cornerWidth: dotSide / 3.5, cornerHeight: dotSide / 3.5, transform: nil))
+                        c.addPath(CGPath(roundedRect: marker.innerRect.cgRect, cornerWidth: CGFloat(marker.innerCornerRadius), cornerHeight: CGFloat(marker.innerCornerRadius), transform: nil))
                         c.fillPath()
                     }
-                    
-                    drawMarker(x: squareSize.width, y: squareSize.height)
-                    drawMarker(x: CGFloat(size - 2) * squareSize.width - markerSide, y: CGFloat(size - 2) * squareSize.height - markerSide)
-                    drawMarker(x: squareSize.width, y: CGFloat(size - 2) * squareSize.height - markerSide)
-                    
-                    c.translateBy(x: -padding, y: -padding)
                     
                     switch icon {
                     case .proxy:
@@ -278,16 +213,4 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
             }
             return (size, render)
         }
-}
-
-private struct NSRectCorner: OptionSet {
-    let rawValue: UInt
-
-    static let topLeft = NSRectCorner(rawValue: 1 << 0)
-    static let topRight = NSRectCorner(rawValue: 1 << 1)
-    static let bottomLeft = NSRectCorner(rawValue: 1 << 2)
-    static let bottomRight = NSRectCorner(rawValue: 1 << 3)
-    static var all: NSRectCorner {
-        return [.topLeft, .topRight, .bottomLeft, .bottomRight]
-    }
 }
