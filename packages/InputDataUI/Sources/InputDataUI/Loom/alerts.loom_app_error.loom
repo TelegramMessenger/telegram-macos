@@ -35,7 +35,14 @@ on key(name) {
 AlertPage {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 20)
-        AlertMessage(spans: [["text": failureMessage(), "size": 13, "weight": "regular", "color": "text"]], color: "text", alignment: "center")
-        AlertActions(ok: l10n("Modal.OK"), enabled: true, width: 280)
+        AlertMessage(spans: [["text": failureMessage()]], alignment: "center")
+        VStack(spacing: 0) {
+            ButtonFrame(kind: "secondary", shape: "smoothCapsule") {
+                Label(text: l10n("Modal.OK"), role: .textMedium).lineLimit(1).textAlign(.center)
+            }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1)
+                .accessibility(l10n("Modal.OK"), role: "button")
+                .onTap { emit("primary") }
+                .id("primary")
+        }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
     }.fillWidth()
 }
