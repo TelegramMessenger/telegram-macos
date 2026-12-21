@@ -548,8 +548,12 @@ component SearchContent(row, active, lit) {
                 }.pressOpacity(1).onTap {
                     if row.dropdown ?? false {
                         ui.menu("messageSourcePick", sourceItems(row))
-                    } else if raw != nil && (row.buttonState == "short" || row.buttonState == "all") {
-                        emit("toggleReveal", row.section ?? "")
+                    } else if row.buttonState == "short" || row.buttonState == "all" {
+                        if raw != nil {
+                            emit("toggleReveal", row.section ?? "")
+                        } else {
+                            emit("revealSection", row.id, row.token, row.section ?? "")
+                        }
                     } else {
                         emit("separator", row.id, row.token)
                     }

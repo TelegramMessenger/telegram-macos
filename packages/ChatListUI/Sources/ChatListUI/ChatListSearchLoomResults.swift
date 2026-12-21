@@ -419,9 +419,8 @@ final class ChatListSearchLoomResults {
                 miniAppMenu.show(key: key, text: text, in: view)
                 return
             }
-            if action == "separator", (key == "separator.-1" || key == "separator.10000") {
-                guard self.current(key, token: token) != nil else { return }
-                self.toggleReveal(section: key == "separator.10000" ? "globalPeers" : "channels")
+            if action == "revealSection", self.current(key, token: token) != nil, let section = args.dropFirst(2).first?.asString, !section.isEmpty {
+                self.toggleReveal(section: section)
                 return
             }
             self.onAction?(action, key, token, args.dropFirst(2).first?.asString ?? "")
