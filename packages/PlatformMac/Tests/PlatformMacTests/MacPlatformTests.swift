@@ -109,10 +109,10 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let nativeTypes: [NSPasteboard.PasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .URL, .rtfd]
         XCTAssertEqual(types.map(\.rawValue), nativeTypes.map(\.rawValue))
     }
-    func testDeliveredNotificationsKeepTheStringKeyedUserInfo() {
+    func testNotificationsKeepTheStringKeyedUserInfoAndConvertPhotos() {
         let delivered = MacNotifications.described("reply-1", ["accountId": Int64(7), "timestamp": Int32(9), 1: "dropped"])
-        XCTAssertEqual(delivered.identifier, "reply-1"); XCTAssertEqual(delivered.userInfo["accountId"] as? Int64, 7)
-        XCTAssertEqual(delivered.userInfo["timestamp"] as? Int32, 9); XCTAssertEqual(delivered.userInfo.count, 2)
-        XCTAssertEqual(MacNotifications.described(nil, nil).identifier, "")
+        XCTAssertEqual([delivered.identifier, MacNotifications.described(nil, nil).identifier], ["reply-1", ""])
+        XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)
+        XCTAssertEqual(MacWorkspace().iconImage(forFileExtension: "txt", pixelSize: CGSize(width: 60, height: 60)).flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))?.size, NSSize(width: 50, height: 50))
     }
 }
