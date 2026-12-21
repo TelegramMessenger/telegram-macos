@@ -2352,14 +2352,16 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             _ = sharedContextOnce.start(next: { applicationContext in
                 if !applicationContext.notificationManager.isLocked {
                     self.enumerateApplicationContexts { applicationContext in
-                        if applicationContext.context.window.isKeyWindow {
-                            if !hasModals(applicationContext.context.window) {
-                                if let controller = QuickSwitcherModalController(applicationContext.context) {
-                                    showModal(with: controller, for: applicationContext.context.window)
-                                }
-                                applicationContext.context.window.makeKeyAndOrderFront(sender)
-                            }
+                        let window = applicationContext.context.window
+                        guard window.isKeyWindow else { return }
+                        for case let notice as ModalViewController in activeModalControllers(for: window) where notice.redirectMouseAfterClosing {
+                            notice.close()
                         }
+                        guard !hasModals(window) else { return }
+                        if let controller = QuickSwitcherModalController(applicationContext.context) {
+                            showModal(with: controller, for: window)
+                        }
+                        window.makeKeyAndOrderFront(sender)
                     }
                 }
             })
