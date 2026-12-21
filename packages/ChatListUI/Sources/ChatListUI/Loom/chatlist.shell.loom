@@ -254,6 +254,10 @@ on syntheticRow(title, pinned, card) {
         : ["title": title, "myNotes": nil, "peerless": nil, "pinned": pinned, "card": card, "canMove": false, "tags": [], "tagLayout": nil, "swipe": nil]
 }
 
+on rowDate(timestamp, clock) {
+    decision = rowFields.rowDate(timestamp, clock)
+}
+
 on folderTag(title, marks, color, single, animated) {
     decision = rowFields.folderTag(title, marks, color, single, animated)
 }

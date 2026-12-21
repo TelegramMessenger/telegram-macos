@@ -312,13 +312,43 @@ final class ChatListLoomRowsTests: XCTestCase {
                 XCTAssertEqual(dates.refreshAt, midnight.timeIntervalSince1970 + 1)
             }
         }
-        let nowDate = Date()
-        dates.prepare(now: nowDate, dayStart: Calendar.current.startOfDay(for: nowDate).timeIntervalSince1970)
-        let nowTs = Int32(nowDate.timeIntervalSince1970)
-        for hoursAgo in [0, 5, 24, 72, 24 * 30, 24 * 365] {
-            let ts = nowTs - Int32(hoursAgo * 3600)
-            XCTAssertEqual(dates.format(ts), DateUtils.string(forMessageListDate: ts))
+    }
+
+    func testDateLabelsMatchTheMessageListDateAcrossMidnightLanguagesAndInvalidTimes() throws {
+        let strings = macEnglishStrings(); applyMacEnglishStrings(strings)
+        defer { applyMacEnglishStrings() }
+        DateUtils.setDateLocalizationFunc { strings[$0 ?? ""] }
+        func dates(_ now: Date) -> ChatListLoomRows.DateCache {
+            let dates = ChatListLoomRows.DateCache()
+            dates.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
+            return dates
         }
+        func width(_ label: String) -> CGFloat { LoomTextMetrics.hostSize(label, font: .init(size: 12), lineLimit: 1).width }
+
+        let now = Date(), cached = dates(now)
+        let midnight = Int32(Calendar.current.startOfDay(for: now).timeIntervalSince1970)
+        let samples: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600].map { midnight - $0 }
+            + [midnight, midnight + 59, midnight + 60, Int32(now.timeIntervalSince1970), 59, 1, 0, -1, -59, .min, .max]
+        for timestamp in samples {
+            let expected = try XCTUnwrap(DateUtils.string(forMessageListDate: timestamp))
+            for label in [dates(now).label(timestamp), cached.label(timestamp), cached.label(timestamp)] {
+                XCTAssertEqual(label, expected); XCTAssertEqual(width(label), width(expected))
+            }
+        }
+
+        let tuesday = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 7, day: 14)))
+        let week = dates(tuesday), start = Int32(tuesday.timeIntervalSince1970)
+        XCTAssertEqual(week.label(start - 1), "Mon")
+        XCTAssertEqual(week.label(start), week.label(start + 59)); XCTAssertEqual(week.labels.count, 2)
+        XCTAssertNotEqual(week.label(start), week.label(start + 60))
+        for minute in 0 ..< Int32(3_000) { _ = week.label(start - minute * 60) }
+        XCTAssertLessThanOrEqual(week.labels.count, 1_440)
+        applyMacEnglishStrings(strings.merging(["Weekday.ShortMonday": "Lunes"]) { $1 })
+        week.prepare(now: tuesday, dayStart: tuesday.timeIntervalSince1970)
+        XCTAssertTrue(week.labels.isEmpty); XCTAssertEqual(week.label(start - 1), "Lunes")
+        let tomorrow = tuesday.addingTimeInterval(36 * 3600)
+        week.prepare(now: tomorrow, dayStart: Calendar.current.startOfDay(for: tomorrow).timeIntervalSince1970)
+        XCTAssertEqual(week.label(start), "Tue")
     }
 
     func testSectionsMergeEqualityAndKeys() throws {

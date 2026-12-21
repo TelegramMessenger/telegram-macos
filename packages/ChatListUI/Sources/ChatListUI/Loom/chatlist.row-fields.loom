@@ -1,4 +1,5 @@
 import text
+import dates from "telegram:dates"
 import previews from "telegram:preview"
 
 func selfTitle(myNotes) = myNotes == nil ? "" : (myNotes ? l10n("Peer.MyNotes") : l10n("Peer.SavedMessages"))
@@ -14,6 +15,8 @@ func psa(type) {
     let caption = l10n(key, "")
     return caption == key ? l10n("psa.chatlist", "") : caption
 }
+
+export func rowDate(timestamp, clock) = dates.messageListDate(timestamp, clock.day, clock.dates)
 
 func dateOverride(context, date) = context.sponsored ? l10n("ChatList.SponsoredChannel")
     : context.psaType != nil ? psa(context.psaType)
