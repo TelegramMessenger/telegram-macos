@@ -7,16 +7,8 @@ enum L {
         static var quoteExpanded: String { Localization.translate(key: "Input.Quote.Expanded", hash: 0x93080e173bf90266) }
     }
 
-    enum peer {
-        static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
-    }
-
     enum previewSender {
         static var commentPlaceholder: String { Localization.translate(key: "PreviewSender.CommentPlaceholder", hash: 0xfbc00381762d241d) }
-    }
-
-    enum search {
-        static var separatorRecent: String { Localization.translate(key: "Search.Separator.Recent", hash: 0x838383040b871d23) }
     }
 
     enum statusBar {
