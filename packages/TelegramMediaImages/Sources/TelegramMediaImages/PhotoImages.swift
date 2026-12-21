@@ -895,16 +895,7 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
 
                 blurredImage = thumbnailContext2.makeImage()
             }
-        }/* else {
-         let imageSource = remoteImageSourceCreateIncremental(nil)
-         remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
-
-         let options = NSMutableDictionary()
-         options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-         if let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-         fullSizeImage = image
-         }
-         }*/
+        }
     }
 
     if blurredImage == nil {
