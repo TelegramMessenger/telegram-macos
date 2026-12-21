@@ -91,61 +91,53 @@ public enum UniqueGiftBackgroundRenderer {
         }
         context.translateBy(x: 0.0, y: CGFloat(pixelHeight))
         context.scaleBy(x: scale, y: -scale)
-        let pixelSize = CGSize(width: pixelWidth, height: pixelHeight)
-        let bounds = CGRect(origin: .zero, size: geometry.size)
-        if geometry.cornerRadius > 0.0 {
-            let radius = min(geometry.cornerRadius, min(bounds.width, bounds.height) / 2.0)
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil)
+        if layers.cornerRadius > 0.0 {
+            context.addPath(CGPath(roundedRect: layers.bounds, cornerWidth: layers.cornerRadius, cornerHeight: layers.cornerRadius, transform: nil))
             context.clip()
         }
-        if !geometry.patternOnly {
-            context.setFillColor(color(colors.edge))
-            context.fill(bounds)
-
-            drawEllipse(geometry.gradientEllipse, clip: geometry.gradientFrame.intersection(bounds), from: color(colors.center), to: color(colors.edge), in: context)
+        if let fill = layers.fill {
+            context.setFillColor(color(fill))
+            context.fill(layers.bounds)
         }
-
-        if let glyph = glyph, let mask = makePatternMask(geometry: geometry, glyph: glyph, pixelSize: pixelSize, scale: scale) {
-            let tintFrame = geometry.patternTintFrame.intersection(bounds)
-            if !tintFrame.isNull && !tintFrame.isEmpty {
-                let transform = context.ctm
-                context.concatenate(transform.inverted())
-                context.clip(to: CGRect(origin: .zero, size: pixelSize), mask: mask)
-                context.concatenate(transform)
-                drawEllipse(geometry.patternTintEllipse, clip: tintFrame, from: color(colors.pattern, alpha: UniqueGiftBackgroundGeometry.patternTintAlpha), to: color(colors.pattern, alpha: 0.0), in: context)
-            }
+        for layer in layers.gradients {
+            draw(layer, glyph: glyph, scale: scale, in: context)
         }
         return context.makeImage()
     }
 
-    private static func drawEllipse(_ ellipse: UniqueGiftEllipse, clip: CGRect, from: CGColor, to: CGColor, in context: CGContext) {
-        guard ellipse.radii.width > 0.0, ellipse.radii.height > 0.0, !clip.isNull, !clip.isEmpty, let gradient = CGGradient(colorsSpace: colorSpace, colors: [from, to] as CFArray, locations: [0.0, 1.0]) else {
+    private static func draw(_ layer: UniqueGiftGradientLayer, glyph: CGImage?, scale: CGFloat, in context: CGContext) {
+        guard let gradient = CGGradient(colorsSpace: colorSpace, colors: layer.stops.map { color($0.rgb, alpha: $0.alpha) } as CFArray, locations: layer.stops.map { $0.location }) else {
             return
         }
         context.saveGState()
-        context.clip(to: clip)
-        context.translateBy(x: ellipse.center.x, y: ellipse.center.y)
-        context.scaleBy(x: ellipse.radii.width, y: ellipse.radii.height)
+        defer { context.restoreGState() }
+        if let items = layer.glyphMask {
+            let transform = context.ctm
+            let frame = layer.clip.applying(transform).integral.intersection(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+            guard let glyph = glyph, let mask = makePatternMask(items: items, glyph: glyph, frame: frame, transform: transform) else {
+                return
+            }
+            context.concatenate(transform.inverted())
+            context.clip(to: frame, mask: mask)
+            context.concatenate(transform)
+        }
+        context.clip(to: layer.clip)
+        context.translateBy(x: layer.ellipse.center.x, y: layer.ellipse.center.y)
+        context.scaleBy(x: layer.ellipse.radii.width, y: layer.ellipse.radii.height)
         context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: 1.0, options: [.drawsAfterEndLocation])
-        context.restoreGState()
     }
 
-    private static func makePatternMask(geometry: UniqueGiftBackgroundGeometry, glyph: CGImage, pixelSize: CGSize, scale: CGFloat) -> CGImage? {
-        guard let context = CGContext(data: nil, width: Int(pixelSize.width), height: Int(pixelSize.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+    private static func makePatternMask(items: [UniqueGiftPatternItem], glyph: CGImage, frame: CGRect, transform: CGAffineTransform) -> CGImage? {
+        guard !frame.isEmpty, let context = CGContext(data: nil, width: Int(frame.width), height: Int(frame.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
             return nil
         }
         context.interpolationQuality = .high
         context.setBlendMode(.screen)
-        context.translateBy(x: 0.0, y: pixelSize.height)
-        context.scaleBy(x: scale, y: -scale)
-        let bounds = CGRect(origin: .zero, size: geometry.size)
-        for item in geometry.patternItems() where item.alpha > 0.0 && item.frame.intersects(bounds) {
-            context.saveGState()
-            context.setAlpha(UniqueGiftBackgroundGeometry.patternGlyphAlpha * item.alpha)
-            context.translateBy(x: item.frame.minX, y: item.frame.maxY)
-            context.scaleBy(x: 1.0, y: -1.0)
-            context.draw(glyph, in: CGRect(origin: .zero, size: item.frame.size))
-            context.restoreGState()
+        context.translateBy(x: -frame.minX, y: -frame.minY)
+        for item in items {
+            context.setAlpha(item.alpha)
+            context.draw(glyph, in: item.frame.applying(transform))
         }
         return context.makeImage()
     }

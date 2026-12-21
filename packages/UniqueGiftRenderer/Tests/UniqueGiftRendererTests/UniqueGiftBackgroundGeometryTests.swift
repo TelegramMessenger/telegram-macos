@@ -63,28 +63,32 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
         XCTAssertEqual(30.0 - tiny.patternItems()[0].frame.midY, 25.2, accuracy: 0.001)
     }
 
-    func testGradientGeometryOfAnOptionCell() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 16.0)
-        XCTAssertEqual(geometry.gradientFrame, CGRect(x: -22.0, y: 0.0, width: 154.0, height: 154.0))
-        XCTAssertEqual(geometry.gradientEllipse.center.x, 55.0, accuracy: 0.001)
-        XCTAssertEqual(geometry.gradientEllipse.center.y, 60.0, accuracy: 0.001)
-        XCTAssertEqual(geometry.gradientEllipse.radii.width, 77.0, accuracy: 0.001)
-        XCTAssertEqual(geometry.gradientEllipse.radii.height, 94.0, accuracy: 0.001)
-        XCTAssertEqual(geometry.patternTintEllipse.radii, CGSize(width: 190.0, height: 77.0))
-    }
-
-    func testGradientGeometryOfAHeader() {
-        let geometry = UniqueGiftBackgroundGeometry.header(size: CGSize(width: 390.0, height: 240.0))
-        XCTAssertEqual(geometry.gradientFrame, CGRect(x: 45.0, y: 0.0, width: 300.0, height: 300.0))
-        XCTAssertEqual(geometry.gradientEllipse.center, CGPoint(x: 195.0, y: 104.0))
-        XCTAssertEqual(geometry.gradientEllipse.radii, CGSize(width: 150.0, height: 196.0))
-        XCTAssertEqual(geometry.patternTintEllipse.radii, CGSize(width: 190.0, height: 150.0))
-    }
-
-    func testProfileGradientUsesTheFullWidth() {
-        let geometry = UniqueGiftBackgroundGeometry.profile(size: CGSize(width: 400.0, height: 254.0), avatarCenter: CGPoint(x: 200.0, y: 110.0), avatarSize: 100.0, defaultHeight: 254.0, gradientCenter: CGPoint(x: 0.5, y: 0.5))
-        XCTAssertEqual(geometry.gradientEllipse.center, CGPoint(x: 200.0, y: 127.0))
-        XCTAssertEqual(geometry.gradientEllipse.radii, CGSize(width: 200.0, height: 127.0))
+    func testLayersDescribeOrderClipsAndStops() {
+        let colors = UniqueGiftColors(centerRGB: 0x112233, edgeRGB: 0x445566, patternRGB: 0x778899)
+        let option = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 90.0)
+        let header = UniqueGiftBackgroundGeometry.header(size: CGSize(width: 390.0, height: 240.0))
+        let profile = UniqueGiftBackgroundGeometry.profile(size: CGSize(width: 400.0, height: 254.0), avatarCenter: CGPoint(x: 200.0, y: 110.0), avatarSize: 100.0, defaultHeight: 254.0, gradientCenter: CGPoint(x: 0.5, y: 0.5))
+        let cases: [(UniqueGiftBackgroundGeometry, CGFloat, UniqueGiftEllipse, CGRect, UniqueGiftEllipse, CGRect)] = [
+            (option, 55.0, UniqueGiftEllipse(center: CGPoint(x: 55.0, y: 60.0), radii: CGSize(width: 77.0, height: 94.0)), CGRect(x: 0.0, y: 0.0, width: 110.0, height: 154.0), UniqueGiftEllipse(center: CGPoint(x: 55.0, y: 60.0), radii: CGSize(width: 190.0, height: 77.0)), CGRect(x: 0.0, y: 0.0, width: 110.0, height: 137.0)),
+            (header, 0.0, UniqueGiftEllipse(center: CGPoint(x: 195.0, y: 104.0), radii: CGSize(width: 150.0, height: 196.0)), CGRect(x: 45.0, y: 0.0, width: 300.0, height: 240.0), UniqueGiftEllipse(center: CGPoint(x: 195.0, y: 104.0), radii: CGSize(width: 190.0, height: 150.0)), CGRect(x: 5.0, y: 0.0, width: 380.0, height: 240.0)),
+            (profile, 0.0, UniqueGiftEllipse(center: CGPoint(x: 200.0, y: 127.0), radii: CGSize(width: 200.0, height: 127.0)), CGRect(x: 0.0, y: 0.0, width: 400.0, height: 254.0), UniqueGiftEllipse(center: CGPoint(x: 200.0, y: 110.0), radii: CGSize(width: 190.0, height: 127.0)), CGRect(x: 10.0, y: 0.0, width: 380.0, height: 237.0)),
+        ]
+        for (geometry, radius, ellipse, clip, tintEllipse, tintClip) in cases {
+            let visible = geometry.patternItems().filter { $0.frame.intersects(CGRect(origin: .zero, size: geometry.size)) }
+            let backdrop = UniqueGiftGradientLayer(ellipse: ellipse, clip: clip, stops: [UniqueGiftGradientStop(rgb: 0x112233, alpha: 1.0, location: 0.0), UniqueGiftGradientStop(rgb: 0x445566, alpha: 1.0, location: 1.0)], glyphMask: nil)
+            let tint = UniqueGiftGradientLayer(ellipse: tintEllipse, clip: tintClip, stops: [UniqueGiftGradientStop(rgb: 0x778899, alpha: 0.6, location: 0.0), UniqueGiftGradientStop(rgb: 0x778899, alpha: 0.0, location: 1.0)], glyphMask: visible.map { UniqueGiftPatternItem(frame: $0.frame, alpha: 0.8) })
+            let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: true)
+            XCTAssertEqual(layers.gradients, [backdrop, tint])
+            XCTAssertEqual(layers.cornerRadius, radius)
+            XCTAssertEqual(layers.fill, 0x445566)
+            XCTAssertEqual(UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: false).gradients, [backdrop])
+            var patternOnly = geometry
+            patternOnly.patternOnly = true
+            XCTAssertEqual(UniqueGiftBackgroundLayers(geometry: patternOnly, colors: colors, hasGlyph: true).gradients, [tint])
+            patternOnly.patternCenter.x = 5000.0
+            XCTAssertEqual(UniqueGiftBackgroundLayers(geometry: patternOnly, colors: colors, hasGlyph: true).gradients, [])
+            XCTAssertNil(UniqueGiftBackgroundLayers(geometry: patternOnly, colors: colors, hasGlyph: true).fill)
+        }
     }
 
     func testCollapseMovesItemsInwardAndFadesThem() {

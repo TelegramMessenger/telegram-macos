@@ -177,10 +177,6 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         return CGRect(x: self.patternCenter.x - UniqueGiftBackgroundGeometry.patternTintWidth / 2.0, y: self.patternCenter.y - height / 2.0, width: UniqueGiftBackgroundGeometry.patternTintWidth, height: height)
     }
 
-    public var patternTintEllipse: UniqueGiftEllipse {
-        return UniqueGiftEllipse(center: self.patternCenter, radii: CGSize(width: UniqueGiftBackgroundGeometry.patternTintWidth / 2.0, height: floor(self.defaultHeight) / 2.0))
-    }
-
     public func patternItems(transitionFraction: CGFloat = 0.0) -> [UniqueGiftPatternItem] {
         var baseDistance = self.avatarSize / 2.0 + 22.0
         var baseRowDistance: CGFloat = 28.0
