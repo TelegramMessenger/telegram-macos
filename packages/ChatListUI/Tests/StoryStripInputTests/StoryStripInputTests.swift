@@ -77,7 +77,7 @@ final class StoryStripInputTests: XCTestCase {
         XCTAssertEqual(route(&r, .none, momentum: .began, dx: 15, atLeadingEdge: true), .native)
 
         XCTAssertEqual(route(&r, .began, dx: 50, atLeadingEdge: true), .composePull(distance: 50, open: false))
-        XCTAssertEqual(route(&r, .changed, dx: 36, atLeadingEdge: true), .composePull(distance: 0, open: true))
+        XCTAssertEqual(route(&r, .changed, dx: 35, atLeadingEdge: true), .composePull(distance: 0, open: true))
         XCTAssertEqual(route(&r, .changed, dx: 10, atLeadingEdge: true), .composePull(distance: 0, open: false))
         XCTAssertEqual(route(&r, .ended, atLeadingEdge: true), .composePull(distance: 0, open: false))
 
