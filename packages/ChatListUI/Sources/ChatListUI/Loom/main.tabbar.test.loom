@@ -1,7 +1,7 @@
 test "animated chats and the settings avatar share the tab capsule" {
     handle("layout", args: [400, 350, false, 2])
     handle("tabs", args: [[
-        ["key": "chats", "id": "chats", "title": "Chats", "lottie": "mainTab.lottie:chats", "unreadCount": 1200, "globalBadge": true],
+        ["key": "chats", "id": "chats", "title": "Chats", "lottie": "mainTab.lottie:chats", "globalCount": 1200, "menuCount": nil],
         ["key": "settings", "id": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "revision": 0]
     ], 1, false, false, 2, ".", true])
     expect(state("tabs")[0].icon == "lottie")
@@ -18,8 +18,8 @@ test "animated chats and the settings avatar share the tab capsule" {
 test "global and local unread counts use their own colors and formats and clear at zero" {
     handle("layout", args: [400, 350, false, 1])
     handle("tabs", args: [[
-        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "unreadCount": 1200, "globalBadge": true],
-        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "unreadCount": 1200, "globalBadge": false]
+        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "globalCount": 1200, "menuCount": nil],
+        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "globalCount": nil, "menuCount": 1200]
     ], 0, false, false, 1, ",", true])
     expect(element("tabs.badge.settings").text == "1,2K")
     expect(state("tabs")[0].badgeFill == "chatBadge")
@@ -28,8 +28,8 @@ test "global and local unread counts use their own colors and formats and clear 
     expect(state("tabs")[1].badgeFill == "red")
     expect(state("tabs")[1].badgeInk == "white")
     handle("tabs", args: [[
-        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "unreadCount": 0, "globalBadge": true],
-        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "unreadCount": 0, "globalBadge": false]
+        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "globalCount": 0, "menuCount": nil],
+        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "globalCount": nil, "menuCount": 0]
     ], 0, false, false, 1, ",", true])
     expect(!element("tabs.badge.settings").visible)
     expect(!element("tabs.badge.calls").visible)
@@ -74,7 +74,7 @@ test "a hidden private space adds the current account first; support and muted d
 test "previewing a hidden avatar keeps the image tab and its unread badge in place" {
     handle("layout", args: [400, 100, false, 2])
     handle("tabs", args: [[
-        ["key": "calls", "title": "Calls", "image": "icon.settingsAppearance", "selectedImage": "icon.settingsLanguage", "iconWidth": 26, "iconHeight": 22, "unreadCount": 3],
+        ["key": "calls", "title": "Calls", "image": "icon.settingsAppearance", "selectedImage": "icon.settingsLanguage", "iconWidth": 26, "iconHeight": 22, "menuCount": 3],
         ["key": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "privateSpace": true]
     ], 0, false, false, 2, ".", true])
     expect(shown() == 0 && element("tabs.item.calls").frame.width == 176)
@@ -118,7 +118,7 @@ test "the capsule divides tabs at fractional and whole pixel scales" {
 }
 
 test "the settings animation yields to the private glyph only with multiple accounts" {
-    set(tabs: [["sticker": "tab_settings", "privateSpace": true, "lottie": "settings", "globalBadge": true, "unreadCount": 5]])
+    set(tabs: [["sticker": "tab_settings", "privateSpace": true, "lottie": "settings", "globalCount": 5]])
     expect(presentTab(tabs[0], ".", false).icon == "lottie")
     expect(presentTab(tabs[0], ".", false).badgeFill == "red")
     expect(presentTab([...tabs[0], "multipleAccounts": true], ".", false).hiddenAvatar)
@@ -159,4 +159,28 @@ test "a dismissed Wallet backdrop can select Chats but never repeats the current
     handle("backdropTab", args: ["chats"])
     expectEvent("selectTabKey", args: ["chats"])
     expect(group.selected == 0)
+}
+
+test "tab unread source prefers explicit zero global count over menu count, falls back when absent, and hides when both are missing" {
+    handle("layout", args: [400, 350, false, 4])
+    handle("tabs", args: [[
+        ["key": "zero", "title": "Zero", "lottie": "mainTab.lottie:chats", "globalCount": 0, "menuCount": 15],
+        ["key": "menu", "title": "Menu", "lottie": "mainTab.lottie:calls", "globalCount": nil, "menuCount": 1200],
+        ["key": "empty", "title": "Empty", "lottie": "mainTab.lottie:contacts", "globalCount": nil, "menuCount": nil],
+        ["key": "large", "title": "Large", "lottie": "mainTab.lottie:settings", "globalCount": 12500, "menuCount": 3]
+    ], 3, false, false, 2, ".", true])
+    expect(state("group").selected == 3)
+    expect(state("tabs")[0].globalBadge && state("tabs")[0].unreadCount == 0 && state("tabs")[0].badge == "")
+    expect(!element("tabs.badge.zero").visible)
+    expect(!state("tabs")[1].globalBadge && state("tabs")[1].unreadCount == 1200 && state("tabs")[1].badge == "99+")
+    expect(element("tabs.badge.menu").text == "99+" && element("tabs.item.menu").text == "99+")
+    expect(state("tabs")[1].badgeFill == "red" && state("tabs")[1].badgeInk == "white")
+    expect(!state("tabs")[2].globalBadge && state("tabs")[2].unreadCount == 0 && state("tabs")[2].badge == "")
+    expect(!element("tabs.badge.empty").visible)
+    expect(state("tabs")[3].globalBadge && state("tabs")[3].unreadCount == 12500 && state("tabs")[3].badge == "12.5K")
+    expect(element("tabs.badge.large").text == "12.5K" && element("tabs.item.large").text == "12.5K")
+    expect(state("tabs")[3].badgeFill == "chatBadge" && state("tabs")[3].badgeInk == "accentText")
+    handle("select", args: [1, 4, 3, true, "menu"])
+    expect(state("group").selected == 1)
+    expectEvent("selectTab", args: [1])
 }
