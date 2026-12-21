@@ -1164,7 +1164,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
 
     private func replyAction() -> Bool {
-        guard chatInteraction.presentation.canReplyInRestrictedMode, let message, ChatCompactVisibilityBadge.allowsReply(message, accountPeerId: context.peerId),
+        guard chatInteraction.presentation.canReplyInRestrictedMode, let message, ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
               chatInteraction.chatLocation.threadMsgId != message.id else { return false }
         chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
         return true
@@ -1876,7 +1876,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 
     override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
         guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
-        guard ChatCompactVisibilityBadge.allowsReply(message, accountPeerId: context.peerId) else { return [] }
+        guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId) else { return [] }
         guard chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return [] }
         return [NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply, handler: { [weak self] in
             self?.replyAction() ?? false

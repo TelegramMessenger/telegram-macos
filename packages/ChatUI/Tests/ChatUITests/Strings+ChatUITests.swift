@@ -9,6 +9,7 @@ enum L {
 
     enum voiceOver {
         static var chatMessage: String { Localization.translate(key: "VoiceOver.Chat.Message", hash: 0xd8f3d522fdb1224f) }
+        static var messageContextReply: String { Localization.translate(key: "VoiceOver.MessageContextReply", hash: 0xf5ade79e63ec4084) }
     }
 
     enum welcomeMessage {

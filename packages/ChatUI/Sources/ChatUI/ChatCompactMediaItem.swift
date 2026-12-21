@@ -832,7 +832,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         var actions = [NSAccessibilityCustomAction(name: L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
             self?.view?.accessibilityPerformShowMenu() ?? false
         }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatCompactVisibilityBadge.allowsReply(parent, accountPeerId: context.peerId) {
+        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
             actions.append(NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })
