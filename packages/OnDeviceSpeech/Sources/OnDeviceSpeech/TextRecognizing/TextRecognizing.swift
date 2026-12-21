@@ -81,9 +81,7 @@ public final class TextRecognizing {
             public var bottomLeft: CGPoint { TextRecognizing.point(_bottomLeft) }
             public var bottomRight: CGPoint { TextRecognizing.point(_bottomRight) }
             public var boundingBox: CGRect {
-                let point = CGPoint(x: _boundingBox.origin.x, y: _boundingBox.origin.y)
-                let size = CGSize(width: _boundingBox.size.width, height: _boundingBox.size.height)
-                return CGRect(origin: point, size: size)
+                CGRect(origin: TextRecognizing.point(_boundingBox.origin), size: CGSize(width: _boundingBox.size.width, height: _boundingBox.size.height))
             }
             public var rotationAngle: CGFloat {
                 let deltaX = topRight.x - topLeft.x
