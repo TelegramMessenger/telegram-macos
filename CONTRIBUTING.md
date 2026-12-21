@@ -66,7 +66,7 @@ Complete the [pull request template](.github/pull_request_template.md). Include 
 
 ## Leaderboard
 
-Every merged pull request earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. See [LEADERBOARD.md](LEADERBOARD.md).
+Every merged pull request earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. First place at the end of the season wins the collectible gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655). See [LEADERBOARD.md](LEADERBOARD.md).
 
 ## Keep the code shrinking
 
