@@ -3,3 +3,30 @@ test "picks one language or several exceptions" {
     expect(element("search").exists)
 }
 
+test "excluded languages cannot be picked or returned with a visible selection" {
+    scenario("excludedSelection")
+    expect(count(rows()) == 3 && rows()[0].code == "de" && rows()[0].check)
+    expect(!element("lang_en").exists && !element("lang_fr").exists && !element("lang_it").exists)
+    handle("open", args: ["lang_fr"])
+    expect(selected == ["de"])
+    tap("lang_es")
+    expect(selected == ["de", "es"] && element("done").exists)
+    expectCall("ui.done", count: 0)
+    tap("done")
+    expectCall("ui.done", args: [["de", "es"]], count: 1)
+}
+
+test "Arabic rows keep multiple selection open until Done" {
+    scenario("rtlMultiple")
+    expect(!element("lang_de").exists && count(rows()) == 3)
+    expect(element("lang_ar").text == "العربية")
+    expect(element("lang_en").text == "الإنجليزية")
+    expect(element("lang_fr").text == "الفرنسية")
+    expect(rows()[0].check && !rows()[1].check && rows()[2].check)
+    tap("lang_ar")
+    tap("lang_en")
+    expect(!rows()[0].check && rows()[1].check && rows()[2].check)
+    expectCall("ui.done", count: 0)
+    tap("done")
+    expectCall("ui.done", args: [["fr", "en"]], count: 1)
+}

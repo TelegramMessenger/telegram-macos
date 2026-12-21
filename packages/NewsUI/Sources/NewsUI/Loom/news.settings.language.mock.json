@@ -7,6 +7,22 @@
     ]}
   },
   "scenarios": {
+    "excludedSelection": {
+      "width": 280, "height": 420,
+      "state": {"multiple": true, "selected": ["de"], "excluded": ["en", "fr", "it"]}
+    },
+    "rtlMultiple": {
+      "width": 280, "height": 420,
+      "state": {"multiple": true, "selected": ["ar", "fr"], "excluded": ["de"]},
+      "libraries": {
+        "newsSettings.languages": {"value": [
+          {"code": "ar", "title": "العربية"},
+          {"code": "de", "title": "الألمانية"},
+          {"code": "en", "title": "الإنجليزية"},
+          {"code": "fr", "title": "الفرنسية"}
+        ]}
+      }
+    },
     "search": {"state": {"query": "ger"}},
     "code": {"state": {"query": "AR"}},
     "multiple": {"state": {"multiple": true, "selected": ["en", "fr"], "excluded": ["it"]}},
