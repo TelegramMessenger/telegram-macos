@@ -7,23 +7,19 @@ let package = Package(
     name: "ThemeSettings",
     platforms: [.macOS(.v10_13)],
     products: [
-        // Products define the executables and libraries a package produces, and make them visible to other packages.
         .library(
             name: "ThemeSettings",
             targets: ["ThemeSettings"]),
     ],
     dependencies: [
-        // Dependencies declare other packages that this package depends on.
-        // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "ColorPalette", path: "../ColorPalette"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
         .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
         .package(name: "InAppSettings", path: "../InAppSettings"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package. A target can define a module or a test suite.
-        // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "ThemeSettings",
             dependencies: [
@@ -35,7 +31,7 @@ let package = Package(
             ]),
         .testTarget(
             name: "ThemeSettingsTests",
-            dependencies: ["ThemeSettings"],
+            dependencies: ["ThemeSettings", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/ThemeSettingsTests",
             exclude: ["palette-coding-golden.json"]),
     ]

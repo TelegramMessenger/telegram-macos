@@ -1,5 +1,6 @@
 {
   "packages/ColorPalette:tests": "Drive the live palette with two injected accents and with none, instead of whatever accent the Mac has",
+  "packages/ThemeSettings:tests": "Pin the default blue accent for the stored-palette digests, instead of reading the accent of the Mac",
   "packages/PlatformMac:tests": "Compare the platform accent channels with the native system accent",
   "packages/PlatformMac:sources": "Owner 2026-12-19: liquid glass moves from LoomNative into the platform layer (codex-glass); LoomNative shrinks by the same amount",
   "packages/TelegramCoreBackend:sources": "Owner 2026-12-20: the shared engine API grows as per-screen libraries move into it",
