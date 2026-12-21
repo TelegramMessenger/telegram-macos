@@ -12,6 +12,21 @@ test "a missing URL requests the clipboard and an empty label shakes" {
     expectCall("ui.done", count: 0)
 }
 
+test "Tab cycles between the label and URL without editing or submitting" {
+    set(text: "Label", url: "https://example.com/")
+    handle("fieldKey", args: ["tab", "text", false])
+    expectCall("ui.focus", args: ["url", true])
+    handle("fieldKey", args: ["tab", "url", false])
+    expectCall("ui.focus", args: ["text", true])
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(element("text").text == "Label")
+    expect(element("url").text == "https://example.com/")
+    handle("fieldKey", args: ["return", "url", true])
+    handle("fieldKey", args: ["escape", "text", false])
+    expectCall("ui.pass", count: 2)
+}
+
 test "a valid clipboard link is displayed and returned" {
     scenario("clipboard")
     handle("appear")
