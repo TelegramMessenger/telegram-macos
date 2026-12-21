@@ -17,10 +17,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
         view.updateNow()
         let host = try XCTUnwrap(view.hostedGlassView(id: "button") as? MacGlassSurface)
-        XCTAssertTrue(host.superview === view)
-        XCTAssertEqual(host.subviews, [try XCTUnwrap(host.effectView)])
-        XCTAssertEqual(host.effectView.frame, host.bounds)
-        XCTAssertNil(host.hitTest(.zero))
+        XCTAssertTrue(host.superview === view); XCTAssertEqual(host.subviews, [try XCTUnwrap(host.effectView)]); XCTAssertEqual(host.effectView.frame, host.bounds); XCTAssertNil(host.hitTest(.zero))
         for hidden in [true, false] { host.isHidden = hidden; XCTAssertEqual(host.effectView.isHidden, hidden) }
         background = .black; appearance = NSAppearance(named: .darkAqua)!; isDark = true
         view.replaceTheme(.dark)
@@ -85,34 +82,37 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     }
     func testScreensAndAccessibilityMirrorAppKit() {
         let platform = MacPlatform(), screens = platform.screens, accessibility = platform.accessibility
-        XCTAssertEqual(screens.all.map { $0.frame }, NSScreen.screens.map { $0.frame })
-        XCTAssertEqual(screens.main?.backingScaleFactor, NSScreen.main?.backingScaleFactor)
-        XCTAssertEqual(screens.main?.visibleFrame, NSScreen.main?.visibleFrame)
+        XCTAssertEqual(screens.all.map { $0.frame }, NSScreen.screens.map { $0.frame }); XCTAssertEqual(screens.main?.backingScaleFactor, NSScreen.main?.backingScaleFactor); XCTAssertEqual(screens.main?.visibleFrame, NSScreen.main?.visibleFrame)
         XCTAssertEqual(accessibility.reduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         XCTAssertEqual(accessibility.reduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
         XCTAssertEqual(accessibility.voiceOverEnabled, NSWorkspace.shared.isVoiceOverEnabled)
     }
     func testApplicationAndWorkspaceNotificationsKeepTheirIdentities() {
         let app = MacApplication()
-        XCTAssertEqual(app.notification(.didHide), NSApplication.didHideNotification)
-        XCTAssertEqual(app.notification(.willTerminate), NSApplication.willTerminateNotification)
+        XCTAssertEqual(app.notification(.didHide), NSApplication.didHideNotification); XCTAssertEqual(app.notification(.willTerminate), NSApplication.willTerminateNotification)
         XCTAssertEqual(Set(PlatformApplicationEvent.allCases.map(app.notification)).count, PlatformApplicationEvent.allCases.count)
-        XCTAssertEqual(MacWorkspace.name(of: .didWake), NSWorkspace.didWakeNotification)
-        XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
+        XCTAssertEqual(MacWorkspace.name(of: .didWake), NSWorkspace.didWakeNotification); XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
         XCTAssertEqual(Set(PlatformWorkspaceEvent.allCases.map(MacWorkspace.name)).count, PlatformWorkspaceEvent.allCases.count)
     }
     func testModifierAndPasteboardRawValuesMatchAppKit() {
         let flags: [PlatformModifierFlags] = [.command, .option, .shift, .control, .function]
         let native: [NSEvent.ModifierFlags] = [.command, .option, .shift, .control, .function]
-        XCTAssertEqual(flags.map(\.rawValue), native.map(\.rawValue))
-        let types: [PlatformPasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .url, .rtfd]
+        XCTAssertEqual(flags.map(\.rawValue), native.map(\.rawValue)); let types: [PlatformPasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .url, .rtfd]
         let nativeTypes: [NSPasteboard.PasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .URL, .rtfd]
         XCTAssertEqual(types.map(\.rawValue), nativeTypes.map(\.rawValue))
     }
     func testNotificationsKeepTheStringKeyedUserInfoAndConvertPhotos() {
         let delivered = MacNotifications.described("reply-1", ["accountId": Int64(7), "timestamp": Int32(9), 1: "dropped"])
-        XCTAssertEqual([delivered.identifier, MacNotifications.described(nil, nil).identifier], ["reply-1", ""])
-        XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)
+        XCTAssertEqual([delivered.identifier, MacNotifications.described(nil, nil).identifier], ["reply-1", ""]); XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)
         XCTAssertEqual(MacWorkspace().iconImage(forFileExtension: "txt", pixelSize: CGSize(width: 60, height: 60)).flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))?.size, NSSize(width: 50, height: 50))
+    }
+    func testSharedPanelOptionsApplyToOpenAndSaveWithoutPresenting() {
+        let directory = URL(fileURLWithPath: "/tmp", isDirectory: true)
+        let open = NSOpenPanel(); open.canChooseFiles = false; open.canChooseDirectories = true; open.allowsMultipleSelection = true
+        MacFilePanels.configure(open, directoryURL: directory, message: "Open", prompt: "Choose", appearanceName: NSAppearance.Name.aqua.rawValue)
+        XCTAssertEqual(open.directoryURL, directory); XCTAssertEqual(open.message, "Open"); XCTAssertEqual(open.prompt, "Choose"); XCTAssertEqual(open.appearance?.name, .aqua); XCTAssertFalse(open.canChooseFiles); XCTAssertTrue(open.canChooseDirectories); XCTAssertTrue(open.allowsMultipleSelection)
+        let save = NSSavePanel(); save.nameFieldStringValue = "note.txt"; save.message = "kept"
+        MacFilePanels.configure(save, directoryURL: nil, message: nil, prompt: nil, appearanceName: "not-an-appearance")
+        XCTAssertEqual(save.nameFieldStringValue, "note.txt"); XCTAssertEqual(save.message, "kept"); XCTAssertEqual(save.prompt, "Save"); XCTAssertNil(save.appearance)
     }
 }
