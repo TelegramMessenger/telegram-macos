@@ -1,0 +1,44 @@
+# Leaderboard
+
+Points reward how hard a task is and how good the work is, not how many lines it changes. Pull requests count in all three repositories: [telegram-macos](https://github.com/TelegramMessenger/telegram-macos/pulls) (branch `loom`), the [Loom](https://github.com/TelegramMessenger/Loom/pulls) engine (branch `main`) and our [GPUI](https://github.com/TelegramMessenger/gpui/pulls) fork (branch `telegram`). Engine and GPUI optimisations are rated by their measured effect.
+
+## 🏆 Prize
+
+At the end of the season:
+
+- **1st place** wins the collectible Telegram gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655).
+- **2nd to 5th place** each win a collectible **Bling Binky** gift.
+
+Maintainers announce the end of the season here and in the repository.
+
+## How points work
+
+A maintainer or the review bot rates every merged pull request:
+
+| Difficulty | Points | Typical task |
+|---|---:|---|
+| easy | 10 | a focused test, a small helper, a dead-code removal |
+| medium | 25 | moving screen logic into Loom, a portable model with tests |
+| hard | 50 | an engine or platform feature, a tricky migration, a measured Loom or GPUI speed-up |
+| expert | 100 | architecture-level work: a backend, a renderer path, a new platform |
+
+| Quality | Multiplier | Means |
+|---|---:|---|
+| excellent | ×1.5 | right the first time: builds, tests, follows AGENTS.md, deletes what it replaces |
+| good | ×1.0 | merged after small fixes |
+| fair | ×0.7 | needed several rounds |
+
+Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
+
+| # | Contributor | Points | Title | Merged PRs | Hard or expert |
+|---:|---|---:|---|---:|---:|
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 480 | Core | 12 | 1 |
+| 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 308 | Core | 9 | 1 |
+| 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 197 | Regular | 7 | 0 |
+| 4 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
+| 5 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
+| 6 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
+| 7 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
+| 8 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
+| 9 | [@c1osed1](https://github.com/c1osed1) | 35 | Newcomer | 2 | 0 |
+| 10 | [@vitalikgpt](https://github.com/vitalikgpt) | 25 | Newcomer | 1 | 0 |

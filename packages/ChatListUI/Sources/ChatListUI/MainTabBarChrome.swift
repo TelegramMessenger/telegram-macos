@@ -322,12 +322,8 @@ final class MainTabBarModel {
             fields["iconWidth"] = .double(Double(size.width))
             fields["iconHeight"] = .double(Double(size.height))
         }
-        if let unread = tab.unreadCount {
-            fields["unreadCount"] = .int(Int(unread))
-        } else {
-            fields["unreadCount"] = .int(menus?.badgeCounts[ObjectIdentifier(tab.controller)] ?? 0)
-        }
-        fields["globalBadge"] = .bool(tab.unreadCount != nil)
+        fields["globalCount"] = tab.unreadCount.map { .int(Int($0)) } ?? .null
+        fields["menuCount"] = menus?.badgeCounts[ObjectIdentifier(tab.controller)].map(Value.int) ?? .null
         return .record(fields)
     }
 

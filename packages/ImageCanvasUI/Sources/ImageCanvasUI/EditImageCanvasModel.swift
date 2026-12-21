@@ -1,3 +1,4 @@
+import CanvasMetrics
 import Cocoa
 import TelegramCore
 
@@ -120,32 +121,15 @@ enum EditImageCanvasToolSettings {
 
 enum EditImageCanvasMetrics {
     static func strokeWidth(tool: EditImageCanvasTool, size: CGFloat, canvasSize: CGSize) -> CGFloat {
-        let longSide = max(canvasSize.width, canvasSize.height)
-        switch tool {
-        case .marker:
-            let minWidth = max(10.0, longSide * 0.01)
-            let maxWidth = max(20.0, longSide * 0.09)
-            return minWidth + (maxWidth - minWidth) * size
-        default:
-            let minWidth = max(1.0, longSide * 0.002)
-            let maxWidth = max(10.0, longSide * 0.07)
-            return minWidth + (maxWidth - minWidth) * size
-        }
+        CanvasMetrics.strokeWidth(tool == .marker ? .marker : .pen, normalized: size, width: canvasSize.width, height: canvasSize.height)
     }
 
     static func entityLineWidth(_ value: CGFloat, referenceSize: CGSize) -> CGFloat {
-        let longSide = max(referenceSize.width, referenceSize.height)
-        let minWidth = max(10.0, longSide * 0.01)
-        let maxWidth = shapeMaxLineWidth(referenceSize: referenceSize)
-        return minWidth + (maxWidth - minWidth) * value
-    }
-
-    static func shapeMaxLineWidth(referenceSize: CGSize) -> CGFloat {
-        return max(10.0, max(referenceSize.width, referenceSize.height) * 0.05)
+        CanvasMetrics.entityLineWidth(normalized: value, width: referenceSize.width, height: referenceSize.height)
     }
 
     static func unit(_ referenceSize: CGSize) -> CGFloat {
-        return max(referenceSize.width, referenceSize.height) / 1920.0
+        CanvasMetrics.unit(width: referenceSize.width, height: referenceSize.height)
     }
 }
 

@@ -15,20 +15,20 @@ final class SettingsSearchKeyboard: NSObject {
                   window?.firstResponder === input else { return nil }
             return input
         }
-        window.set(escape: { _ in
-            guard activeInput() != nil else { return .rejected }
-            dismiss()
-            return .invoked
-        }, with: self, priority: .modal)
-        let routeArrow: (NSEvent) -> KeyHandlerResult = { _ in activeInput() == nil ? .rejected : .invokeNext }
-        window.set(handler: routeArrow, with: self, for: .LeftArrow, priority: .modal)
-        window.set(handler: routeArrow, with: self, for: .RightArrow, priority: .modal)
+        for key in SettingsSearchKeyRoute.keys {
+            window.set(handler: { _ in
+                switch SettingsSearchKeyRoute(key, isFocused: activeInput() != nil) {
+                case .dismiss: dismiss(); return .invoked
+                case .editor: return .invokeNext
+                case .rejected: return .rejected
+                }
+            }, with: self, for: key, priority: .modal)
+        }
         window.set(responder: activeInput, with: self, priority: .modal)
     }
 
     func deactivate() {
         window?.removeAllHandlers(for: self)
-        window?.removeObserver(for: self)
         window = nil
         input = nil
     }

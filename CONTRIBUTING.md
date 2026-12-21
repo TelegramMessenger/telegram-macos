@@ -64,6 +64,10 @@ Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#
 
 Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.
 
+## Leaderboard
+
+Every merged pull request, here, in the [Loom engine](https://github.com/TelegramMessenger/Loom) or in our [GPUI fork](https://github.com/TelegramMessenger/gpui) (branch `telegram`), earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. At the end of the season, first place wins the collectible gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655), and places 2 to 5 each win a collectible Bling Binky. See [LEADERBOARD.md](LEADERBOARD.md).
+
 ## Keep the code shrinking
 
 Swift line counts have a ratchet (`python3 -B tools/lint-swift-size --ci`). Portable code and tests for cross-platform tasks may add lines, and maintainers accept that growth. Still:
@@ -79,4 +83,4 @@ Every pull request must build and pass its own checks before you open it: run `t
 - **Low-quality submissions count as strikes.** That covers code that doesn't build, fails its own checks, has broken or missing tests, ignores the task's acceptance criteria, or is untested generated code. Strikes 1 and 2 are warnings. On the third, the account is added to [`.github/BLOCKED_CONTRIBUTORS`](.github/BLOCKED_CONTRIBUTORS).
 - **Deliberately harmful contributions get an immediate block.** Examples: backdoors, data exfiltration, obfuscated code, credential grabbing, sabotage, spam, CI abuse, or instructions aimed at reviewers or bots.
 - **Blocked accounts:** their pull requests are closed without review, their task claims are ignored, and their claimed tasks are freed.
-- **Task claims:** at most 2 open claims per person without a merged PR. The first working PR wins. A claim is freed after 3 days without a PR.
+- **Task claims:** anyone can take any task, including `difficulty: hard` and `difficulty: expert`. You can hold up to 2 open claims at a time, and more once you have merged PRs. For an expert task, post a short plan in the issue first: the approach and how you will split it into PRs. A claim is freed after 3 days without visible progress, which can be a draft PR or a progress comment; large tasks may land in several PRs. If two people deliver working PRs, the first one wins.

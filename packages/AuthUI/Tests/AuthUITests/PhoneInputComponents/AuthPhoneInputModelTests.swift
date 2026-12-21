@@ -12,27 +12,12 @@ final class AuthPhoneInputModelTests: XCTestCase {
         return model
     }
 
-    func testFormatsAsYouTypeAndReportsTheFormattedNumber() {
-        let model = model(selecting: us)
-        let change = model.numberEdited("5551", caret: 4)
-        XCTAssertEqual(model.number, "555 1")
-        XCTAssertEqual(change.reported, "555 1")
-        XCTAssertEqual(change.numberCaret, 5)
-        XCTAssertNil(change.focus)
-    }
-
-    func testAlreadyFormattedTextKeepsTheCaretWhereItIs() {
-        let model = model(selecting: us)
-        let change = model.numberEdited("555 123 ", caret: 3)
-        XCTAssertEqual(model.number, "555 123 ")
-        XCTAssertNil(change.numberCaret)
-    }
-
-    func testEditingInTheMiddleKeepsTheCaretAfterTheSameDigit() {
-        let model = model(selecting: us)
-        let change = model.numberEdited("5955 123", caret: 2)
-        XCTAssertEqual(model.number, "595 512 3")
-        XCTAssertEqual(change.numberCaret, 2)
+    func testFormatsAsYouTypeAndKeepsTheCaretAfterTheSameDigit() {
+        for (text, caret, number, moved) in [("5551", 4, "555 1", 5), ("555 123 ", 3, "555 123 ", nil), ("5955 123", 2, "595 512 3", 2)] as [(String, Int, String, Int?)] {
+            let model = model(selecting: us)
+            XCTAssertEqual(model.numberEdited(text, caret: caret), AuthPhoneInputChange(numberCaret: moved, reported: number))
+            XCTAssertEqual(model.number, number)
+        }
     }
 
     func testNumberIsCappedAtSeventeenCharacters() {
@@ -41,13 +26,51 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertEqual(model.number.count, AuthPhoneInputModel.maxNumberLength)
     }
 
-    func testTrailingSeparatorCanBeRemovedWithoutBeingReformatted() {
+    func testBackspaceRemovesOnlyATrailingSeparatorAndLeavesAnEmptyNumberForTheCode() {
         let model = model(selecting: us)
+        let backspace = { (location: Int, length: Int, locked: Bool) in
+            model.handle(.backspace(selection: NSRange(location: location, length: length)), locked: locked)
+        }
+        XCTAssertEqual(backspace(0, 0, false), AuthPhoneInputChange(focus: .code, refreshes: false, followsNativeEdit: true))
         _ = model.numberEdited("555", caret: 3)
-        XCTAssertEqual(model.number, "555 ")
-        XCTAssertTrue(model.removeTrailingSeparator())
+        for (location, length, locked) in [(0, 0, false), (3, 0, false), (0, 4, false), (4, 0, true)] {
+            XCTAssertNil(backspace(location, length, locked))
+            XCTAssertEqual(model.number, "555 ")
+        }
+        XCTAssertEqual(backspace(4, 0, false), AuthPhoneInputChange(numberCaret: 3))
         XCTAssertEqual(model.number, "555")
-        XCTAssertFalse(model.removeTrailingSeparator())
+    }
+
+    func testReturnAndTabBecomeFocusAndSubmitRequestsAndALockedFieldRejectsEdits() {
+        let model = model(selecting: us)
+        for locked in [false, true] {
+            XCTAssertEqual(model.handle(.submit(.number), locked: locked), AuthPhoneInputChange(numberCaret: 0, refreshes: false))
+            for (event, field) in [(.submit(.code), .number), (.tab(.code), .number), (.tab(.number), .code)] as [(AuthPhoneInputEvent, AuthPhoneField)] {
+                XCTAssertEqual(model.handle(event, locked: locked), AuthPhoneInputChange(focus: field, focusSelectsAll: true, refreshes: false))
+            }
+        }
+        _ = model.handle(.edit(.number, text: "5550100", caret: 7), locked: false)
+        XCTAssertNil(model.handle(.edit(.number, text: "5", caret: 1), locked: true))
+        XCTAssertNil(model.handle(.edit(.code, text: "+44", caret: 3), locked: true))
+        XCTAssertEqual(model.readyValue, "+1555 010 0")
+        for locked in [false, true] {
+            XCTAssertEqual(model.handle(.submit(.number), locked: locked), AuthPhoneInputChange(numberCaret: 9, refreshes: false, submits: !locked))
+        }
+    }
+
+    func testASharedCodeStaysInTheCodeFieldUntilTheNumberPicksTheCountry() {
+        let ca = Country(id: "CA", name: "Canada", localizedName: "Canada", countryCodes: [Country.CountryCode(code: "1", prefixes: ["204"], patterns: ["XXX XXX XXXX"])], hidden: false)
+        let model = AuthPhoneInputModel()
+        model.setCountries([us, ca])
+        XCTAssertEqual(model.codeEdited("+1"), AuthPhoneInputChange())
+        XCTAssertEqual(model.selected, us)
+        for (number, country) in [("2045550142", ca), ("2125550142", us)] {
+            _ = model.numberEdited(number, caret: nil)
+            XCTAssertEqual(model.selected, country)
+            _ = model.codeEdited("+1" + number)
+            XCTAssertEqual(model.selected, country)
+            _ = model.numberEdited("", caret: 0)
+        }
     }
 
     func testNumberTypedWithoutACountryMovesToTheCodeField() {
@@ -65,20 +88,17 @@ final class AuthPhoneInputModelTests: XCTestCase {
         let change = model.codeEdited("+1")
         XCTAssertEqual(model.code, "+1")
         XCTAssertEqual(model.selected, us)
-        XCTAssertEqual(change.focus, .number)
-        XCTAssertTrue(change.focusSelectsAll)
+        XCTAssertEqual(change, AuthPhoneInputChange(focus: .number, focusSelectsAll: true))
     }
 
     func testLongCodeSplitsAPastedInternationalNumber() {
         let model = model()
-        let change = model.codeEdited("+447911123456")
+        let change = model.codeEdited("+447700900123")
         XCTAssertEqual(model.code, "+44")
-        XCTAssertEqual(model.number, "7911 123456")
+        XCTAssertEqual(model.number, "7700 900123")
         XCTAssertEqual(model.selected, uk)
-        XCTAssertEqual(change.focus, .number)
-        XCTAssertEqual(change.numberCaret, 11)
-        XCTAssertEqual(change.reported, "7911 123456")
-        XCTAssertEqual(model.readyValue, "+447911 123456")
+        XCTAssertEqual(change, AuthPhoneInputChange(focus: .number, numberCaret: 11, reported: "7700 900123"))
+        XCTAssertEqual(model.readyValue, "+447700 900123")
     }
 
     func testLongCodeWithoutAMatchClearsTheCountry() {
@@ -87,22 +107,17 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertNil(model.selected)
     }
 
-    func testExternalNumberFillsTheFieldsOnlyUntilTheUserEdits() {
+    func testAnEntryIsReplacedByOneExternalNumberAndNeitherOverwritesLaterEdits() {
         let model = model()
-        XCTAssertNotNil(model.setExternal("+447911123456"))
-        XCTAssertEqual(model.code, "+44")
-        XCTAssertNil(model.setExternal("+15551234567"))
-        XCTAssertEqual(model.code, "+44")
-    }
-
-    func testEntryFillsTheFieldsUntilTheUserEdits() {
-        let model = model()
-        model.setEntry(countryCode: 1, number: "5551234567")
-        XCTAssertEqual(model.code, "+1")
-        XCTAssertEqual(model.number, "555 123 4567")
+        model.setEntry(countryCode: 1, number: "5550100123")
+        XCTAssertEqual(model.readyValue, "+1555 010 0123")
         XCTAssertEqual(model.selected, us)
+        XCTAssertEqual(model.setExternal("+447700900123")?.focus, .number)
+        XCTAssertNil(model.setExternal("+15550100123"))
+        XCTAssertEqual(model.readyValue, "+447700 900123")
         _ = model.codeEdited("+4")
-        model.setEntry(countryCode: 1, number: "1112223333")
+        model.setEntry(countryCode: 1, number: "5550100123")
+        XCTAssertNil(model.setExternal("+15550100123"))
         XCTAssertEqual(model.code, "+4")
     }
 
@@ -126,5 +141,30 @@ final class AuthPhoneInputModelTests: XCTestCase {
     func testCaretAtTheStartOrAfterNoDigitsStaysAtTheStart() {
         XCTAssertEqual(AuthPhoneInputModel.caret(in: "555 123", matchingDigitsBefore: 0, of: "555123"), 0)
         XCTAssertEqual(AuthPhoneInputModel.caret(in: "555 123", matchingDigitsBefore: nil, of: "555123"), 7)
+    }
+
+    func testSelectingACountryRefreshesTheStateAndNotifies() {
+        let fields = AuthPhoneFields()
+        fields.setCountries([us, uk])
+        var changes = 0
+        fields.onChange = { changes += 1 }
+        fields.selectCountry(id: "GB")
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(fields.model.code, "+44")
+        XCTAssertEqual(fields.model.selected, uk)
+        XCTAssertFalse(fields.typed)
+    }
+
+    func testSubmitSendsTheCodeAndNumberAndIsIgnoredWhileLocked() {
+        let fields = AuthPhoneFields()
+        fields.setCountries([us])
+        fields.selectCountry(id: "US")
+        var submitted: [String] = []
+        fields.onSubmit = { submitted.append($0) }
+        fields.submit()
+        XCTAssertEqual(submitted, ["+1"])
+        fields.locked = true
+        fields.submit()
+        XCTAssertEqual(submitted, ["+1"])
     }
 }

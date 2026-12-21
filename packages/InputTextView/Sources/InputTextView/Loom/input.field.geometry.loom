@@ -3,9 +3,7 @@ meta sensitive = true
 state geometry = []
 state height = 0
 state editing = []
-state acceptsEdit = false
-state moveCaretToEnd = false
-state shakeAtLimit = false
+state resolution = []
 
 let maximumNativeLimit = 2147483647
 
@@ -15,11 +13,13 @@ on configureEditing(secure, prefixLength, limit) {
     editing = ["prefixLength": visiblePrefixLength, "showsPlaceholder": visiblePrefixLength == 0, "characterLimit": characterLimit]
 }
 
-on checkPrefixEdit(mutationAllowed, prefixMatches) { acceptsEdit = mutationAllowed && prefixMatches }
-
-on routePrefixCaret(location, prefixLength, markedText) { moveCaretToEnd = location < prefixLength && !markedText }
-
-on limitFeedback(selectionEnd, textLength) { shakeAtLimit = selectionEnd == textLength }
+on resolveEdit(edit, prefixLength) {
+    resolution = [
+        "acceptsText": edit.allowed && edit.keepsPrefix,
+        "caret": edit.start < prefixLength && !edit.composing ? edit.textLength : nil,
+        "shakes": edit.end == edit.textLength
+    ]
+}
 
 on frame(x, y, width, height, secure) {
     geometry = secure

@@ -1,31 +1,6 @@
 import Cocoa
 import InAppSettings
 
-public enum InstantPageFontStyle {
-    case sans
-    case serif
-}
-
-public struct InstantPageFont {
-    public enum Weight {
-        case regular
-        case medium
-        case semibold
-    }
-
-    public let style: InstantPageFontStyle
-    public let size: CGFloat
-    public let lineSpacingFactor: CGFloat
-    public let weight: Weight
-
-    public init(style: InstantPageFontStyle, size: CGFloat, lineSpacingFactor: CGFloat, weight: Weight = .regular) {
-        self.style = style
-        self.size = size
-        self.lineSpacingFactor = lineSpacingFactor
-        self.weight = weight
-    }
-}
-
 public struct InstantPageTextAttributes {
     public let font: InstantPageFont
     public let color: NSColor

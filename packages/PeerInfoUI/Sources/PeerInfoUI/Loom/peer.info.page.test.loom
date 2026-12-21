@@ -1300,14 +1300,26 @@ test "Colored profile collapsed navigation bar continues the exact profile cover
     set(profileBackdrop: ["colors": ["#b68438ff", "#8b5e22ff", "#654016ff"], "x": 10, "y": 14, "w": 420, "h": 360,
             "viewportW": 400, "viewportH": 800, "pattern": false, "hasPatternLayer": false, "nativeLighting": false],
         navigationBackdrop: ["x": 0, "y": 6, "w": 400, "h": 88, "bar": 62],
-        navigationEdge: ["background": "#8b5e22ff", "alpha": 0.46, "fade": 72, "captureEdge": 62, "radius": 4],
+        navigationEdge: ["alpha": 0.46, "fade": 72, "capture": [0, 0, 400, 62], "captureEdge": 62, "radius": 4],
+        navigationBackground: "#8b5e22ff",
         navigationShade: ["alpha": 1, "animated": false])
+    expect(call("navigationFade", []).fill == "#8b5e22ff")
+    expect(call("navigationFade", []).capture == 62 && call("navigationFade", []).captureEdge == 62)
+    expect(call("navigationFade", []).alpha == 0.46 && call("navigationFade", []).opacity == 1)
     expect(call("navigationFade", []).cover.colors == ["#b68438ff", "#8b5e22ff", "#654016ff"])
     expect(call("navigationFade", []).cover.w == 420 && call("navigationFade", []).cover.h == 437)
     expect(call("navigationFade", []).cover.offsetX == -10 && call("navigationFade", []).cover.offsetY == -20)
     expect(element("peerHeader:navigationBackdrop").frame.height == 88)
-    set(profileBackdrop: nil)
-    expect(call("navigationFade", []).cover == nil)
+    set(navigationBackground: "#223344ff")
+    expect(call("navigationFade", []).fill == "#223344ff")
+    set(navigationEdge: ["color": "#ff0000ff", "alpha": 0.5, "fade": 72, "capture": [0, 0, 400, 64], "captureEdge": 64, "radius": 4])
+    expect(call("navigationFade", []).fill == "#ff0000ff" && call("navigationFade", []).capture == 64 && call("navigationFade", []).alpha == 0.5)
+    set(navigationEdge: nil)
+    expect(call("navigationFade", []) == nil)
+    set(navigationEdge: ["alpha": 0.46, "fade": 72, "captureEdge": 62, "radius": 4], navigationBackdrop: nil)
+    expect(call("navigationFade", []) == nil)
+    set(navigationBackdrop: ["x": 0, "y": 6, "w": 400, "h": 88, "bar": 62], profileBackdrop: nil)
+    expect(call("navigationFade", []).cover == nil && call("navigationFade", []).fill == "#223344ff")
 }
 
 test "Profile title and status glide smoothly together from center to left using transforms without per-frame font resizing" {

@@ -76,45 +76,16 @@ public final class AuthPhoneFields {
         }
     }
 
-    fileprivate func control(_ field: AuthPhoneField) -> AuthPhoneFieldLoomControl? {
-        field == .code ? codeControl : numberControl
-    }
-
-    fileprivate func codeEdited(_ text: String) {
-        apply(model.codeEdited(text))
-    }
-
-    fileprivate func numberEdited(_ text: String, caret: Int?) {
-        apply(model.numberEdited(text, caret: caret))
-    }
-
-    fileprivate func returnPressed(in field: AuthPhoneField) {
-        switch field {
-        case .code:
-            focus(.number, selectsAll: true)
-        case .number:
-            if !model.number.isEmpty {
-                submit()
-            }
-            numberControl?.setCaret(nil)
+    fileprivate func handle(_ event: AuthPhoneInputEvent) -> Bool {
+        let change = model.handle(event, locked: locked)
+        guard change?.followsNativeEdit == true else {
+            apply(change)
+            return change != nil
         }
-    }
-
-    fileprivate func backspace(selection: NSRange) -> Bool {
-        if model.number.isEmpty {
-            DispatchQueue.main.async { [weak self] in
-                self?.focus(.code, selectsAll: false)
-            }
-            return false
+        DispatchQueue.main.async { [weak self] in
+            self?.apply(change)
         }
-        guard selection.length == 0, selection.location == (model.number as NSString).length, model.removeTrailingSeparator() else { return false }
-        refresh()
-        numberControl?.setCaret(nil)
-        return true
-    }
-
-    fileprivate func focus(_ field: AuthPhoneField, selectsAll: Bool) {
-        control(field)?.focus(selectsAll: selectsAll)
+        return false
     }
 
     private func apply(_ change: AuthPhoneInputChange?) {
@@ -122,9 +93,14 @@ public final class AuthPhoneFields {
         if let reported = change.reported {
             typed = !reported.isEmpty
         }
-        refresh()
+        if change.refreshes {
+            refresh()
+        }
+        if change.submits {
+            submit()
+        }
         if let focus = change.focus {
-            self.focus(focus, selectsAll: change.focusSelectsAll)
+            (focus == .code ? codeControl : numberControl)?.focus(selectsAll: change.focusSelectsAll)
         }
         if let caret = change.numberCaret {
             numberControl?.setCaret(caret)
@@ -258,16 +234,8 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
 
     public func controlTextDidChange(_ notification: Notification) {
         guard !applying, let input = notification.object as? NSTextField, input === field else { return }
-        guard !fields.locked else {
+        if !fields.handle(.edit(role, text: field.stringValue, caret: field.currentEditor()?.selectedRange.location)) {
             sync()
-            return
-        }
-        let text = field.stringValue
-        switch role {
-        case .code:
-            fields.codeEdited(text)
-        case .number:
-            fields.numberEdited(text, caret: field.currentEditor()?.selectedRange.location)
         }
     }
 
@@ -278,14 +246,11 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         switch command {
         case #selector(NSResponder.insertNewline(_:)):
-            fields.returnPressed(in: role)
-            return true
+            return fields.handle(.submit(role))
         case #selector(NSResponder.deleteBackward(_:)):
-            guard role == .number else { return false }
-            return fields.backspace(selection: textView.selectedRange)
+            return role == .number && fields.handle(.backspace(selection: textView.selectedRange))
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-            fields.focus(role == .code ? .number : .code, selectsAll: true)
-            return true
+            return fields.handle(.tab(role))
         default:
             return false
         }
