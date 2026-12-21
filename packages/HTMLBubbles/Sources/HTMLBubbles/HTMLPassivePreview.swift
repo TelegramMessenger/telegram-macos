@@ -20,6 +20,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
     private var rendererKey = ""
     private var measurementsObserver: Int?
     private var windowObservers: [NSObjectProtocol] = []
+    private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.state.twidgetNeedsUpdate() }
 
     public var view: LoomView { screen.view }
     public var onContentSizeChanged: ((CGSize) -> Void)?
@@ -76,7 +77,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
     }
 
     public var isHTMLBubbleVisible: Bool {
-        guard let window = view.window, window.occlusionState.contains(.visible) else { return false }
+        guard let window = view.window, Platform.current.application.windowState(window).isVisible else { return false }
         if let clip = view.enclosingScrollView?.contentView {
             return view.bounds.intersects(view.convert(clip.bounds, from: clip))
         }
@@ -132,11 +133,12 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
 
     private func observeWindow(_ window: NSWindow?) {
         clearWindowObservers()
+        windowWatch.watch(nil)
         if let window {
+            windowWatch.watch(window)
             let notifications = NotificationCenter.default
             let visibilityChanged: @Sendable (Notification) -> Void = { [weak self] _ in self?.state.twidgetNeedsUpdate() }
             windowObservers = [
-                notifications.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: nil, using: visibilityChanged),
                 notifications.addObserver(forName: TwidgetRemoteRendering.serviceStateChanged, object: nil, queue: nil) { [weak self] _ in
                     self?.refreshRenderer()
                 }

@@ -10,6 +10,8 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -47,6 +49,8 @@ let package = Package(
             name: "InstantPageUITests",
             dependencies: [
                 "InstantPageUI",
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
@@ -54,6 +58,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "TelegramMedia", package: "TelegramMedia"),
             ],
             path: "Tests/InstantPageUITests"),
     ]
