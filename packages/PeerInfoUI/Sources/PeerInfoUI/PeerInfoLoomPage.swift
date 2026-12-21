@@ -54,9 +54,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     let giftOrbitPlanes = ProfileGiftOrbitPlanes()
     private(set) var headerBinding: PeerInfoHeaderBindingHost?
     private var giftOrbitShown: Value = .bool(false)
-    private var headerCover: Value = .null
-    private var headerNavigationCover: Value = .null
-    private var headerNavigationEdge: Value = .null, headerNavigationShade: Value = .null
+    private var headerCover: Value = .null, headerNavigationCover: Value = .null
+    private var headerNavigationEdge: Value = .null, headerNavigationBackground: Value = .null, headerNavigationShade: Value = .null
     private var coverPattern: PeerInfoHeaderBlockLayer?
     private weak var fadingProfilePattern: CALayer?
     private var headerUpload: (image: CGImage, key: String)?
@@ -164,7 +163,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                                                    "inlineHeaderIdentity": inlineHeaderIdentityRow, "pinnedHeaderIdentity": pendingPinnedHeaderIdentity,
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
                                                    "giftOrbit": giftOrbitShown, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
-                                                   "navigationEdge": headerNavigationEdge, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
+                                                   "navigationEdge": headerNavigationEdge, "navigationBackground": headerNavigationBackground, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
                                             layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
             return
@@ -349,8 +348,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func setNavigationCover(_ value: Value, edge: LoomRecord? = nil, background: Value = .null) {
-        publishState("navigationBackdrop", value, retaining: \.headerNavigationCover)
-        publishState("navigationEdge", edge.map { .record($0.merging(["background": background])) } ?? .null, retaining: \.headerNavigationEdge)
+        publishState("navigationBackdrop", value, retaining: \.headerNavigationCover); publishState("navigationBackground", background, retaining: \.headerNavigationBackground)
+        publishState("navigationEdge", edge.map(Value.record) ?? .null, retaining: \.headerNavigationEdge)
     }
 
     func setNavigationShade(_ value: Value) { publishState("navigationShade", value, retaining: \.headerNavigationShade) }
