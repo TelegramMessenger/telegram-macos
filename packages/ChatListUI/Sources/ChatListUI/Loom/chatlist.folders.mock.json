@@ -23,6 +23,30 @@
     ]
   },
   "scenarios": {
+    "longFolderBadge": {
+      "width": 280,
+      "state": {
+        "selected": 1, "revealTab": "folder.center.21",
+        "tabs": [
+          {"id": "0", "title": "All Chats", "spans": [{"text": "All Chats"}], "titleWidth": 56, "titleHeight": 16, "matchesSelection": false, "isAgents": false},
+          {"id": "21", "title": "Project discussions", "spans": [{"text": "Project discussions"}], "titleWidth": 123, "titleHeight": 16, "matchesSelection": true, "isAgents": false, "badgeText": "999", "badgeWidth": 32, "badgeHeight": 20, "unreadCount": 999, "hasUnmutedUnread": true},
+          {"id": "35", "title": "Reading list", "spans": [{"text": "Reading list"}], "titleWidth": 74, "titleHeight": 16, "matchesSelection": false, "isAgents": false},
+          {"id": "49", "title": "Weekend plans", "spans": [{"text": "Weekend plans"}], "titleWidth": 98, "titleHeight": 16, "matchesSelection": false, "isAgents": false}
+        ]
+      }
+    },
+    "selectedLast": {
+      "width": 280,
+      "state": {
+        "selected": 3, "revealTab": "folder.center.49",
+        "tabs": [
+          {"id": "0", "title": "All Chats", "spans": [{"text": "All Chats"}], "titleWidth": 56, "titleHeight": 16, "matchesSelection": false, "isAgents": false},
+          {"id": "21", "title": "Project discussions", "spans": [{"text": "Project discussions"}], "titleWidth": 123, "titleHeight": 16, "matchesSelection": false, "isAgents": false, "badgeText": "999", "badgeWidth": 32, "badgeHeight": 20, "unreadCount": 999, "hasUnmutedUnread": true},
+          {"id": "35", "title": "Reading list", "spans": [{"text": "Reading list"}], "titleWidth": 74, "titleHeight": 16, "matchesSelection": false, "isAgents": false},
+          {"id": "49", "title": "Weekend plans", "spans": [{"text": "Weekend plans"}], "titleWidth": 98, "titleHeight": 16, "matchesSelection": true, "isAgents": false}
+        ]
+      }
+    },
     "pending": {"state": {"pendingFolder": "11"}},
     "error": {"state": {"pendingFolder": ""}},
     "done": {"state": {"tabs": []}}
