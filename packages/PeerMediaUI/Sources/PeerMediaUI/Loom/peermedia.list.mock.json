@@ -4,11 +4,11 @@
     "voice": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "voice", "search": ["", false, false], "selecting": true, "plain": false,
       "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
       "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2", "voiceInk": "white", "voiceBackground": "accent", "instantBackground": "#00000066",
-      "unselectedImage": "icon.chatListScrollUp", "onStage": false,
+      "unselectedImage": "icon.chatListScrollUp", "onStage": false, "timeDifference": 0,
       "rows": [
         {"id": "d1", "kind": "date", "title": "December 2026"},
-        {"id": "v1", "kind": "voice", "position": "first", "hasNext": true, "title": "Sofia", "subtitle": "12:04", "durationText": "0:42", "status": "local", "progress": 0.3, "thumb": "", "consumed": false, "selected": true},
-        {"id": "v2", "kind": "voice", "position": "last", "hasNext": false, "title": "Marco", "subtitle": "11:20", "durationText": "1:05", "status": "fetching", "progress": 0.6, "thumb": "", "consumed": true, "selected": false}
+        {"id": "v1", "kind": "voice", "position": "first", "hasNext": true, "postedAt": 1796126640, "author": "Sofia", "status": "local", "progress": 0.3, "thumb": "", "consumed": false, "selected": true},
+        {"id": "v2", "kind": "voice", "position": "last", "hasNext": false, "postedAt": 1796124000, "author": "Marco", "status": "fetching", "progress": 0.6, "thumb": "", "consumed": true, "selected": false}
       ]}}},
     "links": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "link", "search": ["", false, false], "selecting": false, "plain": false,
       "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
