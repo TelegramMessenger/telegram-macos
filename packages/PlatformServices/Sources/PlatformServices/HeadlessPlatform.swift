@@ -12,11 +12,17 @@ final class HeadlessPlatform: PlatformServicing {
     let notifications: PlatformNotifications = HeadlessNotifications()
     let filePanels: PlatformFilePanels = HeadlessFilePanels()
     let sharing: PlatformSharing = HeadlessFilePanels()
-    let application: PlatformApplication = HeadlessApplication()
-    let input: PlatformInput = HeadlessApplication()
+    let application: PlatformApplication
+    let input: PlatformInput
     let glass: PlatformGlassFactory = HeadlessGlass()
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
+
+    init(windows: HeadlessWindows = HeadlessWindows()) {
+        let application = HeadlessApplication(windows: windows)
+        self.application = application
+        self.input = application
+    }
 
     func pasteboard(named name: String) -> PlatformPasteboard {
         lock.withLock {
@@ -189,7 +195,79 @@ private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
     }
 }
 
+public final class HeadlessWindows {
+    private final class Record {
+        weak var window: AnyObject?
+        var state = PlatformWindowState()
+        init(_ window: AnyObject) { self.window = window }
+    }
+
+    private struct Observer {
+        weak var window: AnyObject?
+        let events: [PlatformWindowEvent]
+        let handler: (PlatformWindowEvent) -> Void
+    }
+
+    public var applicationIsActive = false
+    public var applicationIsHidden = false
+    private var records: [Record] = []
+    private var observers: [Int: Observer] = [:]
+    private var nextObserver = 0
+
+    public init() {}
+
+    public var observationCount: Int { observers.count }
+
+    public func observationCount(of window: AnyObject) -> Int {
+        observers.values.filter { $0.window === window }.count
+    }
+
+    public func state(of window: AnyObject) -> PlatformWindowState {
+        records.first { $0.window === window }?.state ?? PlatformWindowState()
+    }
+
+    public func update(_ window: AnyObject, _ change: (inout PlatformWindowState) -> Void) {
+        records.removeAll { $0.window == nil }
+        let record = records.first { $0.window === window } ?? Record(window)
+        if !records.contains(where: { $0 === record }) { records.append(record) }
+        let old = record.state
+        change(&record.state)
+        let new = record.state
+        if old.isKey != new.isKey { send(.focus, to: window) }
+        if old.isMinimized != new.isMinimized { send(.minimization, to: window) }
+        if old.isVisible != new.isVisible { send(.occlusion, to: window) }
+    }
+
+    public func close(_ window: AnyObject) {
+        send(.close, to: window)
+        update(window) { $0 = PlatformWindowState() }
+    }
+
+    public func send(_ event: PlatformWindowEvent, to window: AnyObject) {
+        for id in observers.keys.sorted() {
+            guard let observer = observers[id], observer.window === window, observer.events.contains(event) else { continue }
+            observer.handler(event)
+        }
+    }
+
+    fileprivate func observe(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        nextObserver += 1
+        let id = nextObserver
+        observers[id] = Observer(window: window, events: events, handler: handler)
+        return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
+    }
+}
+
 final class HeadlessApplication: PlatformApplication, PlatformInput {
+    private let windows: HeadlessWindows
+
+    init(windows: HeadlessWindows = HeadlessWindows()) { self.windows = windows }
+
+    func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
+    func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        windows.observe(window, events, handler)
+    }
+
     var isRunning: Bool { false }
     var isRightToLeft: Bool { false }
     weak var delegate: AnyObject?
@@ -204,8 +282,8 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func run() {}
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
     func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    var isActive: Bool { return false }
-    var isHidden: Bool { return false }
+    var isActive: Bool { windows.applicationIsActive }
+    var isHidden: Bool { windows.applicationIsHidden }
     func activate(ignoringOtherApps: Bool) {}
     func activateCooperatively() {}
     func hide() {}

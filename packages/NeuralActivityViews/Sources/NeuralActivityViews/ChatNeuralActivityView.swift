@@ -1,4 +1,5 @@
 import Cocoa
+import PlatformMac
 import QuartzCore
 import simd
 
@@ -1159,6 +1160,7 @@ class ChatNeuralFrameDriver<Output> {
     private(set) var scale: CGFloat = 2
     var generation = 0
     private var timer: DispatchSourceTimer?
+    var isRunning: Bool { timer != nil }
     private var pending: (output: Output, built: Int)?
     var show: ((Output) -> Void)?
 
@@ -1337,10 +1339,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
         lock.unlock()
     }
 
-    func updateTimer(window: NSWindow?, hidden: Bool) {
-        updateTimer(running: ChatNeuralWindowWatch.isVisible(window) && !hidden)
-    }
-
     func updateTimer(running: Bool) {
         updateTimer(running: running, on: Self.queue) { [weak self] in
             self?.draw(step: true)
@@ -1422,9 +1420,9 @@ public final class ChatNeuralActivitySurface {
     private var size: CGSize = .zero
     private var scale: CGFloat = 2
     private var boundsOfInk: CGRect?
-    private weak var window: NSWindow?
     private var playing = false
-    private lazy var windowWatch = ChatNeuralWindowWatch { [weak self] in self?.updateTimer() }
+    private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.updateTimer() }
+    var isAnimating: Bool { driver.isRunning }
 
     public convenience init() {
         self.init(cloudSide: nil)
@@ -1476,9 +1474,8 @@ public final class ChatNeuralActivitySurface {
         driver.redraw()
     }
 
-    public func setPlaying(_ playing: Bool, in window: NSWindow?) {
+    public func setPlaying(_ playing: Bool, in window: AnyObject?) {
         self.playing = playing
-        self.window = window
         windowWatch.watch(window)
         updateTimer()
     }
@@ -1550,7 +1547,6 @@ public final class ChatNeuralActivitySurface {
 
     public func setPlaying(_ playing: Bool) {
         self.playing = playing
-        window = nil
         windowWatch.watch(nil)
         driver.updateTimer(running: playing)
     }
@@ -1566,7 +1562,7 @@ public final class ChatNeuralActivitySurface {
     }
 
     private func updateTimer() {
-        driver.updateTimer(window: window, hidden: !playing)
+        driver.updateTimer(running: playing && windowWatch.state.isVisible)
     }
 
     deinit {

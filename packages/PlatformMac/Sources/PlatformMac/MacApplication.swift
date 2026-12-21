@@ -179,6 +179,31 @@ final class MacApplication: PlatformApplication, PlatformInput {
         AppearanceObservation(handler)
     }
 
+    func windowState(_ window: AnyObject) -> PlatformWindowState {
+        guard let window = window as? NSWindow else { return PlatformWindowState() }
+        return PlatformWindowState(isKey: window.isKeyWindow, isVisible: window.occlusionState.contains(.visible),
+                                   isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
+    }
+
+    func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        let center = NotificationCenter.default
+        let tokens = events.flatMap { event in
+            MacApplication.windowNotifications(event).map { name in
+                center.addObserver(forName: name, object: window, queue: .main) { _ in handler(event) }
+            }
+        }
+        return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
+    }
+
+    static func windowNotifications(_ event: PlatformWindowEvent) -> [Notification.Name] {
+        switch event {
+        case .focus: return [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+        case .occlusion: return [NSWindow.didChangeOcclusionStateNotification]
+        case .minimization: return [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification]
+        case .close: return [NSWindow.willCloseNotification]
+        }
+    }
+
     var mouseLocation: CGPoint {
         return NSEvent.mouseLocation
     }
