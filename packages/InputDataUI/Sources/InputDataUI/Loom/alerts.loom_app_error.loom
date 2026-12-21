@@ -32,7 +32,7 @@ on key(name) {
     }
 }
 
-AlertPage(dark: env.dark) {
+AlertPage {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 20)
         AlertMessage(spans: [["text": failureMessage(), "size": 13, "weight": "regular", "color": "text"]], color: "text", alignment: "center")
