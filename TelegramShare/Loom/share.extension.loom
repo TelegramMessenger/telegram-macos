@@ -1,4 +1,5 @@
 import shareExtension
+import text
 
 state query = ""
 state searchFocused = false
@@ -22,7 +23,17 @@ func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == fo
 func showFolders() = !inDestination() && !searchFocused && count(foldersData.folders) > 1
 func isPicked(row) = row.isCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => contains(selectedPeerIds, cid)) : contains(selectedPeerIds, row.peerId)
 func findRow(id) = first(items.rows, r => r.id == id)
+func topicLetter(title) = title == "" ? "A" : upper(substring(title, 0, 1))
 func canSend() = count(selectedPeerIds) > 0
+
+let topicFont = ["size": 11, "weight": "bold", "design": "rounded"]
+func topicSpot(letter) {
+    let ink = text.ink(letter, topicFont)
+    return ink == nil ? nil : [
+        "x": round((24 - ink[2]) / 2 - ink[0]),
+        "y": 23 - round((24 + ink[3]) / 2 + ink[1]) - first(text.lines(letter, topicFont)).baseline
+    ]
+}
 
 on change(name) {
     if name == "foldersData" && foldersData.ready {
@@ -167,8 +178,11 @@ component ShareTopicRow(row) {
         HStack(spacing: 0) {
             if row.topicMedia != "" {
                 Media(row.topicMedia).frame(width: 24, height: 24)
-            } else {
+            } else if row.avatar != "" {
                 Image(row.avatar).frame(width: 24, height: 24)
+            } else {
+                let letter = topicLetter(row.title)
+                TopicLetterBadge(letter: letter, color: row.iconColor, font: topicFont, spot: topicSpot(letter))
             }
             Text(row.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
             Spacer()

@@ -38,6 +38,17 @@ final class ShareExtensionFlowTests: XCTestCase {
         realizeLists(runtime)
     }
 
+    private func topicContent(_ runtime: LoomRuntime, _ id: String) throws -> [String] {
+        var out: [String] = []
+        func visit(_ e: Element) {
+            if e.kind == .image || e.kind == .media { out.append(e.style.image) }
+            if e.kind == .text { out.append(e.style.text) }
+            e.children.forEach(visit)
+        }
+        visit(try XCTUnwrap(find(runtime, id), id))
+        return out
+    }
+
     private func selectedPeerIds(_ runtime: LoomRuntime) -> [String] {
         (runtime.value(of: "selectedPeerIds")?.asList ?? []).map(\.text)
     }
@@ -65,8 +76,9 @@ final class ShareExtensionFlowTests: XCTestCase {
             "kind": .string(kind),
             "peerId": .string(peerId),
             "threadId": .string(threadId),
-            "avatar": .string(avatar.isEmpty && !peerId.isEmpty ? "peer:\(peerId)" : avatar),
+            "avatar": .string(avatar.isEmpty && kind == "peer" ? "peer:\(peerId)" : avatar),
             "topicMedia": .string(topicMedia),
+            "iconColor": .int(0xFB6F5F),
             "title": .string(title),
             "isCommunity": .bool(isCommunity),
             "isForum": .bool(isForum),
@@ -269,11 +281,11 @@ final class ShareExtensionFlowTests: XCTestCase {
                 return self.items([
                     self.row(id: "section:forum:502", kind: "section", title: "Child Forum", separator: false),
                     self.row(id: "topic:1", kind: "topic", peerId: "502", threadId: "1", avatar: "topic:general", title: "General"),
-                    self.row(id: "topic:42", kind: "topic", peerId: "502", threadId: "42", topicMedia: "shareExt:topic:502_42", title: "Releases"),
+                    self.row(id: "topic:42", kind: "topic", peerId: "502", threadId: "42", topicMedia: "shareExt:topic:42", title: "Releases"),
                 ], children: communityChildren)
             }
             if mode == "forum" && id == 300 {
-                return self.items([self.row(id: "topic:9", kind: "topic", peerId: "300", threadId: "9", avatar: "topic:letter:300_9", title: "News")], children: communityChildren)
+                return self.items([self.row(id: "topic:9", kind: "topic", peerId: "300", threadId: "9", title: "e\u{301}clair")], children: communityChildren)
             }
             return self.items([
                 self.row(id: "peer:300", peerId: "300", title: "Direct Forum", isForum: true),
@@ -283,7 +295,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         let runtime = try makeScreen(stub)
         try tap(runtime, "peer:300")
-        XCTAssertNotNil(find(runtime, "topic:9"))
+        XCTAssertEqual(try topicContent(runtime, "topic:9"), ["É", "e\u{301}clair"])
         XCTAssertEqual(stub.requests.last, "forum 300 ")
         XCTAssertEqual(try XCTUnwrap(find(runtime, "dismiss")).style.accessibilityLabel, "VoiceOver.Common.Back")
 
@@ -306,7 +318,8 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         try tap(runtime, "peer:502")
         XCTAssertEqual((runtime.value(of: "destinations")?.asList ?? []).count, 2)
-        XCTAssertNotNil(find(runtime, "topic:42"))
+        XCTAssertEqual(try topicContent(runtime, "topic:42"), ["shareExt:topic:42", "Releases"])
+        XCTAssertEqual(try topicContent(runtime, "topic:1"), ["topic:general", "General"])
         XCTAssertEqual(stub.requests.last, "monoforum 502 ")
 
         try tap(runtime, "topic:42")

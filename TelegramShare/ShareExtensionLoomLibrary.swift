@@ -52,93 +52,6 @@ private func seIsPeerVisible(_ peer: Peer, hidden: Set<PeerId>) -> Bool {
     return !hidden.contains(peer.id) && !(peer.associatedPeerId.map { hidden.contains($0) } ?? false)
 }
 
-private let seTopicColors: [([UInt32], [UInt32])] = [
-    ([0x6FB9F0, 0x0261E4], [0x026CB5, 0x064BB7]),
-    ([0x6FB9F0, 0x0261E4], [0x026CB5, 0x064BB7]),
-    ([0xFFD67E, 0xFC8601], [0xDA9400, 0xFA5F00]),
-    ([0xCB86DB, 0x9338AF], [0x812E98, 0x6F2B87]),
-    ([0x8EEE98, 0x02B504], [0x02A01B, 0x009716]),
-    ([0xFF93B2, 0xE23264], [0xFC447A, 0xC80C46]),
-    ([0xFB6F5F, 0xD72615], [0xDC1908, 0xB61506]),
-]
-
-private func seTopicColor(_ iconColor: Int32) -> ([NSColor], [NSColor]) {
-    let raw = UInt32(bitPattern: iconColor)
-    let matched = seTopicColors.first(where: { $0.0.contains(raw) }) ?? seTopicColors[0]
-    return (matched.0.map { NSColor($0) }, matched.1.map { NSColor($0) })
-}
-
-private func seGenerateTopicIcon(size: NSSize, backgroundColors: [NSColor], strokeColors: [NSColor], title: String, scale: CGFloat) -> CGImage? {
-    let letter = title.isEmpty ? "A" : String(title.prefix(1)).uppercased()
-    let side = max(1, min(size.width, size.height))
-    let realSize = NSMakeSize(side, side)
-    let context = CGContext.bitmap(size: realSize, scale: scale, clear: true)
-    context.withFlippedContext(isHighQuality: true, horizontal: false, vertical: true, { ctx in
-        ctx.clear(CGRect(origin: .zero, size: realSize))
-        ctx.saveGState()
-
-        let baseSize = CGSize(width: 32.0, height: 32.0)
-        let ratio = realSize.width / baseSize.width
-        ctx.scaleBy(x: ratio, y: ratio)
-        ctx.translateBy(x: baseSize.width / 2.0, y: baseSize.height / 2.0)
-        ctx.translateBy(x: -15.0, y: -15.0)
-
-        if let shape = LoomEffects.vectorPath("M24.1835,4.71703 C21.7304,2.42169 18.2984,0.995605 14.5,0.995605 C7.04416,0.995605 1.0,6.49029 1.0,13.2683 C1.0,17.1341 2.80572,20.3028 5.87839,22.5523 C6.27132,22.84 6.63324,24.4385 5.75738,25.7811 C5.39922,26.3301 5.00492,26.7573 4.70138,27.0861 C4.26262,27.5614 4.01347,27.8313 4.33716,27.967 C4.67478,28.1086 6.66968,28.1787 8.10952,27.3712 C9.23649,26.7392 9.91903,26.1087 10.3787,25.6842 C10.7588,25.3331 10.9864,25.1228 11.187,25.1688 C11.9059,25.3337 12.6478,25.4461 13.4075,25.5015 C13.4178,25.5022 13.4282,25.503 13.4386,25.5037 C13.7888,25.5284 14.1428,25.5411 14.5,25.5411 C21.9558,25.5411 28.0,20.0464 28.0,13.2683 C28.0,9.94336 26.5455,6.92722 24.1835,4.71703 ") { ctx.addPath(shape) }
-        ctx.closePath()
-        let path = ctx.path
-        ctx.clip()
-
-        let bgArray = backgroundColors.map { $0.cgColor } as NSArray
-        var bgLocations: [CGFloat] = [0.0, 1.0]
-        if let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: bgArray, locations: &bgLocations) {
-            ctx.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: baseSize.height), options: CGGradientDrawingOptions())
-        }
-
-        ctx.resetClip()
-
-        if let path {
-            let strokePath = path.copy(strokingWithWidth: 1.0, lineCap: .round, lineJoin: .round, miterLimit: 0.0)
-            ctx.beginPath()
-            ctx.addPath(strokePath)
-            ctx.clip()
-
-            let strokeArray = strokeColors.map { $0.cgColor } as NSArray
-            var strokeLocations: [CGFloat] = [0.0, 1.0]
-            if let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: strokeArray, locations: &strokeLocations) {
-                ctx.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: baseSize.height), options: CGGradientDrawingOptions())
-            }
-        }
-
-        ctx.restoreGState()
-
-        let fontSize = round(15.0 * ratio)
-        let attributedString = NSAttributedString(string: letter, attributes: [.font: NSFont.avatar(fontSize), .foregroundColor: NSColor.white])
-        let line = CTLineCreateWithAttributedString(attributedString)
-        let lineBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        var lineOffset = CGPoint(x: 0, y: floor(realSize.height * 0.05) + 1)
-        if realSize.height == 19 {
-            lineOffset.y += 1
-        }
-        let lineOrigin = CGPoint(
-            x: round(-lineBounds.origin.x + (realSize.width - lineBounds.size.width) / 2.0) + lineOffset.x,
-            y: round(-lineBounds.origin.y + (realSize.height - lineBounds.size.height) / 2.0) + lineOffset.y - 1
-        )
-        ctx.translateBy(x: realSize.width / 2.0, y: realSize.height / 2.0)
-        ctx.scaleBy(x: 1.0, y: -1.0)
-        ctx.translateBy(x: -realSize.width / 2.0, y: -realSize.height / 2.0)
-        ctx.translateBy(x: lineOrigin.x, y: lineOrigin.y)
-        CTLineDraw(line, ctx)
-        ctx.translateBy(x: -lineOrigin.x, y: -lineOrigin.y)
-    })
-    return context.makeImage()
-}
-
-struct ShareExtensionTopicIconSpec {
-    let fileId: Int64?
-    let title: String
-    let iconColor: Int32
-}
-
 final class ShareExtensionImages: LoomImageSource {
     private final class PeerLoad {
         let peerId: PeerId
@@ -182,13 +95,10 @@ final class ShareExtensionImages: LoomImageSource {
     private static let lookPrefix = "peerLook:"
     private static let accountPrefix = "account:"
     private static let topicGeneral = "topic:general"
-    private static let topicLetterPrefix = "topic:letter:"
 
     private let account: Account
     private var peers: [PeerId: Peer] = [:]
     private var accountEntries: [String: (account: Account, peer: Peer)] = [:]
-    private var topicSpecs: [String: ShareExtensionTopicIconSpec] = [:]
-    private var topicImageCache: [String: CGImage] = [:]
     private var loads: [PeerId: [ObjectIdentifier: PeerLoad]] = [:]
     private var accountLoads: [String: [ObjectIdentifier: AccountLoad]] = [:]
 
@@ -208,10 +118,6 @@ final class ShareExtensionImages: LoomImageSource {
 
     static func accountName(_ id: String) -> String {
         accountPrefix + id
-    }
-
-    static func topicLetterName(_ token: String) -> String {
-        topicLetterPrefix + token
     }
 
     static var topicGeneralName: String {
@@ -251,44 +157,16 @@ final class ShareExtensionImages: LoomImageSource {
         }
     }
 
-    func setTopicSpec(_ spec: ShareExtensionTopicIconSpec, for token: String) {
-        topicSpecs[token] = spec
-    }
-
     func handles(_ name: String) -> Bool {
         name.hasPrefix(Self.peerPrefix)
             || name.hasPrefix(Self.lookPrefix)
             || name.hasPrefix(Self.accountPrefix)
             || name == Self.topicGeneral
-            || name.hasPrefix(Self.topicLetterPrefix)
     }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.topicGeneral {
             update(shareNamedImage("Icon_Topic_General")?.precomposed(theme.chatList.badgeMutedBackgroundColor), false)
-            return nil
-        }
-        if name.hasPrefix(Self.topicLetterPrefix) {
-            let token = String(name.dropFirst(Self.topicLetterPrefix.count))
-            guard let spec = topicSpecs[token] else {
-                update(nil, false)
-                return nil
-            }
-            let effectiveSize = size.width > 0 && size.height > 0 ? size : NSMakeSize(24, 24)
-            let cacheEntry = token + "_" + String(Int(effectiveSize.width)) + "_" + String(Int(scale))
-            if let cached = topicImageCache[cacheEntry] {
-                update(cached, false)
-                return nil
-            }
-            let colors = seTopicColor(spec.iconColor)
-            let image = seGenerateTopicIcon(size: effectiveSize, backgroundColors: colors.0, strokeColors: colors.1, title: spec.title, scale: max(1, scale))
-            if let image {
-                if topicImageCache.count > 128 {
-                    topicImageCache.removeAll()
-                }
-                topicImageCache[cacheEntry] = image
-            }
-            update(image, false)
             return nil
         }
         if name.hasPrefix(Self.lookPrefix) {
@@ -526,7 +404,6 @@ final class ShareExtensionLoomLibrary {
     private var communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
     private var cachedCommunityPeers: [PeerId: [Peer]] = [:]
     private var cachedForumTopics: [String: [EngineChatList.Item]] = [:]
-    private var topicSpecs: [String: ShareExtensionTopicIconSpec] = [:]
     private var selectedPeerIds: [PeerId] = []
     private var readyDelivered = false
 
@@ -558,11 +435,7 @@ final class ShareExtensionLoomLibrary {
             }
             let topicPrefix = "shareExt:topic:"
             if source.hasPrefix(topicPrefix) {
-                let token = String(source.dropFirst(topicPrefix.count))
-                guard let spec = self.topicSpecs[token], let fileId = spec.fileId else {
-                    return nil
-                }
-                return ShareExtensionTopicMediaControl(fileId: fileId, context: self.context)
+                return Int64(source.dropFirst(topicPrefix.count)).map { ShareExtensionTopicMediaControl(fileId: $0, context: self.context) }
             }
             return nil
         }
@@ -578,7 +451,7 @@ final class ShareExtensionLoomLibrary {
     }
 
     func makeLibraries() -> LoomLibraries {
-        let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension])
+        let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension]).merged(with: .standard)
 
         libraries.bind.shareExtension.accounts { [weak self] emit in
             self?.subscribeAccounts(emit.update) ?? {}
@@ -955,17 +828,10 @@ final class ShareExtensionLoomLibrary {
                 var avatar = ""
                 var topicMedia = ""
                 if let info = item.threadData?.info {
-                    let isGeneral = threadId == 1
-                    let token = String(peerId.toInt64()) + "_" + String(threadId) + "_" + String(info.icon ?? 0) + "_" + String(info.iconColor)
-                    let spec = ShareExtensionTopicIconSpec(fileId: info.icon, title: info.title, iconColor: info.iconColor)
-                    self.topicSpecs[token] = spec
-                    self.images.setTopicSpec(spec, for: token)
-                    if info.icon != nil {
-                        topicMedia = "shareExt:topic:" + token
-                    } else if isGeneral {
+                    if let fileId = info.icon {
+                        topicMedia = "shareExt:topic:" + String(fileId)
+                    } else if threadId == 1 {
                         avatar = ShareExtensionImages.topicGeneralName
-                    } else {
-                        avatar = ShareExtensionImages.topicLetterName(token)
                     }
                 } else if let fallbackPeer {
                     peerUpdates.append(fallbackPeer)
@@ -977,6 +843,7 @@ final class ShareExtensionLoomLibrary {
                     threadId: String(threadId),
                     avatar: avatar,
                     topicMedia: topicMedia,
+                    iconColor: item.threadData?.info.iconColor,
                     title: title,
                     drawSeparator: idx < items.count - 1
                 ))
@@ -1042,6 +909,7 @@ final class ShareExtensionLoomLibrary {
         threadId: String,
         avatar: String,
         topicMedia: String,
+        iconColor: Int32?,
         title: String,
         drawSeparator: Bool
     ) -> Value {
@@ -1052,6 +920,7 @@ final class ShareExtensionLoomLibrary {
             "threadId": .string(threadId),
             "avatar": .string(avatar),
             "topicMedia": .string(topicMedia),
+            "iconColor": iconColor.loomValue,
             "title": .string(title),
             "isCommunity": .bool(false),
             "isForum": .bool(false),
