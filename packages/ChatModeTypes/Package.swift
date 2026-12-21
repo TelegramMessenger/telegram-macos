@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+#if os(macOS)
 let package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
@@ -10,50 +11,34 @@ let package = Package(
         .library(name: "ChatModeTypes", targets: ["ChatModeTypes"]),
     ],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "TelegramLinks", path: "../TelegramLinks"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
-        .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
+        .package(path: "../Loom"), .package(path: "../SharedCore"),
+        .package(path: "../TelegramUtils"), .package(path: "../TelegramLinks"),
+        .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"),
+        .package(path: "../TelegramMediaImages"), .package(path: "../InlineStickerLayer"),
+        .package(path: "../OnDeviceSpeech"),
     ],
     targets: [
-        .target(
-            name: "ChatPermissions",
-            dependencies: [
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
-                .product(name: "RepliesPeerIds", package: "TelegramUtils"),
-            ]),
-        .target(
-            name: "ChatModeTypes",
-            dependencies: [
-                "ChatPermissions",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "TelegramLinks", package: "TelegramLinks"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
-            ],
-            path: "Sources/ChatModeTypes"),
-        .testTarget(
-            name: "ChatModeTypesTests",
-            dependencies: [
-                "ChatModeTypes",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-            ],
-            path: "Tests/ChatModeTypesTests",
-            exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
+        .target(name: "PreviewRanges"),
+        .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
+        .target(name: "ChatPermissions", dependencies: [
+            "SharedCore",
+            .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
+            .product(name: "RepliesPeerIds", package: "TelegramUtils"),
+        ]),
+        .target(name: "ChatModeTypes", dependencies: [
+            "ChatPermissions", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
+            "TelegramContext", "TelegramTheme", "TelegramMediaImages", "InlineStickerLayer", "OnDeviceSpeech",
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
+        ]),
+        .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "SharedCore", "TelegramTheme", "TelegramUtils"],
+                    exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]
 )
+#else
+let package = Package(name: "ChatModeTypes", targets: [
+    .target(name: "PreviewRanges"),
+    .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
+])
+#endif
