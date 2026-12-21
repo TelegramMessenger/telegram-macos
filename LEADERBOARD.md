@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
 | 6 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
 | 7 | [@null-nick](https://github.com/null-nick) | 88 | Contributor | 2 | 1 |
-| 8 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
-| 9 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
-| 10 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
-| 11 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
+| 8 | [@TysikGG](https://github.com/TysikGG) | 63 | Contributor | 2 | 0 |
+| 9 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
+| 10 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
+| 11 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
