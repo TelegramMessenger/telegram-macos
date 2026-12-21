@@ -61,28 +61,30 @@ test "Configures the native limit and visible placeholder from the effective UTF
 }
 
 test "Restores a protected prefix after a rejected or unauthorized edit" {
-    handle("checkPrefixEdit", args: [true, true])
-    expect(acceptsEdit)
-    handle("checkPrefixEdit", args: [true, false])
-    expect(!acceptsEdit)
-    handle("checkPrefixEdit", args: [false, true])
-    expect(!acceptsEdit)
+    handle("resolveEdit", args: [["start": 9, "end": 9, "textLength": 14, "composing": false, "allowed": true, "keepsPrefix": true], 9])
+    expect(resolution.acceptsText)
+    handle("resolveEdit", args: [["start": 8, "end": 8, "textLength": 13, "composing": false, "allowed": true, "keepsPrefix": false], 9])
+    expect(!resolution.acceptsText)
+    handle("resolveEdit", args: [["start": 9, "end": 9, "textLength": 14, "composing": false, "allowed": false, "keepsPrefix": true], 9])
+    expect(!resolution.acceptsText)
 }
 
-test "Moves an immutable-prefix caret only outside IME composition" {
-    handle("routePrefixCaret", args: [8, 9, false])
-    expect(moveCaretToEnd)
-    handle("routePrefixCaret", args: [8, 9, true])
-    expect(!moveCaretToEnd)
-    handle("routePrefixCaret", args: [9, 9, false])
-    expect(!moveCaretToEnd)
-    handle("routePrefixCaret", args: [10, 9, false])
-    expect(!moveCaretToEnd)
+test "Moves a caret inside the prefix to the UTF-16 text end only outside IME composition" {
+    handle("resolveEdit", args: [["start": 8, "end": 9, "textLength": 14, "composing": false, "allowed": true, "keepsPrefix": true], 9])
+    expect(resolution.caret == 14)
+    handle("resolveEdit", args: [["start": 8, "end": 9, "textLength": 14, "composing": true, "allowed": true, "keepsPrefix": true], 9])
+    expect(resolution.caret == nil)
+    handle("resolveEdit", args: [["start": 9, "end": 14, "textLength": 14, "composing": false, "allowed": true, "keepsPrefix": true], 9])
+    expect(resolution.caret == nil)
+    handle("resolveEdit", args: [["start": 0, "end": 0, "textLength": 0, "composing": false, "allowed": true, "keepsPrefix": true], 0])
+    expect(resolution.caret == nil)
 }
 
 test "Shakes only when the current post-publication selection ends at text end" {
-    handle("limitFeedback", args: [5, 14])
-    expect(!shakeAtLimit)
-    handle("limitFeedback", args: [14, 14])
-    expect(shakeAtLimit)
+    handle("resolveEdit", args: [["start": 5, "end": 5, "textLength": 14, "composing": false, "allowed": true, "keepsPrefix": true], 0])
+    expect(!resolution.shakes)
+    handle("resolveEdit", args: [["start": 14, "end": 14, "textLength": 14, "composing": false, "allowed": true, "keepsPrefix": true], 0])
+    expect(resolution.shakes)
+    handle("resolveEdit", args: [["start": 9, "end": 14, "textLength": 14, "composing": true, "allowed": true, "keepsPrefix": true], 9])
+    expect(resolution.shakes)
 }
