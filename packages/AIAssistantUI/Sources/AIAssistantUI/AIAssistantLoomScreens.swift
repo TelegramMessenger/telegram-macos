@@ -256,7 +256,7 @@ public enum AIAssistantLoomScreens {
         LoomScreenRegistry.registerScreen("ai.routine", bundle: .module, requiresAccount: true) { _, arguments in
             guard let routine = arguments.native("routine", as: LocalAgentRoutine.self), let titles = arguments.native("titles", as: [Int64: String].self) else { return nil }
             let meta: [String: Value] = arguments.native("navigation", as: AIProfileNavigation.self) == nil ? ["presentation": .string("modal"), "width": .int(400), "closeButton": .bool(true)] : [:]
-            return LoomScreenConfiguration(title: AIRoutineText.title(routine), state: routine.loomState(titles: titles), meta: meta)
+            return LoomScreenConfiguration(state: routine.loomState(titles: titles), meta: meta)
         }
         LoomScreenRegistry.registerScreen("ai.chat.profile", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context,
