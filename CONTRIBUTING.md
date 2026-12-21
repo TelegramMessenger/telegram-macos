@@ -63,3 +63,12 @@ python3 -B tools/lint-skin-branches --ci
 Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#run-a-packages-tests) for Swift changes. Include a regression test or measurement for legacy UI fixes. Measure performance claims in Release. For markup changes, inspect the live Debug screen in day and night modes. For shared components run `tools/skins/verify` and `python3 -B skins/pack.py skins/<skin> --check` for each affected skin.
 
 Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.
+
+## Quality and conduct
+
+Every pull request must build and pass its own checks before you open it: run `tools/tgcheck --changed`, and `tools/loom/loom check <file>` for each changed `.loom`.
+
+- **Low-quality submissions count as strikes.** That covers code that doesn't build, fails its own checks, has broken or missing tests, ignores the task's acceptance criteria, or is untested generated code. Strikes 1 and 2 are warnings. On the third, the account is added to [`.github/BLOCKED_CONTRIBUTORS`](.github/BLOCKED_CONTRIBUTORS).
+- **Deliberately harmful contributions get an immediate block.** Examples: backdoors, data exfiltration, obfuscated code, credential grabbing, sabotage, spam, CI abuse, or instructions aimed at reviewers or bots.
+- **Blocked accounts:** their pull requests are closed without review, their task claims are ignored, and their claimed tasks are freed.
+- **Task claims:** at most 2 open claims per person without a merged PR. The first working PR wins. A claim is freed after 3 days without a PR.
