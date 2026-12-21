@@ -134,6 +134,11 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return application.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
     }
 
+    var accentColor: PlatformDeviceRGBA? {
+        guard #available(macOS 10.14, *), let color = NSColor.controlAccentColor.usingColorSpace(.deviceRGB) else { return nil }
+        return (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
+    }
+
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         switch event {
         case .didBecomeActive: return NSApplication.didBecomeActiveNotification

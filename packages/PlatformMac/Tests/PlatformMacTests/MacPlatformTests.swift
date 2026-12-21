@@ -44,6 +44,8 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     func testTheRegistryDiscoversTheMacImplementationWithoutAnInstall() {
         XCTAssertTrue(NSClassFromString(Platform.providerClassNames[0]) === MacPlatform.self)
         XCTAssertTrue(Platform.current is MacPlatform)
+        let accent = Platform.current.application.accentColor.map { NSColor(deviceRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) }
+        if #available(macOS 10.14, *) { XCTAssertEqual(accent, NSColor.controlAccentColor.usingColorSpace(.deviceRGB)) }
     }
 
     func testPasteboardRoundTripsTextDataTypesAndOrderedFiles() {

@@ -189,7 +189,7 @@ private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
     }
 }
 
-private final class HeadlessApplication: PlatformApplication, PlatformInput {
+final class HeadlessApplication: PlatformApplication, PlatformInput {
     var isRunning: Bool { false }
     var isRightToLeft: Bool { false }
     weak var delegate: AnyObject?
@@ -212,6 +212,7 @@ private final class HeadlessApplication: PlatformApplication, PlatformInput {
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { return .light }
+    var accentColor: PlatformDeviceRGBA?
 
     var currentEvent: PlatformInputEvent? { nil }
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}

@@ -4,6 +4,7 @@ import CoreGraphics
 public enum PlatformAttentionRequest: Hashable { case informational, critical }
 public enum PlatformAppearance: Hashable { case light, dark }
 public enum PlatformActivationPolicy { case regular, accessory, prohibited }
+public typealias PlatformDeviceRGBA = (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)
 
 public protocol PlatformApplicationIcon: AnyObject {
     var size: CGSize { get }
@@ -33,6 +34,7 @@ public protocol PlatformApplication: AnyObject {
     var dockBadgeLabel: String? { get set }
     @discardableResult func requestUserAttention(_ request: PlatformAttentionRequest) -> Int
     var effectiveAppearance: PlatformAppearance { get }
+    var accentColor: PlatformDeviceRGBA? { get }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
