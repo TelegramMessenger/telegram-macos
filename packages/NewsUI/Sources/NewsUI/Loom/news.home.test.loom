@@ -613,13 +613,19 @@ test "formats News fallback dates with MMMdd while preserving explicit time and 
     let sevenDays = nowTs - 604800
     let oldMsgDate = nowTs - 1209600
     let recentPostTime = nowTs - 3600
-    expect(newsTimeText(["date": sevenDays], 0) == formatDate(sevenDays, "MMMdd"))
-    expect(newsTimeText(["date": sixDays], nowTs) == "6d")
-    expect(newsTimeText(["date": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd"))
-    expect(newsTimeText(["date": oldMsgDate, "timeDate": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd"))
-    expect(newsTimeText(["date": oldMsgDate, "timeDate": recentPostTime], nowTs) == "1h")
-    expect(newsTimeText(["date": sevenDays, "time": "custom"], nowTs) == "custom")
-    expect(newsTimeText([:], nowTs) == "")
+    set(appLocale: ["language": "en"])
+    expect(homeTimeText(["date": sevenDays], 0) == formatDate(sevenDays, "MMMdd", "en"))
+    expect(homeTimeText(["date": sixDays], nowTs) == "6d")
+    expect(homeTimeText(["date": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd", "en"))
+    expect(homeTimeText(["date": oldMsgDate, "timeDate": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd", "en"))
+    expect(homeTimeText(["date": oldMsgDate, "timeDate": recentPostTime], nowTs) == "1h")
+    expect(homeTimeText(["date": sevenDays, "time": "custom"], nowTs) == "custom")
+    expect(homeTimeText([:], nowTs) == "")
+    set(appLocale: ["language": "de"])
+    expect(homeTimeText(["date": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd", "de"))
+    expect(homeTimeText(["date": sevenDays], nowTs) != formatDate(sevenDays, "MMMdd", "en"))
+    expect(newsTimeText(["date": sevenDays], nowTs, "en") == formatDate(sevenDays, "MMMdd", "en"))
+    expect(newsTimeText(["date": sevenDays], nowTs, "de") == formatDate(sevenDays, "MMMdd", "de"))
     set(width: 330, height: 800, page: 1, pos: 1,
         data: ["mode": 0, "hasReader": true, "readerMode": 1, "now": nowTs, "tz": 0],
         rows1: [
