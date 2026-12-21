@@ -266,6 +266,10 @@ on previewSpans(preview, still) {
     decision = rowFields.previewSpans(preview, still)
 }
 
+on unreadBadge(count, markedUnread, mention, transfer) {
+    decision = rowFields.unreadBadge(count, markedUnread, mention, transfer)
+}
+
 on navigationOptions(mode, full, contacts, tokens) {
     let sidebar = mode == "forum" && !full
     decision = ["back": contacts || mode == "folder" || mode == "archive" || mode == "filter",
