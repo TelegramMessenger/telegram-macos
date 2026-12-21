@@ -1,0 +1,26 @@
+test "launch failure with a manifest formats the app title and error" {
+    set(app: "Chats Glance", error: "helper exited")
+    expect(failureMessage() == l10n("LoomApps.RunFailed", "Chats Glance", "helper exited"))
+    expect(element("info").exists)
+    expect(element("primary").exists && !element("secondary").exists)
+    tap("primary")
+    expectCall("ui.done", args: [["action": "ok"]], count: 1)
+    tap("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "launch failure without a manifest falls back to the app ID and dismisses on Return" {
+    set(app: "com.example.missing", error: "manifest not found")
+    expect(failureMessage() == l10n("LoomApps.RunFailed", "com.example.missing", "manifest not found"))
+    key("return")
+    key("escape")
+    expectCall("ui.done", args: [["action": "ok"]], count: 1)
+}
+
+test "demo installation failure dismisses on Escape and passes unrelated keys" {
+    set(app: "chats-glance", error: "disk full")
+    key("tab")
+    expectCall("ui.pass", count: 1)
+    key("escape")
+    expectCall("ui.done", args: [["action": "ok"]], count: 1)
+}

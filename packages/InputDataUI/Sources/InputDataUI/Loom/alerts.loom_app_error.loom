@@ -1,0 +1,41 @@
+meta presentation = "modal"
+meta analytics = "app.alert"
+meta width = 280
+meta header = false
+meta modalBackground = "background"
+meta returnKey = "primary"
+
+import ui
+
+state app = ""
+state error = ""
+state finished = false
+
+func failureMessage() = l10n("LoomApps.RunFailed", app, error)
+
+func acknowledge() {
+    if !finished {
+        finished = true
+        ui.done(["action": "ok"])
+    }
+}
+
+on primary() { acknowledge() }
+on cancel() { acknowledge() }
+on dismiss() { acknowledge() }
+
+on key(name) {
+    if name == "return" || name == "escape" {
+        acknowledge()
+    } else {
+        ui.pass()
+    }
+}
+
+AlertPage(dark: env.dark) {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 20)
+        AlertMessage(spans: [["text": failureMessage(), "size": 13, "weight": "regular", "color": "text"]], color: "text", alignment: "center")
+        AlertActions(ok: l10n("Modal.OK"), enabled: true, width: 280)
+    }.fillWidth()
+}
