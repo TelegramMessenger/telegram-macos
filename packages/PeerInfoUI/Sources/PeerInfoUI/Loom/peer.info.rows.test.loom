@@ -362,7 +362,7 @@ test "Loading personal channel keeps the Swift preview and date shimmer position
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": ["height": 13, "spans": [["gen": 3, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 160],
             "title": ["height": 16, "spans": [["gen": 5, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -412,7 +412,7 @@ test "Empty personal channel keeps the Swift title and hides subscribers and shi
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["gen": 7, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -456,7 +456,7 @@ test "Personal channel keeps the Swift verified mark, post preview and date" {
             "preview": ["model": ["text": "The weekly update covers the new document format.", "marks": []], "plain": true, "tint": "#b3fbffff", "width": 181],
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": ["height": 13, "spans": [["gen": 8, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 119],
             "title": ["height": 16, "spans": [["gen": 10, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -875,6 +875,34 @@ test "Business hours local time pill right-aligns with today hours and keeps 4 p
     expect(element("zone:h0").frame.y - (element("today:h0").frame.y + element("today:h0").frame.height) >= 4)
 }
 
+test "channel disclosure rows format positive counts and keep empty context, spacing, actions and accessible values" {
+    let missing = ["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
+    let zero = ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
+    let negative = ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
+    let positive = ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
+    let card = ["icon": "", "width": 260, "fill": "card", "rows": [missing, zero, negative, positive]]
+    set(data: card)
+    expect(call("actionContext", [missing]) == nil)
+    expect(call("actionContext", [zero]) == nil)
+    expect(call("actionContext", [negative]) == nil)
+    expect(call("actionContext", [positive]) == "42")
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [missing, card])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [zero, card])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [negative, card])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [positive, card])]) == "42")
+    expect(!element("value:m").exists && !element("value:z").exists && !element("value:n").exists)
+    expect(element("value:p").exists && element("value:p").text == "42")
+    expect(element("value:p").frame.x + element("value:p").frame.width <= element("next:p").frame.x)
+    expect(element("m").frame.height == element("z").frame.height && element("z").frame.height == element("n").frame.height && element("n").frame.height == element("p").frame.height)
+    expect(element("z").frame.y == element("m").frame.y + element("m").frame.height)
+    expect(element("n").frame.y == element("z").frame.y + element("z").frame.height)
+    expect(element("p").frame.y == element("n").frame.y + element("n").frame.height)
+    tap("m")
+    expectCall("ui.request", args: [["rowPress", 0, "row", nil]], count: 1)
+    tap("p")
+    expectCall("ui.request", args: [["rowPress", 3, "row", nil]], count: 1)
+}
+
 test "Personal channel composes lossless status keys from peerId across reuse and themes" {
     expect(personalChannelStatus(["peerId": "9007199254740993", "width": 20, "height": 20]) == "peerStatus:9007199254740993:big:tint=accent")
     expect(personalChannelStatus(["peerId": "-1001234567890", "width": 20, "height": 20]) == "peerStatus:-1001234567890:big:tint=accent")
@@ -915,30 +943,4 @@ test "Personal channel composes lossless status keys from peerId across reuse an
         ]]
     ])
     expect(!element("status:r0").exists)
-test "channel disclosure rows format positive counts and keep empty context, spacing, actions and accessible values" {
-    let missing = ["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let zero = ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let negative = ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let positive = ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let card = ["icon": "", "width": 260, "fill": "card", "rows": [missing, zero, negative, positive]]
-    set(data: card)
-    expect(call("actionContext", [missing]) == nil)
-    expect(call("actionContext", [zero]) == nil)
-    expect(call("actionContext", [negative]) == nil)
-    expect(call("actionContext", [positive]) == "42")
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [missing, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [zero, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [negative, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [positive, card])]) == "42")
-    expect(!element("value:m").exists && !element("value:z").exists && !element("value:n").exists)
-    expect(element("value:p").exists && element("value:p").text == "42")
-    expect(element("value:p").frame.x + element("value:p").frame.width <= element("next:p").frame.x)
-    expect(element("m").frame.height == element("z").frame.height && element("z").frame.height == element("n").frame.height && element("n").frame.height == element("p").frame.height)
-    expect(element("z").frame.y == element("m").frame.y + element("m").frame.height)
-    expect(element("n").frame.y == element("z").frame.y + element("z").frame.height)
-    expect(element("p").frame.y == element("n").frame.y + element("n").frame.height)
-    tap("m")
-    expectCall("ui.request", args: [["rowPress", 0, "row", nil]], count: 1)
-    tap("p")
-    expectCall("ui.request", args: [["rowPress", 3, "row", nil]], count: 1)
 }

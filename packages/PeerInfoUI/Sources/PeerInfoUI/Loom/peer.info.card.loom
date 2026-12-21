@@ -200,7 +200,7 @@ func personalChannelBackground(r, data) = r.background ?? (data.icon == "" ? dat
 func personalChannelPressColor(r, data) = r.pressColor ?? (data.icon == "" ? "highlight" : "#ffffff1a")
 func personalChannelPreview(p) = p.plain ? previews.plain(p.model) : previews.spans(p.model, false)
 func personalChannelLoading(r) = r.loading != nil ? r.loading != false : (r.isLoading == true && r.date == nil)
-func personalChannelStatus(status) = status.peerId != nil && status.peerId != "" ? "peerStatus:" + status.peerId + ":big:tint=accent" : status.image
+func personalChannelStatus(status) = "peerStatus:" + status.peerId + ":big:tint=accent"
 func rowCornerRadius(explicit, rounded) = explicit ?? (rounded == true ? 26 : 0)
 func actionPressColor(r, data) = r.pressColor ?? (r.enabled == false ? "" : data.icon != "" && r.isActionRow == true ? "#ffffff1a" : "highlight")
 
