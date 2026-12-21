@@ -39,5 +39,61 @@
         }
       }
     }
+  },
+  "scenarios": {
+    "partialVoters": {
+      "state": {
+        "total": 8,
+        "ballot": [
+          {"id": "AQ==", "text": "River trail", "entities": [], "votes": 6},
+          {"id": "Ag==", "text": "Pine ridge", "entities": [], "votes": 2}
+        ]
+      },
+      "libraries": {
+        "messages.pollVoters": {
+          "value": {
+            "question": {"text": "Which route?", "entities": []},
+            "now": 1797508800,
+            "dates": {"h12": false, "monthFirst": false, "separator": "."},
+            "pages": {
+              "AQ==": {
+                "count": 6, "loaded": true, "loading": false, "canLoadMore": true,
+                "voters": [
+                  {"id": "43", "name": "Mira Vale", "date": 1797501600},
+                  {"id": "17", "name": "Leo Finch", "date": 1797501660}
+                ]
+              },
+              "Ag==": {
+                "count": 2, "loaded": true, "loading": false, "canLoadMore": false,
+                "voters": [
+                  {"id": "28", "name": "Ivy Brook", "date": 1797501720},
+                  {"id": "39", "name": "Theo Moss", "date": 1797501780}
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "emptyBallot": {
+      "state": {
+        "total": 0,
+        "ballot": [
+          {"id": "AQ==", "text": "River trail", "entities": [], "votes": 0},
+          {"id": "Ag==", "text": "Pine ridge", "entities": [], "votes": 0}
+        ]
+      },
+      "libraries": {
+        "messages.pollVoters": {
+          "value": {
+            "question": {"text": "Which route?", "entities": []},
+            "pages": {
+              "AQ==": {"count": 0, "loaded": true, "loading": false, "canLoadMore": false, "voters": []},
+              "Ag==": {"count": 0, "loaded": true, "loading": false, "canLoadMore": false, "voters": []}
+            }
+          }
+        }
+      }
+    }
   }
 }

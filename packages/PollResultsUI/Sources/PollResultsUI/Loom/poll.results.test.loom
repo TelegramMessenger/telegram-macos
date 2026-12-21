@@ -139,3 +139,30 @@ test "the voter source supplies the quiz title and ordered options" {
     expect(state("total") == 4)
     expect(state("ballot")[0].id == "A")
 }
+
+test "a partial voter page preserves order and requests only the remaining voters" {
+    scenario("partialVoters")
+    expect(count(ballot) == 2 && ballot[0].id == "AQ==" && ballot[1].id == "Ag==")
+    expect(percentages(ballot, total) == [75, 25])
+    expect(element("option-AQ==").exists && element("option-Ag==").exists)
+    expect(element("voter-AQ==-43").exists && element("voter-AQ==-17").exists)
+    expect(element("voter-AQ==-43").frame.y < element("voter-AQ==-17").frame.y)
+    expect(element("voter-Ag==-28").frame.y < element("voter-Ag==-39").frame.y)
+    expect(!data.pages["AQ=="].loading && !element("loading-AQ==").exists)
+    expect(remaining(ballot[0], data.pages["AQ=="], count(visible(data.pages["AQ=="], false)), false) == 4)
+    expect(element("more-AQ==").exists && !element("more-Ag==").exists)
+    tap("more-AQ==")
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 1)
+}
+
+test "a zero-vote ballot shows the question without result rows" {
+    scenario("emptyBallot")
+    expect(element("question-text").exists)
+    expect(total == 0 && count(ballot) == 2 && ballot[0].id == "AQ==" && ballot[1].id == "Ag==")
+    expect(percentages(ballot, total) == [0, 0])
+    expect(ballotRows(ballot, total) == [])
+    expect(!element("option-AQ==").exists && !element("option-Ag==").exists)
+    expect(!showsPlaceholders(data.pages["AQ=="]) && !showsPlaceholders(data.pages["Ag=="]))
+    expect(!element("loading-AQ==").exists && !element("loading-Ag==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+}
