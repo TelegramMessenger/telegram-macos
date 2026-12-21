@@ -144,7 +144,7 @@
   "packages/PeerModerationUI:sources": 850,
   "packages/PeerModerationUI:tests": 350,
   "packages/PlatformMac:sources": 2566,
-  "packages/PlatformMac:tests": 118,
+  "packages/PlatformMac:tests": 117,
   "packages/PlatformServices:sources": 920,
   "packages/PlatformServices:tests": 82,
   "packages/PollResultsUI:sources": 1062,

@@ -39,8 +39,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     }
 
     func testTheRegistryDiscoversTheMacImplementationWithoutAnInstall() {
-        XCTAssertTrue(NSClassFromString(Platform.providerClassNames[0]) === MacPlatform.self)
-        XCTAssertTrue(Platform.current is MacPlatform)
+        XCTAssertTrue(NSClassFromString(Platform.providerClassNames[0]) === MacPlatform.self); XCTAssertTrue(Platform.current is MacPlatform)
     }
 
     func testPasteboardRoundTripsTextDataTypesAndOrderedFiles() {
@@ -48,23 +47,13 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         defer { native.releaseGlobally() }
         let pasteboard = MacPasteboard(native)
         let custom = PlatformPasteboardType("org.telegram.platform-services.test")
-        XCTAssertTrue(pasteboard.copy("hello"))
-        XCTAssertEqual(native.string(forType: .string), "hello")
-        XCTAssertTrue(pasteboard.hasString)
-        _ = pasteboard.addTypes([custom])
-        XCTAssertTrue(pasteboard.setData(Data([1, 2, 3]), forType: custom))
-        XCTAssertEqual(pasteboard.data(forType: custom), Data([1, 2, 3]))
-        XCTAssertEqual(pasteboard.availableType(from: [.html, custom]), custom)
-        XCTAssertEqual(pasteboard.changeCount, native.changeCount)
-        XCTAssertTrue(pasteboard.writeFileURLs([URL(fileURLWithPath: "/tmp/platform-services")]))
-        XCTAssertEqual((native.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.map(\.path), ["/tmp/platform-services"])
+        XCTAssertTrue(pasteboard.copy("hello")); XCTAssertEqual(native.string(forType: .string), "hello"); XCTAssertTrue(pasteboard.hasString); _ = pasteboard.addTypes([custom])
+        XCTAssertTrue(pasteboard.setData(Data([1, 2, 3]), forType: custom)); XCTAssertEqual(pasteboard.data(forType: custom), Data([1, 2, 3])); XCTAssertEqual(pasteboard.availableType(from: [.html, custom]), custom)
+        XCTAssertEqual(pasteboard.changeCount, native.changeCount); XCTAssertTrue(pasteboard.writeFileURLs([URL(fileURLWithPath: "/tmp/platform-services")])); XCTAssertEqual((native.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.map(\.path), ["/tmp/platform-services"])
         native.clearContents()
         let urls = ["one", "two", "one"].map { URL(fileURLWithPath: "/tmp/" + $0) }
         let items = urls.map { url -> NSPasteboardItem in let item = NSPasteboardItem(); item.setString(url.absoluteString, forType: .fileURL); return item }
-        XCTAssertTrue(native.writeObjects(items))
-        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), urls)
-        XCTAssertTrue(pasteboard.pasteboardItems.allSatisfy { $0.types.contains(.fileURL) })
-        XCTAssertFalse(pasteboard.canReadImage)
+        XCTAssertTrue(native.writeObjects(items)); XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), urls); XCTAssertTrue(pasteboard.pasteboardItems.allSatisfy { $0.types.contains(.fileURL) }); XCTAssertFalse(pasteboard.canReadImage)
     }
     func testNativeDropItemPreservesCustomTypesAndEscapedFileURL() {
         let item = NSPasteboardItem(), url = URL(fileURLWithPath: "/tmp/one two#three")
@@ -83,9 +72,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     func testScreensAndAccessibilityMirrorAppKit() {
         let platform = MacPlatform(), screens = platform.screens, accessibility = platform.accessibility
         XCTAssertEqual(screens.all.map { $0.frame }, NSScreen.screens.map { $0.frame }); XCTAssertEqual(screens.main?.backingScaleFactor, NSScreen.main?.backingScaleFactor); XCTAssertEqual(screens.main?.visibleFrame, NSScreen.main?.visibleFrame)
-        XCTAssertEqual(accessibility.reduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        XCTAssertEqual(accessibility.reduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-        XCTAssertEqual(accessibility.voiceOverEnabled, NSWorkspace.shared.isVoiceOverEnabled)
+        XCTAssertEqual(accessibility.reduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion); XCTAssertEqual(accessibility.reduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency); XCTAssertEqual(accessibility.voiceOverEnabled, NSWorkspace.shared.isVoiceOverEnabled)
     }
     func testApplicationAndWorkspaceNotificationsKeepTheirIdentities() {
         let app = MacApplication()
@@ -114,5 +101,17 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let save = NSSavePanel(); save.nameFieldStringValue = "note.txt"; save.message = "kept"
         MacFilePanels.configure(save, directoryURL: nil, message: nil, prompt: nil, appearanceName: "not-an-appearance")
         XCTAssertEqual(save.nameFieldStringValue, "note.txt"); XCTAssertEqual(save.message, "kept"); XCTAssertEqual(save.prompt, "Save"); XCTAssertNil(save.appearance)
+        let file = URL(fileURLWithPath: "/tmp/note.txt")
+        guard case let .chosen(urls) = MacFilePanels.result(.OK, { [file] }), case let .chosen(url) = MacFilePanels.result(.OK, { file }), case .cancelled = MacFilePanels.result(.cancel, { file }), case .failed = MacFilePanels.result(.OK, { nil as URL? }), case .failed = MacFilePanels.result(.abort, { file }) else { return XCTFail() }
+        XCTAssertEqual(urls, [file]); XCTAssertEqual(url, file)
+        func once(_ host: PlatformPanelHost, openPanel: Bool = false) -> [String] {
+            var order: [String] = []; let done = expectation(description: "\(host)"); done.assertForOverFulfill = true
+            let present: (PlatformPanel) -> Void = { panel in order.append("will"); DispatchQueue.main.async { panel.cancel() } }
+            if openPanel { _ = MacFilePanels().open(.init(message: "Open"), host: host, willPresent: present, completion: { order.append($0.value == nil ? "cancel" : "value"); done.fulfill() }) }
+            else { _ = MacFilePanels().save(.init(nameFieldStringValue: "note.txt"), host: host, willPresent: present, completion: { order.append($0.value == nil ? "cancel" : "value"); done.fulfill() }) }
+            wait(for: [done], timeout: 2); return order
+        }
+        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+        XCTAssertEqual(once(.floating, openPanel: true), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: window)), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: NSObject())), ["will", "cancel"])
     }
 }

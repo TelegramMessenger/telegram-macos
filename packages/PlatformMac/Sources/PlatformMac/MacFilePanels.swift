@@ -49,7 +49,7 @@ final class MacFilePanels: PlatformFilePanels {
         if let appearanceName = appearanceName { panel.appearance = NSAppearance(named: NSAppearance.Name(appearanceName)) }
     }
 
-    private static func result<Value>(_ response: NSApplication.ModalResponse, _ value: () -> Value?) -> PlatformPanelResult<Value> {
+    static func result<Value>(_ response: NSApplication.ModalResponse, _ value: () -> Value?) -> PlatformPanelResult<Value> {
         if response == .OK, let value = value() {
             return .chosen(value)
         }
