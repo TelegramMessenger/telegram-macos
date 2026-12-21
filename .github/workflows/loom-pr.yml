@@ -1,0 +1,459 @@
+name: Loom PR
+
+# Runs untrusted pull request code. Hosted runners only, no secrets, read-only
+# token, no persisted credentials. Only pushes to loom save caches.
+on:
+  pull_request:
+    branches: [loom]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [loom]
+
+permissions:
+  contents: read
+
+# Lints run on Linux, where runners are plentiful. macOS runners are few.
+# xcode-27 is GitHub's standard hosted image with Xcode 27, the version contributors
+# use. The Xcode 26 on macos-latest times out type-checking LoomCore/Style.swift.
+
+concurrency:
+  group: loom-pr-${{ github.event_name == 'push' && github.ref_name || (github.event.action == 'labeled' && github.event.label.name != 'run-ci') && github.run_id || github.event.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+  CARGO_PROFILE_RELEASE_STRIP: "false"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  DD: /Users/runner/loom-dd
+  SPM: /Users/runner/loom-spm
+  NATIVE: /Users/runner/loom-native
+
+jobs:
+  lint:
+    if: github.event_name == 'push' || github.event.action != 'labeled' || github.event.label.name == 'run-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      looms: ${{ steps.looms.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Loom and Dictator sources
+        run: |
+          git update-ref refs/remotes/origin/loom HEAD^1
+          git submodule update --init --depth 1 -- packages/Loom tools/agent-harness
+      - id: looms
+        name: Count changed Loom documents
+        run: echo "count=$(git diff --name-only --diff-filter=d origin/loom HEAD -- '*.loom' | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: Lints
+        run: |
+          python3 -I - <<'PY'
+          import re, subprocess, sys
+          names = ["lint-swift-size", "lint-deps", "lint-libraries", "lint-platform", "lint-skin-coverage", "lint-skin-branches", "lint-native-ui"]
+          GREW = re.compile(r"^(.*?) (?:grew from \d+ to|is new \()\s*(\d+) lines")
+          def start(folder, name):
+              extra = ["--base", "origin/loom"] if name == "lint-native-ui" else []
+              return subprocess.Popen(["python3", "-B", "tools/" + name, "--ci", *extra], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          def finish(jobs):
+              return {name: (job.communicate()[0], job.returncode) for name, job in jobs.items()}
+          def problems(text):
+              sizes, lines = {}, set()
+              for line in text.splitlines():
+                  match = GREW.match(line)
+                  if match:
+                      sizes[match[1]] = int(match[2])
+                  elif not line.startswith("Swift lines:"):
+                      lines.add(re.sub(r":\d+(?::\d+)?:", ":", line))
+              return sizes, lines
+          results = finish({n: start(".", n) for n in names})
+          failed = [n for n in names if results[n][1]]
+          # A problem that loom already has is not this pull request's.
+          # Swift growth is reported but never fails (owner, 2026-12-21).
+          if failed:
+              base = "../loom-base"
+              subprocess.run(["git", "worktree", "add", "-q", "--detach", base, "origin/loom"], check=True)
+              for path in ("packages/Loom", "tools/agent-harness"):
+                  subprocess.run(["rm", "-rf", f"{base}/{path}"], check=True)
+                  subprocess.run(["cp", "-R", path, f"{base}/{path}"], check=True)
+              before = finish({n: start(base, n) for n in failed})
+          bad = False
+          for name in names:
+              text, code = results[name]
+              if not code:
+                  print("ok", name)
+                  continue
+              fresh = [text[-6000:]]
+              if before[name][1]:
+                  (sizes, lines), (old_sizes, old_lines) = problems(text), problems(before[name][0])
+                  fresh = [f"{unit}: {size} lines, {old_sizes.get(unit, 'within its limit')} on loom" for unit, size in sizes.items() if size > old_sizes.get(unit, 0)]
+                  fresh += sorted(lines - old_lines)
+              if name == "lint-swift-size" and code == 1 and problems(text)[0] and "Traceback" not in text:
+                  print("ok", name, "(growth is accepted)", *(f"{unit}: {size} lines" for unit, size in problems(text)[0].items()), sep="\n  ")
+                  continue
+              if fresh:
+                  bad = True
+                  print(f"FAILED {name}", *fresh, sep="\n  ")
+              else:
+                  print("ok", name, "(loom has open problems here, none added)")
+          sys.exit(bad)
+          PY
+      - name: Localization accessors are up to date
+        run: |
+          python3 -B tools/l10n gen
+          git diff --exit-code --ignore-submodules=dirty
+
+  loom:
+    needs: lint
+    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.lint.outputs.looms || '0') != '0') }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Loom sources
+        run: |
+          git update-ref refs/remotes/origin/loom HEAD^1
+          git submodule update --init --depth 1 -- packages/Loom
+      - id: loom
+        name: Changed Loom documents
+        run: |
+          git diff --name-only --diff-filter=d -z origin/loom HEAD -- '*.loom' > "$RUNNER_TEMP/looms"
+          paths="packages/Loom packages/LoomStore packages/LoomTelegram packages/LoomTelegramCLI packages/LoomCompilerXPC packages/LoomTelegramAPI packages/BoundedInflate tools/loom tools/loom-bindings tools/loom_app_data.py"
+          echo "key=loom-cli-$(xcodebuild -version | shasum | cut -c1-8)-$(git ls-tree HEAD $paths | shasum -a 256 | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/LoomTelegram/.build/devtools
+          key: ${{ steps.loom.outputs.key }}
+          restore-keys: loom-cli-
+      - name: Compile changed Loom documents
+        run: |
+          time tools/loom/loom --print-bin-path
+          python3 -I - "$RUNNER_TEMP/looms" <<'PY'
+          import pathlib, subprocess, sys
+          def check(path):
+              return subprocess.run(["tools/loom/loom", "check", path], capture_output=True, text=True)
+          failed = 0
+          for path in filter(None, pathlib.Path(sys.argv[1]).read_bytes().decode().split("\0")):
+              result = check(path)
+              if result.returncode == 0:
+                  print("ok", path)
+                  continue
+              # Templates, fixtures and the prelude do not compile on their own.
+              # Such a file passes only if loom already had the same problem.
+              old = subprocess.run(["git", "show", "origin/loom:" + path], capture_output=True)
+              known = False
+              if old.returncode == 0:
+                  target = pathlib.Path(path)
+                  new = target.read_bytes()
+                  target.write_bytes(old.stdout)
+                  known = check(path).returncode != 0
+                  target.write_bytes(new)
+              print("known standalone failure" if known else "FAILED", path)
+              if not known:
+                  print((result.stdout + result.stderr)[-3000:])
+                  failed = 1
+          sys.exit(failed)
+          PY
+      - if: github.event_name == 'push' && steps.cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/LoomTelegram/.build/devtools
+          key: ${{ steps.loom.outputs.key }}
+
+  native:
+    if: github.event_name == 'push'
+    runs-on: xcode-27
+    timeout-minutes: 350
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &key
+        id: key
+        name: Fingerprint native inputs
+        run: |
+          echo "key=native-$(xcodebuild -version | shasum | cut -c1-8)-$(git ls-tree HEAD submodules/ third-party/ core-xprojects/ scripts/configure_frameworks.sh scripts/framework-inputs.sh scripts/sync-headers.sh scripts/prepare-telegram-api.py scripts/prepare-flat-serialization.py scripts/prepare-lean-sync-core.py scripts/flatc | shasum -a 256 | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: hit
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.hit.outputs.cache-hit != 'true'
+        name: Build native libraries
+        run: |
+          git submodule update --init --recursive --depth 1 --jobs 6
+          brew install --quiet meson nasm yasm autoconf automake libtool pkg-config
+          bash scripts/xcode27.sh apply
+          export BUILD_TIMING_LOG="$RUNNER_TEMP/timing.tsv"
+          bash scripts/configure_frameworks.sh > "$RUNNER_TEMP/native.log" 2>&1 || { tail -150 "$RUNNER_TEMP/native.log"; exit 1; }
+          cat "$BUILD_TIMING_LOG"
+      - if: steps.hit.outputs.cache-hit != 'true'
+        name: Pack generated files
+        run: |
+          mkdir -p "$NATIVE"
+          python3 -I - "$NATIVE/native.tar" <<'PY'
+          import os, re, subprocess, sys, tarfile
+          skip = re.compile(r"\.(?:o|d|obj|rlib|rmeta|dia|log|swiftdeps)$|/target/(?:[^/]+/)*(?:deps|build|incremental|\.fingerprint)/|\.git(?:/|$)")
+          def untracked(folder):
+              raw = subprocess.run(["git", "-C", folder, "ls-files", "-o", "-z"], check=True, capture_output=True).stdout
+              return [os.path.normpath(os.path.join(folder, p)) for p in raw.decode().split("\0") if p]
+          folders = ["."] + subprocess.run(["git", "submodule", "foreach", "--quiet", "--recursive", "echo $displaypath"], check=True, capture_output=True, text=True).stdout.split("\n")
+          paths = sorted({p for f in folders if f for p in untracked(f)})
+          paths = [p for p in paths if not skip.search("/" + p) and (not p.startswith(".build/") or "-generation/" in p)]
+          with tarfile.open(sys.argv[1], "w") as tar:
+              for path in paths:
+                  if os.path.lexists(path) and not (os.path.isdir(path) and not os.path.islink(path)):
+                      tar.add(path, recursive=False)
+          print(len(paths), "files", os.path.getsize(sys.argv[1]) >> 20, "MB")
+          PY
+      - if: steps.hit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+
+  warm-tests:
+    if: github.event_name == 'push'
+    needs: native
+    runs-on: xcode-27
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - &sources
+        name: All sources
+        run: |
+          git update-ref refs/remotes/origin/loom "$(git rev-parse -q --verify HEAD^1 || git rev-parse HEAD)"
+          git submodule update --init --recursive --depth 1 --jobs 6
+          bash scripts/xcode27.sh apply
+          # Xcode resolves RingBuffer to packages/RingBuffer. SwiftPM needs to be told.
+          rm -rf submodules/telegram-ios/submodules/RingBuffer
+          ln -s ../../../packages/RingBuffer submodules/telegram-ios/submodules/RingBuffer
+      - *key
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+      - &unpack
+        name: Unpack native libraries
+        run: |
+          tar -xf "$NATIVE/native.tar"
+          rm "$NATIVE/native.tar"
+      - &tests
+        name: Build and test packages
+        run: |
+          python3 -I - <<'PY'
+          import glob, json, os, pathlib, re, subprocess, sys, time
+          import xml.etree.ElementTree as ET
+          push = os.environ["GITHUB_EVENT_NAME"] == "push"
+          scratch = pathlib.Path(os.environ["SPM"])
+          scratch.mkdir(exist_ok=True)
+          record = scratch / "loom-baseline.json"
+          baseline = json.loads(record.read_text()) if record.exists() else None
+          libraries = ["speech-native/build", "libvpx/build/libvpx/lib", "ffmpeg/build/ffmpeg/lib", "libopus/build/libopus/lib", "libwebp/build/libwebp/lib",
+                       "Mozjpeg/build", "openssl/build/openssl/lib", "webrtc/build/webrtc", "OpenH264/build/output/lib", "dav1d/build/dav1d/lib", "tde2e/build/tde2e/lib"]
+          link = [f for d in libraries for a in sorted(glob.glob(f"{os.getcwd()}/core-xprojects/{d}/*.a")) for f in ("-Xlinker", a)]
+          link += ["-Xlinker", "-lbz2", "-Xlinker", "-liconv"]
+          every = sorted(p.split("/")[1] for p in glob.glob("packages/*/Package.swift"))
+          changed = subprocess.run(["git", "diff", "--name-only", "-z", "origin/loom", "HEAD"], check=True, capture_output=True, text=True).stdout.split("\0")
+          touched = sorted({p.split("/")[1] for p in changed if p.startswith("packages/")} & set(every))
+          chosen = every if push else touched
+          def run(package, *args, limit=2400):
+              command = ["swift", *args[:1], "--package-path", "packages/" + package, "--scratch-path", str(scratch), *args[1:], *link]
+              try:
+                  done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=limit)
+                  return done.returncode, done.stdout + done.stderr
+              except subprocess.TimeoutExpired as error:
+                  return 124, f"timed out after {limit} s"
+          def errors(text):
+              found = [l for l in dict.fromkeys(text.splitlines()) if re.search(r"error:|Undefined symbol|referenced from", l)]
+              return "\n".join(l[:400] for l in found[:40]) or text[-3000:]
+          def tests(package, *extra):
+              report = pathlib.Path(os.environ["RUNNER_TEMP"], package + ".xml")
+              report.unlink(missing_ok=True)
+              code, text = run(package, "test", "--skip-build", "--parallel", "--xunit-output", str(report), *extra, limit=900)
+              failed, total = set(), 0
+              if report.exists():
+                  for case in ET.parse(report).iter("testcase"):
+                      total += 1
+                      if case.find("failure") is not None or case.find("error") is not None:
+                          failed.add(case.get("classname") + "/" + case.get("name"))
+              if code and not failed:
+                  failed.add("the test process: exit %d" % code)
+              return failed, total, text
+          results, bad, start = {}, False, time.time()
+          for package in chosen:
+              if push and time.time() - start > 5 * 3600:
+                  break
+              began = time.time()
+              has_tests = os.path.isdir(f"packages/{package}/Tests")
+              code, text = run(package, "build", *(["--build-tests"] if has_tests else []))
+              known = (baseline or {}).get(package, {})
+              state = {"build": code == 0, "failed": []}
+              if code and has_tests and not push and known.get("build") is False:
+                  # The tests already do not compile on loom. The package itself still has to.
+                  code, text = run(package, "build")
+                  if code == 0:
+                      print(f"::warning title=Not tested::{package}: its tests do not compile on loom either, so they did not run")
+              if code:
+                  bad = True
+                  print(f"{'known ' if push else ''}FAILED build {package}\n{errors(text)}", flush=True)
+              elif has_tests and state["build"]:
+                  failed, total, text = tests(package)
+                  fresh = failed - set(known.get("failed", []))
+                  if fresh and not push:
+                      failed, total, text = tests(package)  # once more, for timing-sensitive tests
+                      fresh = failed - set(known.get("failed", []))
+                  state["failed"] = sorted(failed)
+                  if fresh:
+                      bad = True
+                      print(f"FAILED tests {package}: " + ", ".join(sorted(fresh)) + "\n" + errors(text))
+                  elif failed:
+                      print(f"::warning title=Not tested::{package}: {len(failed)} tests that already fail on loom")
+                  print(f"{package}: {total} tests, {len(failed)} failed", flush=True)
+              if not has_tests:
+                  print(f"{package}: built, no tests")
+              print(f"  {time.time() - began:.0f} s", flush=True)
+              results[package] = state
+          if push:
+              record.write_text(json.dumps(results, indent=1))
+          elif bad:
+              sys.exit(1)
+          if not push and not chosen:
+              print("no package changed")
+          PY
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SPM }}
+          key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
+
+  test:
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'run-ci')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - *sources
+      - *key
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SPM }}
+          key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
+          restore-keys: spm-${{ steps.key.outputs.key }}-
+      - *unpack
+      - *tests
+
+  warm-app:
+    if: github.event_name == 'push'
+    needs: native
+    runs-on: xcode-27
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - *sources
+      - *key
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+      - *unpack
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DD }}
+          key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
+          restore-keys: app-${{ steps.key.outputs.key }}-
+      - &dates
+        name: Date files by content
+        run: |
+          # Xcode compares dates. A checkout makes every file new, which would rebuild
+          # everything, so a file's date is its content hash: same content, same date.
+          python3 -I - <<'PY'
+          import concurrent.futures, hashlib, os, subprocess
+          folders = [""] + [f + "/" for f in subprocess.run(["git", "submodule", "foreach", "--quiet", "--recursive", "echo $displaypath"], check=True, capture_output=True, text=True).stdout.split("\n") if f]
+          files = set()
+          for folder in folders:
+              raw = subprocess.run(["git", "-C", folder or ".", "ls-files", "-z"], check=True, capture_output=True).stdout
+              files.update(folder + os.fsdecode(p) for p in raw.split(b"\0") if p)
+          files = [p for p in files if os.path.lexists(p) and (os.path.islink(p) or os.path.isfile(p))]
+          def date(path, raw):
+              when = 1_000_000_000 + int.from_bytes(hashlib.sha256(raw).digest()[:4], "big") % 500_000_000
+              os.utime(path, (when, when), follow_symlinks=False)
+          def one(path):
+              date(path, os.readlink(path).encode() if os.path.islink(path) else open(path, "rb").read())
+          with concurrent.futures.ThreadPoolExecutor(8) as pool:
+              list(pool.map(one, files, chunksize=200))
+          parents = set()
+          for path in files:
+              while (path := os.path.dirname(path)) and path not in parents:
+                  parents.add(path)
+          for path in parents:
+              date(path, "\0".join(sorted(os.listdir(path))).encode())
+          print(len(files), "files,", len(parents), "folders")
+          PY
+      - &app
+        name: Build the app
+        run: |
+          bash scripts/prepare-share-loom.sh
+          code=0
+          xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DD" -skipPackagePluginValidation -skipMacroValidation -IgnoreFileSystemDeviceInodeChanges=YES \
+            MACOSX_DEPLOYMENT_TARGET=12.0 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/app.log" 2>&1 || code=$?
+          echo "compile steps: $(grep -cE '^(SwiftCompile|CompileC|SwiftDriver) ' "$RUNNER_TEMP/app.log" || true)"
+          if [ "$code" != 0 ]; then
+            grep -E '(error|fatal error): ' "$RUNNER_TEMP/app.log" | sort -u | cut -c1-400 | head -40 || true
+            tail -40 "$RUNNER_TEMP/app.log" | cut -c1-400
+          fi
+          exit "$code"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DD }}
+          key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
+
+  app:
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'run-ci')
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - *sources
+      - *key
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NATIVE }}
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DD }}
+          key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
+          restore-keys: app-${{ steps.key.outputs.key }}-
+      - *unpack
+      - *dates
+      - *app
