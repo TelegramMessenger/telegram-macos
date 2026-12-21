@@ -26,40 +26,13 @@ public extension NSColor {
 
     
     convenience init?(hexString: String) {
-        let scanner = Scanner(string: hexString.prefix(7))
-        if hexString.hasPrefix("#") {
-            scanner.scanLocation = 1
-        }
-        var num: UInt32 = 0
-        var alpha: CGFloat = 1.0
-        let checkSet = CharacterSet(charactersIn: "#0987654321abcdef")
-        for char in hexString.lowercased().unicodeScalars {
-            if !checkSet.contains(char) {
-                return nil
-            }
-        }
-        if scanner.scanHexInt32(&num), hexString.length >= 7 && hexString.length <= 9 {
-            if hexString.length == 9 {
-                let scanner = Scanner(string: hexString)
-                scanner.scanLocation = 7
-                var intAlpha: UInt32 = 0
-                scanner.scanHexInt32(&intAlpha)
-                alpha = CGFloat(intAlpha) / 255
-            }
-            self.init(num, alpha)
-        } else {
-            return nil
-        }
+        guard let rgba = HexColorLiteral.rgba(hexString) else { return nil }
+        self.init(rgb: rgba >> 8, alpha: CGFloat(rgba & 0xff) / 255)
     }
     
     
     convenience init(_ rgbValue:UInt32, _ alpha:CGFloat = 1.0) {
-        let _: CGFloat = ((CGFloat)((rgbValue & 0xFF0000) >> 16))
-        let _: CGFloat = ((CGFloat)((rgbValue & 0xFF00) >> 8))
-        let _: CGFloat = ((CGFloat)(rgbValue & 0xFF))
         self.init(rgb: rgbValue, alpha: alpha)
-        //self.init(srgbRed: r/255.0, green: g/255.0, blue: b/255.0, alpha: alpha)
-       // self.init(deviceRed: r/255.0, green: g/255.0, blue: b/255.0, alpha: alpha)
     }
     
     var hexString: String {
