@@ -42,3 +42,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
 | 9 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
 | 10 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
+| 11 | [@qobulovasror](https://github.com/qobulovasror) | 25 | Newcomer | 1 | 0 |
