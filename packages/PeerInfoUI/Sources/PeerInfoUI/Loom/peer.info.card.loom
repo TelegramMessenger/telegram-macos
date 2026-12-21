@@ -194,6 +194,7 @@ func personalChannelBackground(r, data) = r.background ?? (data.icon == "" ? dat
 func personalChannelPressColor(r, data) = r.pressColor ?? (data.icon == "" ? "highlight" : "#ffffff1a")
 func personalChannelPreview(p) = p.plain ? previews.plain(p.model) : previews.spans(p.model, false)
 func personalChannelLoading(r) = r.loading != nil ? r.loading != false : (r.isLoading == true && r.date == nil)
+func personalChannelStatus(status) = status.peerId != nil && status.peerId != "" ? "peerStatus:" + status.peerId + ":big:tint=accent" : status.image
 func rowCornerRadius(explicit, rounded) = explicit ?? (rounded == true ? 26 : 0)
 func actionPressColor(r, data) = r.pressColor ?? (r.enabled == false ? "" : data.icon != "" && r.isActionRow == true ? "#ffffff1a" : "highlight")
 
@@ -255,7 +256,7 @@ component PersonalChannel(r, data) {
             RichLabel(spans: r.title.spans).lineLimit(1).frame(width: r.title.width, height: r.title.height)
                 .margin(leading: titleX, top: titleY).accessibility(role: "none").id("title:" + r.id)
             if r.status != null {
-                Media(r.status.image).frame(width: r.status.width, height: r.status.height)
+                Media(personalChannelStatus(r.status)).frame(width: r.status.width, height: r.status.height)
                     .margin(leading: r.status.x ?? (titleX + r.title.width + 2), top: r.status.y ?? (titleY - 1)).id("status:" + r.id).accessibility(role: "none")
             }
             if r.preview != null {

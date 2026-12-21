@@ -874,3 +874,45 @@ test "Business hours local time pill right-aligns with today hours and keeps 4 p
     expect(abs((element("arrow:h0").frame.x - 6) - (element("today:h0").frame.x + element("today:h0").frame.width)) <= 0.5)
     expect(element("zone:h0").frame.y - (element("today:h0").frame.y + element("today:h0").frame.height) >= 4)
 }
+
+test "Personal channel composes lossless status keys from peerId across reuse and themes" {
+    expect(personalChannelStatus(["peerId": "9007199254740993", "width": 20, "height": 20]) == "peerStatus:9007199254740993:big:tint=accent")
+    expect(personalChannelStatus(["peerId": "-1001234567890", "width": 20, "height": 20]) == "peerStatus:-1001234567890:big:tint=accent")
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740993"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": ["peerId": "9007199254740993", "width": 20, "height": 20],
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel A"]], "text": "Channel A", "width": 90],
+        ]]
+    ])
+    expect(element("status:r0").exists)
+    expect(element("status:r0").frame.width == 20)
+    set(data: [
+        "fill": "#1c1c1eff", "icon": "white", "resizeDuration": 0, "separator": "#ffffff26", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740999"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": ["peerId": "9007199254740999", "width": 20, "height": 20],
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
+        ]]
+    ])
+    expect(element("status:r0").exists)
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740999"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": nil,
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
+        ]]
+    ])
+    expect(!element("status:r0").exists)
+}
