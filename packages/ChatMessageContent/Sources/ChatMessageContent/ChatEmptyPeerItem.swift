@@ -9,8 +9,6 @@ import Postbox
 import SwiftSignalKit
 import ChatModeTypes
 import InputTextView
-import Localization
-import InputDataUI
 import LoomCore
 import TelegramContext
 import TelegramTheme
@@ -67,12 +65,8 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         })
     }
 
-    private static let contours = ChatPresentationDocument("chat.history.empty-peer.presentation", bundle: .module)
-
     public static func connectedPill(lines: Value, width: CGFloat) -> LoomRecord? {
-        let input: Value = .record(["lines": lines, "label": .record(["w": .double(width)])])
-        guard case let .record(plan)? = contours.value("introPillLayout", [input], slot: "output") else { return nil }
-        return plan
+        ChatEmptyPeerPresentation.record("introPillLayout", ["lines": lines, "label": .record(["w": .double(width)])])
     }
 
     public static func connectedPillLayout(for label: TelegramTextLayout) -> TextPillLayout? {
@@ -372,7 +366,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
 }
 
 enum ChatEmptyPeerPresentation {
-    private static let source = LoomScreenSource.bundled(id: "chat.history.empty-peer.presentation", bundle: .module)
+    private static let document = ChatPresentationDocument("chat.history.empty-peer.presentation", bundle: .module)
 
     static func record(_ name: String, _ facts: [String: Value]) -> LoomRecord? {
         guard case let .record(record)? = resolve(name, facts) else { return nil }
@@ -380,20 +374,6 @@ enum ChatEmptyPeerPresentation {
     }
 
     static func resolve(_ name: String, _ facts: [String: Value]) -> Value? {
-        guard let document = try? source.bundledDocument() else { return nil }
-        let runtime = LoomRuntime(document: document, environment: Language(), trust: .app)
-        guard runtime.handle(name, [.record(facts)]) else { return nil }
-        return runtime.value(of: "output")
-    }
-
-    private final class Language: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ arguments: [Value]) -> String? {
-            translate(key: key, arguments.map { argument -> CVarArg in
-                if case let .int(number) = argument { return number }
-                return argument.text
-            })
-        }
+        document.value(name, [.record(facts)], slot: "output")
     }
 }
