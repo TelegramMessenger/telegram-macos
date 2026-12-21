@@ -393,6 +393,7 @@ extension ChatLoomDrawnPoll {
         func localized(_ key: String) -> String { translate(key: key, []) }
 
         func formatted(_ key: String, _ args: [Value]) -> String? {
+            if key == "ChatPoll.ViewVotes_other", let count = args.first?.asInt { return L.chatPoll.viewVotes(count) }
             guard let argument = args.first?.asString else { return nil }
             switch key {
             case "MessageTimer.ShortDays": return L.messageTimer.shortDays(argument)
@@ -413,6 +414,10 @@ extension ChatLoomDrawnPoll {
     static func resultsIn(until end: Int32, now: Int32) -> ChatLoomDrawnCountdown.Reading {
         let reading = footerOutput("read", [.int(Int(end)), .int(Int(now))])
         return .init(text: reading?["title"]?.asString ?? "", live: reading?["live"]?.isTruthy == true)
+    }
+
+    static func actionLabel(closed: Bool, multiple: Bool, selected: Bool, botQuiz: Bool, isPublic: Bool, count: Int32) -> String? {
+        footerEvaluator.value("label", [.record(["closed": .bool(closed), "multiple": .bool(multiple), "selected": .bool(selected), "botQuiz": .bool(botQuiz), "public": .bool(isPublic), "count": .int(Int(count))])], slot: "output")?.asString
     }
 
     static func addAttached(_ attached: Attached, frame: CGRect, account: Account?, presentation: TelegramPresentationTheme, token: String,

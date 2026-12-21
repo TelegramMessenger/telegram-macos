@@ -223,7 +223,7 @@ struct ChatCompactPollCard {
                                         isLoading: state.isLoading && optionIsMultiple,
                                         hideResults: hideResults && voted, recentVoters: recentVoters, media: option.media))
         }
-        let actionText = ChatPollActions.actionButtonText(poll: poll, isClosed: isClosed, isBotQuiz: isBotQuiz, hasSelected: hasSelected)
+        let actionText = ChatLoomDrawnPoll.actionLabel(closed: isClosed, multiple: poll.isMultiple, selected: hasSelected, botQuiz: isBotQuiz, isPublic: poll.publicity != .anonymous, count: poll.results.totalVoters ?? 0)
         var total: ChatTextSpans?
         if actionText == nil, !isBotQuiz {
             let totalCount = poll.results.totalVoters ?? 0

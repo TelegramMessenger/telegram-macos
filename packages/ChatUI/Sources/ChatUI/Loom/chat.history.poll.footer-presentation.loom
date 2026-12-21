@@ -9,6 +9,18 @@ func pollFooterControls(facts) = [
     "actionAlpha": facts.enabled ? nil : 0.5
 ]
 
+func pollFooterActionLabel(facts) {
+    if facts.botQuiz { return nil }
+    let count = facts.count ?? 0
+    if facts.closed {
+        return count != 0 && facts.public ? l10n("ChatPoll.ViewVotes_other", count) : nil
+    }
+    if facts.multiple && !facts.selected {
+        return l10n("Chat.Poll.SubmitVote")
+    }
+    return facts.selected && facts.public ? l10n("ChatPoll.ViewVotes_other", count) : nil
+}
+
 func pollFooterPixel(value, scale) = floor(value * scale) / scale
 
 func pollFooterPlacement(m, sizes) {
@@ -49,6 +61,7 @@ func pollDeadlineReading(end, now) {
 }
 
 on prepare(facts) { output = pollFooterControls(facts) }
+on label(facts) { output = pollFooterActionLabel(facts) }
 on place(metrics, sizes) { output = pollFooterPlacement(metrics, sizes) }
 on read(end, now) { output = pollDeadlineReading(end, now) }
 

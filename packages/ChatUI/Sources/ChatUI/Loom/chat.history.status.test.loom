@@ -331,6 +331,12 @@ test "poll card size and answer hit frames share caption and media offsets" {
     expect(state("plan").height == 311)
     expect(state("plan").answers[0] == ["x": 0, "y": 177, "w": 260, "h": 44])
     expect(state("plan").answers[1].y == 221)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[100, 44]], "bubbled": true, "action": false]])
+    expect(state("plan").height == 89)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[100, 44]], "bubbled": true, "action": true]])
+    expect(state("plan").height == 111)
     handle("pollNeedsLine", args: [["width": 200, "right": 60, "footer": 60]])
     expect(!state("plan").wrap)
     handle("pollNeedsLine", args: [["width": 200, "right": 61, "footer": 60]])

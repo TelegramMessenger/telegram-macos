@@ -36,18 +36,6 @@ enum ChatPollActions {
         ChatCompactPollCard.canAddOption(poll, isClosed: isClosed, limit: Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10)))
     }
 
-    static func actionButtonText(poll: TelegramMediaPoll, isClosed: Bool, isBotQuiz: Bool, hasSelected: Bool) -> String? {
-        if isBotQuiz { return nil }
-        let totalCount = poll.results.totalVoters ?? 0
-        if isClosed {
-            return totalCount != 0 && poll.publicity != .anonymous ? L.chatPoll.viewVotes(Int(totalCount)) : nil
-        }
-        if poll.isMultiple, !hasSelected {
-            return L.chat.pollSubmitVote
-        }
-        return hasSelected && poll.publicity != .anonymous ? L.chatPoll.viewVotes(Int(totalCount)) : nil
-    }
-
     static func actionButtonIsEnabled(poll: TelegramMediaPoll, message: Message, hasSelected: Bool) -> Bool {
         !isPendingOrFailed(message) && (!poll.isMultiple || hasSelected)
     }
