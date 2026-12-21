@@ -271,15 +271,16 @@ extension PeerInfoLoomRowsItem {
                 details["titleBottomInset"] = .double(insets.bottom)
             }
             switch row.type {
-            case .next, .nextContext, .balance:
+            case .next, .nextContext, .nextCount, .balance:
                 let color = row.customTheme?.grayTextColor ?? theme.colors.grayText
                 let arrowSize = theme.icons[.generalNext].backingSize
                 next = .record([
                     "image": .string("next"),
                     "width": .double(Double(arrowSize.width)), "height": .double(Double(arrowSize.height)),
                 ])
-                if case let .nextContext(value) = row.type, !value.isEmpty {
-                    details["context"] = .string(value)
+                if case let .nextContext(value) = row.type, !value.isEmpty { details["context"] = .string(value) }
+                else if case let .nextCount(count) = row.type { details["contextCount"] = count.map { .int(Int($0)) } ?? .null }
+                if details["context"] != nil || details["contextCount"] != nil {
                     details["contextColor"] = .string(Self.hex(color))
                     let background = row.customTheme?.backgroundColor ?? theme.colors.background
                     if background.alphaComponent > 0 { details["contextFill"] = .string(Self.hex(background)) }

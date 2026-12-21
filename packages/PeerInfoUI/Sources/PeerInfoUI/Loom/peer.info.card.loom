@@ -129,6 +129,11 @@ func infoLayout(row, data) {
     return r
 }
 
+func actionContext(r) {
+    if r.context != nil && r.context != "" { return r.context }
+    return r.contextCount != nil && r.contextCount > 0 ? str(r.contextCount) : nil
+}
+
 func actionMeasured(r, data) {
     let color = data.icon != "" ? "white" : r.enabled ? r.nameColor : "secondary"
     let title = [["text": r.name, "color": color, "size": r.nameSize]]
@@ -139,12 +144,13 @@ func actionMeasured(r, data) {
     let extra = vendor == nil ? 0 : r.titleTopInset == nil ? sub[1] : sub[2] > 1 ? sub[1] - 10 : 8
     let height = (r.titleTopInset == nil ? 40 : r.titleTopInset + size[1] + r.titleBottomInset) + extra
     let width = max(1, r.rightEdge - size[0] - r.outerInset - 10)
-    let detail = r.context == nil ? nil : [["text": r.context, "size": 14, "color": r.contextColor]]
+    let context = actionContext(r)
+    let detail = context == nil ? nil : [["text": context, "size": 14, "color": r.contextColor]]
     let extent = detail == nil ? [0, 0] : text.measure(detail, ["style": "row", "rendered": true], width, 1)
     return [...r, "title": title, "titleW": size[0], "titleH": size[1], "height": height,
         "hasAgentSubtitle": vendor != nil, "accessibilityHelp": trim(r.vendor ?? ""),
         "subtitle": vendor == nil ? nil : ["spans": vendor, "width": sub[0], "height": sub[1]],
-        "value": detail == nil ? nil : ["text": r.context, "spans": detail, "width": extent[0], "height": extent[1], "backgroundFill": r.contextFill]]
+        "value": detail == nil ? nil : ["text": context, "spans": detail, "width": extent[0], "height": extent[1], "backgroundFill": r.contextFill]]
 }
 
 func codeBlockTitle(language) = language == "" ? lower(l10n("Context.Copy")) : (count(language) > 15 ? substring(language, 0, 12) + "..." : language)
