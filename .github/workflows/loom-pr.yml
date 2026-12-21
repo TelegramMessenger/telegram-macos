@@ -23,6 +23,9 @@ concurrency:
 env:
   CMAKE_POLICY_VERSION_MINIMUM: "3.5"
   CARGO_PROFILE_RELEASE_STRIP: "false"
+  # Give up on a connection that sends nothing for a minute, then retry.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
   DD: /Users/runner/loom-dd
@@ -44,7 +47,11 @@ jobs:
       - name: Loom and Dictator sources
         run: |
           git update-ref refs/remotes/origin/loom HEAD^1
-          git submodule update --init --depth 1 -- packages/Loom tools/agent-harness
+          for try in 1 2 3 4; do
+            git submodule update --init --depth 1 -- packages/Loom tools/agent-harness && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
       - id: looms
         name: Count changed Loom documents
         run: echo "count=$(git diff --name-only --diff-filter=d origin/loom HEAD -- '*.loom' | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
@@ -118,7 +125,11 @@ jobs:
       - name: Loom sources
         run: |
           git update-ref refs/remotes/origin/loom HEAD^1
-          git submodule update --init --depth 1 -- packages/Loom
+          for try in 1 2 3 4; do
+            git submodule update --init --depth 1 -- packages/Loom && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
       - id: loom
         name: Changed Loom documents
         run: |
@@ -190,7 +201,11 @@ jobs:
       - if: steps.hit.outputs.cache-hit != 'true'
         name: Build native libraries
         run: |
-          git submodule update --init --recursive --depth 1 --jobs 6
+          for try in 1 2 3 4; do
+            git submodule update --init --recursive --depth 1 --jobs 6 && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
           brew install --quiet meson nasm yasm autoconf automake libtool pkg-config
           bash scripts/xcode27.sh apply
           export BUILD_TIMING_LOG="$RUNNER_TEMP/timing.tsv"
@@ -235,7 +250,11 @@ jobs:
         name: All sources
         run: |
           git update-ref refs/remotes/origin/loom "$(git rev-parse -q --verify HEAD^1 || git rev-parse HEAD)"
-          git submodule update --init --recursive --depth 1 --jobs 6
+          for try in 1 2 3 4; do
+            git submodule update --init --recursive --depth 1 --jobs 6 && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
           bash scripts/xcode27.sh apply
           # Xcode resolves RingBuffer to packages/RingBuffer. SwiftPM needs to be told.
           rm -rf submodules/telegram-ios/submodules/RingBuffer
