@@ -97,3 +97,22 @@ test "restriction 20" {
     handle("format", args: [["countries": ["Japan", "Japan", "United States", "United Kingdom"], "peer": "", "restricted": true]])
     expect(output == "Only users from Japan, Japan, United States and United Kingdom can vote.")
 }
+
+test "no restriction with optional peer returns nil" {
+    handle("format", args: [["countries": [], "peer": nil, "restricted": false]])
+    expect(output == nil)
+    handle("format", args: [["countries": [], "peer": "Reader", "restricted": false]])
+    expect(output == nil)
+}
+
+test "subscriber-only with nil peer falls back to generic copy" {
+    handle("format", args: [["countries": [], "peer": nil, "restricted": true]])
+    expect(output == "Only subscribers who joined more than 24 hours ago can vote.")
+}
+
+test "unknown region code and both flags with peer prefer country copy" {
+    handle("format", args: [["countries": ["ZZZ"], "peer": nil, "restricted": false]])
+    expect(output == "Only users from ZZZ can vote.")
+    handle("format", args: [["countries": ["Germany", "ZZZ", "Canada"], "peer": "Reader", "restricted": true]])
+    expect(output == "Only users from Germany, ZZZ and Canada can vote.")
+}
