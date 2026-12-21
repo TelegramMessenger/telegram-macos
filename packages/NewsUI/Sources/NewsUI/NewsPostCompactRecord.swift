@@ -133,11 +133,10 @@ extension NewsPostRowItem {
 
     func headerFields(showsSelection: Bool = true) -> [String: Value] {
         let status = statusBadge
-        var fields = [String: Value](minimumCapacity: 15)
+        var fields = [String: Value](minimumCapacity: 14)
         fields["identity"] = .string(post.identity)
         fields["name"] = .string(nameText)
         fields["date"] = .int(Int(post.message.timestamp))
-        fields["dateText"] = .string(NewsPostDates.string(post.timestamp))
         fields["statusEmoji"] = status?.emoji.map { .int(Int($0)) } ?? .null
         fields["statusKind"] = status?.kind.map(Value.string) ?? .null
         fields["statusW"] = .double(Double(status?.size.width ?? 0))

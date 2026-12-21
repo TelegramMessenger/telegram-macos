@@ -156,24 +156,6 @@ private func newsPostText(_ post: NewsPost) -> NewsCompactText {
     return NewsCompactText(text: final, entities: entities, matches: query.isEmpty ? [] : newsSearchMatches(final, query: query))
 }
 
-enum NewsPostDates {
-    private static let cache = Atomic<(locale: Locale, formatter: DateFormatter)?>(value: nil)
-
-    static func string(_ timestamp: Int32) -> String {
-        let locale = appAppearance.locale
-        let formatter: DateFormatter
-        if let cached = cache.with({ $0 }), cached.locale == locale {
-            formatter = cached.formatter
-        } else {
-            formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.setLocalizedDateFormatFromTemplate("MMMdd")
-            _ = cache.swap((locale, formatter))
-        }
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-    }
-}
-
 enum NewsPostSwipeAction {
     case interesting
     case notInterested
