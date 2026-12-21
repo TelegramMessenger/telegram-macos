@@ -564,3 +564,197 @@ test "message facts supply the spoken preview and selected ink" {
     expect(searchMessage(results[0]).previewActive[0].color == "listSelectionGray")
     expect(searchMessage(results[0]).previewRTL == false)
 }
+
+test "five and six global peers expand and collapse by section" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "g",
+        "accountPeerId": "1",
+        "remoteGlobalPeers": [
+            ["id": "21", "title": "G1"], ["id": "22", "title": "G2"], ["id": "23", "title": "G3"],
+            ["id": "24", "title": "G4"], ["id": "25", "title": "G5"]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].id == "separator.10000" && state("results")[0].section == "globalPeers" && state("results")[0].buttonState == nil)
+    expect(state("results")[5].id == "global.25")
+    expect(state("revealed") == false)
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "g",
+        "accountPeerId": "1",
+        "remoteGlobalPeers": [
+            ["id": "21", "title": "G1"], ["id": "22", "title": "G2"], ["id": "23", "title": "G3"],
+            ["id": "24", "title": "G4"], ["id": "25", "title": "G5"], ["id": "26", "title": "G6"]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "global.25")
+    tap("separator.10000", x: 320, y: 10)
+    expect(state("revealed") == true)
+    expect(count(state("results")) == 7)
+    expect(state("results")[0].buttonState == "all")
+    expect(state("results")[6].id == "global.26")
+    expectEvent("revealSection", count: 0)
+    tap("separator.10000", x: 320, y: 10)
+    expect(state("revealed") == false)
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "global.25")
+}
+
+test "five and six joined channels expand and collapse by section" {
+    handle("applyRaw", args: [[
+        "mode": "directoryChannels",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "localChannels": [
+            ["id": "31", "title": "Chan 1"], ["id": "32", "title": "Chan 2"], ["id": "33", "title": "Chan 3"],
+            ["id": "34", "title": "Chan 4"], ["id": "35", "title": "Chan 5"]
+        ],
+        "recommendedChannels": []
+    ]])
+    expect(count(state("results")) == 5)
+    expect(state("results")[0].id == "recent.31")
+    expect(state("results")[4].id == "recent.35")
+
+    handle("applyRaw", args: [[
+        "mode": "directoryChannels",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "localChannels": [
+            ["id": "31", "title": "Chan 1"], ["id": "32", "title": "Chan 2"], ["id": "33", "title": "Chan 3"],
+            ["id": "34", "title": "Chan 4"], ["id": "35", "title": "Chan 5"], ["id": "36", "title": "Chan 6"]
+        ],
+        "recommendedChannels": []
+    ]])
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "channelsJoined" && state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "recent.35")
+    tap("separator.-1", x: 320, y: 10)
+    expect(state("channelsRevealed") == true)
+    expect(count(state("results")) == 7)
+    expect(state("results")[0].buttonState == "all")
+    expect(state("results")[6].id == "recent.36")
+    tap("separator.-1", x: 320, y: 10)
+    expect(state("channelsRevealed") == false)
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "recent.35")
+}
+
+test "five and six recent apps expand and collapse by section" {
+    handle("applyRaw", args: [[
+        "mode": "directoryBots",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "recentBots": [
+            ["id": "101", "title": "Bot 1", "hasWebApp": true],
+            ["id": "102", "title": "Bot 2", "hasWebApp": true],
+            ["id": "103", "title": "Bot 3", "hasWebApp": true],
+            ["id": "104", "title": "Bot 4", "hasWebApp": true],
+            ["id": "105", "title": "Bot 5", "hasWebApp": true]
+        ],
+        "recommendedBots": [
+            ["id": "200", "title": "Grossing Bot", "hasWebApp": true]
+        ]
+    ]])
+    expect(count(state("results")) == 3)
+    expect(state("results")[0].id == "separator.0" && state("results")[0].section == "appsPopular")
+    expect(state("results")[1].id == "recent.200")
+
+    handle("applyRaw", args: [[
+        "mode": "directoryBots",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "recentBots": [
+            ["id": "101", "title": "Bot 1", "hasWebApp": true],
+            ["id": "102", "title": "Bot 2", "hasWebApp": true],
+            ["id": "103", "title": "Bot 3", "hasWebApp": true],
+            ["id": "104", "title": "Bot 4", "hasWebApp": true],
+            ["id": "105", "title": "Bot 5", "hasWebApp": true],
+            ["id": "106", "title": "Bot 6", "hasWebApp": true]
+        ],
+        "recommendedBots": [
+            ["id": "200", "title": "Grossing Bot", "hasWebApp": true]
+        ]
+    ]])
+    expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "recent.105")
+    tap("separator.-1", x: 320, y: 10)
+    expect(state("channelsRevealed") == true)
+    expect(state("results")[0].buttonState == "all")
+    expect(state("results")[6].id == "recent.106")
+    tap("separator.-1", x: 320, y: 10)
+    expect(state("channelsRevealed") == false)
+    expect(state("results")[0].buttonState == "short")
+    expect(state("results")[5].id == "recent.105")
+}
+
+test "worker results emit the Loom section and ignore a stale token after the query changes" {
+    set(raw: nil)
+    handle("setResults", args: [[
+        ["id": "separator.10000", "kind": "separator", "height": 20, "section": "globalPeers", "buttonState": "short", "token": 1],
+        ["id": "global.21", "kind": "peer", "height": 50, "title": "G1", "token": 1],
+        ["id": "global.22", "kind": "peer", "height": 50, "title": "G2", "token": 1],
+        ["id": "global.23", "kind": "peer", "height": 50, "title": "G3", "token": 1],
+        ["id": "global.24", "kind": "peer", "height": 50, "title": "G4", "token": 1],
+        ["id": "global.25", "kind": "peer", "height": 50, "title": "G5", "token": 1]
+    ]])
+    tap("separator.10000", x: 320, y: 10)
+    expectEvent("revealSection", args: ["separator.10000", 1, "globalPeers"])
+    expectEvent("separator", count: 0)
+    expect(state("revealed") == false)
+    expect(count(state("results")) == 6)
+
+    handle("setResults", args: [[
+        ["id": "separator.-1", "kind": "separator", "height": 20, "section": "channelsJoined", "buttonState": "short", "token": 2],
+        ["id": "recent.31", "kind": "peer", "height": 50, "title": "Chan 1", "token": 2]
+    ]])
+    tap("separator.-1", x: 320, y: 10)
+    expectEvent("revealSection", args: ["separator.-1", 2, "channelsJoined"])
+    expectEvent("revealSection", args: ["separator.10000", 1, "globalPeers"], count: 1)
+
+    handle("setResults", args: [[
+        ["id": "separator.-1", "kind": "separator", "height": 20, "section": "appsYouUse", "buttonState": "all", "token": 3],
+        ["id": "recent.101", "kind": "peer", "height": 50, "title": "Bot 1", "token": 3]
+    ]])
+    tap("separator.-1", x: 320, y: 10)
+    expectEvent("revealSection", args: ["separator.-1", 3, "appsYouUse"])
+}
+
+test "the message-source dropdown still opens its menu" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "ship",
+        "accountPeerId": "1",
+        "messagesSource": "allChats",
+        "messages": [
+            ["id": "message.10.0.101", "peerId": "10", "version": 1]
+        ],
+        "loading": false
+    ]])
+    expect(state("results")[0].id == "separator.20000" && state("results")[0].section == "messages" && state("results")[0].dropdown == true)
+    tap("separator.20000", x: 320, y: 10)
+    expectCall("ui.menu", args: ["messageSourcePick", [
+        ["title": "All Chats", "id": ["separator.20000", 0, "allChats"], "checked": true],
+        ["title": "Private Chats", "id": ["separator.20000", 0, "privateChats"], "checked": false],
+        ["title": "Group Chats", "id": ["separator.20000", 0, "groupChats"], "checked": false],
+        ["title": "Channels", "id": ["separator.20000", 0, "channels"], "checked": false]
+    ]])
+    expectEvent("revealSection", count: 0)
+    expectEvent("separator", count: 0)
+}
