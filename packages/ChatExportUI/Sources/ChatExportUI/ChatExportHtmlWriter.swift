@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 import Postbox
 import TelegramCore
 
@@ -827,16 +826,6 @@ final class ChatExportHtmlWriter {
         guard let handle else {
             throw CocoaError(.fileWriteUnknown)
         }
-        var pending = Array(string.utf8)
-        while !pending.isEmpty {
-            let written = Darwin.write(handle.fileDescriptor, pending, pending.count)
-            if written > 0 {
-                pending = written == pending.count ? [] : Array(pending[written...])
-            } else if written < 0 && errno == EINTR {
-                continue
-            } else {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
-            }
-        }
+        try handle.writeUTF8(string)
     }
 }

@@ -32,7 +32,7 @@
   "packages/ChatCore:sources": 15753,
   "packages/ChatCore:tests": 104,
   "packages/ChatDrawnRows:sources": 17697,
-  "packages/ChatExportUI:sources": 6508,
+  "packages/ChatExportUI:sources": 6501,
   "packages/ChatExportUI:tests": 1511,
   "packages/ChatHeaderPanels:sources": 5380,
   "packages/ChatHistoryModel:sources": 5178,

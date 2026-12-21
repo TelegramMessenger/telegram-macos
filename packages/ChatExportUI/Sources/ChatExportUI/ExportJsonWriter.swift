@@ -104,19 +104,23 @@ final class ExportJsonWriter {
             return
         }
         do {
-            var pending = Array(string.utf8)
-            while !pending.isEmpty {
-                let written = Darwin.write(handle.fileDescriptor, pending, pending.count)
-                if written > 0 {
-                    pending = written == pending.count ? [] : Array(pending[written...])
-                } else if written < 0 && errno == EINTR {
-                    continue
-                } else {
-                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
-                }
-            }
+            try handle.writeUTF8(string)
         } catch {
             writeError = error
+        }
+    }
+}
+
+extension FileHandle {
+    func writeUTF8(_ string: String) throws {
+        var pending = Array(string.utf8)
+        while !pending.isEmpty {
+            let written = Darwin.write(fileDescriptor, pending, pending.count)
+            if written > 0 {
+                pending.removeFirst(written)
+            } else if written == 0 || errno != EINTR {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
+            }
         }
     }
 }
