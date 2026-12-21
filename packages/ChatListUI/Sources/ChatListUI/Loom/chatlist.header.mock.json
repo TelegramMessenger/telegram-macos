@@ -13,9 +13,6 @@
     },
     "title": {
       "text": "Chats",
-      "spans": [],
-      "width": 42,
-      "height": 17,
       "status": false
     },
     "facts": {
@@ -46,9 +43,6 @@
       "state": {
         "title": {
           "text": "Archive",
-          "spans": [],
-          "width": 52,
-          "height": 17,
           "status": false
         },
         "facts": {

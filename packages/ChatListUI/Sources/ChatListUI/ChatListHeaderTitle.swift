@@ -3,59 +3,25 @@ import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramContext
 import InlineStickerLayer
-import TelegramTheme
 import TelegramUtils
 import FeatureNavigation
 import LoomCore
 import LoomUI
 
 final class ChatListHeaderTitle {
-    private struct Key: Equatable {
-        var text: String
-        var maxWidth: CGFloat
-        var theme: ObjectIdentifier
-        var contacts: Bool
-        var palette: Int
-    }
-
-    let registry = LoomHostText(limit: 1)
     var statusPlacement: (() -> (window: Window, frame: NSRect)?)?
     private(set) var badge: PremiumStatusLayer?
     private var hasStatus = false
     private var badgeGeneration = 0
     private weak var effectPanel: Window?
-    private var key: Key?
-    private var record: Value = .record([:])
 
     deinit {
         closeEffectPanel()
     }
 
-    func caption(_ text: String, maxWidth: CGFloat, contacts: Bool, palette: LoomTheme) -> Value {
-        let key = Key(text: text, maxWidth: maxWidth, theme: ObjectIdentifier(theme), contacts: contacts, palette: palette.identity)
-        if key == self.key { return withStatus(record) }
-        self.key = key
-        let layout = TextSystem.shapeSpans(text, font: .init(size: 14, weight: "medium"), color: .token("text"), theme: palette, maxWidth: max(1, maxWidth), alignment: .natural, lineLimit: 1)
-        let spans: Value
-        if let layout {
-            let styled = contacts ? layout.withPaletteIdentity(palette.identity) : layout.withFixedColors()
-            spans = LoomHostText.spans(id: "title", generation: registry.register("title", styled), text: text)
-        } else {
-            registry.unregister("title")
-            spans = .list([])
-        }
-        let size = layout?.size ?? .zero
-        record = .record(["text": .string(text), "spans": spans, "width": .double(Double(size.width)), "height": .double(Double(size.height))])
-        return withStatus(record)
-    }
-
-    private func withStatus(_ record: Value) -> Value {
-        guard case var .record(fields) = record else { return record }
-        fields["status"] = .bool(hasStatus)
-        fields["statusKey"] = .string(statusKey)
-        fields["statusWidth"] = .double(Double(badge?.size.width ?? 0))
-        fields["statusHeight"] = .double(Double(badge?.size.height ?? 0))
-        return .record(fields)
+    func facts(_ text: String) -> Value {
+        .record(["text": .string(text), "status": .bool(hasStatus), "statusKey": .string(statusKey),
+                 "statusWidth": .double(Double(badge?.size.width ?? 0)), "statusHeight": .double(Double(badge?.size.height ?? 0))])
     }
 
     private var statusKey: String { "chatlist.header.status:\(badgeGeneration)" }
