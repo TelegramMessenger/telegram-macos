@@ -146,7 +146,7 @@ private final class StickerToMp4Context {
             guard let sample = sequence.next() else { return .finished(sequence.duration) }
             let rendered = sample.frame == renderer.startFrame ? firstFrame : (lottie.type == .lottie ? renderer.renderWaiting(at: sample.frame, timeout: 5.0) : renderer.render(at: sample.frame, frames: [], previousFrame: previousFrame))
             guard let rendered, let image = rendered.image else {
-                if lottie.type == .webm, sample.frame >= renderer.endFrame, sample.time > .zero {
+                if lottie.type == .webm, sample.frame >= renderer.endFrame, sample.time.ticks > 0 {
                     return .finished(sample.time)
                 }
                 return .failed
