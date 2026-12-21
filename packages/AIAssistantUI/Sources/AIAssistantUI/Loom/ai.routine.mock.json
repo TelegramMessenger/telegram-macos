@@ -1,11 +1,11 @@
 {
-  "state": {"routine": {"kind": "schedule", "id": 3, "title": "Morning digest", "display": "Morning digest"}, "name": "Morning digest", "instructions": "Summarise unread channels.", "everyMinutes": 1440, "nextRun": 1765861200},
+  "state": {"routine": {"kind": "schedule", "id": 3, "title": "Morning digest"}, "name": "Morning digest", "instructions": "Summarise unread channels.", "everyMinutes": 1440, "nextRun": 1765861200},
   "libraries": {"format.dateTime": {"value": "Dec 16, 9:00 AM"}},
   "width": 480,
   "height": 760,
   "scenarios": {
     "once": {"state": {"everyMinutes": 0, "nextRun": 0, "saving": true}},
-    "watch": {"state": {"routine": {"kind": "watch", "id": 4, "title": "Design *chat*", "display": "Design chat"}, "everyMinutes": 15}},
+    "watch": {"state": {"routine": {"kind": "watch", "id": 4, "title": "Design *chat*"}, "everyMinutes": 15}},
     "hook": {"state": {"routine": {"kind": "hook", "id": 5, "event": "before_send", "title": "", "chats": [1, 2]}, "allChats": false, "chats": [{"id": 1, "title": "Family"}, {"id": 2, "title": ""}]}},
     "dark": {"theme": "dark", "state": {"routine": {"kind": "hook", "id": 5, "event": "message_received", "title": "", "chats": null}}}
   }
