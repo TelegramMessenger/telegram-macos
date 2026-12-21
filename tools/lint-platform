@@ -117,20 +117,45 @@ def counted(path):
     return "/Tests/" not in path and not path.endswith("Tests.swift")
 
 
-def candidate_files(root):
+def repo_path(root, path):
+    absolute = path if os.path.isabs(path) else os.path.join(root, path)
+    relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
+    if relative == ".." or relative.startswith("../"):
+        return None
+    return relative
+
+
+def selected_paths(root, paths):
+    found = []
+    seen = set()
+    for path in paths:
+        relative = repo_path(root, path)
+        if relative and counted(relative) and relative not in seen:
+            seen.add(relative)
+            found.append(relative)
+    return found
+
+
+def candidate_files(root, paths=None):
     command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-l", "-z", "-F"]
     for needle in sorted({n for s in SERVICES for n in s.needles}):
         command += ["-e", needle]
-    command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
+    if paths is None:
+        command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
+    else:
+        selected = selected_paths(root, paths)
+        if not selected:
+            return []
+        command += ["--"] + selected
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
     return [p for p in result.stdout.decode("utf-8", "replace").split("\0") if p and counted(p)]
 
 
-def scan(root):
+def scan(root, paths=None):
     uses = []
-    for path in candidate_files(root):
+    for path in candidate_files(root, paths):
         try:
             with open(os.path.join(root, path), encoding="utf-8-sig", errors="replace") as handle:
                 text = handle.read()
@@ -255,11 +280,16 @@ def main(argv):
     parser.add_argument("--packages", type=int, nargs="?", const=40, default=0, metavar="N", help="rank packages by uses (default 40 rows)")
     parser.add_argument("--update-baseline", action="store_true", help="lower the baseline to the current counts, never raise it (creates it on the first run)")
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record moved uses; never lets a service's total grow")
+    parser.add_argument("--paths", nargs="+", metavar="FILE", help="scan only these source files in a local run")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    if args.paths is not None and (args.ci or args.update_baseline or args.accept_new):
+        print("error: --paths is a local scan; --ci and --update-baseline use the full scan")
+        return 1
     started = time.time()
+    selected = selected_paths(root, args.paths) if args.paths is not None else None
     try:
-        uses = scan(root)
+        uses = scan(root, selected)
         ceilings = load_baseline(root)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
@@ -274,6 +304,8 @@ def main(argv):
     elif ceilings is None:
         print(f"error: {BASELINE} is missing; run python3 -B tools/lint-platform --update-baseline to create it")
         return 1
+    if selected is not None:
+        ceilings = {path: found for path, found in ceilings.items() if path in set(selected)}
     current, new, fixed = evaluate(uses, ceilings)
     totals, limits = totals_of(current), totals_of(ceilings)
     seconds = time.time() - started
