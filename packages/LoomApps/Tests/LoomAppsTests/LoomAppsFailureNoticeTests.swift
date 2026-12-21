@@ -8,7 +8,7 @@ final class LoomAppsFailureNoticeTests: XCTestCase {
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("loomapps-failure-notice-(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("loomapps-failure-notice-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDownWithError() throws {
