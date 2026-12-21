@@ -6,7 +6,7 @@ public enum AnalyticsRecordingEnqueueResult {
     case rejected
 }
 
-public final class AnalyticsRecordingJourney: AnalyticsRevocable {
+public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatRecording
 
     private enum Stage {
@@ -20,8 +20,8 @@ public final class AnalyticsRecordingJourney: AnalyticsRevocable {
         case submittingText
     }
 
-    private let scope: AnalyticsScope?
-    private var flow: AnalyticsFlow<Spec>?
+    let scope: AnalyticsScope?
+    var flow: AnalyticsFlow<Spec>?
     private var stage: Stage?
     private var kind: Spec.RecordingKind?
     private var locked = false
@@ -298,19 +298,8 @@ public final class AnalyticsRecordingJourney: AnalyticsRevocable {
         return stage != nil && !isPreparing && stage != .submittingMedia && stage != .submittingText
     }
 
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
-    }
-
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     func revokeAnalytics() {

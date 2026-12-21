@@ -192,3 +192,25 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
         finish(.abandoned)
     }
 }
+
+protocol AnalyticsFlowJourney: AnalyticsRevocable {
+    associatedtype Spec: AnalyticsFlowSpec
+    var scope: AnalyticsScope? { get }
+    var flow: AnalyticsFlow<Spec>? { get set }
+}
+
+extension AnalyticsFlowJourney {
+    func finish(_ outcome: AnalyticsFlowOutcome) {
+        let flow = self.flow
+        self.flow = nil
+        endObservation()
+        flow?.finish(outcome)
+    }
+
+    func endObservation() {
+        scope?.policy.sync {
+            revokeAnalytics()
+            scope?.removeObserver(self)
+        }
+    }
+}
