@@ -549,6 +549,7 @@ public struct SelectPeerSettings: OptionSet {
     public static let channels = SelectPeerSettings(rawValue: 1 << 5)
     public static let bots = SelectPeerSettings(rawValue: 1 << 6)
     public static let checkInvite = SelectPeerSettings(rawValue: 1 << 7)
+    public static let botAdminChannels = SelectPeerSettings(rawValue: 1 << 8)
     
 }
 
@@ -594,6 +595,12 @@ open class SelectPeersBehavior {
         
         if excludePeerIds.contains(peer.id) {
             return false
+        }
+        if settings.contains(.botAdminChannels) {
+            guard let channel = peer as? TelegramChannel, case .broadcast = channel.info, channel.participationStatus == .member else {
+                return false
+            }
+            return channel.hasPermission(.addAdmins)
         }
         if peer.isGroup || peer.isSupergroup || peer.isGigagroup {
             if settings.contains(.groups) {

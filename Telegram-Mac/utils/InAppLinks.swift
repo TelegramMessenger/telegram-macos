@@ -1428,7 +1428,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             } else {
                 title = L.selectPeers.titleSelectGroup
             }
-            let peerSettings: SelectPeerSettings = isChannel ? [.channels, .checkInvite] : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
+            let peerSettings: SelectPeerSettings = isChannel ? [.botAdminChannels] : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
             let picked: Signal<[PeerId], NoError> = selectModalPeers(window: getWindow(context), context: context, title: title, behavior: SelectChatsBehavior(settings: peerSettings, limit: 1), confirmation: { _ -> Signal<Bool, NoError> in
                 .single(true)
             })
