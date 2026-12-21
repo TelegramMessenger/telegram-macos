@@ -1,3 +1,4 @@
+@_exported import ColorLiterals
 @_exported import IdentifiedEquatable
 import Foundation
 import CoreText
