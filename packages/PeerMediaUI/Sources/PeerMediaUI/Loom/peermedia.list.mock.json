@@ -3,7 +3,7 @@
   "scenarios": {
     "voice": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "voice", "search": ["", false, false], "selecting": true, "plain": false,
       "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
-      "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2", "voicePause": "icon.chatListScrollUp", "voiceInk": "white", "voiceBackground": "accent", "instantBackground": "#00000066",
+      "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2", "voiceInk": "white", "voiceBackground": "accent", "instantBackground": "#00000066",
       "unselectedImage": "icon.chatListScrollUp", "onStage": false,
       "rows": [
         {"id": "d1", "kind": "date", "title": "December 2026"},

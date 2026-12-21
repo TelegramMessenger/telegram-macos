@@ -7823,10 +7823,24 @@
     },
     "VoiceStatusDisc": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The circular download, play and pause status disc over a voice message or round video thumbnail in the shared voice list. The caller supplies the state, progress, icon, offset and colours.",
-      "parameters": ["state", "progress", "image", "offset", "ink", "fill"],
+      "summary": "The circular download, play and pause status disc over a voice message or round video thumbnail in the shared voice list. Resolves and tints the theme pause icon when no custom image is passed.",
+      "parameters": ["state", "progress", "image = nil", "offset = [0, 0]", "ink = \"white\"", "fill = \"accent\"", "tinted = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "state: \"play\", progress: 0, image: nil, offset: [1, 0], ink: \"#ffffff\", fill: \"#3390ec\""
+      "sample": "state: \"icon\", progress: 0, offset: [1, 0], ink: \"#ffffff\", fill: \"#3390ec\", tinted: true"
+    },
+    "PeerMediaFileActionIcon": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The 11-point download or pause action icon in a shared files row, resolved from theme icons and optionally tinted for profile-colored lists.",
+      "parameters": ["fetching = false", "ink = \"accent\"", "tinted = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "fetching: false, ink: \"accent\", tinted: false"
+    },
+    "PeerMediaInstantViewIcon": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The 8 by 10 Instant View badge icon in a shared links row, resolved from theme icons and optionally tinted for profile-colored lists.",
+      "parameters": ["ink = \"secondary\"", "tinted = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "ink: \"secondary\", tinted: false"
     },
     "PremiumLimitAcceptButton": {
       "family": "premium", "version": 1, "protected": false,

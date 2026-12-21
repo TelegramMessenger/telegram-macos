@@ -151,3 +151,32 @@ test "profile link directory groups by local day and preserves the displayed lin
     tap("link_first_0")
     expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
 }
+
+test "file action icons switch on download state without changing row hit targets" {
+    set(data: ["selecting": false, "tinted": false, "accent": "accent", "text": "text", "secondary": "secondary", "rows": [
+        ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "size": 2048]
+    ]])
+    expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
+    tap("thumb_doc")
+    expectCall("media.fetch", count: 1)
+    set(data: ["selecting": false, "tinted": true, "accent": "#3390ecff", "text": "#111111ff", "secondary": "#666666ff", "rows": [
+        ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "fetching", "complete": false, "size": 2048, "progress": 0.5]
+    ]])
+    expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
+    tap("thumb_doc")
+    expectCall("media.cancel", count: 1)
+}
+
+test "voice pause and instant view icons render from skin components in normal and tinted lists" {
+    set(data: ["selecting": false, "tinted": false, "voiceInk": "#ffffffff", "voiceBackground": "#3390ecff", "instantBackground": "#00000066", "secondary": "secondary", "rows": [
+        ["id": "clip", "kind": "voice", "thumb": "", "title": "Voice", "subtitle": "10:24", "status": "local", "instantVideo": false],
+        ["id": "article", "kind": "link", "thumb": "", "instant": true, "spans": [], "links": [["id": 1, "url": "https://example.org"]]]
+    ]])
+    set(audio: ["id": "clip", "playing": true])
+    expect(element("playing_clip").exists && element("thumb_clip").frame.width == 40)
+    expect(element("instant_article").exists && element("instant_article").frame.width == 8 && element("instant_article").frame.height == 10)
+    set(data: [...data, "tinted": true, "voiceInk": "#1c1c1eff", "secondary": "#8e8e93ff"])
+    expect(element("instant_article").exists && element("instant_article").frame.width == 8)
+    tap("thumb_clip")
+    expectCall("media.playOrPause", args: ["clip"], count: 1)
+}

@@ -429,7 +429,7 @@ struct PeerMediaListChromeCache {
         let voiceInk = profile?.backgroundColor ?? colors.fileActivityForeground
 
         var artworkKeys: [String] = []
-        artworkKeys.reserveCapacity(8)
+        artworkKeys.reserveCapacity(4)
         func storeIcon(_ name: String, _ image: CGImage) -> String {
             let key = "peerMedia_\(revision)_\(name)"
             artwork.store(key, PeerMediaListPresentation.staticImageItem(image))
@@ -442,10 +442,6 @@ struct PeerMediaListChromeCache {
         let searchImage = profile.map { LoomImageTransform.tinted(searching, color: $0.grayTextColor, space: deviceColorSpace) } ?? searching
         let selectedImage = profile?.selectedImage ?? theme.icons[.chatToggleSelected]
         let unselectedImage = profile?.unselectedImage ?? theme.icons[.chatToggleUnselected]
-        let fileDownloadImage = profile.map { LoomImageTransform.tinted(theme.icons[.peerMediaDownloadFileStart], color: $0.accentColor, space: deviceColorSpace) } ?? theme.icons[.peerMediaDownloadFileStart]
-        let filePauseImage = profile.map { LoomImageTransform.tinted(theme.icons[.peerMediaDownloadFilePause], color: $0.accentColor, space: deviceColorSpace) } ?? theme.icons[.peerMediaDownloadFilePause]
-        let voicePauseImage = profile.map { _ in LoomImageTransform.tinted(theme.icons[.chatMusicPause], color: voiceInk, space: deviceColorSpace) } ?? theme.icons[.chatMusicPause]
-        let instantImage = profile.map { LoomImageTransform.tinted(theme.icons[.chatInstantView], color: $0.grayTextColor, space: deviceColorSpace) } ?? theme.icons[.chatInstantView]
 
         var baseRecord: [String: Value] = [
             "background": profile.map { hex($0.backgroundColor) } ?? .string("card"),
@@ -474,10 +470,6 @@ struct PeerMediaListChromeCache {
             "searchHeight": .double(Double(searching.backingSize.height)),
             "selectedImage": .string(storeIcon("selected", selectedImage)),
             "unselectedImage": .string(storeIcon("unselected", unselectedImage)),
-            "fileDownload": .string(storeIcon("download", fileDownloadImage)),
-            "filePause": .string(storeIcon("downloadPause", filePauseImage)),
-            "voicePause": .string(storeIcon("voicePause", voicePauseImage)),
-            "instantIcon": .string(storeIcon("instant", instantImage)),
         ]
         if kind == "music", let profile {
             let note = TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder)

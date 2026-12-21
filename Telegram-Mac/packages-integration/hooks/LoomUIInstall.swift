@@ -1243,7 +1243,7 @@ private let loomBaseDirectIcons: [(String, TelegramIconsTheme.Key)] = [
     ("icon.instantViewActions", .instantViewActions), ("icon.instantViewActionsActive", .instantViewActionsActive), ("icon.instantViewBack", .instantViewBack), ("icon.instantViewSafari", .instantViewSafari),
     ("icon.instantViewShare", .instantViewShare), ("icon.channelStatsLikes", .channel_stats_likes), ("icon.channelStatsShares", .channel_stats_shares), ("icon.storageMusicPlay", .storage_music_play),
     ("icon.storageMusicPause", .storage_music_pause), ("icon.storageMediaPlay", .storage_media_play), ("icon.chatToggleSelected", .chatToggleSelected), ("icon.chatToggleUnselected", .chatToggleUnselected),
-    ("icon.peerMediaDownloadFileStart", .peerMediaDownloadFileStart), ("icon.peerMediaDownloadFilePause", .peerMediaDownloadFilePause), ("icon.deleteItem", .deleteItem), ("icon.newChatCamera", .newChatCamera),
+    ("icon.peerMediaDownloadFileStart", .peerMediaDownloadFileStart), ("icon.peerMediaDownloadFilePause", .peerMediaDownloadFilePause), ("icon.chatInstantView", .chatInstantView), ("icon.deleteItem", .deleteItem), ("icon.newChatCamera", .newChatCamera),
     ("icon.deleteItemDisabled", .deleteItemDisabled), ("icon.resort", .resort), ("icon.recentDismiss", .recentDismiss), ("icon.statisticsReactions", .channel_stats_likes),
     ("icon.chatGroupToggleSelected", .chatGroupToggleSelected), ("icon.chatGroupToggleUnselected", .chatGroupToggleUnselected), ("icon.generalCheck", .generalCheck), ("icon.profileEditPhoto", .profile_edit_photo),
     ("icon.proxyConnectedListItem", .proxyConnectedListItem), ("icon.proxyNextWaitingListItem", .proxyNextWaitingListItem), ("icon.proxyInfoListItem", .proxyInfoListItem), ("icon.proxyDeleteListItem", .proxyDeleteListItem),
