@@ -11,9 +11,10 @@ import ui
 import text
 import perks from "./premium-perk-copy.loom"
 
-state limit = ["blocked": false, "locked": false, "kind": "", "freeLimit": 0, "premiumLimit": 0, "suppliedCount": nil, "group": 0]
+state limit = ["premium": false, "blocked": false, "locked": false, "kind": "", "freeLimit": 0, "premiumLimit": 0, "suppliedCount": nil, "group": 0]
 state usage = nil from account.limitUsage(usageKind(limit.kind), usageGroup(limit))
 state data = ["ready": false]
+state result = nil
 
 func usageKind(kind) = [
     "dialog_pinned": "pinned", "dialogs_folder_pinned": "pinned", "dialog_filters_pinned": "pinned",
@@ -35,6 +36,8 @@ on change(name) {
         ]
     }
 }
+
+on describe(facts) { result = limitDescription(facts) }
 
 func limitPercent(kind, freeLimit, premiumLimit, currentCount) =
     kind == "accounts" ? (currentCount == 1 ? 0.0 : currentCount == 2 ? 0.3 : currentCount == 3 ? 0.5 : 1.0) :
@@ -116,6 +119,10 @@ func upgradeDescription(kind, free, premium) =
     kind == "communities_joined" ? l10n("Premium.Limit.SharedFolders.Info", free, premium) :
     l10n("Premium.Limit.SharedFoldersInvites.Info", free, premium)
 
+func limitDescription(d) =
+    d.premium || d.locked ? lockedDescription(d.kind, formatLimit(d.kind, d.freeLimit)) :
+    upgradeDescription(d.kind, formatLimit(d.kind, d.freeLimit), formatLimit(d.kind, d.premiumLimit))
+
 component LimitLine() {
     LimitBar(freeTitle: l10n("Premium.Limit.Free"), free: formatLimit(data.kind, data.freeLimit), premiumTitle: l10n("Premium.Limit.Premium"), premium: formatLimit(data.kind, data.premiumLimit))
 }
@@ -153,9 +160,7 @@ ScrollView {
                 LimitLine()
                 Spacer().frame(height: 20)
             }
-            let free = formatLimit(data.kind, data.freeLimit)
-            let premium = formatLimit(data.kind, data.premiumLimit)
-            Label(text: data.locked ? lockedDescription(data.kind, free) : upgradeDescription(data.kind, free, premium), role: .primary).markdown("medium").textAlign(.center).frame(maxWidth: 310)
+            Label(text: limitDescription(data), role: .primary).markdown("medium").textAlign(.center).frame(maxWidth: 310)
             Spacer().frame(height: 20)
             if data.blocked {
                 TextButton(title: l10n("Modal.OK"), weight: "medium", color: "accentText", background: "accent", radius: 20, width: acceptWidth, height: 40, scale: 1.03)
