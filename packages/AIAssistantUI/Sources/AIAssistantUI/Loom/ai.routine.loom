@@ -6,8 +6,11 @@ import format
 import "./ai.error.loom"
 import "./ai.agent.routines.loom"
 meta priority = "medium"
+meta titleState = "heading"
+meta navigationTitleState = "heading"
 
-state routine = ["kind": "schedule", "id": 0, "title": "", "display": ""]
+state routine = ["kind": "schedule", "id": 0, "title": ""]
+state heading = ""
 state name = ""
 state instructions = ""
 state everyMinutes = 0
@@ -33,21 +36,10 @@ func intervalMenu(kind, current) {
     return map(intervals, minutes => ["title": routineIntervalLabel(minutes), "id": minutes])
 }
 
-func hookTitle(event, chatCount) {
-    let chat = chatCount == 1 ? l10nPlural("AIRoutine.EditorController.SingleChat", 1) :
-        chatCount > 1 ? l10nPlural("AIRoutine.EditorController.ChatCount", chatCount) : nil
-    return hookEventText(event, chat)
-}
-
-func editorRoutineTitle(item) = item.display ?? (
-    item.kind == "hook" ? (item.title == "" ? hookTitle(item.event, count(item.chats)) : item.title) :
-    item.title == "" ? l10n("AIRoutine.EditorController.Routine") :
-    item.kind == "watch" ? l10n("AIRoutine.EditorController.Watch", item.title) : item.title
-)
-
-func routineWithDisplay(item) = item.kind == nil || item.display != nil ? item : [...item, "display": editorRoutineTitle(item)]
+func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
 func includesEveryChat() = allChats ?? (routine.chats == nil)
 
+on appear() { heading = editorRoutineTitle(routine) }
 on submit(id) { emit("save") }
 on save() {
     if trim(name) == "" { ui.shake("title") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
@@ -55,14 +47,14 @@ on save() {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {
             saving = true
-            ai.saveRoutine("saved", routineWithDisplay(routine), trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat() ? nil : chats)
+            ai.saveRoutine("saved", routine, trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat() ? nil : chats)
         }
     }
 }
 on saved(error, result) {
     saving = false
     let message = assistantErrorText(error)
-    if message == "" { ui.done(routineWithDisplay(result)) } else { ui.info(message) }
+    if message == "" { ui.done(result) } else { ui.info(message) }
 }
 on every(minutes) { everyMinutes = minutes }
 on nextPicked(seconds) { nextRun = seconds }

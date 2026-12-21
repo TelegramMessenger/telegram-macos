@@ -62,7 +62,6 @@ extension StoryChromeView {
                 fields["dark"] = .bool(dark)
                 fields["flipped"] = .bool(flags.contains(.isFlipped))
                 fields["count"] = .int(state.counts[index])
-                fields["decimalSeparator"] = .string(Locale.current.decimalSeparator ?? ".")
             case let .weather(_, emoji, temperature, argb):
                 sticker = weatherSticker(index: index, emoji: emoji)
                 let color = NSColor(argb: UInt32(bitPattern: argb))

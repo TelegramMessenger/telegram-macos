@@ -3,10 +3,12 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import "./stories.viewer.clock.loom"
+import app
 import motion
 import text
 import ui
 
+state locale = nil from app.locale()
 state bar = [
     "kind": "",
     "ready": false,
@@ -44,7 +46,6 @@ state bar = [
         "seenCount": nil,
         "reactedCount": nil,
         "forwardCount": nil,
-        "decimalSeparator": ".",
         "sharable": false,
         "hasOwnReaction": false,
         "reaction": nil,
@@ -362,14 +363,6 @@ on update(kind, data) {
     }
 }
 
-func storyInputCompactCount(n, decimalSeparator, unit) {
-    let whole = (n - n % 1000) / 1000
-    let tenths = (n % 1000 - n % 100) / 100
-    return n < 1000 ? str(n)
-        : whole >= 1000 && unit < 3 ? storyInputCompactCount(whole, decimalSeparator, unit + 1)
-        : str(whole) + (tenths == 0 ? "" : decimalSeparator + str(tenths)) + ["K", "M", "B", "T"][unit]
-}
-
 func storyInputLikeReaction(b) = b.kind == "reply" ? b.reply.like.reaction : b.kind == "channel" ? b.channel.reaction : nil
 
 func storyInputLikeAnimated(b) = b.kind == "reply" ? b.reply.like.reactionAnimated : b.kind == "channel" ? b.channel.reactionAnimated : false
@@ -469,12 +462,13 @@ component StoryInputLikeButton(c) {
 
 component StoryInputChannel(c) {
     let viewsIcon = storyInputIcon("viewers")
-    let views = c.hasStory ? storyInputCompactCount(c.seenCount ?? 0, c.decimalSeparator, 0) : ""
+    let sep = locale.decimalSeparator
+    let views = c.hasStory ? compactCount(c.seenCount ?? 0, sep, 0) : ""
     let reacted = c.reactedCount ?? 0
     let likes = c.hasOwnReaction && reacted == 0 ? 1 : reacted
     let forwards = c.forwardCount ?? 0
-    let likeCount = likes > 0 ? storyInputCompactCount(likes, c.decimalSeparator, 0) : ""
-    let shareCount = c.sharable && forwards > 0 ? storyInputCompactCount(forwards, c.decimalSeparator, 0) : ""
+    let likeCount = likes > 0 ? compactCount(likes, sep, 0) : ""
+    let shareCount = c.sharable && forwards > 0 ? compactCount(forwards, sep, 0) : ""
     HStack(spacing: 0) {
         HStack(spacing: 4) {
             Icon(name: viewsIcon.name).contentMode("").frame(width: viewsIcon.w, height: viewsIcon.h)

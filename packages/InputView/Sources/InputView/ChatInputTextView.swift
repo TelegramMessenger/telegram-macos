@@ -164,8 +164,6 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
     private let settingsKey = "TGGrowingTextView"
     
     private var placeholder: EditablePlaceholderLabel?
-    private let passivePlaceholderViews = NSHashTable<NSView>.weakObjects()
-    private lazy var placeholderPresentation = EditablePlaceholderPresentation()
     public var placeholderMaxLines: Int32 = 1 {
         didSet {
             if placeholderMaxLines != oldValue {
@@ -287,7 +285,7 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         scrollView.hitTestRedirect = { [weak self] target, point in
             guard let self else { return nil }
             let documentPoint = self.containerView.convert(point, from: self.scrollView.superview)
-            if self.passivePlaceholderViews.contains(target) || self.emojiContent.containsMedia(at: documentPoint) {
+            if target === self.placeholder?.view || self.emojiContent.containsMedia(at: documentPoint) {
                 return self.scrollView.contentView
             }
             return nil
@@ -396,10 +394,10 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         ChatInputTextView.place(editorMount.view, at: textRect, transition: layout?.animateText == true ? transition : .immediate)
         emojiContent.place(at: textRect, transition: layout?.animateEmoji == true ? transition : .immediate)
 
-        if let placeholder = self.placeholder {
+        if let placeholder = self.placeholder, placeholder.isVisible {
             placeholder.resize(size.width)
-            if let origin = placeholderOrigin(size: size, labelSize: placeholder.textFrame.size) {
-                transition.updateFrame(view: placeholder.view, frame: placeholder.frame(at: origin))
+            if let frame = placeholderFrame(placeholder, size: size) {
+                transition.updateFrame(view: placeholder.view, frame: frame)
             }
         }
 
@@ -411,17 +409,17 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         }
     }
     
-    private func placeholderOrigin(size: CGSize, labelSize: CGSize) -> CGPoint? {
-        placeholderPresentation?.origin(viewport: size, documentHeight: containerView.frame.height, textSize: labelSize,
-                                        lineLimit: placeholderMaxLines, rightToLeft: rightToLeftInterface, caret: alignsCaretToText)
+    private func placeholderFrame(_ placeholder: EditablePlaceholderLabel, size: CGSize) -> CGRect? {
+        placeholder.place(viewport: size, documentHeight: containerView.frame.height, lineLimit: placeholderMaxLines,
+                          rightToLeft: rightToLeftInterface, caret: alignsCaretToText)
     }
 
     public var rightToLeftInterface = false {
         didSet {
             guard rightToLeftInterface != oldValue else { return }
             applyInterfaceAlignment()
-            if let placeholder, let origin = placeholderOrigin(size: scrollView.frame.size, labelSize: placeholder.textFrame.size) {
-                placeholder.view.setFrameOrigin(placeholder.frame(at: origin).origin)
+            if let placeholder, placeholder.isVisible, let frame = placeholderFrame(placeholder, size: scrollView.frame.size) {
+                placeholder.view.setFrameOrigin(frame.origin)
             }
         }
     }
@@ -431,40 +429,28 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
     }
 
     private func updatePlaceholder(animated: Bool) {
-        guard placeholderString != nil || placeholder != nil,
-              let visibility = placeholderPresentation?.visibility(hasPlaceholder: placeholderString != nil,
-                                                                   textLength: textView.textStorage?.length ?? 0,
-                                                                   mounted: placeholder != nil, animated: animated,
-                                                                   rightToLeft: rightToLeftInterface, immediate: alignsCaretToText) else { return }
-        if visibility.showsPlaceholder, let placeholderString {
-            guard let label = placeholder ?? EditablePlaceholderLabel() else { return }
-            let view = label.view
-            if placeholder == nil {
-                placeholder = label
-                passivePlaceholderViews.add(view)
+        if placeholder == nil, placeholderString != nil {
+            placeholder = EditablePlaceholderLabel()
+        }
+        guard let placeholder else { return }
+        let view = placeholder.view
+        let wasVisible = placeholder.isVisible
+        placeholder.setContent(hasPlaceholder: placeholderString != nil, textLength: textView.textStorage?.length ?? 0,
+                               animated: animated, rightToLeft: rightToLeftInterface, immediate: alignsCaretToText)
+        if placeholder.isVisible, let placeholderString {
+            if view.superview == nil {
                 containerView.addSubview(view, positioned: .below, relativeTo: containerView.subviews.first)
             }
-            label.update(placeholderString, width: scrollView.frame.width, lineLimit: Int(placeholderMaxLines))
-            if let origin = placeholderOrigin(size: scrollView.frame.size, labelSize: label.textFrame.size) {
-                view.setFrameOrigin(label.frame(at: origin).origin)
+            placeholder.update(placeholderString, width: scrollView.frame.width, lineLimit: Int(placeholderMaxLines))
+            if let frame = placeholderFrame(placeholder, size: scrollView.frame.size) {
+                view.setFrameOrigin(frame.origin)
             }
-            if let motion = visibility.motion {
-                view.layer?.animateAlpha(from: 0, to: 1, duration: motion.duration, timingFunction: motion.fade)
-                view.layer?.animatePosition(from: view.frame.origin.offsetBy(dx: motion.slide, dy: 0), to: view.frame.origin,
-                                            duration: motion.duration, timingFunction: motion.position)
-            }
-        } else if let placeholder {
-            let view = placeholder.view
-            if let motion = visibility.motion {
-                let destination = view.frame.origin.offsetBy(dx: motion.slide, dy: 0)
-                view.layer?.animatePosition(from: view.frame.origin, to: destination, duration: motion.duration, timingFunction: motion.position, removeOnCompletion: false)
-                view.layer?.animateAlpha(from: 1, to: 0, duration: motion.duration, timingFunction: motion.fade, removeOnCompletion: false) { [weak view] _ in
-                    view?.removeFromSuperview()
-                }
-            } else {
+            view.updateNow()
+        } else if wasVisible {
+            view.updateNow()
+            if !placeholder.isAnimated {
                 view.removeFromSuperview()
             }
-            self.placeholder = nil
         }
     }
 

@@ -1,17 +1,16 @@
-state presentation = [:]
+state visible = false
+state shown = false
+state motion = "none"
 state position = [:]
 state content = []
 state ink = ["x": 2, "y": 3]
 
 func leadingX(width, labelWidth, rtl) = rtl ? max(0, width - labelWidth) : 0
 
-on content(hasPlaceholder, textLength, mounted, animated, rtl, immediate) {
-    let visible = hasPlaceholder && textLength == 0
-    let motion = mounted != visible && animated && immediate != true ? [
-        "slide": rtl ? -20 : 20, "duration": 0.2,
-        "fade": "easeOut", "position": visible ? "easeOut" : "easeInEaseOut"
-    ] : nil
-    presentation = ["visible": visible, "motion": motion]
+on content(hasPlaceholder, textLength, animated, rtl, immediate) {
+    let slide = rtl ? -20 : 20
+    visible = hasPlaceholder && textLength == 0
+    motion = animated && immediate != true ? "fade/0.2/easeOut+x\(slide)|softShrink@1/0.2/easeInOut+x\(slide)" : "none"
 }
 
 on place(width, viewportHeight, documentHeight, labelWidth, labelHeight, lineLimit, rtl, caret) {
@@ -23,4 +22,8 @@ on place(width, viewportHeight, documentHeight, labelWidth, labelHeight, lineLim
     ]
 }
 
-MeasuredText(spans: content).padding(h: ink.x, v: ink.y).accessibility(role: "none")
+ZStack(alignment: .topLeading) {
+    if shown {
+        MeasuredText(spans: content).padding(h: ink.x, v: ink.y).accessibility(role: "none").transition(motion).id("label")
+    }
+}.onChange(of: visible) { shown = newValue }
