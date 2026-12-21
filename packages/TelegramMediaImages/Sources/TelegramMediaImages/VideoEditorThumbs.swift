@@ -10,14 +10,8 @@ private func videoEditorThumbnailSize(_ size: CGSize) -> CGSize? {
 }
 
 private func videoEditorThumbnailTimes(duration: CMTime, count: Int) -> [CMTime]? {
-    guard duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0, count > 0, count <= 4096 else { return nil }
-    var times: [CMTime] = []
-    for index in 0 ..< count {
-        let time = CMTimeMultiplyByRatio(duration, multiplier: Int32(index), divisor: Int32(count))
-        guard time.isNumeric, CMTimeCompare(time, .zero) >= 0 else { return nil }
-        times.append(CMTimeCompare(time, duration) < 0 ? time : (times.last ?? .zero))
-    }
-    return times
+    guard duration.isNumeric, let schedule = VideoThumbnailSchedule(durationTicks: duration.value, timescale: duration.timescale, count: count) else { return nil }
+    return schedule.ticks.map { CMTime(value: $0, timescale: schedule.timescale) }
 }
 
 private func videoEditorThumbnailImage(_ image: CGImage, size: CGSize, blurred: Bool) -> CGImage? {
@@ -129,7 +123,7 @@ private final class VideoEditorImageRequest {
 
 public func generateVideoScrubberThumbs(for asset: AVAsset, composition: AVVideoComposition?, size: NSSize, count: Int, gradually: Bool, blur: Bool) -> Signal<([CGImage], Bool), NoError> {
     return Signal { subscriber in
-        guard let size = videoEditorThumbnailSize(size), count > 0, count <= 4096 else {
+        guard let size = videoEditorThumbnailSize(size), count > 0, count <= VideoThumbnailSchedule.maximumCount else {
             subscriber.putNext(([], true))
             subscriber.putCompletion()
             return EmptyDisposable
