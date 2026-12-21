@@ -83,7 +83,7 @@ on submitMusic(silent) {
 
 component Track(track, separator) {
     let title = trackTitle(track)
-    let subtitle = trackSubtitle(track)
+    let subtitle = trackSubtitle(track) ?? ""
     let current = playback.resource == track.resource && playback.phase != "stopped"
     ZStack(alignment: .bottom) {
         HStack(spacing: 10) {
@@ -145,7 +145,7 @@ component MusicTracks(tracks, scope, title) {
     List(spacing: 0) {
         for track in (collapsed ? slice(tracks, 0, 10) : tracks) key track.id {
             let active = playback.resource == track.resource && playback.phase == "playing"
-            let subtitle = trackSubtitle(track)
+            let subtitle = trackSubtitle(track) ?? ""
             PressRow {
                 HStack(spacing: 10) {
                     AudioTrackCover(artwork: track.artworkResource != nil ? "send-audio-artwork:\(track.id):\(track.artworkResource)" : nil, state: active ? .playing : .idle)

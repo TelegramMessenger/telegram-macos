@@ -33,5 +33,5 @@ func trackSubtitle(track) {
     let performer = track.title == nil ? "" : (track.performer ?? "")
     return performer != ""
         ? (track.duration == nil ? performer : durationText(track.duration) + " • " + performer)
-        : (track.size == nil ? "" : sizeText(track.size, 0))
+        : (track.size == nil ? nil : sizeText(track.size, 0))
 }

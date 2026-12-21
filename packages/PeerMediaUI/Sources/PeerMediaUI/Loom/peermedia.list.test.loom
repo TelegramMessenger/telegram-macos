@@ -99,9 +99,18 @@ test "music uses a padded duration with the performer or a rounded size without 
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 3602]).subtitle == "01:00:02 • Artist")
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 0]).subtitle == "00:00 • Artist")
     expect(formattedRow(["kind": "music", "size": 2047]).subtitle == "2.0 KB")
-    expect(formattedRow(["kind": "music", "duration": 90]).subtitle == "")
     tap("song")
     expectCall("media.playOrPause", args: ["song"], count: 1)
+}
+
+test "a song with no performer or size keeps its file name and has no caption" {
+    set(data: ["ready": true, "loading": false, "selecting": false, "rows": [
+        ["id": "untitled", "kind": "music", "fileName": "Untitled.wav", "duration": 90, "thumb": ""]
+    ]])
+    expect(formattedRow(data.rows[0]).subtitle == nil)
+    expect(element("untitled").text == "Untitled.wav")
+    tap("untitled")
+    expectCall("media.playOrPause", args: ["untitled"], count: 1)
 }
 
 test "an unheard voice keeps its date heading, broadcast author and playback target" {
