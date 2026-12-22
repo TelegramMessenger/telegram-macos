@@ -11,13 +11,12 @@ import TelegramUtils
 
 final class DataUsageAddExceptionCallbackObject : ShareObject {
     private let callback:([PeerId])->Signal<Never, NoError>
-    private let excluded: Set<PeerId>
     private let category: CacheStorageSettings.PeerStorageCategory
     init(_ context: AccountContext, category: CacheStorageSettings.PeerStorageCategory, excluded: Set<PeerId>, callback:@escaping([PeerId])->Signal<Never, NoError>) {
         self.callback = callback
         self.category = category
-        self.excluded = excluded
-        super.init(context)
+        let excludeSelf = category == .groups || category == .channels
+        super.init(context, excludePeerIds: excludeSelf ? excluded.union([context.peerId]) : excluded)
     }
     
     override var hasFolders: Bool {
@@ -30,7 +29,7 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
     }
     
     override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        if excluded.contains(peer.id) {
+        if excludePeerIds.contains(peer.id) {
             return false
         }
         switch category {
