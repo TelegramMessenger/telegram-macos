@@ -1,5 +1,7 @@
-import ChatCore
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
+import ChatCore
 import Foundation
 import LoomCore
 

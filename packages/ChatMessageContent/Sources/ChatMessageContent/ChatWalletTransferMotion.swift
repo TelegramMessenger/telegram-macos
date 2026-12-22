@@ -1,12 +1,11 @@
 import Foundation
-import CoreGraphics
 
 enum ChatWalletTransferFlightMotion {
     static let duration: Double = 0.62
     static let cardTimeout: Double = 0.5
     static let handOverTimeout: Double = 1.5
 
-    static func progress(now: CFTimeInterval, start: CFTimeInterval) -> CGFloat {
+    static func progress(now: TimeInterval, start: TimeInterval) -> CGFloat {
         return CGFloat(min(1.0, max(0.0, now - start) / duration))
     }
 

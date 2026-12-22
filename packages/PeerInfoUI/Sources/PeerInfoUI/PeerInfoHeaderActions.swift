@@ -1,6 +1,9 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import AppAnalytics
 import ChatCore
-import CoreGraphics
+import Foundation
 import FeatureNavigation
 import InAppSettings
 import InputDataUI

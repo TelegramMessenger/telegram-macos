@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
 import AppAnalytics

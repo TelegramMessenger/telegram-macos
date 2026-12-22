@@ -1,4 +1,7 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
+import Foundation
 import LoomUI
 
 public protocol HostedRowPreviewItem: AnyObject {
