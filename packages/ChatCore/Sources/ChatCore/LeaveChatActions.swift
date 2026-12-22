@@ -41,8 +41,8 @@ private func leaveGroupAsOwner<Context: AccountContextProtocol>(context: Context
     let peerId = channel.id
     let adminsSignal: Signal<[RenderedChannelParticipant], NoError> = Signal { subscriber in
         let (disposable, _) = context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: { state in
+            guard case .ready = state.loadingState else { return }
             subscriber.putNext(state.list)
-            subscriber.putCompletion()
         })
         return disposable
     }
