@@ -59,8 +59,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
 | 23 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 24 | [@divefoojewi](https://github.com/divefoojewi) | 69 | Contributor | 7 | 0 | 20 |
-| 25 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 26 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
+| 25 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
+| 26 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
