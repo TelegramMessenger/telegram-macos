@@ -321,8 +321,8 @@ extension LoomAppDataAccountBackend {
             views = engine.messages.getStory(peerId: peer, id: story) |> take(1) |> map { item in item?.views.map { ($0.seenCount, $0.forwardCount) } }
             subject = .story(peerId: peer, id: story)
         } else { return nil }
-        return Signal { subscriber in
-            let charts = LoomAppDataChartStore(parse: parse), forwardsContext = StoryStatsPublicForwardsContext(account: account, subject: subject)
+        return scoped(\.postForwards[id], { _ in StoryStatsPublicForwardsContext(account: account, subject: subject) }) { _, forwardsContext in
+            let charts = LoomAppDataChartStore(parse: parse)
             let forwards = Signal<StoryStatsPublicForwardsContext.State, NoError>.single(.Loading) |> then(forwardsContext.state) |> deliverOnMainQueue
             let ready = forwards |> map { $0.hasLoadedOnce } |> distinctUntilChanged
             let loading: Value = .record(["ready": false, "forwards": .list([]), "charts": .list(["interactions", "reactions"].map { id in
@@ -361,10 +361,11 @@ extension LoomAppDataAccountBackend {
                     }.startStandalone()
                 }
                 return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(max(0, totalShares - Int(forwards.count))),
+                    "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                     "charts": .list(chartRows), "forwards": .list(rows),
                 ]), native: peers)
             }
-            return (signal |> afterDisposed { withExtendedLifetime((keep, forwardsContext, charts)) {} }).start(next: subscriber.putNext)
+            return signal |> afterDisposed { withExtendedLifetime((keep, charts)) {} }
         }
     }
     private static func postGraph(_ graph: StatsGraph, x: Int64, load: @escaping LoomAppDataChartStore.Load) -> Signal<StatsGraph??, NoError> {

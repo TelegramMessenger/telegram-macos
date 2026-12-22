@@ -816,6 +816,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataWrite.chartDetail.normalized(["chart:a#1", .double(.infinity)]))
         XCTAssertEqual(LoomAppDataRead.postStats.normalized(["story:-100:7"]), ["story:-100:7"])
         XCTAssertNil(LoomAppDataRead.postStats.normalized(["-100"]))
+        XCTAssertEqual(LoomAppDataAction.loadPostForwards.normalized(["message:-100:0:7"]), ["message:-100:0:7"])
+        XCTAssertNil(LoomAppDataAction.loadPostForwards.normalized(["-100"]))
     }
 
     func testAvatarDefaultsValidation() {
