@@ -57,7 +57,6 @@ func installChatUIHooks() {
     hooks.sponsoredHistory = { $0.concrete.loomAppData.sponsoredHistory($1) }
     hooks.inlineResults = { $0.concrete.loomAppData.inlineResults }
     hooks.draftMessages = { $0.concrete.loomAppData.draftMessages() }
-    hooks.clearNotifies = { peerId, maxId in UNUserNotifications.current?.clearNotifies(peerId, maxId: maxId) }
     hooks.closeEntertainmentPopover = { context in context.bindings.entertainmentViewController.closePopover() }
     hooks.updateEntertainment = { context, chatInteraction in
         let panel = EntertainmentPanel.binding(context.bindings.entertainmentViewController)

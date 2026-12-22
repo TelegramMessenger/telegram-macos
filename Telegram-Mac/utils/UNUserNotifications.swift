@@ -146,13 +146,13 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         }
     }
 
-    func clearNotifies(_ peerId:PeerId, maxId:MessageId) {
+    func clearNotifies(_ peerId: PeerId, maxId: MessageId, accountId: AccountRecordId) {
         removeDelivered { notification in
-            guard let notificationMessageId = getNotificationMessageId(userInfo: notification.userInfo, for: "reply") else {
+            guard getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else {
                 return false
             }
             let timestamp = notification.userInfo["timestamp"] as? Int32 ?? 0
-            return notificationMessageId.peerId == peerId && notificationMessageId <= maxId || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
+            return notificationIsRead(notification.userInfo, in: peerId, upTo: maxId, accountId: accountId) || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
         }
     }
 
