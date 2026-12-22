@@ -16,10 +16,11 @@ state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state folders = nil from shareExtension.folders()
-state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, itemsMode() == "community" ? "" : query)
+state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, itemsQuery())
 
 func inDestination() = count(destinations) > 0
 func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
+func itemsQuery() = inDestination() ? "" : query
 func hasMultipleAccounts() = count(accountsData.accounts) > 1
 func folderTitles() = map(folders, f => f.title ?? l10n("ChatList.Filter.AllChats"))
 func activeFolderIndex() = max(0, findIndex(folders, f => f.id == folderId))

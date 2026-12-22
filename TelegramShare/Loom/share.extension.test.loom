@@ -7,6 +7,7 @@ test "forum search uses the visible title and preserves order on clear" {
     ]])
     expect(listRows()[1].title == "General" && listRows()[2].title == "")
     set(query: "gArDeN")
+    expect(itemsQuery() == "")
     expect(count(listRows()) == 2 && listRows()[0].id == "section:forum:300")
     expect(listRows()[1].title == "Garden Club" && findRow("topic:9") == nil)
     set(query: "NER")
@@ -20,14 +21,17 @@ test "forum search uses the visible title and preserves order on clear" {
 
 test "monoforum search matches the fallback peer and selects its thread" {
     set(destinations: [["kind": "monoforum", "peerId": "400"]])
+    set(query: "iVe")
+    expect(itemsQuery() == "")
     set(items: ["mode": "monoforum", "id": "400", "title": "", "ready": true, "loading": false, "query": "", "rows": [
         ["kind": "topic", "id": "topic:31", "threadId": "31", "title": "Alpine", "avatar": ""],
         ["kind": "topic", "id": "topic:32", "threadId": "32", "title": "River", "avatar": ""]
     ]])
-    set(query: "iVe")
     expect(count(listRows()) == 1 && listRows()[0].title == "River")
     tap("topic:32")
     expect(threadIds["400"] == "32" && !inDestination())
+    set(searchFocused: true, query: "Alpine")
+    expect(itemsMode() == "search" && itemsQuery() == "Alpine")
 }
 
 test "return adds a line without a chat and sends the exact comment with one" {
@@ -92,6 +96,7 @@ test "community search preserves all eligible child IDs and hidden selections" {
     expect(element("peer:21").exists && element("peer:22").exists)
     tap("peer:21")
     set(query: "iVeR")
+    expect(itemsQuery() == "")
     expect(!element("peer:21").exists && element("peer:22").exists)
     expect(element("section:community:55").exists && !hasDivider(listRows(), 1))
     expect(isPicked(["peerId": "55", "isCommunity": true]))
