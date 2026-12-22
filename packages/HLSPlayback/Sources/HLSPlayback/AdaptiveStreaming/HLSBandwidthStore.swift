@@ -178,7 +178,6 @@ public final class HLSBandwidthStore {
         } else {
             let lastEnd = max(state.lastEnd ?? now, now)
             state.lastEnd = lastEnd
-            // #1733: Отмена могла перекрыть разрыв после последнего учтённого завершения.
             if let latestStart = state.latestStart, latestStart > lastEnd,
                lastEnd >= (state.latestCancellation ?? lastEnd),
                let nextStart = state.activeLoads.values.min(), nextStart > lastEnd {
