@@ -176,6 +176,11 @@ private func itemFor(entry: ChatHistoryEntry, context: any AccountContextProtoco
     return MGalleryItem(context, galleryEntry, pagerSize)
 }
 
+func galleryQualityDownloads(_ reference: FileMediaReference, available: [Int]) -> [(quality: Int, file: TelegramMediaFile)] {
+    let files = HLSQualitySet(baseFile: reference)?.qualityFiles ?? [:]
+    return available.compactMap { quality in files[quality].map { (quality, $0.media) } }
+}
+
 fileprivate struct GalleryHistoryUpdate {
     var entries: [ChatHistoryEntry]
     var bounds: (earlierId: MessageIndex?, laterId: MessageIndex?)? = nil
@@ -725,10 +730,8 @@ public class GalleryViewer: NSResponder {
                 actions[id] = { [weak self] in self?.downloadVideo(file, message: message) }
             }
             if context.isPremium { addDownload(video.media, height: nil) }
-            for value in quality.available {
-                if let file = video.media.alternativeRepresentations.first(where: { $0.dimensions?.height == Int32(value) }) {
-                    addDownload(file, height: roundToStandardQuality(size: value))
-                }
+            for (value, file) in galleryQualityDownloads(video.entry.reference(for: video.media), available: quality.available) {
+                addDownload(file, height: roundToStandardQuality(size: value))
             }
             facts.downloads = downloads
         }
