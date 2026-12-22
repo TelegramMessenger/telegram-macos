@@ -6,56 +6,8 @@ import MediaDecodeTransport
 import BoundedMemory
 @_exported import MediaDecodeValidation
 
-public final class MediaDecodeRequest {
-    private let lock = NSLock()
-    private var cancelled = false
-    private var cancellation: (() -> Void)?
-
-    public init() {}
-
-    public var isCancelled: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return cancelled
-    }
-
-    public func cancel() {
-        lock.lock()
-        cancelled = true
-        let action = cancellation
-        cancellation = nil
-        lock.unlock()
-        action?()
-    }
-
-    func onCancel(_ action: @escaping () -> Void) {
-        lock.lock()
-        if cancelled { lock.unlock(); action(); return }
-        cancellation = action
-        lock.unlock()
-    }
-
-    func finish() {
-        lock.lock(); cancellation = nil; lock.unlock()
-    }
-}
-
 @objc public protocol MediaDecodeInputXPC {
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void)
-}
-
-public protocol MediaDecodeInputLifecycle: AnyObject {
-    func cancelPendingReads()
-}
-
-enum MediaDecodeInputRecovery {
-    static func cancelPendingReads(_ inputs: [MediaDecodeInputXPC]) {
-        var cancelled = Set<ObjectIdentifier>()
-        for input in inputs {
-            guard let lifecycle = input as? MediaDecodeInputLifecycle,
-                  cancelled.insert(ObjectIdentifier(lifecycle)).inserted else { continue }
-            lifecycle.cancelPendingReads()
-        }
-    }
 }
 
 @objc public protocol MediaDecodeServiceXPC {
