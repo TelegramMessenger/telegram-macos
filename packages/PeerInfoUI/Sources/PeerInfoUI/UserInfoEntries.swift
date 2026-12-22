@@ -30,6 +30,10 @@ struct UserInfoEditingState: Equatable {
     var editingNotes: CachedUserData.Note?
 }
 
+func userInfoEditingFirstName(_ user: TelegramUser, bot: Bool) -> String {
+    bot ? user.compactDisplayTitle : user.firstName ?? ""
+}
+
 struct UserInfoState: PeerInfoState {
     var editingState: UserInfoEditingState?
     var savingData = false
@@ -359,13 +363,13 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         if editable {
             updateState {
                 $0.savingData = false
-                $0.editingState = .init(editingFirstName: current.compactDisplayTitle, editingLastName: lastName, editingNotes: cached?.note)
+                $0.editingState = .init(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
             }
             return true
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
         let changes = PeerInfoStructure.record("userChanges", [
-            "bot": .bool(bot), "originalFirst": current.firstName.map(Value.string) ?? .null,
+            "bot": .bool(bot), "originalFirst": (bot ? current.firstName : current.firstName ?? "").map(Value.string) ?? .null,
             "contactFirst": contact?.firstName.map(Value.string) ?? .null, "originalLast": lastName.map(Value.string) ?? .null,
             "first": draft.editingFirstName.map(Value.string) ?? .null, "last": draft.editingLastName.map(Value.string) ?? .null,
             "noteChanged": .bool(draft.editingNotes != nil && draft.editingNotes != cached?.note)

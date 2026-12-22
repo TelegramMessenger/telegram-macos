@@ -5,6 +5,13 @@ import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoStateTests: XCTestCase {
+    func testEditingFirstNameDoesNotBorrowLastName() {
+        for firstName in [nil, ""] as [String?] {
+            XCTAssertEqual(userInfoEditingFirstName(testUser(firstName: firstName, lastName: "Smith"), bot: false), "")
+        }
+        XCTAssertEqual(userInfoEditingFirstName(testUser(firstName: "Ada", lastName: "Smith"), bot: false), "Ada")
+    }
+
     func testUserStateSnapshotsAndManagedBalances() {
         let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(24))
         let start = UserInfoState(editingState: .init(editingFirstName: "Before", editingLastName: "Surname", editingNotes: nil),
