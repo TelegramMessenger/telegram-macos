@@ -76,7 +76,7 @@ STATEMENT_KEYWORDS = frozenset((
     "subscript", "switch", "throw", "typealias",
 ))
 LOOM_CALLS = {"l10n", "tr", "l10nPlural"}
-METADATA = {"title", "button", "done"}
+METADATA = {"title", "button", "done", "cancelButton", "subtitle", "assistantTitle"}
 METADATA_KEY = re.compile(r"[\w-]+(?:\.[\w-]+)+")
 PBX_ID = r"[a-zA-Z0-9]{24}"
 
