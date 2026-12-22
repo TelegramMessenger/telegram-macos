@@ -6,24 +6,19 @@ import InputDataUI
 import LoomUI
 
 final class AIFloatingPanelView {
-    static let size = NSSize(width: 380, height: 660)
-
-    static let cornerRadius: CGFloat = 22
-
-    private static let canvasInset: CGFloat = 24
-
-    let sheets = AIFloatingSheetHost(frame: .zero)
+    let sheets = View(frame: .zero)
     let icon = CALayer()
     let clip = CALayer()
     private var screen: LoomEmbeddedScreen!
     private var symbol: CGImage?
 
     var content: LoomView { screen.view }
+    var cornerRadius: CGFloat { sheets.layer?.cornerRadius ?? 0 }
 
     var frame: NSRect {
         didSet {
             guard frame != oldValue else { return }
-            content.frame = frame.insetBy(dx: -AIFloatingPanelView.canvasInset, dy: -AIFloatingPanelView.canvasInset)
+            content.frame = AIFloatingPanelResize.canvas(frame)
             layoutChat()
         }
     }
@@ -38,7 +33,7 @@ final class AIFloatingPanelView {
             if clipping {
                 clip.bounds = CGRect(origin: .zero, size: frame.size)
                 clip.position = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
-                clip.cornerRadius = AIFloatingPanelView.cornerRadius
+                clip.cornerRadius = cornerRadius
             }
             layer.mask = clipping ? clip : nil
         }
@@ -53,12 +48,12 @@ final class AIFloatingPanelView {
 
     init?(frame: NSRect, environment: LoomUIEnvironment, account: AnyObject?) {
         self.frame = frame
-        let inset = AIFloatingPanelView.canvasInset
+        sheets.isEventLess = true
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "ai.floating.panel", bundle: .module),
             environment: environment,
             account: account,
-            frame: frame.insetBy(dx: -inset, dy: -inset),
+            frame: AIFloatingPanelResize.canvas(frame),
             media: { [weak self] element, _ in
                 guard let self, element.style.image == "panel.chat" else { return nil }
                 return LoomViewSlot(self.sheets)
@@ -76,6 +71,10 @@ final class AIFloatingPanelView {
         view.firstMouse = { event in (event?.window as? Window)?.acceptFirstMouse ?? true }
         view.hostHitTest = { [weak self] point, fallback in
             self?.frame.contains(point) == true ? fallback() : nil
+        }
+        view.pointerCursor = { [weak self] point in
+            guard let frame = self?.sheets.frame, frame.contains(point) else { return nil }
+            return AIFloatingPanelResize.grip(at: point, in: frame, slack: 0, flipped: true)?.cursor.nativeCursor
         }
         view.onHostLayout = { [weak self] in
             self?.layoutChat()
@@ -115,6 +114,5 @@ final class AIFloatingPanelView {
 
     private func layoutChat() {
         sheets.subviews.first?.frame = sheets.bounds
-        sheets.window?.invalidateCursorRects(for: sheets)
     }
 }

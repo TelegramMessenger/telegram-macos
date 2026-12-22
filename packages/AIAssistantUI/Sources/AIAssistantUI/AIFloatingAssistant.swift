@@ -244,7 +244,7 @@ public final class AIFloatingAssistant {
     private var draggingPanel = false {
         didSet { viewportStateChanged() }
     }
-    private var resizePress: (point: NSPoint, frame: NSRect, edges: AIFloatingResizeEdges, right: Bool, top: Bool)? {
+    private var resizePress: (point: NSPoint, frame: NSRect, grip: AIFloatingPanelResize.Grip, right: Bool, top: Bool)? {
         didSet { viewportStateChanged() }
     }
     private var releasedSince: CFTimeInterval?
@@ -1494,7 +1494,7 @@ public final class AIFloatingAssistant {
     }
 
     private func panelFrame(in bounds: NSRect) -> NSRect {
-        let size = AIFloatingPanelResize.fitted(AIFloatingPanelResize.storedSize, in: bounds, margin: AIFloatingPlacement.margin)
+        let size = AIFloatingPanelResize.size(in: bounds, margin: AIFloatingPlacement.margin)
         return AIFloatingPlacement.panel(size, at: physics.target ?? physics.position, half: AIFloatingBubbleView.size.width / 2, in: bounds)
     }
 
@@ -1696,7 +1696,7 @@ public final class AIFloatingAssistant {
     private func morph(_ panel: AIFloatingPanelView, opening: Bool) {
         let now = CACurrentMediaTime()
         let duckMode = AIFloatingBubbleView.usesDuck
-        let final = AIFloatingMorphState(rect: panel.frame, cornerRadius: AIFloatingPanelView.cornerRadius, openness: 1)
+        let final = AIFloatingMorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
         let collapsedRect = duckMode ? duckMorphRect : bubbleRect
         let collapsed = AIFloatingMorphState(rect: collapsedRect, cornerRadius: collapsedRect.height / 2, openness: 0)
         if duckMode {
@@ -2230,7 +2230,8 @@ public final class AIFloatingAssistant {
             (window as? Window).flatMap { self?.modalWindow(for: $0) } ?? window
         }
         LoomModalView.parentViewRedirect = { [weak self] window in
-            return AIFloatingSheetHost.parent(for: window, overlay: self?.overlay, panel: self?.panel)
+            guard let self, let panel = self.panel, panel.isAttached, window === self.overlay else { return nil }
+            return panel.sheets
         }
         outsideMonitor = Platform.current.input.monitorGlobal(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, self.panel != nil, let overlay = self.overlay else {
@@ -2586,18 +2587,17 @@ public final class AIFloatingAssistant {
     private func beginResize(_ event: NSEvent, panel: AIFloatingPanelView) -> Bool {
         resizePress = nil
         guard plan == nil, let host, let point = point(event), !isOverlayAbove(panel, at: point) else { return false }
-        let edges = AIFloatingPanelResize.edges(at: point, in: panel.frame, flipped: host.isFlipped)
-        guard !edges.isEmpty else { return false }
+        guard let grip = AIFloatingPanelResize.grip(at: point, in: panel.frame, slack: AIFloatingClickPolicy.slack, flipped: host.isFlipped) else { return false }
         headerPress = nil
         draggingPanel = false
         let center = physics.target ?? physics.position
-        resizePress = (point, panel.frame, edges, center.x > panel.frame.midX, center.y > panel.frame.midY)
-        Platform.current.cursor.set(AIFloatingPanelResize.cursor(for: edges))
+        resizePress = (point, panel.frame, grip, center.x > panel.frame.midX, center.y > panel.frame.midY)
+        Platform.current.cursor.set(grip.cursor)
         return true
     }
 
     private func handleResize(_ event: NSEvent, panel: AIFloatingPanelView) -> NSEvent? {
-        guard let press = resizePress, let host, let point = point(event) else {
+        guard let press = resizePress, host != nil, let point = point(event) else {
             resizePress = nil
             return event
         }
@@ -2606,9 +2606,9 @@ public final class AIFloatingAssistant {
             return nil
         }
         let delta = CGVector(dx: point.x - press.point.x, dy: point.y - press.point.y)
-        let frame = AIFloatingPanelResize.resized(press.frame, edges: press.edges, by: delta, flipped: host.isFlipped, bounds: fullSpace, margin: AIFloatingPlacement.margin)
+        let frame = AIFloatingPanelResize.resized(press.frame, grip: press.grip, by: delta, bounds: fullSpace, margin: AIFloatingPlacement.margin)
         placePanel(panel, in: frame, right: press.right, top: press.top)
-        Platform.current.cursor.set(AIFloatingPanelResize.cursor(for: press.edges))
+        Platform.current.cursor.set(press.grip.cursor)
         return nil
     }
 
@@ -2623,9 +2623,8 @@ public final class AIFloatingAssistant {
     private func finishResize(_ panel: AIFloatingPanelView?) {
         resizePress = nil
         guard let panel, host != nil else { return }
-        AIFloatingPanelResize.storedSize = panel.frame.size
+        AIFloatingPanelResize.store(panel.frame.size)
         settlePanel(panel, in: fullSpace)
-        panel.sheets.window?.invalidateCursorRects(for: panel.sheets)
     }
 
     private func settlePanel(_ panel: AIFloatingPanelView, in bounds: @autoclosure () -> NSRect) {
@@ -2666,7 +2665,11 @@ public final class AIFloatingAssistant {
             if !animated { finishClose() }
             return
         }
-        if let overlay { panel.sheets.closeSheets(in: overlay) }
+        if let overlay {
+            for case let sheet as ModalPresentable in LoomModals.controllers(in: overlay) where sheet.view.isDescendant(of: panel.sheets) {
+                sheet.close(animationType: .common)
+            }
+        }
         self.panel = nil
         closingPanel = panel
         contents?.screenContext = nil
