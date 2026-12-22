@@ -17,6 +17,9 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
 ]
 
+OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
+ONE_AT_A_TIME = ["--parallel", "--num-workers", "1"]
+
 FILTER = """
 let linuxTargets: Set<String> = %s
 let linuxProducts: Set<String> = %s
@@ -79,22 +82,23 @@ def executed(report):
     return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
 
 
+def sibling_keeping_relative_paths(package):
+    return package.with_name(package.name + ".linux")
+
+
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
     dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"])
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
-    # The copy sits next to the package, because manifests, sources and fixtures use paths relative to the repository.
-    copy = package.with_name(package.name + ".linux")
+    copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
     report.unlink(missing_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     try:
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"))
         (copy / "Package.swift").write_text(linux_manifest((package / "Package.swift").read_text(), targets, products, packages))
-        # Optimized and one at a time, as in the app: parsers have time limits. Only --parallel writes a report.
-        options = ["-c", "release", "-Xswiftc", "-enable-testing", "--parallel", "--num-workers", "1", "--xunit-output", str(report)]
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *options]).returncode
+        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     finally:
         shutil.rmtree(copy, ignore_errors=True)
     count = executed(report)
