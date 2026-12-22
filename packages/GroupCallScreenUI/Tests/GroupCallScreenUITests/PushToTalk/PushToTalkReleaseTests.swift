@@ -47,6 +47,49 @@ final class PushToTalkReleaseTests: XCTestCase {
         }
     }
 
+    func testModifierChordOrder() {
+        typealias Flag = PushToTalkValue.ModifierFlag
+        let shift = Flag(keyCode: 56, flag: 1 << 17)
+        let option = Flag(keyCode: 58, flag: 1 << 19)
+        let both = shift.flag | option.flag
+        func chord(_ first: Flag, _ second: Flag) -> PushToTalkValue {
+            PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [first, Flag(keyCode: second.keyCode, flag: both)], string: "")
+        }
+        let recordings = [chord(shift, option), chord(option, shift)]
+        for binding in recordings {
+            for pressed in recordings {
+                for (released, remaining) in [(shift, option), (option, shift)] {
+                    var hold = PushToTalkHold()
+                    XCTAssertNil(hold.apply(.modifierChanged(pressed.modifierFlags[0], isPressed: true), binding: binding))
+                    XCTAssertEqual(hold.apply(.modifierChanged(pressed.modifierFlags[1], isPressed: true), binding: binding), .began)
+                    let firstUp = Flag(keyCode: released.keyCode, flag: remaining.flag)
+                    XCTAssertEqual(hold.apply(.modifierChanged(firstUp, isPressed: false), binding: binding), .ended(pressed, isCancelled: false))
+                    XCTAssertNil(hold.apply(.modifierChanged(Flag(keyCode: remaining.keyCode, flag: 0), isPressed: false), binding: binding))
+                    XCTAssertEqual(hold.activeCount, 0)
+                }
+                var interrupted = PushToTalkHold()
+                XCTAssertNil(interrupted.apply(.modifierChanged(pressed.modifierFlags[0], isPressed: true), binding: binding))
+                XCTAssertEqual(interrupted.apply(.modifierChanged(pressed.modifierFlags[1], isPressed: true), binding: binding), .began)
+                XCTAssertEqual(interrupted.apply(.interrupted, binding: binding), .ended(pressed, isCancelled: true))
+                XCTAssertNil(interrupted.apply(.interrupted, binding: binding))
+                XCTAssertEqual(interrupted.activeCount, 0)
+            }
+        }
+        let binding = recordings[0]
+        let extraFlag = Flag(keyCode: 56, flag: both | (1 << 18))
+        let mismatched: [(String, PushToTalkValue, [Flag])] = [
+            ("wrong right shift key", binding, [option, Flag(keyCode: 60, flag: both)]),
+            ("extra flag on held modifier", binding, [option, extraFlag]),
+            ("extra flag in binding", PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [extraFlag, Flag(keyCode: 58, flag: both | (1 << 18))], string: ""), [option, shift]),
+        ]
+        for (name, mismatchedBinding, presses) in mismatched {
+            var hold = PushToTalkHold()
+            let changes = presses.compactMap { hold.apply(.modifierChanged($0, isPressed: true), binding: mismatchedBinding) }
+            XCTAssertEqual(changes, [], name)
+            XCTAssertNil(hold.apply(.interrupted, binding: mismatchedBinding), name)
+        }
+    }
+
     func testNativeModifierEvents() {
         for (code, flag) in [(54, .command), (55, .command), (56, .shift), (57, .capsLock), (58, .option), (59, .control), (60, .shift), (61, .option), (62, .control), (63, .function)] as [(UInt16, NSEvent.ModifierFlags)] {
             let binding = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [.init(keyCode: code, flag: flag.rawValue)], string: "")
