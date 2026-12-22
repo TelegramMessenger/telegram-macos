@@ -719,14 +719,16 @@ def resolve_show(index, target):
     match = re.match(r"^(.*?):(\d+)$", target)
     if match:
         target_path, line = match.group(1), int(match.group(2))
+        paths = show_path_candidates(target_path)
         best = None
         for number, section in enumerate(index.sections):
-            if section[2] == target_path and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
+            if section[2] in paths and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
                 best = number
         if best is not None:
             return best
+    paths = show_path_candidates(target)
     for number, section in enumerate(index.sections):
-        if section[2] == target or section[0].lower() == lowered:
+        if section[2] in paths or section[0].lower() == lowered:
             return number
     for number, section in enumerate(index.sections):
         if section[0].lower() == "docs/" + lowered or section[0].lower() == lowered.replace("docs/", "", 1):
@@ -735,6 +737,14 @@ def resolve_show(index, target):
     if len(candidates) >= 1:
         return candidates[0]
     return None
+
+
+def show_path_candidates(path):
+    try:
+        relative = os.path.relpath(os.path.join(ROOT, path), ROOT)
+    except ValueError:
+        return (path,)
+    return path, relative, relative.replace(os.sep, "/")
 
 
 def command_show(args, as_json):
