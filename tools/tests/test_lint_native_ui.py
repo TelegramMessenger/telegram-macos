@@ -287,6 +287,21 @@ class BaselineTests(unittest.TestCase):
                 self.assertIn(f"More.swift: {pattern} 1 use, ceiling 0", out)
                 self.assertNotIn("native ui ok", out)
 
+    def test_redirected_platform_warning_preserves_exit_status(self):
+        repo = Repo(self)
+        repo.commit()
+        repo.run("--update-baseline")
+        path = "packages/FeatureUI/Sources/FeatureUI/\u732b.swift"
+        repo.write(path, "import AppKit\n")
+        for encoding in ("cp1252", "utf-8"):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run(
+                    [sys.executable, "-B", str(TOOLS / "lint-native-ui"), "--root", str(repo.root), "--base", "HEAD", "--ci"],
+                    env=dict(os.environ, PYTHONIOENCODING=encoding + ":strict"), capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn((path + ":1: import AppKit").encode(encoding, "backslashreplace"), result.stdout)
+                self.assertIn(b"native ui ok", result.stdout)
+
     def test_platform_group_growth_warns_and_passes(self):
         repo = Repo(self)
         repo.write("packages/FeatureUI/Sources/FeatureUI/Settings.swift", FEATURE)
