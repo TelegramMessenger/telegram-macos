@@ -117,7 +117,7 @@ class MGalleryPhotoItem: MGalleryItem {
 
     private static func makeLivePhotoPlayerView(frame: NSRect) -> MediaPlayerView {
         let playerView = MediaPlayerView(backgroundThread: true)
-        playerView.setVideoLayerGravity(.resizeAspectFill)
+        playerView.setVideoGravity(.resizeAspectFill)
         playerView.autoresizingMask = [.width, .height]
         playerView.frame = frame
         playerView.layer?.opacity = 0

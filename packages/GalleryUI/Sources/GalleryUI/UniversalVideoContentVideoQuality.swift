@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import LoomAppKit
 import RangeSet
@@ -25,7 +24,7 @@ public protocol UniversalVideoContentView: AnyObject {
     func setBaseRate(_ baseRate: Double)
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality)
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity)
+    func setVideoLayerGravity(_ gravity: VideoGravity)
 }
 
 extension MediaPlayerActionAtEnd {
