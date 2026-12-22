@@ -48,6 +48,35 @@ final class AIFloatingPlacementTests: XCTestCase {
         XCTAssertNil(AIFloatingPlacement.screen(in: Screens([]), saved: 1, near: onSecondary))
     }
 
+    func testRestoredSavedPositionRequiresFinitePair() {
+        let spaces = [
+            CGRect(x: 0, y: 0, width: 1440, height: 875),
+            CGRect(x: -1920, y: -300, width: 1920, height: 1055),
+        ]
+        let malformed: [[Double]] = [
+            [],
+            [80],
+            [80, 30, 12],
+            [.nan, 30],
+            [80, .nan],
+            [.infinity, 30],
+            [80, -.infinity],
+            [.nan, .nan],
+        ]
+        for space in spaces {
+            for flipped in [false, true] {
+                let fallback = AIFloatingPlacement.restored(nil, in: space, size: size, flipped: flipped)
+                XCTAssertTrue(space.contains(fallback))
+                for saved in malformed {
+                    XCTAssertEqual(AIFloatingPlacement.restored(saved, in: space, size: size, flipped: flipped), fallback, "\(saved)")
+                }
+                let valid = AIFloatingPlacement.restored([44, flipped ? 44 : 1011], in: space, size: size, flipped: flipped)
+                let reopened = AIFloatingPlacement.saved(valid, in: space, flipped: flipped)
+                XCTAssertEqual(AIFloatingPlacement.restored(reopened, in: space, size: size, flipped: flipped), valid)
+            }
+        }
+    }
+
     func testPointerHitsTheBubbleAfterADisplayChange() {
         let shorter = Self.screen(2, secondary.frame, top: 120)
         for (before, after) in [(secondary, primary), (primary, secondary), (secondary, shorter)] {
