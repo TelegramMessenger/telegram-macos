@@ -1,3 +1,5 @@
+import Foundation
+#if canImport(AppKit)
 import Strings
 
 import AppKit
@@ -256,6 +258,8 @@ public extension NSColor {
         return lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
     }
 }
+
+#endif
 
 public extension CGFloat {
     

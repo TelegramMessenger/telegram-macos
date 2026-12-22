@@ -1,7 +1,9 @@
 @_exported import ColorLiterals
 @_exported import IdentifiedEquatable
 import Foundation
+#if canImport(CoreText)
 import CoreText
+#endif
 
 public extension String {
     
@@ -126,6 +128,7 @@ public extension String {
         return string
     }
     
+    #if canImport(CoreText)
     var basicEmoji: (String, String?) {
         let fitzCodes: [UInt32] = [
             0x1f3fb,
@@ -175,11 +178,13 @@ public extension String {
     var isSingleEmoji: Bool {
         return glyphCount == 1 && containsEmoji
     }
+    #endif
     
     var containsEmoji: Bool {
         return unicodeScalars.first(where: { $0.isEmoji }) != nil
     }
 
+    #if canImport(CoreText)
     var emojis: [String] {
         var emojis: [String] = []
         self.enumerateSubstrings(in: self.startIndex ..< self.endIndex, options: .byComposedCharacterSequences) { substring, _, _, _ in
@@ -189,6 +194,7 @@ public extension String {
         }
         return emojis
     }
+    #endif
     
     
     

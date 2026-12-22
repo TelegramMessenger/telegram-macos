@@ -1,3 +1,4 @@
+#if canImport(AppKit)
 import AppKit
 import Colors
 
@@ -6,3 +7,4 @@ public extension NSColor {
         return lhs === rhs || lhs.argb == rhs.argb
     }
 }
+#endif
