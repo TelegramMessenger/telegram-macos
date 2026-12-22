@@ -229,6 +229,21 @@ public func normalizeURLScheme(_ url: NSString) -> NSString {
     return lowered == scheme ? url : (lowered + string[colon...]) as NSString
 }
 
+private func lowercaseTelegramHost(_ url: NSString) -> NSString {
+    let string = url as String
+    var start = string.startIndex
+    if let separator = string.range(of: "://") {
+        guard ["http", "https"].contains(String(string[..<separator.lowerBound])) else { return url }
+        start = separator.upperBound
+    }
+    let host = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    let lowered = host.lowercased()
+    let isDomain = ["t.me", "telegram.me", "telegram.dog"].contains(lowered)
+    guard isDomain || lowered.hasSuffix(".t.me") else { return url }
+    let domain = isDomain ? host : host.suffix(".t.me".count)
+    return string.replacingCharacters(in: domain.startIndex..<domain.endIndex, with: domain.lowercased()) as NSString
+}
+
 private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> NSString {
     guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: normalized as String), subdomain.scheme != "tonsite" else {
         return normalized
@@ -622,7 +637,8 @@ private struct SchemeLink {
 }
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
-    let value = rewriteTelegramSubdomain(url, normalized: normalizeURLScheme(url))
+    let url = lowercaseTelegramHost(normalizeURLScheme(url))
+    let value = rewriteTelegramSubdomain(url, normalized: url)
     let urlString = value as String
 
     let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString)
