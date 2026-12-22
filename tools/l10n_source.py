@@ -608,13 +608,14 @@ def _loop_header_closure(source: str, tokens: list[Token], opening: int, balance
     if closing is None or closing + 1 >= len(tokens):
         return False
     following = tokens[closing + 1]
-    if following.kind == "word":
-        return following.text in ("where", "as", "is")
-    if following.kind != "symbol" or following.text in CLOSE or following.text in (";", ","):
-        return False
-    if following.text in ("+", "-") and source[following.end:following.end + 1].isspace():
+    if _words(tokens, closing + 1, "where") or _words(tokens, closing + 1, "{"):
         return True
-    return following.text in ("{", ".", "??", "==", "!=") or "\n" not in source[tokens[closing].end:following.start]
+    gap = source[tokens[closing].end:following.start]
+    if "\r" in gap or "\n" in gap:
+        return False
+    if following.kind == "word":
+        return following.text in ("as", "is")
+    return following.kind == "symbol" and following.text not in CLOSE and following.text not in (";", ",")
 
 
 def _loop_l_scope(

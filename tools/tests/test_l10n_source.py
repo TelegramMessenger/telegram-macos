@@ -193,6 +193,20 @@ for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
             ["common.cancel", "common.ok", "alert.ok", "chat.title"],
         )
 
+    def test_swift_for_loop_ends_before_expressions_on_the_next_line(self):
+        for newline in ("\n", "\r", "\r\n"):
+            with self.subTest(newline=newline):
+                source = newline.join([
+                    "for L in models { print(L.label.count) }",
+                    ".init(L.common.cancel) as String",
+                    "for L in models { print(L.label.count) }",
+                    "(print(L.common.ok))",
+                ])
+                self.assertEqual(
+                    [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+                    ["common.cancel", "common.ok"],
+                )
+
     def test_swift_for_loop_preserves_an_outer_local_l(self):
         source = """func render(_ L: Model) {
     for L in L.item.children { print(L.item.label) }
