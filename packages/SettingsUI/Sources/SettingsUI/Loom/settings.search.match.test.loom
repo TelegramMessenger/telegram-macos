@@ -36,6 +36,7 @@ test "the catalog lists every settings destination with its stored id and route"
     handle("catalog", args: [["canAddAccount": true, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
     expect(count(state("entries")) == 86)
     expect(state("entries")[0] == ["id": "4294967296", "icon": "profile", "title": ["key": "EditAccount.Title"], "alternate": [["key": "SettingsSearch.Synonyms.EditProfile.Title"]], "breadcrumbs": [], "route": ["kind": "account", "focus": ""]])
+    expect(state("entries")[2].route == ["kind": "modal", "screen": "settings.phone.intro"])
     expect(state("entries")[4].route == ["kind": "addAccount"])
     expect(state("entries")[28] == ["id": "25769803836", "icon": "notifications", "title": ["key": "NotificationSettings.Stories"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Notifications"], ["key": "NotificationSettings.MessageNotifications"]], "route": ["kind": "category", "category": "stories", "focus": ""]])
     expect(state("entries")[83] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
