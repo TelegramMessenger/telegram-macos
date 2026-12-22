@@ -278,16 +278,7 @@ public final class AppearanceAssets {
     }
 
     func resetTheme() {
-        _ = updateThemeInteractivetly(accountManager: accountManager, f: { settings in
-            let isDark = settings.defaultIsDark
-            let builtin: TelegramBuiltinTheme = isDark ? .nightAccent : .dayClassic
-            let accent = isDark ? nightAccentPalette.accent : dayClassicPalette.accent
-            return settings.updatingDefaultTheme(DefaultTheme(local: builtin, cloud: nil), isDark: isDark)
-                .saveDefaultAccent(color: PaletteAccentColor(accent))
-                .installDefaultAccent().withUpdatedCloudTheme(nil)
-                .updateWallpaper { _ in ThemeWallpaper(wallpaper: settings.palette.wallpaper.wallpaper, associated: nil) }
-                .installDefaultWallpaper()
-        }).start()
+        _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.resettingToDefaults() }).start()
     }
 
     private static func defaultSource(_ settings: ThemePaletteSettings, dark: Bool) -> InstallThemeSource {

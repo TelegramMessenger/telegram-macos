@@ -158,6 +158,17 @@ extension ThemePaletteSettings {
         return settings.updatingDefaultTheme(DefaultTheme(local: settings.palette.parent, cloud: nil), isDark: settings.defaultIsDark)
             .withSavedAssociatedTheme()
     }
+
+    func resettingToDefaults() -> ThemePaletteSettings {
+        let builtin: TelegramBuiltinTheme = defaultIsDark ? .nightAccent : .dayClassic
+        let accent = defaultIsDark ? nightAccentPalette.accent : dayClassicPalette.accent
+        let base = palette.parent.palette.isDark == palette.isDark ? palette.parent.palette : builtin.palette
+        return withUpdatedPalette(base, selecting: false)
+            .updatingDefaultTheme(DefaultTheme(local: builtin, cloud: nil), isDark: defaultIsDark)
+            .saveDefaultAccent(color: PaletteAccentColor(accent))
+            .installDefaultAccent().withUpdatedCloudTheme(nil)
+            .installDefaultWallpaper()
+    }
 }
 
 enum AccentTint {
