@@ -55,9 +55,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 19 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 20 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
-| 21 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 49 | Newcomer | 14 | 0 | – |
+| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 52 | Contributor | 15 | 0 | – |
+| 22 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 23 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 24 | [@synt2x](https://github.com/synt2x) | 35 | Newcomer | 2 | 0 | – |
 | 25 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 26 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 28 | Newcomer | 2 | 0 | – |
