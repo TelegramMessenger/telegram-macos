@@ -44,6 +44,34 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertNil(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 3, v: Array(v.dropLast()), strideV: 4)))
     }
 
+    func testOrphanedWindowReleasesStreamOnNextFrame() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        var window: NSObject? = NSObject()
+        weak var owner = window
+        var push: ((CallVideoFrame, CallVideoFrame.Pixels) -> Void)?
+        var stops = 0
+        var cleared = 0
+        let video = CallVideoWindow(window: try XCTUnwrap(window), subscribe: { send in
+            push = send
+            return { stops += 1 }
+        }) { if $0 == nil { cleared += 1 } }
+        windows.update(try XCTUnwrap(window)) { $0.isVisible = true }
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout))
+        push?(frame, pixels)
+        XCTAssertNotNil(video.videoMetrics)
+        window = nil
+        XCTAssertNil(owner)
+        push?(frame, pixels)
+        push?(frame, pixels)
+        XCTAssertNil(video.videoMetrics)
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(cleared, 1)
+        XCTAssertEqual(windows.observationCount, 0)
+    }
+
     func testSuspendedSourceCannotDeliverAfterResume() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }

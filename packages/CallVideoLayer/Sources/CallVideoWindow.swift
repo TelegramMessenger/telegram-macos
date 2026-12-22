@@ -49,6 +49,10 @@ public final class CallVideoWindow: CallVideo {
     }
 
     public func display(_ frame: CallVideoFrame, pixels: CallVideoFrame.Pixels) {
+        guard watch?.window != nil else {
+            close()
+            return
+        }
         guard wantsFrames, let image = frame.render(pixels) else { return }
         lastImage = image
         videoMetrics = frame.metrics
@@ -58,7 +62,7 @@ public final class CallVideoWindow: CallVideo {
     }
 
     public func close() {
-        let clear = present
+        guard let clear = present else { return }
         present = nil
         visible = false
         subscribe = nil
@@ -67,7 +71,7 @@ public final class CallVideoWindow: CallVideo {
         watch = nil
         lastImage = nil
         videoMetrics = nil
-        clear?(nil)
+        clear(nil)
     }
 }
 
