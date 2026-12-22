@@ -9,6 +9,17 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-markdown-links.py"
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_inline_html_examples_do_not_create_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text('Example: `<a id="sample"></a>` and <a name="real"></a>\n\n'
+                            '[Example](#sample) [Jump](#real)\n', encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("missing anchor #sample", result.stdout)
+            self.assertNotIn("missing anchor #real", result.stdout)
+
     def test_numbered_headings_share_anchor_names_with_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"

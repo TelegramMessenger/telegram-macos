@@ -91,7 +91,7 @@ def extract_anchors(path: Path) -> set[str]:
         if fence_char:
             continue
 
-        for id_match in HTML_ID_RE.finditer(line):
+        for id_match in HTML_ID_RE.finditer(strip_inline_code(line)):
             anchor = id_match.group(1) or id_match.group(2)
             if anchor:
                 anchors.add(anchor)
