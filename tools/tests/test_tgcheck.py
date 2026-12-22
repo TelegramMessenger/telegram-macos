@@ -35,6 +35,27 @@ class OptionTests(unittest.TestCase):
             run.assert_not_called()
 
 
+class ToolchainTests(unittest.TestCase):
+    def test_unavailable_sdk_stops_before_invoking_swiftc(self):
+        check = tgcheck["typecheck"]
+        target = {"name": "Demo", "package_identity": "demo"}
+        with tempfile.TemporaryDirectory() as root, patch.dict(check.__globals__, sources=lambda _: ["Demo.swift"],
+                                                               pick_dd=lambda *_: (root, [])):
+            for reply in [FileNotFoundError("xcrun"), subprocess.CompletedProcess([], 1, b"partial", b"missing SDK"),
+                          subprocess.CompletedProcess([], 0, b"\n", b"")]:
+                with self.subTest(reply=reply), patch.object(subprocess, "run", side_effect=[reply]) as run:
+                    code, lines = check(target, root, False, False, root)
+                    self.assertEqual(code, 2)
+                    self.assertIn("xcrun", lines[0])
+                    self.assertIn("Demo", lines[0])
+                    run.assert_called_once()
+
+    def test_1013_reports_a_missing_xcrun(self):
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError("xcrun")), patch("sys.stdout", new_callable=StringIO) as out:
+            self.assertEqual(tgcheck["check_1013"](["packages/HLSPlayback"], "scratch"), 2)
+            self.assertIn("cannot run xcrun", out.getvalue())
+
+
 class SourceTests(unittest.TestCase):
     def test_package_root_target_does_not_typecheck_its_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
