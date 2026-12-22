@@ -584,6 +584,9 @@ def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int
 
 
 def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
+    shadow_start = start - 1
+    while _words(tokens, start, "@") and start + 1 < len(tokens) and tokens[start + 1].kind == "word":
+        start += 2
     found = False
     if _words(tokens, start, "[") and start in balanced:
         for begin, end in _split(tokens, start + 1, balanced[start], balanced):
@@ -592,8 +595,8 @@ def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int,
             if _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, "=")):
                 found = True
                 break
-        start = balanced[start] + 1
-    shadow_start = start - 1
+        shadow_start = balanced[start]
+        start = shadow_start + 1
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
         found = found or any(
@@ -610,6 +613,12 @@ def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int,
             start += 1
     if not found:
         return None
+    if _words(tokens, start, "async"):
+        start += 1
+    if _words(tokens, start, "throws"):
+        start += 1
+        if _words(tokens, start, "(") and start in balanced:
+            start = balanced[start] + 1
     if _words(tokens, start, "-", ">"):
         start += 2
         while start < len(tokens) and tokens[start].text not in ("in", "{", "}", ";"):

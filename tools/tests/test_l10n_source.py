@@ -211,7 +211,10 @@ for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
         source = """for L in models.map({ (L: Model) -> Int in L.label.count }) { print(L) }
 for L in models.map({ L -> Int in L.label.count }) { print(L) }
 for L in models.map({ [L = Model(label: L.common.cancel)] _ in L.label.count }) { print(L) }
-for L in models.map({ (item: Model) -> String in L.common.ok }) { print(L) }
+for L in try models.map({ (L: Model) throws -> Int in L.label.utf8.count }) { print(L) }
+for L in try models.map({ (L: Model) throws(Problem) in L.label.utf8.count }) { print(L) }
+for L in try await mapped({ @Sendable (L: Model) async throws -> Int in L.label.utf8.count }) { print(L) }
+for L in try models.map({ (item: Model) throws -> String in L.common.ok }) { print(L) }
 """
         self.assertEqual(
             [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
