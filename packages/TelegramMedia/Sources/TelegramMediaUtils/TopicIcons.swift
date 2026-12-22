@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit
 import LoomAppKit
-import Accelerate
 import RangeSet
 import ImageIO
 import FoundationUtils

@@ -4,7 +4,6 @@ import TelegramCore
 import ObjcUtils
 import Postbox
 import LoomAppKit
-import Accelerate
 import RangeSet
 import FoundationUtils
 import TelegramUtils

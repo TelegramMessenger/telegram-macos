@@ -6,7 +6,6 @@ import TelegramCore
 import ObjcUtils
 import Postbox
 import LoomAppKit; import Colors
-import Accelerate
 import ColorPalette
 import ThemeSettings
 import RangeSet
