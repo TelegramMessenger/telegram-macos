@@ -96,6 +96,36 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
         NSHapticFeedbackManager.defaultPerformer.perform(nativePattern, performanceTime: nativeTime)
     }
 
+    var outputLatency: TimeInterval {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout.size(ofValue: device))
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+              device != kAudioObjectUnknown else { return 0 }
+
+        address.mSelector = kAudioDevicePropertyNominalSampleRate
+        var rate: Float64 = 0
+        size = UInt32(MemoryLayout.size(ofValue: rate))
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr else { return 0 }
+
+        func frames(_ selector: AudioObjectPropertySelector) -> UInt32 {
+            var property = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeOutput,
+                                                      mElement: kAudioObjectPropertyElementMain)
+            var value: UInt32 = 0
+            var size = UInt32(MemoryLayout.size(ofValue: value))
+            return AudioObjectGetPropertyData(device, &property, 0, nil, &size, &value) == noErr ? value : 0
+        }
+
+        return Self.outputLatency(sampleRate: rate, latency: frames(kAudioDevicePropertyLatency),
+                                  safetyOffset: frames(kAudioDevicePropertySafetyOffset))
+    }
+
+    static func outputLatency(sampleRate: Double, latency: UInt32, safetyOffset: UInt32) -> TimeInterval {
+        guard sampleRate.isFinite, sampleRate > 0 else { return 0 }
+        return (Double(latency) + Double(safetyOffset)) / sampleRate
+    }
+
     func beep() {
         NSSound.beep()
     }
