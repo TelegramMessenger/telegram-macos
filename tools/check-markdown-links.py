@@ -107,9 +107,12 @@ def extract_anchors(path: Path) -> set[str]:
         if heading_text is not None:
             base = github_slug(heading_text)
             if base:
-                seen = counts.get(base, 0)
-                counts[base] = seen + 1
-                anchors.add(base if seen == 0 else f"{base}-{seen}")
+                slug = base
+                while slug in counts:
+                    counts[base] += 1
+                    slug = f"{base}-{counts[base]}"
+                counts[slug] = 0
+                anchors.add(slug)
 
         prev_line = line
     return anchors
