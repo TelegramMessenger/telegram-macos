@@ -57,9 +57,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         .map { NSRegularExpression.escapedPattern(for: $0) }
         .joined(separator: "|")
 
-    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}\.]+)"#
+    let numericAmount = #"(\d++(?:[.,]\d++)?+)\s*"#
+    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)(?!\w)"#
 
-    let patternB = #"(?<!\S)(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}]{1,12}\.?)\b"#
+    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
 
     let articles = ["a", "an", "one", "einer", "eine", "einem", "un", "une", "una", "uno"]
     let escapedArticles = articles.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")

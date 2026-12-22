@@ -111,6 +111,11 @@ final class MacApplication: PlatformApplication, PlatformInput {
 
     var keyWindow: AnyObject? { application?.keyWindow }
 
+    var activeWindowColorSpace: PlatformColorSpace? {
+        let window = application?.keyWindow ?? application?.mainWindow ?? application?.windows.first(where: { $0.isVisible })
+        return window?.colorSpace?.cgColorSpace.flatMap(PlatformColorSpace.init)
+    }
+
     func activate(ignoringOtherApps: Bool) {
         application?.activate(ignoringOtherApps: ignoringOtherApps)
     }

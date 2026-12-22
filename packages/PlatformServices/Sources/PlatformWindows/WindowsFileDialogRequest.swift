@@ -269,3 +269,20 @@ enum WindowsFilePath {
         return prefix.count == 3 && (65...90).contains(prefix[0] & 0xdf) && prefix[1] == 58 && prefix[2] == 92
     }
 }
+
+extension WindowsFilePath {
+    static func isLocalItem(_ path: String) -> Bool {
+        guard !path.hasPrefix("\\") else { return false }
+        if path.count == 3 { return true }
+        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
+        for component in components {
+            guard !component.isEmpty, component.last != ".", component.last != " ",
+                  !component.contains(where: { "<>:\"|?*".contains($0) }) else { return false }
+            let stem = component.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
+            if ["CON", "PRN", "AUX", "NUL"].contains(stem) { return false }
+            if stem.count == 4, stem.hasPrefix("COM") || stem.hasPrefix("LPT"),
+               stem.last?.isNumber == true { return false }
+        }
+        return true
+    }
+}

@@ -26,6 +26,7 @@ public protocol PlatformServicing: AnyObject {
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
+    var network: PlatformNetwork { get }
 }
 
 public extension PlatformServicing {
@@ -33,6 +34,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
+    var network: PlatformNetwork { UnknownNetwork() }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()

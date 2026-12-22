@@ -6,6 +6,7 @@ import XCTest
 final class LinuxScreensTests: XCTestCase {
     private final class DisplaySource: LinuxDisplaySource {
         var monitors: [LinuxMonitor]
+        var monitorsAtSubscription: [LinuxMonitor]?
         private var handlers: [() -> Void] = []
         var cancelledObservations = 0
 
@@ -18,6 +19,7 @@ final class LinuxScreensTests: XCTestCase {
         }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            if let monitorsAtSubscription { monitors = monitorsAtSubscription }
             handlers.append(handler)
             return PlatformBlockObservation { [weak self] in
                 self?.cancelledObservations += 1
@@ -71,6 +73,13 @@ final class LinuxScreensTests: XCTestCase {
 
         let twins = LinuxDisplayLayout([first, LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))])
         XCTAssertEqual(Set(twins.screens.map(\.displayID)).count, 2)
+    }
+
+    func testInitialLayoutIncludesAnOutputConnectedBeforeSubscription() {
+        let monitor = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))
+        let source = DisplaySource([])
+        source.monitorsAtSubscription = [monitor]
+        XCTAssertEqual(LinuxScreens(source: source).all, LinuxDisplayLayout([monitor]).screens)
     }
 
     func testNotifiesOnlyOnChangesAndCancelsCleanly() {

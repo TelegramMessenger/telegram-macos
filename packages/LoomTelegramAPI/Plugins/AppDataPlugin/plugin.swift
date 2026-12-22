@@ -10,6 +10,6 @@ struct AppDataPlugin: BuildToolPlugin {
         let output = context.pluginWorkDirectory.appending("AppData.swift")
         return [.buildCommand(displayName: "Generating typed Loom app data bindings", executable: Path("/usr/bin/python3"),
                               arguments: ["-B", bindings.string, "--app-data", catalog.string, output.string],
-                              inputFiles: [bindings, tools.appending("loom_app_data.py"), catalog], outputFiles: [output])]
+                              inputFiles: [bindings, tools.appending("loom_app_data.py"), tools.appending("l10n_generate.py"), catalog], outputFiles: [output])]
     }
 }

@@ -38,9 +38,13 @@ public final class LinuxApplication: PlatformApplication {
     public private(set) var isHidden = false
     public weak var delegate: AnyObject?
 
-    public init(host: LinuxApplicationHost, center: NotificationCenter = .default) {
+    private let launcher: LinuxLauncherBadge?
+
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil) {
         self.host = host
         self.center = center
+        self.launcher = launcher
+        launcher?.update(host.badge)
     }
 
     public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
@@ -60,6 +64,7 @@ public final class LinuxApplication: PlatformApplication {
             terminating = true
             post(.willTerminate)
         }
+        launcher?.update(nil)
         isRunning = false
         isActive = false
     }
@@ -146,7 +151,10 @@ public final class LinuxApplication: PlatformApplication {
     }
     public var dockBadgeLabel: String? {
         get { host.badge }
-        set { if host.badge != newValue { host.badge = newValue } }
+        set {
+            if host.badge != newValue { host.badge = newValue }
+            if !terminating { launcher?.update(host.badge) }
+        }
     }
     public var icon: PlatformApplicationIcon? {
         get { host.icon }

@@ -1,7 +1,4 @@
 import Foundation
-#if os(Linux) || os(Windows)
-import FoundationXML
-#endif
 
 public protocol LinuxXKBInputHost: LinuxInputHost {
     var xkbLanguages: LinuxKeyboardLanguages { get }
@@ -25,11 +22,8 @@ public struct LinuxKeyboardLanguages {
         }
 
         init?(systemRules: Data) {
-            let reader = RulesReader()
-            let parser = XMLParser(data: systemRules)
-            parser.shouldResolveExternalEntities = false
-            parser.delegate = reader
-            guard parser.parse(), parser.parserError == nil, !reader.languages.isEmpty else { return nil }
+            var reader = RulesReader()
+            guard reader.read(systemRules), !reader.languages.isEmpty else { return nil }
             languages = reader.languages
         }
 
@@ -48,17 +42,45 @@ public struct LinuxKeyboardLanguages {
     }
 }
 
-private final class RulesReader: NSObject, XMLParserDelegate {
+private struct RulesReader {
     var languages: [String: [String]] = [:]
     private var path: [String] = []
-    private var text = ""
     private var layout = ""
     private var name = ""
     private var codes: [String] = []
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+    mutating func read(_ data: Data) -> Bool {
+        var bytes = data[...]
+        while let start = bytes.firstIndex(of: 60) {
+            let text = bytes[..<start]
+            bytes = bytes[start...]
+            if bytes.starts(with: "<!--".utf8) {
+                guard let end = bytes.range(of: Data("-->".utf8)) else { return false }
+                bytes = bytes[end.upperBound...]
+                continue
+            }
+            guard let end = bytes.firstIndex(of: 62) else { return false }
+            let tag = bytes[..<end].dropFirst()
+            bytes = bytes[bytes.index(after: end)...]
+            if tag.first == 33 || tag.first == 63 { continue }
+            let closing = tag.first == 47
+            let token = tag.dropFirst(closing ? 1 : 0).prefix { $0 > 32 && $0 != 47 }
+            guard !token.isEmpty else { return false }
+            let name = String(decoding: token, as: UTF8.self)
+            if closing {
+                guard path.popLast() == name else { return false }
+                if name == "name" || name == "iso639Id" || name == "configItem" {
+                    finish(name, text: String(decoding: text, as: UTF8.self))
+                }
+            } else if tag.last != 47 {
+                begin(name)
+            }
+        }
+        return path.isEmpty
+    }
+
+    private mutating func begin(_ elementName: String) {
         path.append(elementName)
-        text = ""
         if elementName == "layout" { layout = "" }
         if elementName == "configItem" {
             name = ""
@@ -66,10 +88,7 @@ private final class RulesReader: NSObject, XMLParserDelegate {
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
-
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
-        path.removeLast()
+    private mutating func finish(_ elementName: String, text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch elementName {
         case "name" where path.last == "configItem":

@@ -120,10 +120,11 @@ public final class LinuxScreens: PlatformScreens {
 
     public init(source: LinuxDisplaySource) {
         self.source = source
-        self.layout = LinuxDisplayLayout(source.currentMonitors())
+        self.layout = LinuxDisplayLayout([])
         self.sourceObservation = source.observeDisplayChanges { [weak self] in
             self?.refresh()
         }
+        refresh()
     }
 
     deinit {

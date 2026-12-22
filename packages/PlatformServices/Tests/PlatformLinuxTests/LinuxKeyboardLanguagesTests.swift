@@ -57,8 +57,16 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
     }
 
     func testRejectsPartialOrUnrelatedRegistry() {
+        XCTAssertNil(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.replacingOccurrences(of: "</layout>", with: "</variant>").utf8)))
         XCTAssertNil(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.dropLast(10).utf8)))
         XCTAssertNil(LinuxKeyboardLanguages.Registry(systemRules: Data("<rules/>".utf8)))
+    }
+
+    func testSkipsCommentsAndReadsAttributedItems() throws {
+        let xml = rules.replacingOccurrences(of: "<configItem>", with: "<configItem popularity=\"standard\"><shortDescription/>")
+            .replacingOccurrences(of: "<languageList>", with: "<languageList><!-- > <iso639Id>spa</iso639Id> -->")
+        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(xml.utf8)))
+        XCTAssertEqual(registry.resolve(layouts: "us", activeGroup: 0).keyboardLanguages, ["en"])
     }
 
     func testSystemRegistry() throws {

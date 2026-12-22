@@ -1,6 +1,5 @@
 import Foundation
 import ImageIO
-import Darwin
 import BoundedMemory
 import ImageDecodeTransportNative
 
@@ -124,17 +123,17 @@ public func remoteImageSourceCreateWithData(_ data: CFData, _ _: CFDictionary?, 
 
 public func isolatedImageData(contentsOf url: URL) -> Data? {
     guard url.isFileURL else { return nil }
-    let descriptor = Darwin.open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
     guard descriptor >= 0 else { return nil }
-    defer { Darwin.close(descriptor) }
+    defer { close(descriptor) }
     var status = stat()
-    guard Darwin.fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+    guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
           status.st_size > 0, status.st_size <= ImageDecodeLimits.maximumInputBytes else { return nil }
     let size = Int(status.st_size)
     guard let data = HeapBytes.read(descriptor: descriptor, count: size, positional: false), data.count == size else { return nil }
     var extra: UInt8 = 0
     while true {
-        let count = Darwin.read(descriptor, &extra, 1)
+        let count = read(descriptor, &extra, 1)
         if count < 0, errno == EINTR { continue }
         return count == 0 ? data : nil
     }
@@ -192,7 +191,12 @@ public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {
     guard url.isFileURL else { return nil }
     var info = stat()
     guard stat(url.path, &info) == 0, Int(info.st_size) == count else { return nil }
-    return "file:\(url.path):\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec):\(info.st_ino)"
+    #if os(macOS)
+    let modified = info.st_mtimespec
+    #elseif os(Linux)
+    let modified = info.st_mtim
+    #endif
+    return "file:\(url.path):\(info.st_size):\(modified.tv_sec).\(modified.tv_nsec):\(info.st_ino)"
 }
 
 public struct RemoteWebPImageFrame {
