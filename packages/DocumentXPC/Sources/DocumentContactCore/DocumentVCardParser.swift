@@ -78,6 +78,7 @@ public enum DocumentVCardParser {
     private static func unfold(_ text: String) -> [String] {
         var lines: [String] = []
         var current = ""
+        var quotedPrintable: Bool?
         let scalars = Array(text.unicodeScalars)
         var i = 0
         while i < scalars.count {
@@ -89,12 +90,16 @@ public enum DocumentVCardParser {
                     i += 1
                     continue
                 }
-                if current.uppercased().contains("QUOTED-PRINTABLE"), current.hasSuffix("=") {
-                    current.removeLast()
-                    continue
+                if current.hasSuffix("=") {
+                    if quotedPrintable == nil { quotedPrintable = isQuotedPrintable(current) }
+                    if quotedPrintable == true {
+                        current.removeLast()
+                        continue
+                    }
                 }
                 lines.append(current)
                 current = ""
+                quotedPrintable = nil
                 continue
             }
             current.unicodeScalars.append(value)
@@ -102,6 +107,10 @@ public enum DocumentVCardParser {
         }
         if !current.isEmpty { lines.append(current) }
         return lines
+    }
+
+    private static func isQuotedPrintable(_ line: String) -> Bool {
+        return line.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil
     }
 
     private static func card(_ lines: [String]) -> DocumentContactSource? {
@@ -123,21 +132,29 @@ public enum DocumentVCardParser {
         var socials: [(Bool, DocumentContactSource.Item)] = []
         var messages: [(Bool, DocumentContactSource.Item)] = []
         var seenIM: Set<String> = []
-        var nameSet = false
+        var nameFromN = false
+        var formattedName: String?
         var company = false
         for property in properties {
             let decoded = property.decoded(version: version)
             switch property.name {
             case "N":
                 let parts = split(decoded, separator: ";")
-                source.familyName = trim(parts, 0)
-                source.givenName = trim(parts, 1)
-                source.middleName = trim(parts, 2)
-                source.namePrefix = trim(parts, 3)
-                source.nameSuffix = trim(parts, 4)
-                nameSet = ![source.familyName, source.givenName, source.middleName, source.namePrefix, source.nameSuffix].allSatisfy(\.isEmpty)
+                let family = trim(parts, 0)
+                let given = trim(parts, 1)
+                let middle = trim(parts, 2)
+                let prefix = trim(parts, 3)
+                let suffix = trim(parts, 4)
+                if ![family, given, middle, prefix, suffix].allSatisfy(\.isEmpty) {
+                    source.familyName = family
+                    source.givenName = given
+                    source.middleName = middle
+                    source.namePrefix = prefix
+                    source.nameSuffix = suffix
+                    nameFromN = true
+                }
             case "FN":
-                if !nameSet { applyFormattedName(unescape(decoded), to: &source) }
+                formattedName = unescape(decoded)
             case "ORG":
                 source.organizationName = trim(split(decoded, separator: ";"), 0)
             case "TITLE":
@@ -172,6 +189,9 @@ public enum DocumentVCardParser {
             default:
                 break
             }
+        }
+        if !nameFromN, let formattedName {
+            applyFormattedName(formattedName, to: &source)
         }
         if company {
             source.givenName = ""
@@ -413,7 +433,8 @@ private struct VCardProperty {
         let left = String(line[..<colon])
         value = String(line[line.index(after: colon)...])
         var head = left
-        if let dot = left.firstIndex(of: ".") {
+        let nameEnd = left.firstIndex(of: ";") ?? left.endIndex
+        if let dot = left[..<nameEnd].firstIndex(of: ".") {
             group = String(left[..<dot])
             head = String(left[left.index(after: dot)...])
         }
