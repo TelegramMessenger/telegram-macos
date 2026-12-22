@@ -9,7 +9,7 @@ SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
-REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?")
+REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
 HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 INLINE_LINK_IN_HEADING_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
@@ -193,7 +193,7 @@ def iter_links(path: Path) -> list[tuple[int, str]]:
 
         rm = REF_DEF_RE.match(line)
         if rm:
-            results.append((lineno, rm.group(2)))
+            results.append((lineno, rm.group(1) or rm.group(2)))
             continue
 
         for target in extract_inline_links(line):
@@ -215,6 +215,8 @@ def main() -> int:
                 files.extend(sorted(full.rglob("*.md")))
             elif full.is_file():
                 files.append(full)
+            else:
+                parser.error(f"not a file or directory: {p}")
     else:
         files = default_files(root)
 

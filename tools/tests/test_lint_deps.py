@@ -231,6 +231,8 @@ class RuleTests(unittest.TestCase):
         result = repo.analyze()
         self.assertIn(("Feature", "Base"), found(result, "undeclared"))
         self.assertTrue(result["details"][("undeclared", "Feature", "Base")]["transitive"])
+        self.assertEqual(result["details"][("undeclared", "Feature", "Base")]["file"],
+                         "packages/Feature/Sources/Feature/Feature.swift")
 
     def test_undeclared_member_suggests_shared_core(self):
         self.core()
@@ -274,10 +276,12 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
 
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
-        self.core()
+        self.core(("LoomAppKit",))
         repo = self.repo
+        repo.package("LoomNative", simple("LoomNative", ["LoomAppKit"]),
+                     repo.swift("LoomNative", extra="@_exported import LoomAppKit\n"))
         repo.package("Colors", simple("Colors"), repo.swift("Colors"))
-        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomNative", "Colors"))
+        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomAppKit", "Colors"))
         repo.package("ThingXPC", simple("ThingXPC", ["LoomNative"]), repo.swift("ThingXPC", "LoomNative"))
         result = repo.analyze()
         self.assertEqual(found(result, "foundation_ui"), {("FoundationUtils", "SharedCore")})
@@ -417,6 +421,7 @@ class FixUnusedTests(unittest.TestCase):
         repo = self.repo
         directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
         code, out = repo.run("--fix-unused")
+        self.assertIn("--- a/packages/Feature/Package.swift\n+++ b/packages/Feature/Package.swift", out)
         self.assertIn('-    ("Other", "../Other"),', out)
         text = (directory / "Package.swift").read_text()
         self.assertNotIn("Other", text)

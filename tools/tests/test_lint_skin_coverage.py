@@ -148,6 +148,14 @@ class ParserTests(unittest.TestCase):
 
 
 class ScanTests(unittest.TestCase):
+    def test_host_module_and_relative_import_use_the_same_document_key(self):
+        repo = Repo(self)
+        path = f"{lint.HOST_MODULES}/parts.loom"
+        repo.write(path, PARTS)
+        self.assertEqual(lint.host_module_paths(repo.root), [path])
+        self.assertEqual(lint.module_target("main.loom", "telegram:parts"), path)
+        self.assertEqual(lint.module_target(f"{lint.HOST_MODULES}/main.loom", "./parts.loom"), path)
+
     def test_inherited_contract_and_literal_variant(self):
         repo = Repo(self)
         repo.write(lint.CONTRACTS, {"contracts": {

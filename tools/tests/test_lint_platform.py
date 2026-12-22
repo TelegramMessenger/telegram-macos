@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -128,6 +129,12 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(code, 1)
         self.assertIn("sounds 0 -> 1", output)
 
+    def test_path_filter_treats_brackets_literally(self):
+        selected = "packages/Feature/Sources/Feature/Item[1].swift"
+        self.write(selected, FEATURE)
+        self.write("packages/Feature/Sources/Feature/Item1.swift", FEATURE)
+        self.assertEqual(lint.candidate_files(self.root, [selected]), [selected])
+
     def test_path_filter_matches_the_full_scan_subset(self):
         spaced = "packages/Feature/Sources/Feature/Has Space.swift"
         untracked = "packages/Feature/Sources/Feature/Untracked.swift"
@@ -175,6 +182,14 @@ let text = sender.draggingPasteboard.string(forType: .string)
                 selected = json.loads(output)
                 for key in ("total", "ceiling", "new", "fixed"):
                     self.assertEqual(selected[key], full[key])
+
+    def test_path_filter_skips_other_windows_drives(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        paths = [r"Z:\Outside.swift", feature, r"\\server\share\Other.swift"]
+        with patch.object(lint, "os", path=ntpath, sep=ntpath.sep):
+            selected = lint.selected_paths(r"C:\repo", paths)
+        self.assertEqual(selected, [feature])
+        self.assertEqual(lint.scan(self.root, selected), lint.scan(self.root))
 
     def test_path_filter_reads_only_the_selected_file(self):
         first = "packages/Feature/Sources/Feature/Feature.swift"

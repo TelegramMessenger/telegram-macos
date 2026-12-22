@@ -29,11 +29,12 @@ def unit_of(path):
 
 def measure(revision=None):
     if revision:
-        listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", revision], capture_output=True, text=True, check=True).stdout
+        command = ["git", "ls-tree", "-rz", "--name-only", revision]
     else:
-        listing = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], capture_output=True, text=True, check=True).stdout
+        command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    listing = subprocess.run(command, capture_output=True, check=True).stdout
     units = {}
-    for path in listing.splitlines():
+    for path in os.fsdecode(listing).split("\0"):
         if not path.endswith(".swift") or path.startswith(EXCLUDED):
             continue
         if revision:
