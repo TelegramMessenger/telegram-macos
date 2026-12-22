@@ -9,12 +9,13 @@ final class LinuxStatusItemTests: XCTestCase {
         var replies: [(Bool) -> Void] = []
         var updates: [StatusNotifierItemDescriptor] = []
         var removes = 0
-        var removeCalls = 0
+        var repliesImmediately = false
         var observers: [(StatusNotifierEvent) -> Void] = []
         var accept = true
 
         func register(_ item: StatusNotifierItemDescriptor, reply: @escaping (Bool) -> Void) {
             registrations.append(item)
+            if repliesImmediately { return reply(accept) }
             replies.append(reply)
         }
 
@@ -76,8 +77,9 @@ final class LinuxStatusItemTests: XCTestCase {
 
     func testUpdatesIconTooltipMenuOnlyWhenAvailableAndChanged() {
         let bus = Bus()
+        bus.repliesImmediately = true
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
-        bus.acceptLast()
+        XCTAssertTrue(item.isAvailable)
         item.setIcon(PlatformStatusIcon(name: "new"))
         XCTAssertEqual(bus.updates.count, 1)
         XCTAssertEqual(bus.updates.last?.iconName, "new")
@@ -116,6 +118,59 @@ final class LinuxStatusItemTests: XCTestCase {
         bus.send(.watcherAvailable)
         XCTAssertEqual(bus.registrations.count, 3)
         XCTAssertEqual(bus.registrations.last?.tooltip, "later")
+    }
+
+    func testLateAcceptanceCannotRestoreALostWatcher() throws {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
+        bus.send(.watcherLost)
+        item.setTooltip("offline")
+        try XCTUnwrap(bus.replies.popLast())(true)
+        XCTAssertFalse(item.isAvailable)
+        XCTAssertTrue(bus.updates.isEmpty)
+
+        bus.send(.watcherAvailable)
+        XCTAssertEqual(bus.registrations.count, 2)
+        XCTAssertEqual(bus.registrations.last?.tooltip, "offline")
+    }
+
+    func testOldReplyCannotResolvePendingRegistration() throws {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
+        let oldReply = try XCTUnwrap(bus.replies.popLast())
+        bus.send(.watcherAvailable)
+        item.setTooltip("latest")
+        oldReply(true)
+        XCTAssertFalse(item.isAvailable)
+        XCTAssertTrue(bus.updates.isEmpty)
+        try XCTUnwrap(bus.replies.popLast())(true)
+        XCTAssertTrue(item.isAvailable)
+        XCTAssertEqual(bus.updates.map(\.tooltip), ["latest"])
+    }
+
+    func testOldRejectionCannotUndoNewRegistration() throws {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
+        let oldReply = try XCTUnwrap(bus.replies.popLast())
+        bus.send(.watcherLost)
+        bus.send(.watcherAvailable)
+        try XCTUnwrap(bus.replies.popLast())(true)
+        oldReply(false)
+        XCTAssertTrue(item.isAvailable)
+        item.setTooltip("online")
+        XCTAssertEqual(bus.updates.last?.tooltip, "online")
+    }
+
+    func testRemovalInvalidatesPendingRegistration() throws {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
+        item.setTooltip("pending")
+        item.remove()
+        try XCTUnwrap(bus.replies.popLast())(true)
+        bus.send(.watcherAvailable)
+        XCTAssertFalse(item.isAvailable)
+        XCTAssertTrue(bus.updates.isEmpty)
+        XCTAssertEqual(bus.registrations.count, 1)
     }
 
     func testChangeWhileRegistrationPendingUpdatesAfterAccept() {
