@@ -35,6 +35,10 @@ let package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUIShared", package: "Loom")]),
+            dependencies: [
+                "InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUIShared", package: "Loom"),
+                .product(name: "FoundationUtils", package: "FoundationUtils"), .product(name: "Colors", package: "Strings"),
+                .product(name: "ColorEquality", package: "Strings"),
+            ]),
     ]
 )

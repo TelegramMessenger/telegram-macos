@@ -43,7 +43,7 @@ RULES = {
 BASELINED = ("unused", "undeclared", "screen_to_screen", "ui_to_ui", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
              "duplicate", "cycle", "small_package")
 
-IMPORT_PREFIX = re.compile(r"[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
+IMPORT_PREFIX = re.compile(r"(?:[^\n;\"/]*;)*[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
 IMPORT_MODULE = re.compile(r"[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)")
 MANIFEST = re.compile(r"Package(?:@swift-[0-9.]+)?\.swift$")
 DIRECTIVE = re.compile(r"#(if|elseif|else|endif)\b([^\n]*)")

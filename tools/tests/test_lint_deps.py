@@ -716,6 +716,11 @@ let important = "import Fake"
         self.assertEqual(modules, ["Foundation", "Feature", "Kit", "Old", "Open", "Tools", "Debug"])
         self.assertEqual([entry[0] for entry in entries if entry[0]], ["#if", "#endif"])
 
+    def test_imports_sharing_a_line(self):
+        text = 'import A; import B;@testable import C\nlet a = 1; import D\n// see; import E\nlet s = "x; import F"\n'
+        modules = [module for _, _, module, _ in lint_deps.swift_imports(text) if module]
+        self.assertEqual(modules, ["A", "B", "C", "D"])
+
     def test_conditions(self):
         self.assertIs(lint_deps._condition("SHARE", {"SHARE"}, {"SHARE"}), True)
         self.assertIs(lint_deps._condition("!SHARE", set(), {"SHARE"}), True)
