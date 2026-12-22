@@ -20,7 +20,7 @@ public extension Int64 {
             d = floor(d)
         }
         let isRound:Bool = (Int(d) * 10) % 10 == 0
-        if d < 1000 {
+        if d < 1000 || iteration >= keys.count - 1 {
             if d == 1 {
                 return "\(Int(d))\(keys[iteration])"
             } else {
