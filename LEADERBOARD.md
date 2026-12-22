@@ -35,8 +35,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 1204 | Legend | 31 | 5 |
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 696 | Legend | 16 | 5 |
 | 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 554 | Core | 18 | 2 |
-| 4 | [@c1osed1](https://github.com/c1osed1) | 289 | Regular | 9 | 1 |
-| 5 | [@TysikGG](https://github.com/TysikGG) | 276 | Regular | 8 | 2 |
+| 4 | [@TysikGG](https://github.com/TysikGG) | 301 | Core | 9 | 2 |
+| 5 | [@c1osed1](https://github.com/c1osed1) | 289 | Regular | 9 | 1 |
 | 6 | [@null-nick](https://github.com/null-nick) | 251 | Regular | 5 | 3 |
 | 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 121 | Contributor | 5 | 0 |
 | 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 |
