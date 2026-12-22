@@ -1,8 +1,8 @@
-import QuartzCore
+import Dispatch
 
 @inline(__always)
-func diamondFrameTime() -> CFTimeInterval {
-    return CACurrentMediaTime()
+func diamondFrameTime() -> Double {
+    return Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
 }
 
 @inline(__always)
