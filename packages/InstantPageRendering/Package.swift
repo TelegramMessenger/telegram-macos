@@ -2,7 +2,7 @@
 
 import PackageDescription
 
-#if os(Linux)
+#if !os(macOS)
 let package = Package(name: "InstantPageRendering", targets: [
     .target(name: "InstantPageRendering", path: "Sources/InstantPageRendering/TextStyle"),
     .testTarget(name: "InstantPageRenderingTests", dependencies: ["InstantPageRendering"],
