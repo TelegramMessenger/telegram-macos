@@ -193,9 +193,11 @@ func linkDirectory(rows) {
     return map(items, (row, i) => row.kind == "link" ? sharedLink(row, i == 0 ? nil : items[i - 1].postedAt) : row)
 }
 
+func matchesPage(link, pageURL) = pageURL != nil && (link.url == pageURL || link.webURL == pageURL)
+
 func openSharedLink(row, tapped) {
-    let link = tapped ?? first(row.links)
-    let preview = tapped == nil || count(row.links) == 1 || (row.pageURL != nil && (link.url == row.pageURL || link.webURL == row.pageURL))
+    let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
+    let preview = tapped == nil || count(row.links) == 1 || matchesPage(link, row.pageURL)
     if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
     else if row.instant && preview { ui.publish(["action": "instant", "id": row.id]) }
     else if link.webURL != nil { navigate.link(link.webURL) }
