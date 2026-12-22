@@ -29,3 +29,10 @@ test "folder placement and appearance dispatch separate preferences" {
     handle("open", args: ["icons"])
     expectCall("settings.set", args: ["app.folder_tabs", "icons"])
 }
+
+test "All Chats does not take a folder slot with Premium" {
+    set(limits: ["premium": true, "current": ["folders": 4], "max": ["folders": 4]])
+    expect(element("add").exists)
+    tap("add")
+    expectCall("folders.create")
+}
