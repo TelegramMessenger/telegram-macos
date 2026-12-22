@@ -344,6 +344,7 @@ private struct ShareRow: LoomEncodableRecord {
     var kind = "peer"
     var avatar = ""
     var threadId: String?
+    var topicTitle: String?
     var topicMedia: String?
     var iconColor: Int32?
     var isSaved = false
@@ -731,17 +732,7 @@ final class ShareExtensionLoomLibrary {
         let forumToken = id + "_" + mode
         let deliver: ([EngineChatList.Item]) -> Void = { [weak self] allItems in
             guard let self else { return }
-            let lower = query.lowercased()
-            let items: [EngineChatList.Item]
-            if query.isEmpty {
-                items = allItems
-            } else {
-                items = allItems.filter { item in
-                    let title = item.threadData?.info.title ?? item.renderedPeer.chatMainPeer?._asPeer().displayTitle ?? ""
-                    return title.lowercased().contains(lower)
-                }
-            }
-            let rows = items.map { item -> ShareRow in
+            let rows = allItems.map { item -> ShareRow in
                 let threadId: Int64
                 switch item.id {
                 case let .forum(id):
@@ -752,7 +743,7 @@ final class ShareExtensionLoomLibrary {
                 let peer = item.renderedPeer.chatMainPeer?._asPeer()
                 var row = ShareRow(id: "topic:" + String(threadId), peerId: id, title: peer?.displayTitle ?? "", kind: "topic", threadId: String(threadId))
                 if let info = item.threadData?.info {
-                    row.title = info.title
+                    row.topicTitle = info.title
                     row.iconColor = info.iconColor
                     row.topicMedia = info.icon.map { "shareExt:topic:" + String($0) }
                     row.avatar = info.icon == nil && threadId == 1 ? ShareExtensionImages.topicGeneralName : ""

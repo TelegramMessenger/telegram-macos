@@ -1,3 +1,35 @@
+test "forum search uses the visible title and preserves order on clear" {
+    set(destinations: [["kind": "forum", "peerId": "300"]])
+    set(items: ["mode": "forum", "id": "300", "title": "Garden", "ready": true, "loading": false, "query": "", "rows": [
+        ["kind": "topic", "id": "topic:1", "threadId": "1", "title": "Garden", "topicTitle": "General", "avatar": "topic:general"],
+        ["kind": "topic", "id": "topic:9", "threadId": "9", "title": "Garden", "topicTitle": "", "avatar": ""],
+        ["kind": "topic", "id": "topic:42", "threadId": "42", "title": "Garden Club", "avatar": ""]
+    ]])
+    expect(listRows()[1].title == "General" && listRows()[2].title == "")
+    set(query: "gArDeN")
+    expect(count(listRows()) == 2 && listRows()[0].id == "section:forum:300")
+    expect(listRows()[1].title == "Garden Club" && findRow("topic:9") == nil)
+    set(query: "NER")
+    expect(count(listRows()) == 2 && listRows()[1].id == "topic:1")
+    set(query: "")
+    expect(count(listRows()) == 4 && listRows()[1].id == "topic:1")
+    expect(listRows()[2].id == "topic:9" && listRows()[3].id == "topic:42")
+    tap("topic:42")
+    expect(threadIds["300"] == "42" && selectedPeerIds == ["300"] && !inDestination())
+}
+
+test "monoforum search matches the fallback peer and selects its thread" {
+    set(destinations: [["kind": "monoforum", "peerId": "400"]])
+    set(items: ["mode": "monoforum", "id": "400", "title": "", "ready": true, "loading": false, "query": "", "rows": [
+        ["kind": "topic", "id": "topic:31", "threadId": "31", "title": "Alpine", "avatar": ""],
+        ["kind": "topic", "id": "topic:32", "threadId": "32", "title": "River", "avatar": ""]
+    ]])
+    set(query: "iVe")
+    expect(count(listRows()) == 1 && listRows()[0].title == "River")
+    tap("topic:32")
+    expect(threadIds["400"] == "32" && !inDestination())
+}
+
 test "return adds a line without a chat and sends the exact comment with one" {
     set(comment: " one\n日本 ")
     handle("returnPressed", args: [false, false])

@@ -37,7 +37,12 @@ func listRows() {
     let found = showsSaved() ? filter(items.rows, r => r.id != items.saved.id) : communityRows()
     let title = sectionTitle(found)
     let section = title == "" ? [] : [["id": "section:" + (items.mode == "search" ? "recent" : items.mode + ":" + items.id), "kind": "section", "title": title]]
-    return saved + section + found
+    return saved + section + (items.mode == "forum" || items.mode == "monoforum" ? topicRows(found) : found)
+}
+func topicRows(rows) {
+    let term = lower(query)
+    let topics = map(rows, row => [...row, "title": row.topicTitle ?? row.title])
+    return term == "" ? topics : filter(topics, row => contains(lower(row.title), term))
 }
 func hasDivider(rows, index) = index < count(rows) - 1 || index == 0 && items.mode == "search" && showsSaved()
 func findRow(id) = first(listRows(), r => r.id == id)
