@@ -12,7 +12,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import Quartz.ImageKit
+import Foundation
 
 public struct ChatHistoryRowActions {
     public var isSelectable: Bool

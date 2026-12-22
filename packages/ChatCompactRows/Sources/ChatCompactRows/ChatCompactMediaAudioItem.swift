@@ -13,7 +13,6 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import Colors; import FoundationUtils
 import InputView
-import Quartz.ImageKit
 
 public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactListRow, ChatReactionsRow {
     public let entry: ChatHistoryEntry
@@ -389,7 +388,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
 
     private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? captionLayout?.menuText }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (captionMenuText, nil), chatInteraction)
     }
     public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
