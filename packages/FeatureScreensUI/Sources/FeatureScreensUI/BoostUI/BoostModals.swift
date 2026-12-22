@@ -52,9 +52,8 @@ public enum BoostLoomScreens {
     public static func giveawayHost(_ context: any AccountContextProtocol) -> (
         initData: (LoomCall) -> (peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool)?,
         storeProducts: () -> Signal<[(id: String, currency: String, amount: Int64, multiplied: (Int) -> String)], NoError>,
-        pickRecipients: (PeerId, Set<PeerId>, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
+        pickRecipients: (PeerId, Set<PeerId>, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
         pickChannel: (Bool, [PeerId], LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
-        pickCountries: ([String], LoomCall, @escaping ([String]) -> Void) -> Void,
         presentCheckout: (BotPaymentInvoiceSource, TelegramMediaInvoice, LoomCall, @escaping (Bool) -> Void) -> Bool,
         buyInApp: (String, Int32, AppStoreTransactionPurpose, Signal<Bool, NoError>, LoomCall, @escaping (String) -> Void) -> Disposable,
         celebrate: (LoomCall) -> Void
@@ -70,19 +69,11 @@ public enum BoostLoomScreens {
                 .single([])
                 #endif
             },
-            pickRecipients: { peerId, selected, call, done in
-                let randomItem = selected.isEmpty ? nil : BoostGiveawayChooseRandomlyItem(title: L.giveaway.starChooseRandomly, color: theme.colors.accent, icon: (TelegramVectorIcons.named("Icon_Giveaway_RandomResult") ?? NSImage()).precomposed(theme.colors.accent), action: { done([]) })
-                return (BoostHooks.shared.selectGiveawayRecipients(call.window(in: context), context, peerId, L.giveaway.typeSpecificModalSelectUsers, selected, randomItem) |> deliverOnMainQueue).start(next: done)
+            pickRecipients: { peerId, selected, random, call, done in
+                (BoostHooks.shared.selectGiveawayRecipients(call.window(in: context), context, peerId, L.giveaway.typeSpecificModalSelectUsers, selected, random ? { done([]) } : nil) |> deliverOnMainQueue).start(next: done)
             },
             pickChannel: { isGroup, excluded, call, done in
                 (BoostHooks.shared.selectGiveawayChannel(call.window(in: context), context, isGroup, excluded, L.giveaway.channelsAddSelectChannel) |> deliverOnMainQueue).start(next: done)
-            },
-            pickCountries: { codes, call, done in
-                let valid = Set(loadCountryCodes().map(\.id))
-                let selected: [Value] = codes.compactMap { valid.contains($0) ? .record(["id": .string($0)]) : nil }
-                LoomScreens.present("app.country_picker", context: context, state: ["selected": .list(selected), "limit": 10], window: call.window(in: context), onResult: { result in
-                    done((result.asList ?? []).compactMap { if case let .record(f) = $0 { f["id"]?.asString } else { nil } })
-                })
             },
             presentCheckout: { invoice, form, call, finish in
                 return LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": form], window: call.window(in: context), onResult: { finish($0 == "paid") }) != nil
