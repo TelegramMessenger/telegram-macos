@@ -78,8 +78,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 27 | Newcomer | 8 | 0 | 3 |
 | 42 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 43 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 44 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
-| 45 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
+| 44 | [@zetgame123](https://github.com/zetgame123) | 24 | Newcomer | 8 | 0 | – |
+| 45 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
 | 46 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 21 | Newcomer | 7 | 0 | – |
 | 47 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 48 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
