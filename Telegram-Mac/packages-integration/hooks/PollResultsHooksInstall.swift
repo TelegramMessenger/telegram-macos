@@ -18,7 +18,7 @@ func installPollResultsUIHooks() {
     }
     hooks.agentRewrite = { account, peerId, text in return agentTextTransform(peerId, .beforePollSend, text, account: account) }
     hooks.agentGlow = { host, rect, radius in
-        let glow = ChatAgentGlow(layer: host, rect: rect, cornerRadius: radius, environment: telegramLoomUI)
+        let glow = ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: telegramLoomUI)
         return { glow?.finish() }
     }
     hooks.makeEmojiPicker = { context, onCustomEmoji, onEmoji in

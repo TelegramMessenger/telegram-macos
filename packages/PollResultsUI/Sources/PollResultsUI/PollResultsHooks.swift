@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import LoomAppKit
 import Postbox
 import TelegramCore
@@ -9,6 +8,7 @@ import TelegramUtils
 import ChatModeTypes
 import InputView
 import LoomCore
+import LoomUI
 import InputDataUI
 
 public struct NewPollSchedule {
@@ -51,7 +51,7 @@ public struct PollResultsHooks {
     public var pollComposer: ((any AccountContextProtocol, PollComposerInput) -> (key: String, close: () -> Void)?)?
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
     public var agentRewrite: ((Int64, PeerId, String) -> Signal<String, NoError>?)? = nil
-    public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
+    public var agentGlow: ((LoomView, CGRect, CGFloat) -> () -> Void)? = nil
     public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> LoomScreenHost?)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {

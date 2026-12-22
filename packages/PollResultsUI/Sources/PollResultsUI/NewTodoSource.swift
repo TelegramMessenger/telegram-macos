@@ -104,9 +104,9 @@ private final class ChecklistRewrite {
         let id = UUID()
         let request = MetaDisposable()
         let removeGlow: (() -> Void)?
-        if let view = screen.loomView, let layer = view.layer, let card = view.element(id: "titleCard"),
+        if let view = screen.loomView, let card = view.element(id: "titleCard"),
            case let rect = view.rect(of: card), rect.width > 0, view.visibleRect.contains(rect) {
-            removeGlow = PollResultsHooks.shared.agentGlow?(layer, rect, 10)
+            removeGlow = PollResultsHooks.shared.agentGlow?(view, rect, 10)
         } else {
             removeGlow = nil
         }
