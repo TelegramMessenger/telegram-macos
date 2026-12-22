@@ -52,10 +52,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 18 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 100 | Contributor | 31 | 0 | – |
-| 20 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 21 | [@v0id-core](https://github.com/v0id-core) | 90 | Contributor | 8 | 0 | – |
+| 18 | [@v0id-core](https://github.com/v0id-core) | 115 | Contributor | 9 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
+| 20 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 21 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 22 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
 | 23 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 24 | [@divefoojewi](https://github.com/divefoojewi) | 69 | Contributor | 7 | 0 | 20 |
