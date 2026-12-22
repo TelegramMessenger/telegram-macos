@@ -90,6 +90,7 @@ final class EditorSession: LoomDraftSession {
     private let chat: ChatInteraction?
     private let editing: Message?
     private let priorInput: ChatTextInputState?
+    private var pastedBlocks: [RichTextOutgoingBlock]?
     var isEditing: Bool { editing != nil }
     var isSecretChat: Bool { chat?.peerId.namespace == Namespaces.Peer.SecretChat }
 
@@ -379,7 +380,10 @@ final class EditorSession: LoomDraftSession {
             let selected: (Int, String) -> Void = { [weak screen] id, kind in screen?.handle("sendReady", [.int(id), .string(kind)]) }
             switch command {
             case "return": self.handleReturnKey(onSelected: selected)
-            case "close": if !self.handleCloseComposition() { screen.handle("closeRequested") }
+            case "close":
+                if !self.handleCloseComposition() {
+                    screen.handle("closeRequested", [.bool(self.pastedBlocks.map { $0 == self.editor.outgoingBlocks() } ?? false)])
+                }
             case "discard", "cancel": self.cancel(discard: command == "discard")
             case "sendMenu": self.showSendMenu(elementId: "send", in: view, onSelected: selected)
             case "delete": self.deleteMessage()
@@ -401,6 +405,7 @@ final class EditorSession: LoomDraftSession {
             publishStatus()
         }
         if !didPositionInitialCaret {
+            if priorInput?.inputText.isEmpty == false { pastedBlocks = editor.outgoingBlocks() }
             didPositionInitialCaret = true
             editor.moveCaretToEnd()
         }

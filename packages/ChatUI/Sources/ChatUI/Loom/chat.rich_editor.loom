@@ -52,8 +52,10 @@ on close() {
     ui.publish("close")
 }
 
-on closeRequested() {
-    if status.needsPremium {
+on closeRequested(unchangedPaste) {
+    if unchangedPaste {
+        ui.publish("discard")
+    } else if status.needsPremium {
         ui.confirm("confirmDiscard", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
         ui.publish("cancel")
@@ -135,7 +137,7 @@ TopLeadingScreenFill(fill: .background) {
 
     HStack(spacing: 0) {
         RichEditorGlassCapsule {
-            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("closeRequested") }
+            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("close") }
         }
 
         if !isSecretChat {
