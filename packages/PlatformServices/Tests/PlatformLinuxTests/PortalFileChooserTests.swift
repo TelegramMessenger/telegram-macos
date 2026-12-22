@@ -78,6 +78,16 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(filter(mixed)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[mM][pP]4")])
     }
 
+    func testInitialFolderRequiresAnAbsoluteLocalFilePath() throws {
+        for value in ["file://server/share", "file:///tmp/a%00b", "file:///tmp/a?b", "file:///tmp/a#b", "file://user@localhost/tmp"] {
+            let url = try XCTUnwrap(URL(string: value))
+            XCTAssertNil(open(PlatformOpenPanelRequest(directoryURL: url), "t").options["current_folder"], value)
+            XCTAssertNil(save(PlatformSavePanelRequest(directoryURL: url), "t").options["current_folder"], value)
+        }
+        let local = try XCTUnwrap(URL(string: "file://localhost/tmp/a%23b%2500"))
+        XCTAssertEqual(save(PlatformSavePanelRequest(directoryURL: local), "t").options["current_folder"], .path(Array("/tmp/a#b%00".utf8) + [0]))
+    }
+
     func testLabelsAndSuggestedNames() {
         let labelled = open(PlatformOpenPanelRequest(directoryURL: URL(string: "https://example.com/a"), message: "Pick", prompt: "Use_it"), "t")
         XCTAssertEqual(labelled.title, "Pick")

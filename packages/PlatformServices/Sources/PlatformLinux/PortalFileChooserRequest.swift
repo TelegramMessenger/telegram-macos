@@ -84,7 +84,9 @@ public struct PortalFileChooserRequest: Equatable {
         } else {
             options["modal"] = .flag(true)
         }
-        if let folder = folder, folder.isFileURL {
+        if let folder = folder, folder.isFileURL, ["", "localhost"].contains(folder.host?.lowercased() ?? ""),
+           folder.user == nil, folder.password == nil, folder.port == nil, folder.query == nil, folder.fragment == nil,
+           folder.path.hasPrefix("/"), !folder.absoluteString.contains("%00") {
             options["current_folder"] = .path(Array(folder.path.utf8) + [0])
         }
         if let prompt = prompt {
