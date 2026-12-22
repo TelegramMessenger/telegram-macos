@@ -148,7 +148,7 @@ extension LinkResolver {
         case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
         case .search:
-            let main = context.bindings.mainViewController
+            guard let main = context.bindings.mainViewController else { break }
             main.showPreferences()
             let account = main.settings
             _ = (account.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak account] _ in
@@ -187,7 +187,7 @@ extension LinkResolver {
         case let .notifications(.stories(stories)): return category("stories", storiesNotificationFocus(stories), stories: true)
         case let .notifications(.reactions(reactions)): return page("settings.reactionnotifications", focus: reactionsNotificationFocus(reactions))
         case let .notifications(section): return page("settings.notifications", focus: notificationGeneralFocus(section))
-        case .calls(nil): context.bindings.mainViewController.showCalls()
+        case .calls(nil): context.bindings.mainViewController?.showCalls()
         case .calls(.start_call): context.loomAppData.newConference()
         case let .edit_profile(subSection):
             return afterComplete(LoomScreens.open("settings.editAccountInfo", context: context, state: ["focus": .string(subSection == .username ? "username" : "")], presentation: .push) != nil)
@@ -196,8 +196,8 @@ extension LinkResolver {
         case .my_stories:
             let list = PeerStoryListContext(account: context.account, peerId: context.peerId, isArchived: false, folderId: nil)
             return push(StoryMediaSession.make(context: context, peerId: context.peerId, listContext: list, standalone: true))
-        case .general: context.bindings.mainViewController.showPreferences()
-        case .chat: context.bindings.mainViewController.showChatList()
+        case .general: context.bindings.mainViewController?.showPreferences()
+        case .chat: context.bindings.mainViewController?.showChatList()
         }
         afterComplete(true)
     }

@@ -1547,7 +1547,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .settings))
             }
-            context.bindings.mainViewController.showPreferences()
+            context.bindings.mainViewController?.showPreferences()
         }
         window.makeKeyAndOrderFront(sender)
     }
@@ -1559,7 +1559,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch))
             }
-            context.bindings.mainViewController.focusSearch(animated: true)
+            context.bindings.mainViewController?.focusSearch(animated: true)
         }
     }
     @IBAction func closeWindow(_ sender: Any) {

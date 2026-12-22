@@ -283,7 +283,7 @@ func installChatHistoryUIHooks() {
                             native: ["entities": options.entities, "messageId": source.messageId as Any, "richMessagePage": options.page as Any, "onToneChanged": onToneChanged as Any, "translateEntireChat": translateEntireChat as Any, "analyticsContext": analyticsContext])
     },
     makeDownloadSearch: { context in
-        context.bindings.mainViewController.makeDownloadSearch()
+        context.bindings.mainViewController?.makeDownloadSearch()
     }, makeForwardMessagesObject: { context, messages, album, getMessages, analyticsContext in
         return ForwardMessagesObject(context.concrete, messages: messages, album: album, getMessages: getMessages, analyticsContext: analyticsContext)
     },

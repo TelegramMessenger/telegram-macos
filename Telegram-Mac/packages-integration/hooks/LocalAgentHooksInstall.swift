@@ -351,7 +351,7 @@ private func localAgentSelectMessages(_ context: AccountContext, _ input: (PeerI
 }
 
 private func localAgentGlobalSearch(_ context: AccountContext, _ query: String) {
-    let main = context.bindings.mainViewController
+    guard let main = context.bindings.mainViewController else { return }
     let type = { main.chatList.focusSearch(animated: false, text: query) }
     main.showChatList()
     switch context.layout {
@@ -375,7 +375,7 @@ private func localAgentShowFolder(_ context: AccountContext, _ id: Int32?) {
 
 private func localAgentShowArchive(_ context: AccountContext) {
     context.cancelGlobalSearch.set(true)
-    let main = context.bindings.mainViewController
+    guard let main = context.bindings.mainViewController else { return }
     main.showChatList()
     if context.layout == .single { context.bindings.rootNavigation().close(animated: true) }
     if PeerListSession.binding(main.navigation.controller)?.mode.groupId != .archive {
@@ -851,7 +851,7 @@ private func currentAgentScreen(_ context: AccountContext) -> LocalAgentScreenSt
     let navigation = context.bindings.rootNavigation()
     let top = LoomModals.controllers(in: context.window).last
     let modal = (top as? LoomScreenModal)?.currentPage ?? (top as? LoomScreenHost)
-    let controller: LoomScreenHost = modal ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController.root : navigation)
+    let controller: LoomScreenHost = modal ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController?.root : nil) ?? navigation
     let screen = controller.agentScreen
     let contextNames = agentContextNames(controller, navigation: navigation, modal: modal)
     return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.subjectId.map { PeerId($0) }, visibleMessageIds: screen.visibleItems.map { MessageId(peerId: PeerId($0.container), namespace: $0.group, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil, contextNames: contextNames)
@@ -889,7 +889,7 @@ private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
     let window = context.window
     let navigation = context.bindings.rootNavigation()
     let modals = LoomModals.controllers(in: window)
-    let screen = modals.last?.agentScreen ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController.root : navigation).agentScreen
+    let screen = modals.last?.agentScreen ?? ((isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController?.root : nil) ?? navigation).agentScreen
     var path = modals.map { String(reflecting: type(of: $0)) }
     path.append(String(reflecting: type(of: navigation.controller)))
     if modals.contains(where: { AIAssistantProtectedScreens.contains($0) }) || AIAssistantProtectedScreens.contains(navigation.controller) {
@@ -2459,7 +2459,7 @@ enum LoomAgentScreens {
         if let key = NSApp.keyWindow, key !== context.window, shownDocuments(in: key).contains(where: { !isChrome($0.document) }) { window = key }
         let shown = shownDocuments(in: window)
         let modal = (window as? Window).flatMap { LoomModals.controllers(in: $0).last } as? LoomScreenModal
-        let top: LoomScreenHost? = window === context.window ? (isEmptyChatPane(context.bindings.rootNavigation().controller) ? context.bindings.mainViewController.root : context.bindings.rootNavigation().controller) : nil
+        let top: LoomScreenHost? = window === context.window ? (isEmptyChatPane(context.bindings.rootNavigation().controller) ? context.bindings.mainViewController?.root : nil) ?? context.bindings.rootNavigation().controller : nil
         let responder = window.firstResponder as? NSView
         let point = pointer(in: window)
         let frames = shown.map { $0.view.convert($0.view.bounds, to: nil) }

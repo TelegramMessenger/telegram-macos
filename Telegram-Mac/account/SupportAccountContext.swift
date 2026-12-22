@@ -157,7 +157,7 @@ final class SupportAccountContext {
         context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] in
             navigation ?? closedChatNavigation
         }, mainController: {
-            parent.bindings.mainViewController.root
+            appDelegate?.accountContext(for: key.accountId)?.bindings.mainController() ?? LoomScreenHost()
         }, globalSearch: { _, _, _ in }, entertainment: { [weak external, weak context] in
             guard let context else { fatalError("Account context no longer exists") }
             return external?.entertainment ?? EntertainmentPanel.make(size: .zero, context: context)
