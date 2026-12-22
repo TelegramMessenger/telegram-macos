@@ -19,9 +19,12 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "ModelPreviewPolicy"),
+        .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
         .target(
             name: "ModelPreviewCore",
             dependencies: [
+                "ModelPreviewPolicy",
                 .product(name: "LoomModelPayload", package: "Loom"),
                 .product(name: "LoomPayloadTransport", package: "Loom"),
             ],
