@@ -25,6 +25,8 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     private struct Record {
         let number: UInt64
         let notification: PlatformDeliveredNotification
+        let canReply: Bool
+        let canDismiss: Bool
 
         var tag: String { "\(number)" }
     }
@@ -138,15 +140,19 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         lastNumber += 1
-        let record = Record(number: records[key]?.number ?? lastNumber, notification: notification)
-        try bus.show(WindowsToast(request, reply: request.categoryIdentifier.flatMap { replies[$0] }, tag: record.tag, group: session))
+        let reply = request.categoryIdentifier.flatMap { replies[$0] }
+        let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
+                            canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil)
+        try bus.show(WindowsToast(request, reply: reply, tag: record.tag, group: session))
         records[key] = record
         return notification
     }
 
     private func respond(_ arguments: String, _ input: String?) {
         guard let arguments = WindowsToastArguments(arguments), arguments.group == session,
-              let (key, record) = records.first(where: { $0.value.tag == arguments.tag }) else { return }
+              let (key, record) = records.first(where: { $0.value.tag == arguments.tag }),
+              arguments.action != .reply || record.canReply,
+              arguments.action != .dismiss || record.canDismiss else { return }
         remove(key, record)
         guard let response = arguments.action.response(input) else { return }
         deliver { [weak self] in self?.delegate?.platformNotification(record.notification, didReceive: response) }

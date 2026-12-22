@@ -68,6 +68,22 @@ final class WindowsNotificationCenterTests: XCTestCase {
         XCTAssertEqual(toasts.arguments("m1", button: "Send"), "")
     }
 
+    func testReplacedAlertIgnoresButtonsNoLongerOffered() {
+        offerReply()
+        post("m1", category: "reply", dismiss: "Read")
+        let reply = toasts.arguments("m1", button: "Send")
+        let dismiss = toasts.arguments("m1", button: "Read")
+        XCTAssertFalse(reply.isEmpty || dismiss.isEmpty)
+        post("m1")
+        delegate.log = []
+        toasts.emit(reply, "late")
+        toasts.emit(dismiss)
+        XCTAssertEqual(delegate.log, [])
+        XCTAssertEqual(delivered(), ["m1/1"])
+        toasts.activate("m1")
+        XCTAssertEqual(delegate.log, ["opened m1/1"])
+    }
+
     func testAClickOnAReplacedAlertStillOpensIt() {
         post("m1", title: "one")
         let arguments = toasts.arguments("one")
