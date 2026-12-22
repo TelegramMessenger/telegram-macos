@@ -1,6 +1,5 @@
-
 import Foundation
-import CoreText
+import PlatformServices
 
 //
 //  Created by Mike Griebling on 2022-12-31.
@@ -10,43 +9,31 @@ import CoreText
 //  MIT license. See the LICENSE file for details.
 //
 
-public class MTFont {
+public final class MTFont {
 
-    let defaultCGFont: CGFont
-    let ctFont: CTFont
-    private(set) var mathTable: MTFontMathTable?
+    let typeface: PlatformFormulaFont
+    /** The size of this font in points. */
+    public let fontSize:CGFloat
     let rawMathTable: NSDictionary
+    private(set) var mathTable: MTFontMathTable?
 
-    /// Fallback font for characters not supported by the main math font.
-    /// Defaults to the system font at the same size. This is particularly useful
-    /// for rendering text in \text{} commands with characters outside the math font's coverage
-    /// (e.g., Chinese, Japanese, Korean, emoji, etc.)
-    public var fallbackFont: CTFont?
+    private static let latinModernURL = fontBundle.url(forResource: "latinmodern-math", withExtension: "otf")
+    private static let latinModernMathTable = fontBundle.url(forResource: "latinmodern-math", withExtension: "plist").flatMap { NSDictionary(contentsOf: $0) }
 
-    private init(font: CGFont, size: CGFloat, table: NSDictionary) {
-        defaultCGFont = font
-        ctFont = CTFontCreateWithGraphicsFont(font, size, nil, nil)
-        rawMathTable = table
-        mathTable = MTFontMathTable(withFont: self, mathTable: table)
+    private init(typeface: PlatformFormulaFont, size: CGFloat, rawMathTable: NSDictionary) {
+        self.typeface = typeface
+        self.fontSize = size
+        self.rawMathTable = rawMathTable
+        self.mathTable = MTFontMathTable(withFont: self, mathTable: rawMathTable)
+    }
+
+    convenience init?(fonts: PlatformFormulaFonts, size: CGFloat) {
+        guard let url = MTFont.latinModernURL, let rawMathTable = MTFont.latinModernMathTable, let typeface = fonts.font(contentsOf: url) else { return nil }
+        precondition(rawMathTable["version"] as? String == "1.3", "Invalid version of math table plist")
+        self.init(typeface: typeface, size: size, rawMathTable: rawMathTable)
     }
     
-    /// `MTFont(fontWithName:)` does not load the complete math font, it only has about half the glyphs of the full math font.
-    /// In particular it does not have the math italic characters which breaks our variable rendering.
-    /// So we first load a CGFont from the file and then convert it to a CTFont.
-    convenience init(fontWithName name: String, size: CGFloat) {
-        let bundle = MTFont.fontBundle
-        let path = bundle.path(forResource: name, ofType: "otf")!
-        let font = CGFont(CGDataProvider(filename: path)!)!
-        let url = bundle.url(forResource: name, withExtension: "plist")!
-        let table = NSDictionary(contentsOf: url)!
-        let version = table["version"] as! String
-        if version != "1.3" {
-            NSException(name: NSExceptionName.internalInconsistencyException, reason: "Invalid version of math table plist: \(version)").raise()
-        }
-        self.init(font: font, size: size, table: table)
-    }
-
-    static var fontBundle: Bundle {
+    static var fontBundle:Bundle {
         if let resources = Bundle.main.resourceURL,
            let bundle = Bundle(url: resources.appendingPathComponent("SwiftMath_SwiftMath.bundle")) {
             return bundle
@@ -56,28 +43,34 @@ public class MTFont {
     
     /** Returns a copy of this font but with a different size. */
     public func copy(withSize size: CGFloat) -> MTFont {
-        MTFont(font: defaultCGFont, size: size, table: rawMathTable)
-    }
-
-    func get(nameForGlyph glyph: CGGlyph) -> String {
-        defaultCGFont.name(for: glyph) as? String ?? ""
-    }
-
-    func get(glyphWithName name:String) -> CGGlyph {
-        defaultCGFont.getGlyphWithGlyphName(name: name as CFString)
+        MTFont(typeface: typeface, size: size, rawMathTable: rawMathTable)
     }
     
-    /** The size of this font in points. */
-    public var fontSize: CGFloat { CTFontGetSize(ctFont) }
+    func get(nameForGlyph glyph:UInt16) -> String {
+        typeface.name(of: glyph)
+    }
+    
+    func get(glyphWithName name:String) -> UInt16 {
+        typeface.glyph(named: name)
+    }
+
+    func metrics(of glyph: UInt16) -> PlatformGlyphMetrics {
+        typeface.metrics(of: glyph, size: fontSize)
+    }
+
+    func metrics(of text: String) -> PlatformGlyphMetrics {
+        typeface.metrics(of: text, size: fontSize)
+    }
+
+    func width(of text: String) -> CGFloat {
+        metrics(of: text).advance
+    }
 }
 
 extension MTFont: MTMathTableFont {
-    var unitsPerEm: CGFloat { CGFloat(defaultCGFont.unitsPerEm) }
+    var unitsPerEm: CGFloat { CGFloat(typeface.unitsPerEm) }
 
     func horizontalAdvance(for glyph: UInt16) -> CGFloat {
-        var glyph = glyph
-        var advance = CGSize.zero
-        CTFontGetAdvancesForGlyphs(ctFont, .horizontal, &glyph, &advance, 1)
-        return advance.width
+        metrics(of: glyph).advance
     }
 }

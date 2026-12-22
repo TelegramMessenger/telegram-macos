@@ -1,0 +1,42 @@
+import Foundation
+
+public struct PlatformGlyphMetrics {
+    public let advance: CGFloat
+    public let bounds: CGRect
+
+    public init(advance: CGFloat, bounds: CGRect) {
+        self.advance = advance
+        self.bounds = bounds
+    }
+}
+
+public protocol PlatformFormulaFont: AnyObject {
+    var unitsPerEm: Int { get }
+    func glyph(named name: String) -> UInt16
+    func name(of glyph: UInt16) -> String
+    func glyph(for character: Character) -> UInt16
+    func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics
+    func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics
+}
+
+public protocol PlatformFormulaFonts: AnyObject {
+    func font(contentsOf url: URL) -> PlatformFormulaFont?
+}
+
+public enum PlatformFormulaMark: Equatable {
+    case glyphs([UInt16], offsets: [CGPoint], size: CGFloat, stretch: CGFloat, at: CGPoint)
+    case text(String, size: CGFloat, at: CGPoint, origin: CGPoint)
+    case line(from: CGPoint, to: CGPoint, thickness: CGFloat, round: Bool)
+}
+
+public struct PlatformFormulaDrawing {
+    public let font: PlatformFormulaFont
+    public let size: CGSize
+    public let marks: [PlatformFormulaMark]
+
+    public init(font: PlatformFormulaFont, size: CGSize, marks: [PlatformFormulaMark]) {
+        self.font = font
+        self.size = size
+        self.marks = marks
+    }
+}
