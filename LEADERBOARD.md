@@ -75,10 +75,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 39 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
 | 40 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
-| 41 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
-| 42 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 43 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
-| 44 | [@zetgame123](https://github.com/zetgame123) | 12 | Newcomer | 4 | 0 | – |
+| 41 | [@zetgame123](https://github.com/zetgame123) | 15 | Newcomer | 5 | 0 | – |
+| 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
+| 43 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 44 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 45 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 46 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 47 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
