@@ -1,5 +1,6 @@
 import XCTest
 import ImageDecodeXPC
+import ImageDecodeCore
 @testable import ImageDecodeServer
 
 final class ImageDecodeIdleExitTests: XCTestCase {

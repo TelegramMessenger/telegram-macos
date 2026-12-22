@@ -3,6 +3,7 @@ import CoreGraphics
 import ImageIO
 import IOSurface
 import BoundedMemory
+import ImageDecodeCore
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 

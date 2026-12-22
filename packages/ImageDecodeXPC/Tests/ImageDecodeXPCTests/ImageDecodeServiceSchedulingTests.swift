@@ -1,6 +1,7 @@
 import XCTest
 import ImageIO
 import ImageDecodeXPC
+import ImageDecodeCore
 @testable import ImageDecodeServer
 
 final class ImageDecodeServiceSchedulingTests: XCTestCase {

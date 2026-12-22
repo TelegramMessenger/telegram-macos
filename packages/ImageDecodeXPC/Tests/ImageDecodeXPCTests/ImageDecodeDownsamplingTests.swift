@@ -1,6 +1,7 @@
 import XCTest
 import CoreGraphics
 import ImageIO
+import ImageDecodeCore
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 

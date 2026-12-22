@@ -4,6 +4,7 @@ import Accelerate
 import ImageIO
 import IOSurface
 import Security
+import ImageDecodeCore
 import ImageDecodeNative
 import SvgCore
 import ImageDecodeTransport
@@ -410,7 +411,7 @@ public enum ImageDecodeEngine {
                       let raw = CGImageSourceCopyPropertiesAtIndex(imageIO, 0, nil) as? [String: Any],
                       let w = raw[kCGImagePropertyPixelWidth as String] as? Int,
                       let h = raw[kCGImagePropertyPixelHeight as String] as? Int,
-                      (1 ... ImageDecodeLimits.maximumFrames).contains(CGImageSourceGetCount(imageIO)) {
+                      ImageDecodeLimits.validFrameCount(CGImageSourceGetCount(imageIO)) {
                 width = w
                 height = h
                 admission = Self.gifAdmission
@@ -534,12 +535,11 @@ public enum ImageDecodeEngine {
         if sourceType == "com.adobe.pdf" {
             return try pdf(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
         }
-        guard options.index < CGImageSourceGetCount(imageIO),
+        let count = CGImageSourceGetCount(imageIO)
+        guard ImageDecodeLimits.validFrame(options.index, count: count),
               let raw = CGImageSourceCopyPropertiesAtIndex(imageIO, options.index, nil) as? [String: Any],
               let width = raw[kCGImagePropertyPixelWidth as String] as? Int, let height = raw[kCGImagePropertyPixelHeight as String] as? Int,
               let requestedMaximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: options.maximum) else { return nil }
-        let count = CGImageSourceGetCount(imageIO)
-        guard count > 0, count <= ImageDecodeLimits.maximumFrames else { return nil }
         if pluginImageType != nil, max(width, height) > ImageDecodeLimits.maximumPluginImageSide { return nil }
         let orientation = (raw[kCGImagePropertyOrientation as String] as? Int) ?? 1
         var metadata = Self.metadata(width: width, height: height, count: count, orientation: orientation, type: sourceType, properties: ImageDecodeLimits.filteredProperties(raw, skippingInvalidProperties: true) ?? [:])
@@ -582,7 +582,7 @@ public enum ImageDecodeEngine {
 
     private static func pdf(_ data: Data, options: DecodeOptions, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> (IOSurface?, Data?, NSDictionary)? {
         guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider), document.isUnlocked,
-              (1 ... ImageDecodeLimits.maximumFrames).contains(document.numberOfPages), options.index < document.numberOfPages,
+              ImageDecodeLimits.validFrame(options.index, count: document.numberOfPages),
               let page = document.page(at: options.index + 1) else { return nil }
         let box = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
         guard [box.minX, box.minY, box.width, box.height].allSatisfy({ $0.isFinite }),
@@ -617,7 +617,7 @@ public enum ImageDecodeEngine {
 
     private static func webPImage(_ decoder: ImageDecodeWebP, options: DecodeOptions, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> (IOSurface?, Data?, NSDictionary)? {
         let width = Int(decoder.width), height = Int(decoder.height), count = Int(decoder.frameCount)
-        guard ImageDecodeLimits.validOutput(width: width, height: height), count > 0, count <= ImageDecodeLimits.maximumFrames, options.index < count else { return nil }
+        guard ImageDecodeLimits.validOutput(width: width, height: height), ImageDecodeLimits.validFrame(options.index, count: count) else { return nil }
         let properties: [String: Any] = [kCGImagePropertyPixelWidth as String: width, kCGImagePropertyPixelHeight as String: height, "duration": decoder.frameDuration(at: UInt(options.index))]
         let metadata = Self.metadata(width: width, height: height, count: count, type: "org.webmproject.webp", properties: properties)
         if options.probe { return (nil, nil, metadata as NSDictionary) }

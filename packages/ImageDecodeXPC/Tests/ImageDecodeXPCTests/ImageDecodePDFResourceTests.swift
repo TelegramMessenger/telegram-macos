@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import XCTest
 import zlib
+import ImageDecodeCore
 import ImageDecodeNative
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer

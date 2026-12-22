@@ -3,6 +3,7 @@ import CoreGraphics
 import IOSurface
 import BoundedMemory
 import ImageDecodeTransportNative
+@_exported import ImageDecodeValidation
 
 @objc public protocol ImageDecodeServiceXPC {
     @objc optional func decode(_ data: Data, options: NSDictionary, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void)
@@ -14,35 +15,6 @@ import ImageDecodeTransportNative
     func loadedFrameworks(reply: @escaping ([String], [String]) -> Void)
     func attachBoard(_ board: IOSurface)
     func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void)
-}
-
-public enum ImageDecodeFormat: Int {
-    case automatic
-    case webP
-    case svg
-    case svgNano
-    case svgPrepared
-    case svgSlots
-    case pluginPNG
-    case pluginJPEG
-    case stickerThumbnail
-
-    public var pluginImageType: String? {
-        switch self {
-        case .pluginPNG: return "public.png"
-        case .pluginJPEG: return "public.jpeg"
-        default: return nil
-        }
-    }
-
-    public func permitsPluginImageData(_ data: Data) -> Bool {
-        guard data.count <= ImageDecodeLimits.maximumPluginImageBytes else { return false }
-        switch self {
-        case .pluginPNG: return data.starts(with: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-        case .pluginJPEG: return data.starts(with: [0xff, 0xd8, 0xff])
-        default: return false
-        }
-    }
 }
 
 public struct ImageDecodeColorSpace: Hashable {
@@ -190,7 +162,7 @@ public struct ImageDecodeResult {
               surface == nil || pixels == nil, pixels == nil || pixels!.count <= ImageDecodeLimits.maximumOutputBytes,
               let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
               ImageDecodeLimits.validSource(width: width, height: height),
-              let frameCount = metadata["count"] as? Int, (1 ... ImageDecodeLimits.maximumFrames).contains(frameCount),
+              let frameCount = metadata["count"] as? Int, ImageDecodeLimits.validFrameCount(frameCount),
               let orientation = metadata["orientation"] as? Int, (1 ... 8).contains(orientation) else { return nil }
         guard let propertyDictionary = metadata["properties"] as? NSDictionary, propertyDictionary.count <= 128,
               let propertyFields = propertyDictionary as? [String: Any], var properties = ImageDecodeLimits.filteredProperties(propertyFields) else { return nil }
@@ -242,9 +214,8 @@ public struct ImageDecodeResult {
             guard image != nil else { return nil }
         } else if let pixels = pixels {
             guard let pixelWidth = metadata["pixelWidth"] as? Int, let pixelHeight = metadata["pixelHeight"] as? Int,
-                  let rowBytes = metadata["rowBytes"] as? Int, ImageDecodeLimits.validOutput(width: pixelWidth, height: pixelHeight, bytesPerPixel: bytesPerPixel), pixelWidth <= maximumPixelSize, pixelHeight <= maximumPixelSize,
-                  rowBytes >= pixelWidth * bytesPerPixel, rowBytes <= pixelWidth * bytesPerPixel + 4096, rowBytes % bytesPerPixel == 0,
-                  pixels.count <= ImageDecodeLimits.maximumOutputBytes, pixels.count == rowBytes * pixelHeight,
+                  let rowBytes = metadata["rowBytes"] as? Int,
+                  ImageDecodeLimits.validPixels(width: pixelWidth, height: pixelHeight, bytesPerPixel: bytesPerPixel, rowBytes: rowBytes, byteCount: pixels.count, maximumPixelSize: maximumPixelSize),
                   let provider = CGDataProvider(data: pixels as CFData) else { return nil }
             self.image = CGImage(width: pixelWidth, height: pixelHeight, bitsPerComponent: bitsPerComponent, bitsPerPixel: bytesPerPixel * 8, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.imageBitmapInfo(opaque: opaque, namedColorSpace: bitsPerComponent == 8 ? nil : sourceColorSpace)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
             guard image != nil else { return nil }
@@ -259,22 +230,7 @@ public struct ImageDecodeResult {
     }
 }
 
-public enum ImageDecodeLimits {
-    public static let maximumPluginImageBytes = 512 * 1024
-    public static let maximumPluginImageSide = 1024
-    public static let bundleName = "ImageDecodeService.xpc"
-    public static let maximumInputBytes = 64 * 1024 * 1024
-    public static let maximumOutputBytes = 64 * 1024 * 1024
-    public static let maximumColorSpaceBytes = 1024 * 1024
-    public static let maximumSide = 8192
-    public static let maximumSourcePixels = 100_000_000
-    public static let maximumFrames = 4096
-    public static let maximumQueued = 128
-    public static let maximumPending = 16
-    public static let maximumPendingBytes = 128 * 1024 * 1024
-    public static let maximumMainThreadLookupBytes = 256 * 1024
-    public static let timeout: TimeInterval = 6
-    public static let watchdog: TimeInterval = 5
+extension ImageDecodeLimits {
     public static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     public static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
 
@@ -301,14 +257,6 @@ public enum ImageDecodeLimits {
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 0, ofReply: true)
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 1, ofReply: true)
         return interface
-    }
-
-    public static func validSource(width: Int, height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= 65536 && height <= 65536 && width * height <= maximumSourcePixels
-    }
-
-    public static func validOutput(width: Int, height: Int, bytesPerPixel: Int = 4) -> Bool {
-        return (bytesPerPixel == 4 || bytesPerPixel == 8) && width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width * height <= maximumOutputBytes / bytesPerPixel
     }
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
