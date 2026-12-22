@@ -9,6 +9,19 @@ import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
+public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: Window, connect: @escaping () -> Void) {
+    var address = "\(server.host):\(server.port)"
+    var warning = ""
+    switch server.connection {
+    case .socks5: break
+    case .mtp: warning = "\n\n" + L.proxy.forceEnableMTPDesc
+    case .web: (address, warning) = (server.webProxyAddress ?? address, "\n\n" + L.proxySettings.webWarningText)
+    }
+    LoomAppUI.ask(address + "\n\n" + L.proxy.forceEnableText + warning, title: L.proxySettings.title, ok: L.proxy.forceEnableConnect, plain: true, for: window, reply: {
+        if $0.ok { connect() }
+    })
+}
+
 public final class AuthStepsHost {
     public let fields = AuthPhoneFields()
     let signupPhotos = AuthSignupPhotos()

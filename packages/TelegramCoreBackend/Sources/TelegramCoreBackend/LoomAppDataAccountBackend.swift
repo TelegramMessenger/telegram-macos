@@ -2399,9 +2399,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .loginWidgetChooseAccount, .loginWidgetDecline: performLoginWidget(requestAction, call)
         case .addProxy(let inputServer):
             guard let accountManager = hooks.accountManager, let server = Self.proxyServer(Value.record(inputServer)) else { return }
-            _ = updateProxySettingsInteractively(accountManager: accountManager) { current in
-                ProxySettings(enabled: true, servers: current.servers.contains(server) ? current.servers : current.servers + [server], activeServer: server, useForCalls: current.useForCalls)
-            }.startStandalone()
+            Self.connectProxy(server, accountManager: accountManager)
         case .twoStepConfiguration, .twoStepCheck, .twoStepConfirmEmail, .twoStepDisable, .twoStepAbort, .twoStepRecoveryCode, .twoStepRecover,
              .twoStepReset, .twoStepDeclineReset, .twoStepForgetNew, .twoStepHoldPassword, .twoStepMatchPassword, .twoStepSetPassword, .twoStepSetEmail:
             hooks.passwordFlow(call)?.perform(requestAction, call, engine, hooks.secretText)
@@ -3800,6 +3798,12 @@ extension LoomAppDataAccountBackend {
             "messageId": info.messageId.map { .integer($0.id) } ?? .null, "date": .integer(info.date),
             "months": .integer(info.months), "usedDate": .optionalInt(info.usedDate), "isGiveaway": .bool(info.isGiveaway)]
     }
+    public static func connectProxy(_ server: ProxyServerSettings, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        _ = updateProxySettingsInteractively(accountManager: accountManager) { current in
+            ProxySettings(enabled: true, servers: current.servers.contains(server) ? current.servers : current.servers + [server], activeServer: server, useForCalls: current.useForCalls)
+        }.startStandalone()
+    }
+
     public static func proxyServerRecord(_ server: ProxyServerSettings) -> Value {
         var record: [String: Value] = ["host": .string(server.host), "port": .integer(server.port)]
         switch server.connection {
