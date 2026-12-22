@@ -10,6 +10,17 @@ final class CurrencyFormattingTests: XCTestCase {
         }
     }
 
+    func testSuggestedPostTonShareAcceptsThousandsOfTon() {
+        for (nanotons, shown) in [
+            (Int64(1_500_000_000), "1.27"),
+            (999_000_000_000, "849.15"),
+            (1_000_000_000_000, "850"),
+            (10_000_000_000_000, "8500")
+        ] {
+            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), shown)
+        }
+    }
+
     func testTruncateBeforeTrimmingFractionalZeros() {
         for (value, four, two) in [
             ("", "", ""),

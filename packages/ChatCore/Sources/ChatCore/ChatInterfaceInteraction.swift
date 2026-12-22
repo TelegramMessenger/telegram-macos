@@ -1491,7 +1491,7 @@ public final class ChatInteraction: NSObject {
                         switch amount.currency {
                         case .ton:
                             facts["currency"] = .string("ton")
-                            facts["ton"] = .string("\(Double(formatCurrencyAmount(amount.amount.value, currency: TON))! * Double(comission.decemial / 100.0))".prettyCurrencyNumberUsd)
+                            facts["ton"] = .string(suggestedPostTonShare(amount.amount.value, share: comission.decemial / 100.0))
                         case .stars:
                             facts["currency"] = .string("stars")
                             facts["stars"] = .int(Int(amount.amount.totalValue))
