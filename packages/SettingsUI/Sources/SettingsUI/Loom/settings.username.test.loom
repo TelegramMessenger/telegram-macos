@@ -11,3 +11,11 @@ test "typed and pasted names lose what surrounds them in any script" {
     expect(cleanName(" @my_name ") == "my_name" && cleanName("@Имя!") == "Имя" && cleanName("(اسم)") == "اسم" && cleanName("٣-") == "٣")
     expect(cleanName("_a b_") == "_a b_" && cleanName("@@@") == "" && cleanName("") == "" && cleanName("x") == "x")
 }
+
+test "a failed activation puts the toggle back" {
+    scenario("toggleFails")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    expectCall("peers.setUsernameActive", count: 1)
+    expect(pending.lovelace == nil)
+}

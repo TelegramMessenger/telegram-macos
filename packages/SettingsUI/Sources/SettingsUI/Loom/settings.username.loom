@@ -93,6 +93,7 @@ on toggleConfirmed() {
         try {
             await peers.setUsernameActive(me.id, u.username, change.active)
         } catch err {
+            pending[u.username] = nil
         }
     }
 }
