@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
 | 36 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
 | 37 | [@akamevsworld](https://github.com/akamevsworld) | 112 | Contributor | 8 | 0 | – |
-| 38 | [@Vantorrr](https://github.com/Vantorrr) | 108 | Contributor | 12 | 1 | – |
+| 38 | [@Vantorrr](https://github.com/Vantorrr) | 111 | Contributor | 13 | 1 | – |
 | 39 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 40 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 41 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
@@ -140,3 +140,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 103 | [@ZHURIk29](https://github.com/ZHURIk29) | 3 | Newcomer | 1 | 0 | – |
 | 104 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3 | Newcomer | 1 | 0 | – |
 | 105 | [@set-night](https://github.com/set-night) | 3 | Newcomer | 1 | 0 | – |
+| 106 | [@Asofwar](https://github.com/Asofwar) | 3 | Newcomer | 1 | 0 | – |
