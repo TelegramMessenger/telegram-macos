@@ -84,9 +84,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
 | 48 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
 | 49 | [@Alkury](https://github.com/Alkury) | 21 | Newcomer | 7 | 0 | – |
-| 50 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
-| 51 | [@morodima465-droid](https://github.com/morodima465-droid) | 19 | Newcomer | 4 | 0 | – |
-| 52 | [@MrJackcall](https://github.com/MrJackcall) | 18 | Newcomer | 6 | 0 | – |
+| 50 | [@MrJackcall](https://github.com/MrJackcall) | 21 | Newcomer | 7 | 0 | – |
+| 51 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
+| 52 | [@morodima465-droid](https://github.com/morodima465-droid) | 19 | Newcomer | 4 | 0 | – |
 | 53 | [@Devilumen](https://github.com/Devilumen) | 15 | Newcomer | 5 | 0 | – |
 | 54 | [@Vantorrr](https://github.com/Vantorrr) | 15 | Newcomer | 5 | 0 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
