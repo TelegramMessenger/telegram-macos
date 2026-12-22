@@ -10028,17 +10028,10 @@
     },
     "AvatarBackground": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "Solid or bottom-to-top gradient background shared by avatar swatches, the large preview and the exported still.",
-      "parameters": ["colors", "side", "radius = 0"],
+      "summary": "Solid, bottom-to-top gradient or pattern background, clipped to a radius, shared by avatar swatches, the large preview and the exported still.",
+      "parameters": ["colors", "side", "radius = 0", "pattern = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: [\"accent\", \"secondary\"], side: 35, radius: 17.5"
-    },
-    "AvatarPatternDisc": {
-      "family": "media", "version": 1, "protected": false,
-      "summary": "Circular background pattern in the avatar editor.",
-      "parameters": ["image", "side"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "image: \"icon.glassClose\", side: 100"
     },
     "AvatarPreviewDisc": {
       "family": "media", "version": 1, "protected": false,

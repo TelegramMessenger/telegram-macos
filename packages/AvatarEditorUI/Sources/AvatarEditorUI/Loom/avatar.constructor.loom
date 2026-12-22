@@ -36,6 +36,8 @@ state hovered = ""
 state resolved = false
 state dragFrom = nil
 
+let previewSide = 150
+
 func items() = [
     ["key": "e", "title": "CustomAvatar.Title.Emoji", "lottie": "menu_smile"],
     ["key": "s", "title": "CustomAvatar.Title.Sticker", "lottie": "menu_view_sticker_set"],
@@ -45,6 +47,8 @@ func option(k) = k == "e" ? optionE : (k == "s" ? optionS : optionM)
 func ownOption(k) = k == "m" ? "t" : k
 func ownTitle(k) = k == "e" ? "CustomAvatar.Title.Emoji" : (k == "s" ? "CustomAvatar.Title.Sticker" : "CustomAvatar.Title.Text")
 func content() = option(item) == "b" ? "b" : item
+func swatchFor(id) = first(filter(gradientSwatches(), g => g.id == id))
+func patternFor(id) = startsWith(id, "p") ? ["key": substring(id, 0, count(id) - 2), "dark": endsWith(id, "-n")] : nil
 func currentFile() = item == "e" ? (emojiFile ?? defaultEmoji) : (item == "s" ? (stickerFile ?? defaultSticker) : nil)
 func currentText() = item == "m" && seeded ? monogram : nil
 func limit() = 2 + (1 - zoom)
@@ -58,10 +62,28 @@ func previewForegrounds() {
     let file = currentFile()
     return text != nil ? [["id": "preview.text." + text, "text": text, "file": nil]] : (file != nil ? [["id": "preview.sticker." + file.key, "text": nil, "file": file]] : [])
 }
-func previewFit(file) = file.width == nil || file.height == nil ? ["width": 120, "height": 120] : fitted(file, 120, 120)
-func previewInset(file) {
-    let size = previewFit(file)
-    return ["x": round((150 - size.width) / 2), "y": round((150 - size.height) / 2)]
+func foregroundFit(file, side) = file.width == nil || file.height == nil ? ["width": side * 0.8, "height": side * 0.8] : fitted(file, side * 0.8, side * 0.8)
+func foregroundInset(file, side) {
+    let size = foregroundFit(file, side)
+    return ["x": round((side - size.width) / 2), "y": round((side - size.height) / 2)]
+}
+func foregroundOffset(file, side) {
+    let inset = foregroundInset(file, side)
+    return ["x": inset.x * ox, "y": inset.y * oy]
+}
+func foregroundMoved(origin, file, side, dx, dy) {
+    let inset = foregroundInset(file, side)
+    return ["x": origin.x + dx / inset.x, "y": origin.y + dy / inset.y]
+}
+func still() {
+    let scale = exportScale()
+    let pattern = patternFor(color)
+    let swatch = swatchFor(color) ?? swatchFor("g1")
+    return [
+        "file": currentFile()?.key ?? "", "text": currentText() ?? "", "textSize": 150 * scale + 150,
+        "scale": scale, "x": ox * 2 * scale / 3, "y": oy * 2 * scale / 3,
+        "colors": swatch?.colors ?? [], "pattern": pattern?.key ?? "", "dark": pattern?.dark ?? false,
+    ]
 }
 func initials(names) = join(map(names, name => upper(substring(name ?? "", 0, 1))), "")
 
@@ -145,9 +167,8 @@ on drag(value) {
 on dragPreview(dx, dy, began) {
     let file = currentFile()
     if currentText() == nil && file != nil {
-        let inset = previewInset(file)
         if began || dragFrom == nil { dragFrom = ["x": ox, "y": oy] }
-        if inset.x > 0 && inset.y > 0 { emit("drag", ["x": dragFrom.x + dx / inset.x, "y": dragFrom.y + dy / inset.y]) }
+        emit("drag", foregroundMoved(dragFrom, file, previewSide, dx, dy))
     }
 }
 
@@ -165,7 +186,7 @@ on primary() {
             ui.info(l10n("UnknownError"))
         } else {
             resolved = true
-            emit("request", ["set", file == nil ? "" : file.key, color, text ?? "", exportScale(), ox, oy])
+            emit("request", ["set", still()])
             ui.done()
         }
     }
@@ -218,19 +239,20 @@ component PreviewForeground() {
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             } else {
-                let size = previewFit(foreground.file)
-                let inset = previewInset(foreground.file)
+                let size = foregroundFit(foreground.file, previewSide)
+                let offset = foregroundOffset(foreground.file, previewSide)
                 AvatarPreviewSticker(source: "avatarConstructor:sticker:" + foreground.file.key, width: size.width, height: size.height)
-                    .offset(x: inset.x * ox, y: inset.y * oy).scale(previewScale())
+                    .offset(x: offset.x, y: offset.y).scale(previewScale())
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             }
         }
-    }.frame(width: 150, height: 150).pixelCenter("round")
+    }.frame(width: previewSide, height: previewSide).pixelCenter("round")
 }
 
 component AvatarPattern(id, side) {
-    AvatarPatternDisc(image: "avatarPattern:" + id, side: side)
+    let pattern = patternFor(id)
+    AvatarBackground(colors: [], side: side, radius: side / 2, pattern: "avatarPattern:" + (pattern.dark ? "n" : "d") + ":300:" + pattern.key)
 }
 
 component PatternTile(id, selected) {
@@ -302,15 +324,15 @@ component LeftPane() {
                 ZStack {
                     AvatarPreviewDisc()
                     for swatch in filter(gradientSwatches(), g => g.id == color) key swatch.id {
-                        AvatarGradient(swatch: swatch, side: 150).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
+                        AvatarGradient(swatch: swatch, side: previewSide).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
                     }
-                    if startsWith(color, "p") {
-                        AvatarPattern(id: color, side: 150).transition("fade/0.2|fade/0.2").id("preview.pattern")
+                    if patternFor(color) != nil {
+                        AvatarPattern(id: color, side: previewSide).transition("fade/0.2|fade/0.2").id("preview.pattern")
                     }
                     PreviewForeground().id("preview")
                         .onDrag { emit("dragPreview", dx, dy, began) }.dragThreshold(0)
                         .onDoubleTap { emit("drag", ["x": 0, "y": 0]) }
-                }.frame(width: 150, height: 150)
+                }.frame(width: previewSide, height: previewSide)
                 Spacer().frame(height: 10)
                 AvatarZoom(value: zoom).id("zoom")
                     .onChange { emit("setZoom", newValue) }

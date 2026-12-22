@@ -14,23 +14,13 @@ import ThemeSettings
 final class AvatarPatternLoomImages: LoomImageSource {
     static let prefix = "avatarPattern:"
 
-    private struct Pattern {
-        let wallpaper: Wallpaper
-        let palette: ColorPalette
-    }
-
     private let account: Account
     private let fallback: LoomImageSource?
-    private var patterns: [String: Pattern] = [:]
+    var patterns: [String: Wallpaper] = [:]
 
     init(account: Account, fallback: LoomImageSource? = nil) {
         self.account = account
         self.fallback = fallback
-    }
-
-    func register(_ id: String, wallpaper: Wallpaper, palette: ColorPalette) -> String {
-        patterns[id] = Pattern(wallpaper: wallpaper, palette: palette)
-        return Self.prefix + id
     }
 
     func handles(_ name: String) -> Bool {
@@ -56,14 +46,14 @@ final class AvatarPatternLoomImages: LoomImageSource {
         guard name.hasPrefix(Self.prefix) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }
-        guard let pattern = patterns[String(name.dropFirst(Self.prefix.count))], case let .file(_, file, _, _, _) = pattern.wallpaper, size.width > 0, size.height > 0 else {
+        let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 2)
+        guard parts.count == 3, let cell = Int(parts[1]), cell > 0, let wallpaper = patterns[String(parts[2])], case let .file(_, file, _, _, _) = wallpaper, size.width > 0, size.height > 0 else {
             update(nil, false)
             return nil
         }
-        let wallpaper = pattern.wallpaper
-        let palette = pattern.palette
+        let palette = avatarPatternPalette(dark: parts[0] == "n")
         let scale = max(1, scale)
-        let arguments = avatarPatternWallpaperArguments(wallpaper: wallpaper, targetSize: NSMakeSize(300, 300), boundingSize: size, someObject: palette.isDark ? 3 : 2)
+        let arguments = avatarPatternWallpaperArguments(wallpaper: wallpaper, targetSize: NSMakeSize(CGFloat(cell), CGFloat(cell)), boundingSize: size, someObject: palette.isDark ? 3 : 2)
 
         var delivered = false
         var fullyLoaded = false
@@ -114,6 +104,8 @@ final class AvatarPatternLoomImages: LoomImageSource {
         }
     }
 }
+
+func avatarPatternPalette(dark: Bool) -> ColorPalette { dark ? nightAccentPalette : dayClassicPalette }
 
 func avatarPatternWallpaperArguments(wallpaper: Wallpaper, targetSize: CGSize, boundingSize: CGSize, someObject: Int = 0) -> TransformImageArguments {
     let colors = wallpaper.settings.colors.compactMap { NSColor($0) }

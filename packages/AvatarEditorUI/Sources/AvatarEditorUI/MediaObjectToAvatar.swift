@@ -321,7 +321,7 @@ public final class MediaObjectToAvatar {
     public struct Object {
         public struct Foreground {
             public enum Source {
-                case emoji(String, NSColor)
+                case emoji(String, size: CGFloat)
                 case sticker(TelegramMediaFile)
                 case animated(TelegramMediaFile)
                 case gif(TelegramMediaFile)
@@ -431,7 +431,6 @@ public final class MediaObjectToAvatar {
         }
         
         let signal: Signal<Result, NoError>
-        let zoom = object.foreground.zoom
         switch object.foreground.type {
         case let .animated(file):
             let stickerToMp4: StickerToMp4 = .init(context: context, background: background, zoom: object.foreground.zoom, offset: object.foreground.offset, fileReference: .standalone(media: file), codec: codec)
@@ -450,14 +449,14 @@ public final class MediaObjectToAvatar {
                 }
             }
             stickerToMp4.start()
-        case let .emoji(text, color):
+        case let .emoji(text, fontSize):
             signal = background |> mapToSignal { value in
                 let emoji = avatarDrawingImage(size: CGSize(width: 640, height: 640), flipped: true) { size, ctx in
                     ctx.setFillColor(.white)
                     ctx.fill(size.bounds)
                     
                     ctx.draw(value, in: size.bounds)
-                    let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .avatar(150 * zoom + 150), color: color), alignment: .center)
+                    let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .avatar(fontSize), color: .white), alignment: .center)
                     let rect = size.bounds.focus(layout.size).offsetBy(dx: 0, dy: 4)
                     if !System.supportsTransparentFontDrawing { ctx.setFillColor(.white); ctx.fill(rect) }
                     let filter = presentation.contentFilter

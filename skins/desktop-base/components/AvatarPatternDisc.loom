@@ -1,3 +1,0 @@
-component AvatarPatternDisc(image, side) {
-    Image(image).frame(width: side, height: side).cornerRadius(side / 2).clip().accessibility(role: "none")
-}

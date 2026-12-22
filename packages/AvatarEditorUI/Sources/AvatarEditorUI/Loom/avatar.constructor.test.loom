@@ -47,8 +47,9 @@ test "Preview scale rounds down without changing export zoom or monogram" {
     expect(currentText() == "AB")
     expect(currentFile() == nil)
     expect(element("preview.text.AB").exists)
+    expect(still() == ["file": "", "text": "AB", "textSize": 150 * (0.5 + 0.3 * 0.557) + 150, "scale": 0.5 + 0.3 * 0.557, "x": 0.0, "y": 0.0, "colors": [16742493, 13917766], "pattern": "", "dark": false])
     handle("primary")
-    expectCall("ui.request", args: [["set", "", "g1", "AB", 0.5 + 0.3 * 0.557, 0.0, 0.0]])
+    expectCall("ui.request", args: [["set", still()]])
 }
 
 test "Switching a pattern palette preserves the dragged sticker and exports its exact zoom" {
@@ -63,14 +64,15 @@ test "Switching a pattern palette preserves the dragged sticker and exports its 
     expect(ox == 2.375 && oy == -1.25)
     expect(element("preview.sticker.sticker").exists)
     expect(currentText() == nil)
+    expect(still() == ["file": "sticker", "text": "", "textSize": 150 * (0.5 + 0.3 * 0.625) + 150, "scale": 0.5 + 0.3 * 0.625, "x": 2.375 * 2 * (0.5 + 0.3 * 0.625) / 3, "y": -1.25 * 2 * (0.5 + 0.3 * 0.625) / 3, "colors": [16742493, 13917766], "pattern": "p1-sample", "dark": true])
     handle("primary")
-    expectCall("ui.request", args: [["set", "sticker", "p1-sample-n", "", 0.5 + 0.3 * 0.625, 2.375, -1.25]])
+    expectCall("ui.request", args: [["set", still()]])
 }
 
 test "Dragging the sticker moves it by the fitted inset and double click resets it" {
     handle("picker", args: [["file": ["key": "wide", "width": 512, "height": 256]]])
-    expect(previewFit(currentFile()).width == 120 && previewFit(currentFile()).height == 60)
-    expect(previewInset(currentFile()).x == 15 && previewInset(currentFile()).y == 45)
+    expect(foregroundFit(currentFile(), 150) == ["width": 120, "height": 60])
+    expect(foregroundInset(currentFile(), 150) == ["x": 15, "y": 45])
     handle("dragPreview", args: [15, -9, true])
     expect(ox == 1 && oy == -0.2)
     handle("dragPreview", args: [45, 90, false])
@@ -89,4 +91,16 @@ test "the exported foreground scale maps the zoom onto 0.5 to 0.8" {
     expect(exportScale() == 0.8)
     set(zoom: 0.5)
     expect(exportScale() == 0.65)
+}
+
+test "A foreground position survives a round trip between preview sizes" {
+    handle("picker", args: [["file": ["key": "wide", "width": 512, "height": 256]]])
+    handle("dragPreview", args: [22.5, -22.5, true])
+    expect(foregroundOffset(currentFile(), 150) == ["x": 22.5, "y": -22.5])
+    expect(foregroundOffset(currentFile(), 600) == ["x": 90.0, "y": -90.0])
+    expect(foregroundMoved(["x": 0, "y": 0], currentFile(), 150, 22.5, -22.5) == ["x": ox, "y": oy])
+    expect(foregroundMoved(["x": 0, "y": 0], currentFile(), 600, 90, -90) == ["x": ox, "y": oy])
+    handle("setZoom", args: [0.0])
+    expect(foregroundOffset(currentFile(), 600) == ["x": 90.0, "y": -90.0])
+    expect(still().scale == 0.5 && still().x == 0.5 && still().y == -0.5 * 2 * 0.5 / 3)
 }
