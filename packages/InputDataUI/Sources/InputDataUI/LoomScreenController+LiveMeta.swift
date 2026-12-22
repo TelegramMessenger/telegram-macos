@@ -1,5 +1,5 @@
 #if DEBUG
-import Cocoa
+import Foundation
 import LoomAppKit; import Colors; import TelegramTheme
 import LoomCore
 import LoomUI

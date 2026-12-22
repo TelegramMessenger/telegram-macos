@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import SwiftSignalKit
 import TelegramContext

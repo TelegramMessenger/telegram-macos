@@ -1,6 +1,6 @@
 import TelegramCore
 import Postbox
-import CoreFoundation
+import Foundation
 
 
 public extension PeerCallSessionTerminationReason {
