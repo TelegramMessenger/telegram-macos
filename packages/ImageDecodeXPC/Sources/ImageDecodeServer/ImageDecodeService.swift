@@ -72,7 +72,7 @@ public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
     }
 }
 
-final class ImageDecodeSession: NSObject, ImageDecodeServiceXPC {
+final class ImageDecodeSession: NSObject, ImageDecodeServiceXPC, ImageDecodeMessageHandler {
     private static let workers: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "org.telegram.ImageDecode.work"
@@ -127,6 +127,64 @@ final class ImageDecodeSession: NSObject, ImageDecodeServiceXPC {
         lock.lock()
         self.board = board
         lock.unlock()
+    }
+
+    func decodeMessage(_ header: Data, imageData: Data, slot: Int32, reply: @escaping (IOSurface?, Data?, Data?) -> Void) {
+        let activity = idle?.beginRequest()
+        guard sandboxed, let (requestId, wireOptions) = ImageDecodeWire.decodeRequestHeader(header, inputLength: imageData.count) else {
+            reply(nil, nil, nil)
+            return
+        }
+        guard wireOptions.isValid(forInputData: imageData),
+              let options = DecodeOptions(wireOptions),
+              let inputBytes = wireOptions.requestCost(inputBytes: imageData.count) else {
+            reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+            return
+        }
+        lock.lock()
+        let closed = self.closed
+        let board = self.board
+        let sources = self.sources
+        lock.unlock()
+        guard !closed else {
+            reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+            return
+        }
+        guard let ticket = Self.admission.reserve(owner: admissionID, bytes: inputBytes) else {
+            reply(nil, nil, ImageDecodeWire.encodeReplyHeader(.busy, operation: wireOptions.operation, id: requestId)?.header)
+            return
+        }
+        Self.workers.addOperation { [weak self, activity] in
+            autoreleasepool {
+                defer { ticket.release(); activity?.finish() }
+                guard let self = self else {
+                    reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+                    return
+                }
+                self.lock.lock()
+                let closed = self.closed
+                self.lock.unlock()
+                guard !closed else {
+                    reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+                    return
+                }
+                let marker = board.flatMap { ImageDecodeLimits.marker($0, slot: slot) }
+                var outputTicket: ImageDecodeServiceAdmission.Ticket?
+                let result = ImageDecodeWatchdog.shared.guarded(marker: marker) {
+                    ImageDecodeEngine.decode(imageData, options: options, session: sources, retainOutput: { outputTicket = $0 })
+                }
+                ticket.release()
+                withExtendedLifetime((board, outputTicket)) {
+                    guard let result,
+                          let wireReply = ImageDecodeReply(surface: result.0, pixels: result.1, metadata: result.2, expectsPixels: wireOptions.operation == .decode, maximumPixelSize: wireOptions.maxPixelSize),
+                          let encoded = ImageDecodeWire.encodeReplyHeader(wireReply, operation: wireOptions.operation, id: requestId) else {
+                        reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+                        return
+                    }
+                    reply(result.0, encoded.pixels, encoded.header)
+                }
+            }
+        }
     }
 
     func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
@@ -186,6 +244,36 @@ struct DecodeOptions {
     let preserveSourceBitDepth: Bool
     let restrictImageFormats: Bool
 
+    init?(_ wire: ImageDecodeRequestOptions) {
+        guard wire.isValid else { return nil }
+        self.maximum = wire.maxPixelSize
+        self.index = wire.frameIndex
+        self.thumbnail = wire.thumbnail
+        self.transform = wire.transform
+        self.incremental = wire.incremental
+        self.probe = wire.probeOnly
+        self.format = wire.format
+        self.size = CGSize(width: wire.resolvedWidth, height: wire.resolvedHeight)
+        self.stickerSide = wire.stickerSide
+        self.scale = wire.scale
+        self.opaque = wire.opaque
+        self.background = wire.backgroundRGBA.flatMap(Self.colorComponents)
+        self.foreground = wire.foregroundRGBA.flatMap(Self.colorComponents)
+        self.slots = wire.svgSlots.map { ["pixels": $0.pixels, "width": $0.width, "height": $0.height, "pattern": $0.pattern] as NSDictionary }
+        self.slotBytes = wire.slotBytes
+        self.gifSession = wire.gifSession
+        self.webPSession = wire.webPSession
+        self.preserveSourceColorSpace = wire.preserveSourceColorSpace
+        self.preserveSourceBitDepth = wire.preserveSourceBitDepth
+        self.restrictImageFormats = wire.restrictImageFormats
+        if let profile = wire.displayColorSpaceProfile {
+            guard let cached = Self.resolvedColorSpace(profile) else { return nil }
+            self.displayColorSpace = cached
+        } else {
+            self.displayColorSpace = nil
+        }
+    }
+
     init?(_ values: NSDictionary) {
         guard values.count <= 20, let maximum = values["maximum"] as? Int, maximum > 0, maximum <= ImageDecodeLimits.maximumSide,
               let index = values["index"] as? Int, (0 ..< ImageDecodeLimits.maximumFrames).contains(index),
@@ -235,22 +323,29 @@ struct DecodeOptions {
         if gifSession && (format != .automatic || self.incremental) { return nil }
         if webPSession && ((format != .automatic && format != .webP) || self.incremental || gifSession) { return nil }
         if let value = values["colorSpace"] {
-            guard let profile = value as? Data, !profile.isEmpty, profile.count <= ImageDecodeLimits.maximumColorSpaceBytes else { return nil }
-            let key = profile as NSData
-            if let cached = Self.colorSpaces.value(forKey: key) {
-                self.displayColorSpace = cached
-            } else {
-                guard let colorSpace = ImageDecodeColorSpace(iccData: profile) else { return nil }
-                Self.colorSpaces.insert(colorSpace, forKey: key, cost: profile.count)
-                self.displayColorSpace = colorSpace
-            }
+            guard let profile = value as? Data, !profile.isEmpty, profile.count <= ImageDecodeLimits.maximumColorSpaceBytes,
+                  let colorSpace = Self.resolvedColorSpace(profile) else { return nil }
+            self.displayColorSpace = colorSpace
         } else {
             self.displayColorSpace = nil
         }
     }
 
+    private static func resolvedColorSpace(_ profile: Data) -> ImageDecodeColorSpace? {
+        let key = profile as NSData
+        if let cached = colorSpaces.value(forKey: key) { return cached }
+        guard let colorSpace = ImageDecodeColorSpace(iccData: profile) else { return nil }
+        colorSpaces.insert(colorSpace, forKey: key, cost: profile.count)
+        return colorSpace
+    }
+
     private static func color(_ value: Any?) -> CGColor? {
-        guard let array = value as? NSArray, array.count == 4, let values = array as? [Double], values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
+        guard let array = value as? NSArray, array.count == 4, let values = array as? [Double] else { return nil }
+        return colorComponents(values)
+    }
+
+    private static func colorComponents(_ values: [Double]) -> CGColor? {
+        guard values.count == 4, values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
         return CGColor(colorSpace: ImageDecodeLimits.colorSpace, components: values.map { CGFloat($0) })
     }
 }
@@ -477,23 +572,20 @@ public enum ImageDecodeEngine {
         }
         switch options.format {
         case .stickerThumbnail:
-            guard !data.isEmpty, data.count <= 16 * 1024 else { return nil }
-            let alphabet = Array("AACAAAAHAAALMAAAQASTAVAAAZaacaaaahaaalmaaaqastava.az0123456789-,".utf8)
-            let size = options.size
-            let factor = max(size.width, size.height) / options.stickerSide
-            var svg = #"<svg width="\#(size.width)" height="\#(size.height)"><path transform="scale(\#(factor))" d="M"#
-            for byte in data {
-                if byte >= 192 {
-                    svg.unicodeScalars.append(Unicode.Scalar(alphabet[Int(byte) - 192]))
-                } else {
-                    if byte >= 64 { svg += byte < 128 ? "-" : "," }
-                    svg += String(byte & 63)
-                }
-            }
-            svg += #"z"/></svg>"#
-            return try self.svg(Data(svg.utf8), options: options, workingSet: workingSet, retainOutput: retainOutput)
+            guard let svgData = ImageDecodeCoreDecoder.stickerThumbnailSVG(data: data, width: options.size.width, height: options.size.height, stickerSide: options.stickerSide) else { return nil }
+            return try self.svg(svgData, options: options, workingSet: workingSet, retainOutput: retainOutput)
         case .svg, .svgNano, .svgPrepared, .svgSlots:
             return try svg(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
+        case .pluginJPEG where options.probe && options.index == 0:
+            guard let jpeg = ImageDecodeJPEGProbe(data: data, allowPartial: options.incremental),
+                  max(jpeg.width, jpeg.height) <= ImageDecodeLimits.maximumPluginImageSide else { return nil }
+            let properties: [String: Any] = [
+                kCGImagePropertyPixelWidth as String: jpeg.width,
+                kCGImagePropertyPixelHeight as String: jpeg.height,
+                kCGImagePropertyOrientation as String: jpeg.orientation,
+                kCGImagePropertyDepth as String: jpeg.bitsPerComponent,
+            ]
+            return (nil, nil, Self.metadata(width: jpeg.width, height: jpeg.height, count: 1, orientation: jpeg.orientation, type: "public.jpeg", properties: properties) as NSDictionary)
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
             break
         }
@@ -660,59 +752,17 @@ public enum ImageDecodeEngine {
     }
 
     static func validSVGText(_ data: Data) -> Bool {
-        guard !data.contains(0), let text = String(data: data, encoding: .utf8),
-              !text.contains("<!ENTITY"), !text.contains("<!DOCTYPE") else { return false }
-        let document = text.drop { $0 == "\u{feff}" || $0.isWhitespace }
-        guard document.hasPrefix("<?xml") else { return true }
-        guard let end = document.range(of: "?>") else { return false }
-        let declaration = document[..<end.lowerBound]
-        guard let encodingKey = declaration.range(of: "encoding") else { return true }
-        let assignment = declaration[encodingKey.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard assignment.first == "=" else { return false }
-        let quoted = assignment.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let quote = quoted.first, quote == "\"" || quote == "'",
-              let endQuote = quoted.dropFirst().firstIndex(of: quote) else { return false }
-        let encoding = quoted[quoted.index(after: quoted.startIndex) ..< endQuote].lowercased()
-        return ["utf-8", "utf8", "us-ascii", "ascii"].contains(encoding)
+        return ImageDecodeCoreDecoder.validSVGText(data)
     }
 
     static func validPreparedSVG(_ data: Data) -> Bool {
-        let bytes = [UInt8](data)
-        guard bytes.count >= 8 else { return false }
-        func word(_ offset: Int) -> UInt32 {
-            return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
-        }
-        guard ImageDecodeLimits.validSource(width: Int(word(0)), height: Int(word(4))) else { return false }
-        var offset = 8
-        while offset < bytes.count {
-            let command = bytes[offset]
-            offset += 1
-            let count: Int
-            let floats: [Int]
-            switch command {
-            case 1: count = 1; floats = []
-            case 2: count = 11; floats = [1, 5]
-            case 3, 7 ... 10: count = 0; floats = []
-            case 4, 5: count = 8; floats = [0, 4]
-            case 6: count = 24; floats = [0, 4, 8, 12, 16, 20]
-            default: return false
-            }
-            guard count <= bytes.count - offset else { return false }
-            for index in floats {
-                let value = Float(bitPattern: word(offset + index))
-                guard value.isFinite, abs(value) <= 1_000_000 else { return false }
-            }
-            if command == 2 && (bytes[offset + 9] > 2 || bytes[offset + 10] > 2) { return false }
-            offset += count
-        }
-        return true
+        return ImageDecodeCoreDecoder.validPreparedSVG(data)
     }
 
     private static func outputBytes(width: Int, height: Int, maximum: Int, bytesPerPixel: Int) -> Int {
-        let ratio = min(1, Double(maximum) / Double(max(width, height)))
-        let outputWidth = max(1, Int(ceil(Double(width) * ratio)))
-        let outputHeight = max(1, Int(ceil(Double(height) * ratio)))
-        return max(ImageDecodeLimits.bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight, ImageDecodeLimits.bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth) * 2
+        return ImageDecodeCoreDecoder.outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel) { width, bytesPerPixel in
+            ImageDecodeLimits.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
+        }
     }
 
     private static func output(_ pixels: (IOSurface?, Data?, Int, Int, Int), metadata: [String: Any]) -> (IOSurface?, Data?, NSDictionary) {

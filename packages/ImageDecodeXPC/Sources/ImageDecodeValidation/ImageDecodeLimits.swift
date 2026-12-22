@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ImageDecodeFormat: Int {
+public enum ImageDecodeFormat: Int, CaseIterable {
     case automatic
     case webP
     case svg
@@ -29,6 +29,17 @@ public enum ImageDecodeFormat: Int {
     }
 }
 
+public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
+    case sRGB = 1
+    case displayP3
+    case adobeRGB1998
+    case itur2020
+    case extendedLinearSRGB
+
+    public var bitsPerComponent: Int { self == .sRGB ? 8 : 16 }
+    public var bytesPerPixel: Int { self == .sRGB ? 4 : 8 }
+}
+
 public enum ImageDecodeLimits {
     public static let maximumPluginImageBytes = 512 * 1024
     public static let maximumPluginImageSide = 1024
@@ -47,11 +58,16 @@ public enum ImageDecodeLimits {
     public static let watchdog: TimeInterval = 5
 
     public static func validSource(width: Int, height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= 65536 && height <= 65536 && width * height <= maximumSourcePixels
+        guard width > 0, height > 0, width <= 65536, height <= 65536 else { return false }
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        return !overflow && pixels <= maximumSourcePixels
     }
 
     public static func validOutput(width: Int, height: Int, bytesPerPixel: Int = 4) -> Bool {
-        return (bytesPerPixel == 4 || bytesPerPixel == 8) && width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width * height <= maximumOutputBytes / bytesPerPixel
+        guard bytesPerPixel == 4 || bytesPerPixel == 8,
+              width > 0, height > 0, width <= maximumSide, height <= maximumSide else { return false }
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        return !overflow && pixels <= maximumOutputBytes / bytesPerPixel
     }
 
     public static func validFrameCount(_ count: Int) -> Bool {
@@ -63,10 +79,27 @@ public enum ImageDecodeLimits {
     }
 
     public static func validPixels(width: Int, height: Int, bytesPerPixel: Int = 4, rowBytes: Int, byteCount: Int, maximumPixelSize: Int = maximumSide) -> Bool {
-        guard validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel), width <= maximumPixelSize, height <= maximumPixelSize else { return false }
-        let packedBytes = width * bytesPerPixel
-        guard rowBytes >= packedBytes, rowBytes <= packedBytes + 4096, rowBytes % bytesPerPixel == 0 else { return false }
-        let (expected, overflow) = rowBytes.multipliedReportingOverflow(by: height)
-        return !overflow && byteCount <= maximumOutputBytes && byteCount == expected
+        guard validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel),
+              maximumPixelSize > 0, maximumPixelSize <= maximumSide,
+              width <= maximumPixelSize, height <= maximumPixelSize else { return false }
+        let (packedBytes, packedOverflow) = width.multipliedReportingOverflow(by: bytesPerPixel)
+        let (maximumRowBytes, rowLimitOverflow) = packedBytes.addingReportingOverflow(4096)
+        guard !packedOverflow, !rowLimitOverflow,
+              rowBytes >= packedBytes, rowBytes <= maximumRowBytes, rowBytes % bytesPerPixel == 0 else { return false }
+        let (expected, totalOverflow) = rowBytes.multipliedReportingOverflow(by: height)
+        return !totalOverflow && byteCount <= maximumOutputBytes && byteCount == expected
+    }
+
+    public static func validSurfaceGeometry(width: Int, height: Int, bytesPerPixel: Int = 4, rowBytes: Int, allocationSize: Int, planeCount: Int = 0, pixelFormat: UInt32 = 0x42475241, maximumPixelSize: Int = maximumSide) -> Bool {
+        guard bytesPerPixel == 4, pixelFormat == 0x42475241, planeCount == 0,
+              validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel),
+              maximumPixelSize > 0, maximumPixelSize <= maximumSide,
+              width <= maximumPixelSize, height <= maximumPixelSize else { return false }
+        let (packedBytes, packedOverflow) = width.multipliedReportingOverflow(by: bytesPerPixel)
+        let (maximumRowBytes, rowLimitOverflow) = packedBytes.addingReportingOverflow(4096)
+        guard !packedOverflow, !rowLimitOverflow,
+              rowBytes >= packedBytes, rowBytes <= maximumRowBytes, rowBytes % bytesPerPixel == 0 else { return false }
+        let (required, totalOverflow) = rowBytes.multipliedReportingOverflow(by: height)
+        return !totalOverflow && allocationSize >= required && allocationSize <= maximumOutputBytes
     }
 }

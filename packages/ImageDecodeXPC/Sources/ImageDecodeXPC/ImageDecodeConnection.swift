@@ -40,8 +40,8 @@ final class ImageDecodeInProcessConnection: ImageDecodeConnection, ImageDecodeSe
     func invalidate() { queue.async { self.target = nil } }
     private func send(_ call: @escaping (ImageDecodeServiceTransport) -> Void) { queue.async { self.target.map(call) } }
 
-    func decode(_ data: Data, options: NSDictionary, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
-        send { $0.decode(data, options: options, slot: slot, sequence: sequence, reply: reply) }
+    func decodeMessage(_ header: Data, imageData: Data, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, Data?) -> Void) {
+        send { $0.decodeMessage(header, imageData: imageData, slot: slot, sequence: sequence, reply: reply) }
     }
     func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
         send { $0.decode(data, options: options, slot: slot, reply: reply) }

@@ -5,8 +5,12 @@ import BoundedMemory
 import ImageDecodeTransportNative
 @_exported import ImageDecodeValidation
 
+public protocol ImageDecodeMessageHandler: AnyObject {
+    func decodeMessage(_ header: Data, imageData: Data, slot: Int32, reply: @escaping (IOSurface?, Data?, Data?) -> Void)
+}
+
 @objc public protocol ImageDecodeServiceXPC {
-    @objc optional func decode(_ data: Data, options: NSDictionary, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void)
+    @objc optional func decodeMessage(_ header: Data, imageData: Data, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, Data?) -> Void)
     @objc optional func skipSequence(_ sequence: UInt64, reply: @escaping () -> Void)
     @objc optional func setVisibleConsumer(_ visible: Bool)
     func ping(reply: @escaping (Bool) -> Void)
@@ -41,13 +45,7 @@ public struct ImageDecodeColorSpace: Hashable {
     }
 }
 
-public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
-    case sRGB = 1
-    case displayP3
-    case adobeRGB1998
-    case itur2020
-    case extendedLinearSRGB
-
+extension ImageDecodeNamedColorSpace {
     public var colorSpace: CGColorSpace {
         let name: CFString
         switch self {
@@ -60,8 +58,6 @@ public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
         return CGColorSpace(name: name)!
     }
 
-    public var bitsPerComponent: Int { self == .sRGB ? 8 : 16 }
-    public var bytesPerPixel: Int { self == .sRGB ? 4 : 8 }
     public var bitmapInfo: UInt32 {
         if self == .sRGB { return ImageDecodeLimits.bitmapInfo }
         return CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue | (self == .extendedLinearSRGB ? CGBitmapInfo.floatComponents.rawValue : 0)
@@ -91,6 +87,14 @@ public struct ImageDecodeSVGSlot: Hashable {
         self.width = image.width
         self.height = image.height
         self.pattern = pattern
+    }
+
+    init(payload: ImageDecodeSVGSlotPayload) {
+        pixels = payload.pixels; width = payload.width; height = payload.height; pattern = payload.pattern
+    }
+
+    var payload: ImageDecodeSVGSlotPayload? {
+        ImageDecodeSVGSlotPayload(width: width, height: height, pattern: pattern, pixels: pixels)
     }
 
     var dictionary: [String: Any] { return ["pixels": pixels, "width": width, "height": height, "pattern": pattern] }
@@ -132,6 +136,37 @@ public struct ImageDecodeOptions: Hashable {
         self.format = format
     }
 
+    public init?(_ wire: ImageDecodeRequestOptions) {
+        guard wire.isValid else { return nil }
+        self.init(maxPixelSize: wire.maxPixelSize, frameIndex: wire.frameIndex, thumbnail: wire.thumbnail, transform: wire.transform, incremental: wire.incremental, probeOnly: wire.probeOnly, format: wire.format)
+        if let width = wire.width, let height = wire.height { size = CGSize(width: width, height: height) }
+        stickerSide = wire.stickerSide
+        scale = wire.scale
+        backgroundRGBA = wire.backgroundRGBA
+        foregroundRGBA = wire.foregroundRGBA
+        opaque = wire.opaque
+        svgSlots = wire.svgSlots.map(ImageDecodeSVGSlot.init(payload:))
+        gifSession = wire.gifSession
+        webPSession = wire.webPSession
+        if let profile = wire.displayColorSpaceProfile {
+            guard let space = ImageDecodeColorSpace(iccData: profile) else { return nil }
+            displayColorSpace = space
+        }
+        preserveSourceColorSpace = wire.preserveSourceColorSpace
+        preserveSourceBitDepth = wire.preserveSourceBitDepth
+    }
+
+    public func wireOptions(formatsRestricted: Bool = ImageDecodeImageIOPolicy.formatsRestricted) -> ImageDecodeRequestOptions? {
+        var payloads: [ImageDecodeSVGSlotPayload] = []
+        payloads.reserveCapacity(svgSlots.count)
+        for slot in svgSlots {
+            guard let payload = slot.payload else { return nil }
+            payloads.append(payload)
+        }
+        let wire = ImageDecodeRequestOptions(maxPixelSize: maxPixelSize, frameIndex: frameIndex, thumbnail: thumbnail, transform: transform, incremental: incremental, probeOnly: probeOnly, format: format, width: size.map { Double($0.width) }, height: size.map { Double($0.height) }, stickerSide: stickerSide ?? 512, scale: scale, backgroundRGBA: backgroundRGBA, foregroundRGBA: foregroundRGBA, opaque: opaque, svgSlots: payloads, gifSession: gifSession, webPSession: webPSession, displayColorSpaceProfile: displayColorSpace?.profile, preserveSourceColorSpace: preserveSourceColorSpace, preserveSourceBitDepth: preserveSourceBitDepth, restrictImageFormats: formatsRestricted)
+        return wire.isValid ? wire : nil
+    }
+
     public var dictionary: NSDictionary {
         var value: [String: Any] = ["maximum": maxPixelSize, "index": frameIndex, "thumbnail": thumbnail, "transform": transform, "incremental": incremental, "probe": probeOnly, "format": format.rawValue, "scale": scale, "opaque": opaque]
         if let size = size { value["width"] = Double(size.width); value["height"] = Double(size.height) }
@@ -149,6 +184,114 @@ public struct ImageDecodeOptions: Hashable {
     }
 }
 
+public extension ImageDecodePropertyValue {
+    init?(foundationValue value: Any) {
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { self = .bool(number.boolValue) }
+            else if CFNumberIsFloatType(number) {
+                guard number.doubleValue.isFinite else { return nil }
+                self = .double(number.doubleValue)
+            } else { self = .int(number.int64Value) }
+        } else if let text = value as? String {
+            self = .string(text)
+        } else if let fields = (value as? NSDictionary) as? [String: Any], let converted = Self.fromFoundationDictionary(fields) {
+            self = .dictionary(converted)
+        } else if let array = value as? NSArray {
+            var items: [ImageDecodePropertyValue] = []
+            items.reserveCapacity(array.count)
+            for element in array {
+                guard let converted = ImageDecodePropertyValue(foundationValue: element) else { return nil }
+                items.append(converted)
+            }
+            self = .array(items)
+        } else { return nil }
+    }
+
+    var foundationValue: Any {
+        switch self {
+        case let .int(number): return Int(exactly: number) ?? number
+        case let .double(number): return number
+        case let .bool(flag): return flag
+        case let .string(text): return text
+        case let .array(items): return items.map { $0.foundationValue }
+        case let .dictionary(dictionary): return Self.toFoundationDictionary(dictionary)
+        }
+    }
+
+    static func fromFoundationDictionary(_ fields: [String: Any]) -> [String: ImageDecodePropertyValue]? {
+        var result: [String: ImageDecodePropertyValue] = [:]
+        result.reserveCapacity(fields.count)
+        for (key, value) in fields {
+            guard let converted = ImageDecodePropertyValue(foundationValue: value) else { return nil }
+            result[key] = converted
+        }
+        return result
+    }
+
+    static func toFoundationDictionary(_ dictionary: [String: ImageDecodePropertyValue]) -> [String: Any] {
+        var result: [String: Any] = [:]
+        result.reserveCapacity(dictionary.count)
+        for (key, value) in dictionary { result[key] = value.foundationValue }
+        return result
+    }
+}
+
+public extension ImageDecodeReply {
+    init?(surface: IOSurface?, pixels: Data? = nil, metadata: NSDictionary, expectsPixels: Bool? = nil, maximumPixelSize: Int = ImageDecodeLimits.maximumSide) {
+        if metadata["status"] as? String == "busy" {
+            guard surface == nil, pixels == nil else { return nil }
+            self = .busy
+            return
+        }
+        guard metadata.count <= 16, surface == nil || pixels == nil,
+              let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
+              let frameCount = metadata["count"] as? Int, let orientation = metadata["orientation"] as? Int,
+              let propertyDictionary = metadata["properties"] as? NSDictionary, propertyDictionary.count <= 128,
+              let propertyFields = propertyDictionary as? [String: Any],
+              let filteredProperties = ImageDecodeLimits.filteredProperties(propertyFields),
+              let wireProperties = ImageDecodePropertyValue.fromFoundationDictionary(filteredProperties),
+              let probe = ImageDecodeProbeMetadata(width: width, height: height, frameCount: frameCount, orientation: orientation, typeIdentifier: metadata["type"] as? String, properties: wireProperties) else { return nil }
+        if surface == nil && pixels == nil {
+            guard expectsPixels != true else { return nil }
+            self = .probe(probe)
+            return
+        }
+        guard expectsPixels != false else { return nil }
+        let opaque: Bool
+        if let value = metadata["opaque"] {
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+            opaque = number.boolValue
+        } else { opaque = false }
+        let colorSpaceProfile = metadata["colorSpace"] as? Data
+        if metadata["colorSpace"] != nil && colorSpaceProfile == nil { return nil }
+        var namedColorSpace: ImageDecodeNamedColorSpace?
+        if let rawNamed = metadata["namedColorSpace"] {
+            guard let value = rawNamed as? Int, let space = ImageDecodeNamedColorSpace(rawValue: value) else { return nil }
+            namedColorSpace = space
+        }
+        var sourceBitsPerComponent: Int?
+        if let rawBits = metadata["sourceBitsPerComponent"] {
+            guard let bits = rawBits as? Int else { return nil }
+            sourceBitsPerComponent = bits
+        }
+        let bits = sourceBitsPerComponent ?? (namedColorSpace?.bitsPerComponent ?? 8)
+        guard let pixelFormat = ImageDecodePixelFormat(namedColorSpace: namedColorSpace, bitsPerComponent: bits) else { return nil }
+        if let surface {
+            guard ImageDecodeLimits.validSurface(surface) else { return nil }
+            let pixelWidth = (metadata["pixelWidth"] as? Int) ?? surface.width
+            let pixelHeight = (metadata["pixelHeight"] as? Int) ?? surface.height
+            let rowBytes = (metadata["rowBytes"] as? Int) ?? surface.bytesPerRow
+            guard pixelWidth == surface.width, pixelHeight == surface.height, rowBytes == surface.bytesPerRow,
+                  let raster = ImageDecodeRasterReply(metadata: probe, pixelWidth: pixelWidth, pixelHeight: pixelHeight, rowBytes: rowBytes, pixelFormat: pixelFormat, opaque: opaque, namedColorSpace: namedColorSpace, sourceBitsPerComponent: sourceBitsPerComponent, colorSpaceProfile: colorSpaceProfile, hasSurface: true, pixels: nil, maximumPixelSize: maximumPixelSize) else { return nil }
+            self = .raster(raster)
+            return
+        }
+        guard let pixels, let pixelWidth = metadata["pixelWidth"] as? Int, let pixelHeight = metadata["pixelHeight"] as? Int, let rowBytes = metadata["rowBytes"] as? Int,
+              let raster = ImageDecodeRasterReply(metadata: probe, pixelWidth: pixelWidth, pixelHeight: pixelHeight, rowBytes: rowBytes, pixelFormat: pixelFormat, opaque: opaque, namedColorSpace: namedColorSpace, sourceBitsPerComponent: sourceBitsPerComponent, colorSpaceProfile: colorSpaceProfile, hasSurface: false, pixels: pixels, maximumPixelSize: maximumPixelSize) else { return nil }
+        self = .raster(raster)
+    }
+}
+
 public struct ImageDecodeResult {
     public let image: CGImage?
     public let properties: [String: Any]
@@ -156,6 +299,55 @@ public struct ImageDecodeResult {
     public let typeIdentifier: String?
     public let originalSize: CGSize
     public let orientation: Int
+
+    public init?(reply: ImageDecodeReply, surface: IOSurface?, maximumPixelSize: Int = ImageDecodeLimits.maximumSide, expectsPixels: Bool? = nil, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
+        guard maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide,
+              !preserveSourceColorSpace || displayColorSpace == nil else { return nil }
+        switch reply {
+        case .busy:
+            return nil
+        case let .probe(probe):
+            guard expectsPixels != true, surface == nil else { return nil }
+            image = nil
+            properties = ImageDecodePropertyValue.toFoundationDictionary(probe.properties)
+            frameCount = probe.frameCount
+            typeIdentifier = probe.typeIdentifier
+            originalSize = CGSize(width: probe.width, height: probe.height)
+            orientation = probe.orientation
+        case let .raster(raster):
+            guard expectsPixels != false else { return nil }
+            if let displayColorSpace {
+                guard raster.namedColorSpace == nil, raster.colorSpaceProfile == displayColorSpace.profile, raster.sourceBitsPerComponent == nil else { return nil }
+            } else if preserveSourceColorSpace {
+                guard raster.colorSpaceProfile == nil, raster.namedColorSpace != nil else { return nil }
+                if raster.sourceBitsPerComponent != nil && !preserveSourceBitDepth { return nil }
+            } else {
+                guard raster.colorSpaceProfile == nil, raster.namedColorSpace == nil, raster.sourceBitsPerComponent == nil else { return nil }
+            }
+            let colorSpace = displayColorSpace?.colorSpace ?? raster.namedColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
+            let bitsPerComponent = raster.pixelFormat.bitsPerComponent
+            let bytesPerPixel = raster.pixelFormat.bytesPerPixel
+            if let surface {
+                guard raster.hasSurface, raster.pixels == nil, bytesPerPixel == 4, ImageDecodeLimits.validSurface(surface),
+                      surface.width == raster.pixelWidth, surface.height == raster.pixelHeight, surface.bytesPerRow == raster.rowBytes,
+                      surface.width <= maximumPixelSize, surface.height <= maximumPixelSize else { return nil }
+                IOSurfaceRemoveAllValues(surface)
+                guard let image = ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: raster.opaque) else { return nil }
+                self.image = image
+            } else if let pixels = raster.pixels {
+                guard !raster.hasSurface,
+                      ImageDecodeLimits.validPixels(width: raster.pixelWidth, height: raster.pixelHeight, bytesPerPixel: bytesPerPixel, rowBytes: raster.rowBytes, byteCount: pixels.count, maximumPixelSize: maximumPixelSize),
+                      let provider = CGDataProvider(data: pixels as CFData),
+                      let image = CGImage(width: raster.pixelWidth, height: raster.pixelHeight, bitsPerComponent: bitsPerComponent, bitsPerPixel: bytesPerPixel * 8, bytesPerRow: raster.rowBytes, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.imageBitmapInfo(opaque: raster.opaque, namedColorSpace: bitsPerComponent == 8 ? nil : raster.namedColorSpace)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+                self.image = image
+            } else { return nil }
+            properties = ImageDecodePropertyValue.toFoundationDictionary(raster.metadata.properties)
+            frameCount = raster.metadata.frameCount
+            typeIdentifier = raster.metadata.typeIdentifier
+            originalSize = CGSize(width: raster.metadata.width, height: raster.metadata.height)
+            orientation = raster.metadata.orientation
+        }
+    }
 
     public init?(surface: IOSurface?, pixels: Data? = nil, metadata: NSDictionary, maximumPixelSize: Int = ImageDecodeLimits.maximumSide, expectsPixels: Bool? = nil, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
         guard metadata.count <= 16, maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide,
@@ -252,8 +444,6 @@ extension ImageDecodeLimits {
         let classes = NSSet(array: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self]) as! Set<AnyHashable>
         interface.setClasses(classes, for: #selector(ImageDecodeServiceXPC.decode(_:options:slot:reply:)), argumentIndex: 1, ofReply: false)
         interface.setClasses(classes, for: #selector(ImageDecodeServiceXPC.decode(_:options:slot:reply:)), argumentIndex: 2, ofReply: true)
-        interface.setClasses(classes, for: #selector(ImageDecodeServiceXPC.decode(_:options:slot:sequence:reply:)), argumentIndex: 1, ofReply: false)
-        interface.setClasses(classes, for: #selector(ImageDecodeServiceXPC.decode(_:options:slot:sequence:reply:)), argumentIndex: 2, ofReply: true)
         let stringClasses = NSSet(array: [NSArray.self, NSString.self]) as! Set<AnyHashable>
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 0, ofReply: true)
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 1, ofReply: true)

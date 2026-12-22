@@ -976,8 +976,13 @@ public final class ImageDecodeClient {
             guard !session.contains(key: request.key) else { finish(id, result: nil, terminal: true); continue }
             let sendGeneration = request.sendGeneration
             let formatsRestricted = ImageDecodeImageIOPolicy.formatsRestricted
-            let sentOptions = request.options.dictionary
             let requestOptions = request.options
+            guard let wireOptions = requestOptions.wireOptions(formatsRestricted: formatsRestricted),
+                  wireOptions.isValid(forInputData: request.data),
+                  let wireHeader = ImageDecodeWire.encodeRequestHeader(wireOptions, inputLength: request.data.count, id: sendSequence) else {
+                finish(id, result: nil, terminal: true)
+                continue
+            }
             request.sentOptionsKey = OptionsKey(requestOptions, formatsRestricted: formatsRestricted)
             Self.noteSent()
             let sequence = sendSequence
@@ -1018,26 +1023,29 @@ public final class ImageDecodeClient {
                 }
                 guard action == 1 else { return }
                 let proxy = connection.service(blocking: true) { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "decode") } }
-                proxy?.decode?(request.data, options: sentOptions, slot: slot, sequence: sequence) { [weak self] surface, pixels, metadata in
+                proxy?.decodeMessage?(wireHeader, imageData: request.data, slot: slot, sequence: sequence) { [weak self] surface, pixels, replyHeader in
                     progress?.noteReply()
-                    let isBusy = metadata?["status"] as? String == "busy"
+                    let wireReply = replyHeader.flatMap { ImageDecodeWire.decodeReplyHeader($0, pixels: pixels, for: wireOptions, inputLength: request.data.count, id: sequence) }
+                    let isBusy: Bool
                     let decodedResult: ImageDecodeResult?
-                    if isBusy {
+                    switch wireReply {
+                    case .busy?:
+                        isBusy = true
                         decodedResult = nil
-                    } else {
-                        decodedResult = metadata.flatMap { metadata -> ImageDecodeResult? in
-                            if let type = requestOptions.format.pluginImageType {
-                                guard metadata["type"] as? String == type, metadata["count"] as? Int == 1,
-                                      let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
-                                      max(width, height) <= ImageDecodeLimits.maximumPluginImageSide else { return nil }
-                            }
-                            return ImageDecodeResult(surface: surface, pixels: pixels, metadata: metadata,
-                                                     maximumPixelSize: requestOptions.maxPixelSize,
-                                                     expectsPixels: !requestOptions.probeOnly && requestOptions.format != .svgSlots,
-                                                     displayColorSpace: requestOptions.displayColorSpace,
-                                                     preserveSourceColorSpace: requestOptions.preserveSourceColorSpace,
-                                                     preserveSourceBitDepth: requestOptions.preserveSourceBitDepth)
-                        }
+                    case let .some(reply):
+                        isBusy = false
+                        decodedResult = ImageDecodeResult(
+                            reply: reply,
+                            surface: surface,
+                            maximumPixelSize: requestOptions.maxPixelSize,
+                            expectsPixels: !requestOptions.probeOnly && requestOptions.format != .svgSlots,
+                            displayColorSpace: requestOptions.displayColorSpace,
+                            preserveSourceColorSpace: requestOptions.preserveSourceColorSpace,
+                            preserveSourceBitDepth: requestOptions.preserveSourceBitDepth
+                        )
+                    case nil:
+                        isBusy = false
+                        decodedResult = nil
                     }
                     self?.queue.async { [weak self] in
                         guard let self = self else { return }
@@ -1249,24 +1257,10 @@ public final class ImageDecodeClient {
     static let cacheHitLifetime: TimeInterval = 5
 
     private static func requestCost(data: Data, options: ImageDecodeOptions) -> Int? {
-        guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
-              options.maxPixelSize > 0, options.maxPixelSize <= ImageDecodeLimits.maximumSide,
-              options.frameIndex >= 0, options.frameIndex < ImageDecodeLimits.maximumFrames,
-              options.svgSlots.count <= 16,
-              options.backgroundRGBA == nil || options.backgroundRGBA!.count == 4,
-              options.foregroundRGBA == nil || options.foregroundRGBA!.count == 4 else { return nil }
-        if options.format.pluginImageType != nil {
-            guard options.format.permitsPluginImageData(data), options.maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide,
-                  options.frameIndex == 0, !options.incremental, !options.gifSession, !options.webPSession,
-                  options.displayColorSpace == nil, !options.preserveSourceColorSpace, !options.preserveSourceBitDepth,
-                  options.svgSlots.isEmpty else { return nil }
+        return options.wireOptions(formatsRestricted: false).flatMap { wire in
+            guard wire.isValid(forInputData: data) else { return nil }
+            return wire.requestCost(inputBytes: data.count)
         }
-        var slotBytes = 0
-        for slot in options.svgSlots {
-            guard slot.pixels.count <= 16 * 1024 * 1024 - slotBytes else { return nil }
-            slotBytes += slot.pixels.count
-        }
-        return data.count + slotBytes + (options.displayColorSpace?.profile.count ?? 0)
     }
 
     var admittedRequestCount: Int { return admission.count }

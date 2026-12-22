@@ -10,17 +10,44 @@ public final class ImageDecodeServiceTransport: NSObject, ImageDecodeServiceXPC 
 
     public init(_ service: ImageDecodeServiceXPC) { self.service = service }
 
-    public func decode(_ data: Data, options: NSDictionary, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
+    public func decodeMessage(_ header: Data, imageData: Data, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, Data?) -> Void) {
         guard sequence >= nextSequence, sequence - nextSequence < UInt64(ImageDecodeLimits.maximumPending), pending[sequence] == nil else {
             Self.noteReply()
             reply(nil, nil, nil)
             return
         }
         let service = self.service
-        pending[sequence] = { service.decode(data, options: options, slot: slot, reply: Self.tracking(reply)) }
+        pending[sequence] = { Self.dispatchMessage(service: service, header: header, imageData: imageData, slot: slot, reply: Self.trackingMessage(reply)) }
         while let send = pending.removeValue(forKey: nextSequence) {
             nextSequence &+= 1
             send()
+        }
+    }
+
+    public func decodeMessage(_ header: Data, imageData: Data, slot: Int32, reply: @escaping (IOSurface?, Data?, Data?) -> Void) {
+        Self.dispatchMessage(service: service, header: header, imageData: imageData, slot: slot, reply: Self.trackingMessage(reply))
+    }
+
+    private static func dispatchMessage(service: ImageDecodeServiceXPC, header: Data, imageData: Data, slot: Int32, reply: @escaping (IOSurface?, Data?, Data?) -> Void) {
+        if let handler = service as? ImageDecodeMessageHandler {
+            handler.decodeMessage(header, imageData: imageData, slot: slot, reply: reply)
+            return
+        }
+        guard let (requestId, wireOptions) = ImageDecodeWire.decodeRequestHeader(header, inputLength: imageData.count),
+              wireOptions.isValid(forInputData: imageData),
+              let options = ImageDecodeOptions(wireOptions) else {
+            reply(nil, nil, nil)
+            return
+        }
+        service.decode(imageData, options: options.dictionary, slot: slot) { surface, pixels, metadata in
+            guard let metadata,
+                  let wireReply = ImageDecodeReply(surface: surface, pixels: pixels, metadata: metadata, expectsPixels: wireOptions.operation == .decode, maximumPixelSize: wireOptions.maxPixelSize),
+                  wireReply.matches(options: wireOptions, inputLength: imageData.count),
+                  let encoded = ImageDecodeWire.encodeReplyHeader(wireReply, operation: wireOptions.operation, id: requestId) else {
+                reply(nil, nil, ImageDecodeWire.encodeRejected(operation: wireOptions.operation, id: requestId))
+                return
+            }
+            reply(surface, encoded.pixels, encoded.header)
         }
     }
 
@@ -59,6 +86,14 @@ public final class ImageDecodeServiceTransport: NSObject, ImageDecodeServiceXPC 
             reply(surface, pixels, metadata)
         }
     }
+
+    private static func trackingMessage(_ reply: @escaping (IOSurface?, Data?, Data?) -> Void) -> (IOSurface?, Data?, Data?) -> Void {
+        return { surface, pixels, header in
+            noteReply()
+            reply(surface, pixels, header)
+        }
+    }
+
     public func attachBoard(_ board: IOSurface) { service.attachBoard(board) }
     public func setVisibleConsumer(_ visible: Bool) { service.setVisibleConsumer?(visible) }
     public func memory(reply: @escaping (UInt64) -> Void) { service.memory { Self.noteReply(); reply($0) } }
