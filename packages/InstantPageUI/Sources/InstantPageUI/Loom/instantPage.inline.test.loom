@@ -1,0 +1,22 @@
+test "blockGap trailing block mirrors the leading case" {
+    expect(blockGap("paragraph", "") == 6)
+    expect(blockGap("anchor", "") == 0)
+    expect(blockGap("heading", "") == 8)
+    expect(blockGap("divider", "") == 4)
+    expect(blockGap("", "") == 0)
+}
+
+test "blockGap leading block is unchanged" {
+    expect(blockGap("", "paragraph") == 6)
+    expect(blockGap("", "anchor") == 0)
+    expect(blockGap("", "heading") == 8)
+    expect(blockGap("", "divider") == 4)
+}
+
+test "blockGap pair spacing is unchanged" {
+    expect(blockGap("heading", "heading") == 8)
+    expect(blockGap("paragraph", "paragraph") == 1)
+    expect(blockGap("list", "list") == 8)
+    expect(blockGap("details", "paragraph") == 12)
+    expect(blockGap("divider", "quote") == 16)
+}

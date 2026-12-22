@@ -59,13 +59,15 @@ func blockGap(upper, lower) {
         ? 0
         : (upper == ""
             ? (lower == "paragraph" ? below + 2 : (lower == "anchor" ? 0 : below))
-            : (pair == "heading>heading"
-                ? above
-                : (pair == "buttonRow>buttonRow" || pair == "list>list" || pair == "list>paragraph" || pair == "paragraph>list" || pair == "heading>paragraph" || pair == "heading>list" || pair == "details>details"
-                    ? above + below
-                    : (pair == "paragraph>paragraph"
-                        ? 1
-                        : (upper == "details" ? above + 4 + below : above + 8 + below)))))
+            : (lower == ""
+                ? (upper == "paragraph" ? above + 2 : (upper == "anchor" ? 0 : above))
+                : (pair == "heading>heading"
+                    ? above
+                    : (pair == "buttonRow>buttonRow" || pair == "list>list" || pair == "list>paragraph" || pair == "paragraph>list" || pair == "heading>paragraph" || pair == "heading>list" || pair == "details>details"
+                        ? above + below
+                        : (pair == "paragraph>paragraph"
+                            ? 1
+                            : (upper == "details" ? above + 4 + below : above + 8 + below))))))
 }
 
 func isOpen(index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
