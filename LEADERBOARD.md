@@ -36,10 +36,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2838 | Legend | 438 | 1 | 10 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2848 | Legend | 438 | 1 | 20 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 56 | 20 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 5 | [@null-nick](https://github.com/null-nick) | 1360 | Legend | 80 | 12 | 6 |
+| 5 | [@null-nick](https://github.com/null-nick) | 1385 | Legend | 81 | 12 | 6 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 12 | [@Devilumen](https://github.com/Devilumen) | 321 | Core | 11 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 309 | Core | 19 | 3 | – |
-| 14 | [@TheStalin1](https://github.com/TheStalin1) | 299 | Regular | 41 | 1 | – |
+| 14 | [@TheStalin1](https://github.com/TheStalin1) | 302 | Core | 42 | 1 | – |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 262 | Regular | 32 | 0 | – |
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
@@ -59,8 +59,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 173 | Regular | 25 | 1 | – |
-| 25 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 26 | [@tazhate](https://github.com/tazhate) | 165 | Regular | 53 | 0 | 6 |
+| 25 | [@tazhate](https://github.com/tazhate) | 171 | Regular | 53 | 0 | 12 |
+| 26 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
@@ -95,10 +95,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@MrJackcall](https://github.com/MrJackcall) | 47 | Newcomer | 11 | 0 | – |
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 41 | Newcomer | 4 | 0 | – |
-| 61 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
-| 62 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
-| 63 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
-| 64 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 33 | Newcomer | 10 | 0 | 3 |
+| 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 36 | Newcomer | 10 | 0 | 6 |
+| 62 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
+| 63 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
+| 64 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 65 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 66 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 67 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
@@ -138,3 +138,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 101 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 102 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 103 | [@ZHURIk29](https://github.com/ZHURIk29) | 3 | Newcomer | 1 | 0 | – |
+| 104 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3 | Newcomer | 1 | 0 | – |
