@@ -158,6 +158,9 @@ def _tokenize(
             append(token_cls(match[4], start, cursor, "word"))
         elif group == 5:
             text = match[5]
+            if loom and text == "?" and source.startswith(".", cursor):
+                text = "?."
+                cursor += 1
             if interpolation and (text == "(" or text == ")"):
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
@@ -382,7 +385,8 @@ def find_targets(root: Path) -> list[Target]:
 
 
 def _static_keys(
-    tokens: list[Token], start: int, end: int, balanced: dict[int, int]
+    tokens: list[Token], start: int, end: int, balanced: dict[int, int],
+    aliases: dict[str, list[tuple[str, Token]]] | None = None,
 ) -> list[tuple[str, Token]]:
     while start < end and _words(tokens, start, "(") and balanced.get(start) == end - 1:
         start, end = start + 1, end - 1
@@ -391,6 +395,8 @@ def _static_keys(
     if end == start + 1 and tokens[start].kind == "string":
         token = tokens[start]
         return [(token.text, token)]
+    if end == start + 1 and tokens[start].kind == "word" and aliases:
+        return aliases.get(tokens[start].text, [])
     question = _split(tokens, start, end, balanced, "?")
     if len(question) > 1:
         cursor = question[1][0]
@@ -405,16 +411,16 @@ def _static_keys(
                 debt -= 1
                 if debt == 0:
                     return (
-                        _static_keys(tokens, question[1][0], cursor, balanced)
-                        + _static_keys(tokens, cursor + 1, end, balanced)
+                        _static_keys(tokens, question[1][0], cursor, balanced, aliases)
+                        + _static_keys(tokens, cursor + 1, end, balanced, aliases)
                     )
             cursor += 1
     coalescing = _split(tokens, start, end, balanced, "??")
     if len(coalescing) > 1:
-        return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced)]
+        return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced, aliases)]
     addition = _split(tokens, start, end, balanced, "+")
     if len(addition) > 1:
-        parts = [_static_keys(tokens, first, last, balanced) for first, last in addition]
+        parts = [_static_keys(tokens, first, last, balanced, aliases) for first, last in addition]
         choices = [i for i, part in enumerate(parts) if len(part) > 1]
         if all(parts) and len(choices) <= 1:
             choice = choices[0] if choices else 0
@@ -428,7 +434,7 @@ def _static_keys(
             for first, last in pairs:
                 fields = _split(tokens, first, last, balanced, ":")
                 if len(fields) >= 2:
-                    values.extend(_static_keys(tokens, fields[1][0], last, balanced))
+                    values.extend(_static_keys(tokens, fields[1][0], last, balanced, aliases))
             return values
     return []
 
@@ -525,7 +531,17 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
             parameter_shadows = _parameter_shadows(tokens, balanced)
 
-        def loom_keys(start, end):
+        def loom_binding_keys(start):
+            end = start
+            while end < len(tokens):
+                current = tokens[end]
+                if current.kind == "symbol" and current.text in (";", "}"):
+                    break
+                previous = tokens[end - 1]
+                if end > start and "\n" in source[previous.end:current.start]:
+                    if not any(t.kind == "symbol" and t.text in ("?", ":", "??", "+") for t in (previous, current)):
+                        break
+                end = balanced.get(end, end) + 1
             if end == start + 1 and tokens[start].kind == "word":
                 return scopes[-1].get(tokens[start].text, [])
             return _static_keys(tokens, start, end, balanced)
@@ -559,20 +575,14 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     name = tokens[index + 1].text
                     scopes[-1].pop(name, None)
                     if text == "let" and _words(tokens, index + 2, "="):
-                        declaration_line = bisect_right(starts, token.start)
-                        end = index + 3
-                        while end < tokens_len and bisect_right(starts, tokens[end].start) == declaration_line:
-                            if tokens[end].kind == "symbol" and tokens[end].text in (";", "}"):
-                                break
-                            end = balanced.get(end, end) + 1
-                        if keys := loom_keys(index + 3, end):
+                        if keys := loom_binding_keys(index + 3):
                             scopes[-1][name] = keys
                 if text in LOOM_CALLS:
-                    qualified = index >= 1 and _words(tokens, index - 1, ".")
+                    qualified = _words(tokens, index - 1, ".") or _words(tokens, index - 1, "?.")
                     if not qualified and _words(tokens, index + 1, "(") and index + 1 in balanced:
                         arguments = _split(tokens, index + 2, balanced[index + 1], balanced)
                         if arguments:
-                            for key, location in loom_keys(*arguments[0]):
+                            for key, location in _static_keys(tokens, *arguments[0], balanced, scopes[-1]):
                                 catalog_key = key + "_other" if text == "l10nPlural" and not key.endswith("_other") else key
                                 record(catalog_key, "key", location)
                 if brace_depth == 0 and (text == "title" or text == "meta"):
