@@ -25,7 +25,6 @@ import ChatListUI
 import SettingsUI
 import FeatureScreensUI
 import ColorPalette
-import CoreLocation
 import InputDataUI
 import SwiftSignalKit
 import TelegramContext
@@ -292,10 +291,10 @@ private func localAgentExportChatHtml(_ context: any AccountContextProtocol, _ i
 }
 
 private func localAgentMacLocation() -> Signal<LocalAgentMacLocationResult, NoError> {
-    let mapped: Signal<LocalAgentMacLocationResult, UserLocationError> = requestUserLocation(accuracy: kCLLocationAccuracyHundredMeters) |> map {
+    let mapped: Signal<LocalAgentMacLocationResult, UserLocationError> = requestUserLocation(accuracy: .street) |> map {
         switch $0 {
         case let .success(location):
-            return .found(LocalAgentMacLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, accuracy: location.horizontalAccuracy))
+            return .found(LocalAgentMacLocation(latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy))
         }
     }
     return mapped |> `catch` { error -> Signal<LocalAgentMacLocationResult, NoError> in

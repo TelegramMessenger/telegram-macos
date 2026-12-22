@@ -87,7 +87,7 @@ private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreen
     let requests = DisposableSet()
     requests.add((FeatureNavigationHooks.shared.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
         if case let .success(location) = result {
-            meters = place.distance(from: location)
+            meters = place.distance(from: CLLocation(latitude: location.latitude, longitude: location.longitude))
             publish()
         }
     }))

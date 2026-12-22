@@ -1,6 +1,6 @@
 import Cocoa
-import CoreLocation
 import LoomAppKit
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -84,7 +84,7 @@ public enum BoostChannelSource: Equatable {
 }
 
 public enum UserLocationRequestResult {
-    case success(CLLocation)
+    case success(PlatformLocationFix)
     case restricted
     case notDetermined
     case denied

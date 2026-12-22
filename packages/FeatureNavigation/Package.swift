@@ -13,6 +13,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "FeatureNavigation", dependencies: [
@@ -22,6 +23,7 @@ let package = Package(
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
             .product(name: "LoomUI", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .testTarget(name: "FeatureNavigationTests", dependencies: [
             "FeatureNavigation",
