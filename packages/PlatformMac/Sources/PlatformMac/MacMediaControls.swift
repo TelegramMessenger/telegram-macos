@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import MediaPlayer
 import PlatformServices
 
@@ -37,6 +38,21 @@ final class MacMediaControls: PlatformMediaControls {
         center.previousTrackCommand.isEnabled = commands.contains(.previousTrack)
         center.nextTrackCommand.isEnabled = commands.contains(.nextTrack)
         center.changePlaybackPositionCommand.isEnabled = commands.contains(.seek)
+    }
+
+    func observePlayback(_ player: AnyObject, _ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation? {
+        guard let player = player as? AVPlayer else { return nil }
+        let observation = player.observe(\.timeControlStatus, options: [.new]) { player, _ in
+            let status: PlatformPlaybackStatus
+            switch player.timeControlStatus {
+            case .playing: status = .playing
+            case .paused: status = .paused
+            case .waitingToPlayAtSpecifiedRate: status = .waitingToPlayAtSpecifiedRate
+            @unknown default: return
+            }
+            DispatchQueue.main.async { handler(status) }
+        }
+        return PlatformBlockObservation { observation.invalidate() }
     }
 
     func observeCommands(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation {
