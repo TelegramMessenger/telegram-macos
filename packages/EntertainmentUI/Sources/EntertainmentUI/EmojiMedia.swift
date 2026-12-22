@@ -1,5 +1,5 @@
 import AppAnalytics
-import QuartzCore
+import Foundation
 import FoundationUtils
 import InputDataUI
 import InputView

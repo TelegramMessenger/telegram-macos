@@ -1,6 +1,5 @@
 import Foundation
 import FoundationUtils
-import CoreGraphics
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -294,7 +293,7 @@ final class EmojiPanelWindowStore {
     }
 
     func viewportChanged(_ rect: CGRect) {
-        self.planner.observe(offset: rect.minY, height: rect.height, time: CFAbsoluteTimeGetCurrent())
+        self.planner.observe(offset: rect.minY, height: rect.height, time: Date.timeIntervalSinceReferenceDate)
         self.viewport = rect
         self.replan()
     }
@@ -454,7 +453,7 @@ final class EmojiPanelWindowStore {
         guard let viewport = target ?? self.viewport, self.layout.count > 0, self.layout.count == self.refs.count, self.isActive() else {
             return
         }
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         let motion = self.planner.motion
         let idle = now - motion.changedAt >= 0.5
         let allowEvict = target == nil && idle

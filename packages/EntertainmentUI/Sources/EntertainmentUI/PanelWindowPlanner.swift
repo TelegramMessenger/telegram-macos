@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 enum EntertainmentWindowedPanels {
     static let defaultsKey = "EntertainmentWindowedPanels"
