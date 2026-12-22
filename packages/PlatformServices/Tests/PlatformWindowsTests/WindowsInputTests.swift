@@ -114,6 +114,10 @@ final class WindowsInputTests: XCTestCase {
         XCTAssertEqual(input.idleTime, 0)
     }
 
+    func testMonitoringDoesNotNeedASeparateWindowsConsent() {
+        XCTAssertTrue(WindowsInput(host: FakeHost()).hasMonitoringPermission)
+    }
+
     func testPointerEventCarriesKindWindowAndPortableMask() {
         let input = WindowsInput(host: FakeHost())
         let window = FakeWindow()

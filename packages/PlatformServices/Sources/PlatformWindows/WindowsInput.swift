@@ -176,6 +176,10 @@ public final class WindowsInput: PlatformInput {
         return idleTime.isFinite ? max(0, idleTime) : 0
     }
 
+    public var hasMonitoringPermission: Bool {
+        true
+    }
+
     public var currentEvent: PlatformInputEvent? {
         host.currentEvent
     }
