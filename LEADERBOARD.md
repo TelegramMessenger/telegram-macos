@@ -137,9 +137,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 100 | [@Sspozi](https://github.com/Sspozi) | 6 | Newcomer | 2 | 0 | – |
 | 101 | [@ZHURIk29](https://github.com/ZHURIk29) | 6 | Newcomer | 2 | 0 | – |
 | 102 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 6 | Newcomer | 2 | 0 | – |
-| 103 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 104 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 105 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
+| 103 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 6 | Newcomer | 2 | 0 | – |
+| 104 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 105 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 106 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
 | 107 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 108 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
