@@ -26,7 +26,7 @@ state participant = ["kind": "none", "admin": false, "rights": nil, "editable": 
 state rank = nil
 state initialRank = nil
 state rankText = ""
-state info = ["ready": false, "kind": "", "creator": false, "canAddAdmins": false, "mine": nil, "mask": [], "baseMask": [], "groupMask": [], "inviteRestricted": false, "title": "", "guardBot": false, "admin": ["id": "", "title": "", "bot": false, "guardBot": false, "deleted": false, "me": false]] from channelAdmin.info(peerId, adminId)
+state info = ["ready": false, "kind": "", "creator": false, "canAddAdmins": false, "mine": nil, "mask": [], "groupMask": [], "inviteRestricted": false, "title": "", "guardBot": false, "admin": ["id": "", "title": "", "bot": false, "guardBot": false, "deleted": false, "me": false]] from channelAdmin.info(peerId, adminId)
 state admins = nil from peers.get(info.admin.id == "" ? [] : [info.admin.id])
 state edits = nil
 state expanded = []

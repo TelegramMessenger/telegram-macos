@@ -36,7 +36,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         let mask = kind == "broadcast" ? broadcastMask : kind == "forum" ? groupMask + ["manageTopics"] : groupMask
         return .record([
             "ready": .bool(true), "kind": .string(kind), "creator": .bool(creator), "canAddAdmins": .bool(canAddAdmins), "mine": names(mine),
-            "mask": names(mask), "baseMask": names(kind == "broadcast" ? broadcastMask : groupMask), "groupMask": names(groupMask),
+            "mask": names(mask), "groupMask": names(groupMask),
             "inviteRestricted": .bool(false), "title": .string("Lab News"), "guardBot": .bool(false),
             "admin": .record(["id": .string("77"), "title": .string("Alex"), "bot": .bool(bot), "guardBot": .bool(guardBot), "deleted": .bool(false), "me": .bool(me)]),
         ])
@@ -316,7 +316,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.handle("primary")
         XCTAssertEqual(calls.actions, ["addMember memberAdded"])
         runtime.handle("memberAdded", [.string("")])
-        XCTAssertEqual(set(calls.updates.last?[1]), Set(groupMask).subtracting(["addAdmins"]))
+        XCTAssertEqual(set(calls.updates.last?[1]), Set(groupMask).subtracting(["addAdmins", "anonymous"]))
         runtime.handle("memberAdded", [.string("failed")])
         XCTAssertEqual(calls.done, 1)
 
@@ -342,7 +342,8 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.handle("saved", [.string("failed")])
         try tap(runtime, "anonymous")
         runtime.handle("primary")
-        XCTAssertEqual(calls.actions.last, "addGroupAdmin saved")
+        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
+        XCTAssertEqual(set(calls.updates.last?[1]), Set(groupMask).subtracting(["addAdmins"]))
         runtime.handle("saved", [.string("failed")])
         try tap(runtime, "banUsers")
         runtime.handle("primary")
