@@ -128,7 +128,7 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 
 - Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
 - For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
-- For the portable parser suites on Linux run `tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits.
+- For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits.
 - For markup alone check live day and night shots and skip test runs.
 
 ## Check a change before committing

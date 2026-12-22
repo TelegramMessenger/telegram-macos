@@ -1,0 +1,48 @@
+name: Isolated parsers on Windows
+
+# Runs untrusted pull request code: hosted runner, no secrets, read-only token,
+# no persisted credentials. The covered suites are listed in tools/test-linux-parsers.
+on:
+  pull_request:
+    branches: [loom]
+    paths:
+      - 'packages/*XPC/**'
+      - 'packages/Loom'
+      - 'submodules/*'
+      - 'tools/test-linux-parsers'
+      - '.github/workflows/isolated-parsers-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-parsers-windows-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main, 2026-10-29
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Parser sources
+        run: |
+          mapfile -t modules < <(python tools/test-linux-parsers --submodules | tr -d '\r')
+          for try in 1 2 3 4; do
+            git submodule update --init --depth 1 -- "${modules[@]}" && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
+      - name: Build and test
+        run: python tools/test-linux-parsers
