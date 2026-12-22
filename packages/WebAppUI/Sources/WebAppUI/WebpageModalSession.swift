@@ -1343,7 +1343,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         }
         self.biometryState = biometryState
         if let uuid = FastSettings.defaultUUID()?.uuidString {
-            sendEvent(name: "biometry_info_received", data: "{available: \"\(available)\", type:\"\(type)\", access_requested:\(biometryState.accessRequested), access_granted:\(biometryState.accessGranted), token_saved:\(tokenSaved), device_id:\"\(uuid)\"}")
+            sendEvent(name: "biometry_info_received", data: "{available: \(available), type:\"\(type)\", access_requested:\(biometryState.accessRequested), access_granted:\(biometryState.accessGranted), token_saved:\(tokenSaved), device_id:\"\(uuid)\"}")
         }
     }
 
