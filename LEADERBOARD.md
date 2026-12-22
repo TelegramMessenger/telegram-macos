@@ -69,7 +69,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
 | 33 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 34 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 35 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 47 | Newcomer | 9 | 0 | 13 |
+| 35 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 50 | Contributor | 10 | 0 | 13 |
 | 36 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 37 | [@Zhelobov](https://github.com/Zhelobov) | 38 | Newcomer | 7 | 0 | 3 |
 | 38 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
