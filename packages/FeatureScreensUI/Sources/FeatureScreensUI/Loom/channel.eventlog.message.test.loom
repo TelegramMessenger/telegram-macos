@@ -8,6 +8,10 @@ test "deletion count, actor and names survive expansion" {
     expect(serviceMessage(["kind": "deleted", "actor": "Ana", "count": 3, "enabled": true, "detail": "A, B"]) == "Ana deleted 3 messages from A, B [hide all](s)")
 }
 
+test "an added member names who added whom" {
+    expect(serviceMessage(["kind": "invited", "actor": "Ana", "detail": "Max"]) == "Ana invited Max")
+}
+
 test "join approvals keep both arguments in order" {
     expect(serviceMessage(["kind": "approved", "actor": "Ana", "detail": "link", "extra": "Max"]) == "Ana joined via invite link link, approved by Max")
 }

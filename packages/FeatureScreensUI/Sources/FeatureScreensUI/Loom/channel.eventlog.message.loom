@@ -30,6 +30,7 @@ func serviceMessage(e) {
         : e.kind == "signatures" ? (e.enabled ? l10n("Channel.EventLog.Service.EnableSignatures", actor) : l10n("Channel.EventLog.Service.DisableSignatures", actor))
         : e.kind == "leave" ? (e.group ? l10n("Group.EventLog.Service.UpdateLeft", actor) : l10n("Channel.EventLog.Service.UpdateLeft", actor))
         : e.kind == "join" ? (e.group ? l10n("Group.EventLog.Service.UpdateJoin", actor) : l10n("Channel.EventLog.Service.UpdateJoin", actor))
+        : e.kind == "invited" ? (l10n("Chat.Service.Group.AddedMembers1", actor, detail))
         : e.kind == "slowMode" ? (detail != "" ? l10n("Channel.EventLog.Service.SetSlowMode1", actor, detail) : l10n("Channel.EventLog.Service.DisabledSlowMode", actor))
         : e.kind == "startCall" ? (l10n("Channel.AdminLog.StartedVoiceChat", actor))
         : e.kind == "endCall" ? (l10n("Channel.AdminLog.EndedVoiceChat", actor))
