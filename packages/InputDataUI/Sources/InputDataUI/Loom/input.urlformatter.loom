@@ -41,6 +41,14 @@ on appear() {
 
 on clipboard(value) { if url == "" { url = value ?? "" } }
 
+on fieldKey(name, id, send) {
+    if name == "tab" {
+        ui.focus(id == "text" ? "url" : "text", true)
+    } else {
+        ui.pass()
+    }
+}
+
 on submit(id) { emit("primary") }
 
 on primary() {
