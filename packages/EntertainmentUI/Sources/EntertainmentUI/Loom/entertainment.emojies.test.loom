@@ -462,6 +462,19 @@ test "selection fixtures 6" {
     expect(animatedSelection(["id": "0_300", "placeholder": false, "stickerText": "مرحبا"], false, [["key": "مرحبا", "kind": "builtin", "order": 3, "type": "normal"]]) == ["order": 3, "selected": "normal"])
 }
 
+test "installing a pack updates its tab and emoji rows in the same change" {
+    set(data: ["mode": "emoji", "packTabs": [["id": "42", "isInstalled": true]], "sections": [
+        ["id": "pack_42", "kind": "animatedBlock", "packId": "42", "isInstalled": true, "items": [["id": "0_12", "customText": "🐱"]]]
+    ]])
+    expect(element("a.pack_42.0_12").exists && !element("a.pack_43.0_13").exists)
+    set(data: ["mode": "emoji", "packTabs": data.packTabs + [["id": "43", "isInstalled": true]], "sections": data.sections + [
+        ["id": "pack_43", "kind": "animatedBlock", "packId": "43", "isInstalled": true, "items": [["id": "0_13", "customText": "🐶"]]]
+    ]])
+    expect(element("pack_43").exists && element("a.pack_42.0_12").exists && element("a.pack_43.0_13").exists)
+    tap("a.pack_43.0_13")
+    expectCall("app.insertCustomEmoji", args: ["0_13", "43", nil, "a.pack_43.0_13"])
+}
+
 test "compact pack skeletons keep stable ids and do not send placeholders" {
     set(width: 350, data: ["ready": true, "mode": "emoji", "userIsPremium": true, "sections": [
         ["id": "pack_42", "packId": "42", "title": "", "kind": "animatedBlock", "isInstalled": true, "totalCount": 4, "materialized": 4,
