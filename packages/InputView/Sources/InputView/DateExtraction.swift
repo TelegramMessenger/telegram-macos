@@ -118,8 +118,8 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
                 || u.hasPrefix("мес") || u.hasPrefix("месяц")
                 || u.hasPrefix("monat") || u.hasPrefix("monate")
                 || u.hasPrefix("mois")
-                || u == "mes" || u.hasPrefix("meses")
-                || u == "oy" || u.hasPrefix("oyl")
+                || u == "mes" || u.hasPrefix("mese") || u.hasPrefix("mesi")
+                || u == "oy" || u.hasPrefix("oyl") || u == "oyda" || u == "oydan" || u == "oyga"
             {
                 return .months
             }
