@@ -24,8 +24,10 @@ func tileAt(tiles, point, count, excluding) {
     return index < 0 ? nil : index
 }
 
-func centeredFrames(tiles, width, albumWidth) = map(tiles, tile => [
-    "x": tile.x + (width - albumWidth) / 2, "y": tile.y + 6, "w": tile.w, "h": tile.h
+func albumInset(layout) = ["x": (layout.width - layout.albumWidth) / 2, "y": 6]
+
+func centeredFrames(tiles, inset) = map(tiles, tile => [
+    "x": tile.x + inset.x, "y": tile.y + inset.y, "w": tile.w, "h": tile.h
 ])
 
 func fittedDragFrame(rect, point, previous) {
@@ -38,7 +40,10 @@ func fittedDragFrame(rect, point, previous) {
     return ["x": x, "y": y, "w": width, "h": height]
 }
 
-func dropPoint(point, width, height) = ["x": min(max(0, point.x), width - 10), "y": min(max(0, point.y), height - 10)]
+func dropPoint(point, layout) {
+    let inset = albumInset(layout)
+    return ["x": clamp(point.x, inset.x, layout.width - inset.x - 10), "y": clamp(point.y, inset.y, layout.height - 10)]
+}
 
 func keyboardTarget(tiles, index, step, count) {
     let candidate = index + step
@@ -66,7 +71,7 @@ on configure(layout) {
         dragFrame = nil
     }
     geometry = layout
-    frames = centeredFrames(layout.tiles, layout.width, layout.albumWidth)
+    frames = centeredFrames(layout.tiles, albumInset(layout))
 }
 
 on pick(point, count) {
@@ -93,7 +98,7 @@ on moveDrag(point, frame) {
 }
 
 on endDrag(point) {
-    target = dragIndex == nil ? nil : tileAt(geometry.tiles, dropPoint(point, geometry.width, geometry.height), len(geometry.tiles), dragIndex)
+    target = dragIndex == nil ? nil : tileAt(frames, dropPoint(point, geometry), len(frames), dragIndex)
     dragIndex = nil
     previousPoint = nil
     dragFrame = nil
