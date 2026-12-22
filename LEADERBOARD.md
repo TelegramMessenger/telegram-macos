@@ -61,8 +61,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 25 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
 | 26 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 170 | Regular | 7 | 1 | 30 |
-| 27 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 28 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 166 | Regular | 8 | 1 | – |
+| 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 169 | Regular | 9 | 1 | – |
+| 28 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 29 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 30 | [@akamevsworld](https://github.com/akamevsworld) | 152 | Regular | 10 | 0 | 20 |
 | 31 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
