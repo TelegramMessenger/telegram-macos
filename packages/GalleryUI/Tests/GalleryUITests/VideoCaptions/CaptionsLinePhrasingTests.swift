@@ -28,6 +28,15 @@ final class CaptionsLinePhrasingTests: XCTestCase {
         XCTAssertEqual(self.phrases("say \"one two three.\" four five six", maxWidth: 1000.0), ["say \"one two three.\"", "four five six"])
     }
 
+    func testSentenceBreakInsideClosingBrackets() {
+        for ending in ["「またね。」", "『またね！』", "（またね？）", "「『またね。』」"] {
+            let first = "彼は 言った " + ending
+            XCTAssertEqual(phrases(first + " 私は 手を 振った。", maxWidth: 1000), [first, "私は 手を 振った。"])
+        }
+        let continuous = "彼は 私に 「またね」 と 言って 手を 振った。"
+        XCTAssertEqual(phrases(continuous, maxWidth: 1000), [continuous])
+    }
+
     func testAShortPhraseJoinsItsNeighbour() {
         XCTAssertEqual(self.phrases("Yes. I think so too.", maxWidth: 1000.0), ["Yes. I think so too."])
 
