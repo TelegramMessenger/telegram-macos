@@ -6,6 +6,7 @@ import XCTest
 final class LinuxAccessibilityTests: XCTestCase {
     private final class Source: LinuxAccessibilitySource {
         var state: LinuxAccessibilityState
+        var beforeObserving: (() -> Void)?
         private var handlers: [() -> Void] = []
         var announcements: [String] = []
         var cancelled = 0
@@ -19,6 +20,7 @@ final class LinuxAccessibilityTests: XCTestCase {
         }
 
         func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            beforeObserving?()
             handlers.append(handler)
             return PlatformBlockObservation { [weak self] in
                 self?.cancelled += 1
@@ -32,6 +34,18 @@ final class LinuxAccessibilityTests: XCTestCase {
         func emitChange() {
             handlers.forEach { $0() }
         }
+    }
+
+    func testReadsChangesMadeWhileInstallingSourceObserver() {
+        let source = Source()
+        source.beforeObserving = { [weak source] in
+            source?.state = LinuxAccessibilityState(reduceMotion: true, screenReaderEnabled: true)
+        }
+        let accessibility = LinuxAccessibility(source: source)
+        XCTAssertTrue(accessibility.reduceMotion)
+        XCTAssertTrue(accessibility.voiceOverEnabled)
+        accessibility.announce("Ready")
+        XCTAssertEqual(source.announcements, ["Ready"])
     }
 
     func testNotifiesDisplayAndAssistiveChannelsIndependently() {
