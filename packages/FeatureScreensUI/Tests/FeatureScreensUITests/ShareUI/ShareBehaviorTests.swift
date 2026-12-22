@@ -3,6 +3,7 @@ import BuildConfig
 import ChatModeTypes
 import ColorPalette
 import InAppSettings
+import InputView
 import LoomAppKit; import FoundationUtils; import Colors
 import Postbox
 import SwiftSignalKit
@@ -39,6 +40,20 @@ final class ShareBehaviorTests: XCTestCase {
         XCTAssertTrue(ShareAITargets.tabs([ShareAITargets.folder], hasTargets: false).isEmpty && ShareAITargets.tabs([], hasTargets: true) == [.allChats, ShareAITargets.folder] && ShareAITargets.tabs([.allChats, ShareAITargets.folder], hasTargets: true) == [.allChats, ShareAITargets.folder])
         XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "   ").map(\.id), [3, 1, 2])
         XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "ALPHA").map(\.id), [3, 2])
+    }
+
+    func testLinkCommentKeepsItsFormatting() {
+        let comment = ChatTextInputState(inputText: "👍 see this", selectionRange: 0 ..< 0, attributes: [.animated(0 ..< 2, "👍", 77, nil, nil), .bold(3 ..< 6), .uid(7 ..< 11, 10)])
+        let text = shareLinkText("https://t.me/a", comment: comment)
+        XCTAssertEqual(text.inputText, "https://t.me/a\n👍 see this")
+        XCTAssertEqual(text.messageTextEntities(), [
+            MessageTextEntity(range: 18 ..< 21, type: .Bold),
+            MessageTextEntity(range: 22 ..< 26, type: .TextMention(peerId: testPeerId(Namespaces.Peer.CloudUser, 10))),
+            MessageTextEntity(range: 15 ..< 17, type: .CustomEmoji(stickerPack: nil, fileId: 77)),
+        ])
+        for empty in [nil, ChatTextInputState()] {
+            XCTAssertEqual(shareLinkText("https://t.me/a", comment: empty).inputText, "https://t.me/a")
+        }
     }
 
     func testPeerFilteringShareObjects() {

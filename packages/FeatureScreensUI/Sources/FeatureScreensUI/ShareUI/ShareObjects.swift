@@ -52,6 +52,11 @@ private func shareDeliverBatch(context: any AccountContextProtocol, origin baseO
     }
 }
 
+func shareLinkText(_ link: String, comment: ChatTextInputState?) -> ChatTextInputState {
+    let comment = comment ?? ChatTextInputState(), offset = link.utf16.count + 1
+    return ChatTextInputState(inputText: comment.inputText.isEmpty ? link : "\(link)\n\(comment.inputText)", selectionRange: 0 ..< 0, attributes: comment.attributes.map { $0.updateRange($0.range.lowerBound + offset ..< $0.range.upperBound + offset) })
+}
+
 private func enqueueShareComment(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?, comment: ChatTextInputState?, baseAttributes: [MessageAttribute] = [], sendAs: PeerId? = nil, replyTo: EngineMessageReplySubject? = nil) -> Signal<[MessageId?], NoError>? {
     guard let comment, !comment.inputText.isEmpty else { return nil }
     let parsingUrlType: [MessageTextEntityType] = peerId.namespace != Namespaces.Peer.SecretChat ? [.Hashtag] : [.Url, .Hashtag]
@@ -172,16 +177,13 @@ public class ShareLinkObject: ShareObject, ShareDeliveryProviding {
         performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
     }
     func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
-        let context = self.context, threadIds = self.threadIds
-        let text = comment.flatMap { $0.inputText.isEmpty ? nil : "\(link)\n\($0.inputText)" } ?? link
+        let context = self.context, threadIds = self.threadIds, text = shareLinkText(link, comment: comment)
         return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
             let attributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            let enqueued = context.engine.storedPeer(peerId) |> mapToSignal { peer in
-                let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)
-                return enqueueMessages(account: context.account, peerId: peerId, messages: [makeEnqueueMessage(text: text, attributes: attributes, threadId: resolvedThreadId, replyTo: replyId)])
-            }
-            return shareEnqueuePart(enqueued) |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) }
+            return shareEnqueuePart(context.engine.storedPeer(peerId) |> mapToSignal { peer in
+                enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: text, baseAttributes: attributes, replyTo: makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)) ?? .single([nil])
+            }) |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) }
         }
     }
 }
@@ -208,9 +210,7 @@ public class ShareContactObject: ShareObject, ShareDeliveryProviding {
             let attributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
             return context.engine.storedPeer(peerId) |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)
-                let commentResult: Signal<ShareDeliveryPart?, NoError> = (comment?.inputText.isEmpty == false)
-                    ? shareEnqueuePart(enqueueMessages(account: context.account, peerId: peerId, messages: [makeEnqueueMessage(text: comment!.inputText, attributes: attributes, threadId: resolvedThreadId, replyTo: replyId)])) |> map(Optional.some)
-                    : .single(nil)
+                let commentResult: Signal<ShareDeliveryPart?, NoError> = enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: attributes, replyTo: replyId).map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(nil)
                 let contactResult = shareEnqueuePart(enqueueMessages(account: context.account, peerId: peerId, messages: [makeEnqueueMessage(text: "", attributes: attributes, media: media, threadId: resolvedThreadId, replyTo: replyId)]))
                 return combineLatest(commentResult, contactResult) |> take(1) |> map { ShareRecipientDelivery(peerId: peerId, comment: $0, content: $1) }
             }
