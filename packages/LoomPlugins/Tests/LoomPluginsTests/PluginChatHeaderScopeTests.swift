@@ -1,4 +1,5 @@
 import Foundation
+import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
@@ -22,6 +23,20 @@ final class PluginChatHeaderScopeTests: PluginArchiveTestCase {
 
     private func shown(_ runtime: LoomPluginRuntime, _ peer: LoomPluginPeer, _ kind: LoomPluginChatKind?) -> [String] {
         runtime.chatHeaderContributions(peer, kind: kind).map(\.entryID)
+    }
+
+    func testHeaderLeavesTheGlassBackgroundVisible() throws {
+        let package = try LoomPluginPackage(files: files(entries: [header("plain")]))
+        let root = try pluginTestDirectory(prefix: "loom-plugin-header-")
+        let registry = try LoomPluginRegistry(pluginTestRoot: root)
+        try registry.install(registry.prepare(package), consent: [])
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let window = pluginTestWindow(.zero)
+        defer { window.close() }
+        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"),
+                                            theme: { .dark }, dock: { _, _ in false })
+        let view = try XCTUnwrap(interface.header(for: user, kind: .users) as? LoomView)
+        XCTAssertEqual(view.backgroundToken, "clear")
     }
 
     func testTheManifestAcceptsKindsAndChatIdsOnlyOnChatHeaderEntries() throws {
