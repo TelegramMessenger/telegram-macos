@@ -8,8 +8,8 @@ let package = Package(
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
     targets: [
         .target(name: "MediaDecodeValidation"),
-        .target(name: "MediaDecodeXPC", exclude: [
-            "MediaDecodeAudioBatch.swift", "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation"], exclude: [
+            "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
             "MediaDecodeImages.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
             "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift", "MediaDecodeTiming.swift"
         ]),

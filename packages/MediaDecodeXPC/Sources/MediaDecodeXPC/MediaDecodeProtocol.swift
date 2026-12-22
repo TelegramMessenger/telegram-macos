@@ -276,6 +276,40 @@ public struct MediaDecodeAudioFrame {
     }
 }
 
+public struct MediaDecodeAudioRecord {
+    public let data: Data
+    public let pts: CMTime
+    public let sampleCount: Int
+
+    public init(data: Data, pts: CMTime, sampleCount: Int) {
+        self.data = data; self.pts = pts; self.sampleCount = sampleCount
+    }
+}
+
+extension MediaDecodeAudioBatch {
+    public static func encode(_ records: [MediaDecodeAudioRecord], channels: Int) -> Data? {
+        let packets = records.lazy.map { record in
+            Packet(data: record.data, sampleCount: record.sampleCount, ptsValue: record.pts.value,
+                   ptsTimescale: record.pts.isNumeric ? record.pts.timescale : 0)
+        }
+        return encodePackets(packets, channels: channels)
+    }
+
+    public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
+        decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
+            MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,
+                                  pts: CMTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
+                                  duration: CMTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
+        }
+    }
+}
+
+extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == CMTime {
+    convenience init() {
+        self.init(position: .zero) { CMTimeAdd($0.pts, $0.duration) }
+    }
+}
+
 public enum MediaDecodeOutput {
     case video(MediaDecodeVideoFrame)
     case audio(MediaDecodeAudioFrame)
