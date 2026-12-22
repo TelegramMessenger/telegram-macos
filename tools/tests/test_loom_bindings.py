@@ -120,6 +120,43 @@ class LoomBindingsTests(unittest.TestCase):
                 self.assertEqual(text, prefix + "lib.bind.demo.open { id, _ in open(id) }")
                 self.assertEqual(types[("demo.open", "action")], ["string"])
 
+    def test_codemod_preserves_literal_arguments_and_converts_interpolations(self):
+        catalog = {("store.remove", "action"): ("store", {"parameters": ["key"], "parameterTypes": ["string"]})}
+        body = (
+            '    /* args[0].text /* nested */ */\n'
+            r'    record("args[0].text, \"quoted\", \\(args[0].text)", args[0].text)' '\n'
+            r'    record(#"args[0].text " } " \#(args[0].text)"#, args[0].text)' '\n'
+            '    record("""\nargs[0].text\n""", args[0].text) // args[0].text\n'
+        )
+        source = 'lib.implementAction("store.remove") { args, _ in\n' + body + '}\n'
+        expected = body.replace(', args[0].text)', ', key)').replace(r'\#(args[0].text)', r'\#(key)')
+        types = {}
+        self.assertEqual(codemod.convert(source, catalog, types), ('lib.bind.store.remove { key, _ in\n' + expected + '}\n', 1))
+        self.assertEqual(types[("store.remove", "action")], ["string"])
+
+    def test_codemod_preserves_literal_callback_names(self):
+        catalog = {("demo.state", "source"): ("demo", {"kind": "source"})}
+        source = r'lib.implementSource("demo.state") { _, call, update in update(.string("call update: \(call.id)")); return {} }'
+        expected = r'lib.bind.demo.state { emit in emit(.string("call update: \(emit.call.id)")); return {} }'
+        self.assertEqual(codemod.convert(source, catalog, {}), (expected, 1))
+
+    def test_codemod_only_rewrites_standalone_argument_references(self):
+        catalog = {("store.remove", "action"): ("store", {"parameters": ["key"], "parameterTypes": ["string"]})}
+        body = 'record(backup_args[0].text, object.args[0].text, backup_args.first?.text ?? "", parseInt64(args[0].text))'
+        source = 'lib.implementAction("store.remove") { args, _ in ' + body + ' }'
+        expected = 'lib.bind.store.remove { key, _ in ' + body.replace("parseInt64(args[0].text)", "parseInt64(key)") + ' }'
+        self.assertEqual(codemod.convert(source, catalog, {}), (expected, 1))
+        unsupported = source.replace("parseInt64(args[0].text)", "args[0].textual")
+        self.assertEqual(codemod.convert(unsupported, catalog, {}), (unsupported, 0))
+
+    def test_codemod_leaves_ambiguous_slashes_for_manual_migration(self):
+        catalog = {("store.remove", "action"): ("store", {"parameters": ["key"], "parameterTypes": ["string"]})}
+        prefix = 'lib.implementAction("store.remove") { args, _ in '
+        uncertain = prefix + 'let re = /args[0].text/; print("args", re, args[0].text) }\n'
+        arithmetic = prefix + 'record(12 / 6, args[0].text) }\n'
+        self.assertEqual(codemod.convert(uncertain + arithmetic, catalog, {}),
+                         (uncertain + 'lib.bind.store.remove { key, _ in record(12 / 6, key) }\n', 1))
+
     def test_follow(self):
         source = (
             'libraries.bind.demo.state { emit in\n'
@@ -130,6 +167,13 @@ class LoomBindingsTests(unittest.TestCase):
             '}\n'
         )
         self.assertIn("return emit.observe(signal) { value in .int(value) }", codemod.follow(source))
+        example = 'let documentation = """\n' + source + '"""\n'
+        self.assertEqual(codemod.follow(example), example)
+        literal = '"""\n               first line\n               second line\n               """'
+        multiline = source.replace(".int(value)", ".string(" + literal + ")")
+        converted = codemod.follow(multiline)
+        self.assertIn("return emit.follow(signal) { value in", converted)
+        self.assertIn("emit(.string(" + literal + "))", converted)
 
 
 if __name__ == "__main__":
