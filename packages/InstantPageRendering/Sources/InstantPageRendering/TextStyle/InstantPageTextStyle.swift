@@ -57,6 +57,11 @@ struct InstantPageFontTraits: Equatable {
     var italic = false
 }
 
+public struct InstantPageTextAnchorItem {
+    public let name: String
+    public let empty: Bool
+}
+
 struct InstantPageResolvedTextStyle<Color> {
     var font = InstantPageFontTraits()
     var baseline: CGFloat?
