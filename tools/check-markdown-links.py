@@ -8,6 +8,7 @@ from urllib.parse import unquote
 
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
@@ -49,6 +50,64 @@ def strip_inline_code(line: str) -> str:
     return "".join(out)
 
 
+def leading_indent(line: str) -> int:
+    width = 0
+    for ch in line:
+        if ch == " ":
+            width += 1
+        elif ch == "\t":
+            width += 4 - (width % 4)
+        else:
+            break
+    return width
+
+
+def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
+    fence_char = ""
+    fence_len = 0
+    indented_code = False
+    list_open = False
+    previous_blank = True
+    for lineno, line in enumerate(lines, start=1):
+        if fence_char:
+            match = FENCE_RE.match(line)
+            if match:
+                marker = match.group(1)
+                if marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                    fence_char = ""
+                    fence_len = 0
+            previous_blank = False
+            continue
+
+        blank = line.strip() == ""
+        if indented_code:
+            if blank or leading_indent(line) >= 4:
+                previous_blank = blank
+                continue
+            indented_code = False
+
+        match = FENCE_RE.match(line)
+        if match:
+            marker = match.group(1)
+            fence_char = marker[0]
+            fence_len = len(marker)
+            previous_blank = False
+            continue
+
+        if not list_open and previous_blank and not blank and leading_indent(line) >= 4:
+            indented_code = True
+            previous_blank = False
+            continue
+
+        if LIST_RE.match(line):
+            list_open = True
+        elif not blank and leading_indent(line) < 4:
+            list_open = False
+
+        previous_blank = blank
+        yield lineno, line
+
+
 def github_slug(heading: str) -> str:
     pieces = []
     start = 0
@@ -77,25 +136,11 @@ def extract_anchors(path: Path) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    fence_char = ""
-    fence_len = 0
     prev_line = ""
-    for line in lines:
-        m = FENCE_RE.match(line)
-        if m:
-            marker = m.group(1)
-            if not fence_char:
-                fence_char = marker[0]
-                fence_len = len(marker)
-                prev_line = ""
-                continue
-            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
-                fence_char = ""
-                fence_len = 0
-                prev_line = ""
-                continue
-        if fence_char:
-            continue
+    prev_lineno = 0
+    for lineno, line in iter_markdown_lines(lines):
+        if lineno != prev_lineno + 1:
+            prev_line = ""
 
         for id_match in HTML_ID_RE.finditer(strip_inline_code(line)):
             anchor = id_match.group(1) or id_match.group(2)
@@ -121,6 +166,7 @@ def extract_anchors(path: Path) -> set[str]:
                 anchors.add(slug)
 
         prev_line = line
+        prev_lineno = lineno
     return anchors
 
 
@@ -185,23 +231,7 @@ def extract_inline_links(line: str) -> list[str]:
 def iter_links(path: Path) -> list[tuple[int, str]]:
     results: list[tuple[int, str]] = []
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    fence_char = ""
-    fence_len = 0
-    for lineno, line in enumerate(lines, start=1):
-        m = FENCE_RE.match(line)
-        if m:
-            marker = m.group(1)
-            if not fence_char:
-                fence_char = marker[0]
-                fence_len = len(marker)
-                continue
-            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
-                fence_char = ""
-                fence_len = 0
-                continue
-        if fence_char:
-            continue
-
+    for lineno, line in iter_markdown_lines(lines):
         rm = REF_DEF_RE.match(line)
         if rm:
             results.append((lineno, rm.group(1) or rm.group(2)))
