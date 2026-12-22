@@ -167,7 +167,11 @@ public final class NotificationListener {
             }
         }
         func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
-            return sender(of: message)?.id != accountPeerId || message.wasScheduled
+            return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
+        }
+        func isScheduledDelivery(_ message: Message) -> Bool {
+            guard case .messages = self else { return false }
+            return message.wasScheduled
         }
         func key(for message: Message) -> String {
             switch self {
@@ -241,7 +245,7 @@ public final class NotificationListener {
                         for message in source.messages {
                             var peer = source.sender(of: message)
                             if let mainPeer = coreMessageMainPeer(message) {
-                                if mainPeer is TelegramChannel || mainPeer is TelegramGroup || message.wasScheduled { peer = mainPeer }
+                                if mainPeer is TelegramChannel || mainPeer is TelegramGroup || source.isScheduledDelivery(message) { peer = mainPeer }
                             }
                             if message.id.peerId == repliesPeerId { peer = message.chatPeer(account.peerId) }
                             if let peer {
@@ -298,7 +302,7 @@ public final class NotificationListener {
                         if presentation.muted { if message.consumableMention == nil { continue } }
                         if let thread = source.threadData, thread.notificationSettings.isMuted { if message.consumableMention == nil { continue } }
                         if source.shouldNotify(message, accountPeerId: account.peerId) {
-                            if !self.shouldPresent(accountId: account.id, wasScheduled: message.wasScheduled) {
+                            if !self.shouldPresent(accountId: account.id, wasScheduled: source.isScheduledDelivery(message)) {
                                 alreadyNotified.record(key)
                                 continue
                             }
@@ -314,7 +318,7 @@ public final class NotificationListener {
                                     }
                                 } else if peer.isChannel { hasReplyButton = false }
                             }
-                            if message.wasScheduled || screenIsLocked { hasReplyButton = false }
+                            if source.isScheduledDelivery(message) || screenIsLocked { hasReplyButton = false }
 
                             if screenIsLocked { title = appName }
                             let kind: NotificationPresentation.Preview
@@ -324,7 +328,7 @@ public final class NotificationListener {
                                 kind = .reaction
                             case .messages: kind = .message(secret: message.peers[message.id.peerId] is TelegramSecretChat)
                             }
-                            if message.wasScheduled { if message.id.peerId == account.peerId { title = L.notification.reminder } else { title = "📆 \(title)" } }
+                            if source.isScheduledDelivery(message) { if message.id.peerId == account.peerId { title = L.notification.reminder } else { title = "📆 \(title)" } }
                             if case .reaction = kind { title = presentation.reactionTitle(title, screenLocked: screenIsLocked) }
                             let (text, subText) = presentation.preview(kind, displayPreviews: inAppSettings.displayPreviews, screenLocked: screenIsLocked) {
                                 var text: String, subText: String?
@@ -347,7 +351,7 @@ public final class NotificationListener {
                                     let preview = chatListPreviewText(account: account, for: message, applyUserName: true, notifications: true).text
                                     (text, subText) = splitMessageNotificationText(preview)
                                 }
-                                if message.wasScheduled { subText = nil }
+                                if source.isScheduledDelivery(message) { subText = nil }
                                 if message.id.peerId == repliesPeerId { subText = message.chatPeer(account.peerId)?.displayTitle }
                                 if let threadData = source.threadData, let txt = subText { subText = "\(txt) → \(threadData.info.title)" }
                                 return (text, subText)
@@ -378,11 +382,11 @@ public final class NotificationListener {
                             notification.subtitle = subText
                             notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked)
                             notification.categoryIdentifier = hasReplyButton ? "reply" : nil
-                            notification.hasActionButton = !message.wasScheduled
+                            notification.hasActionButton = !source.isScheduledDelivery(message)
                             notification.dismissButtonTitle = L.notification.markAsRead
                             var dict: [String : Any] = [:]
 
-                            if message.wasScheduled { dict["wasScheduled"] = true }
+                            if source.isScheduledDelivery(message) { dict["wasScheduled"] = true }
                             if let sourceReference = message.sourceReference, message.id.peerId == repliesPeerId {
                                 setNotificationMessageId(sourceReference.messageId, for: "source", in: &dict)
                             }
