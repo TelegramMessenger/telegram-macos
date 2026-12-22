@@ -123,7 +123,9 @@ func sessionCanMakePaid() = canMakePaidState(session.isChannel, session.paidMedi
 func sessionCanUseSendMenu() = canUseSendMenuState(session.hasPeer, session.slowModeLocked, session.isNormalState)
 func sessionCanSendSilent() = canSendSilentState(session.hasPeer, session.isSelfChat)
 func sessionHasMessageEffectsPanel() = hasMessageEffectsPanelState(session.isUserPeer, session.isSelfChat)
-func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, session.totalCount)
+func sessionSendsSeparateComment() = !sessionCanHaveCaption() && !session.isCollage && session.mediaCount > 0 && session.captionLength > 0
+func sessionMessageCount() = session.mediaCount + (sessionSendsSeparateComment() ? 1 : 0)
+func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, sessionMessageCount())
 func sessionCaptionLimit() = limits != nil ? limits.current.captionLength : 1024
 func paymentConfirmationText(messages, stars) {
     let amount = l10n("Star.List.Item.Count_other", stars)
