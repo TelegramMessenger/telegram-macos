@@ -1,12 +1,11 @@
 import ImageDecodeXPC
 import Foundation
-import CoreGraphics
 import LoomCore
 import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
 
-func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> CGImage? {
+func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
     qrStudioInkImage("qr.gift", state: ["inner": .string(qrStudioHex(inner)), "outer": .string(qrStudioHex(outer))])
 }
 
@@ -49,8 +48,8 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private var symbolNodes: [Int64: QrStudioGiftSymbolNode] = [:]
     private var reusableSymbolNodes: [QrStudioGiftSymbolNode] = []
     private var symbolPlaceholder: ImageDecodeTask?
-    private var symbolImage: CGImage?
-    private var shineImage: CGImage?
+    private var symbolImage: LoomPixelImage?
+    private var shineImage: LoomPixelImage?
     private let symbolDisposable = MetaDisposable()
 
     private var size = CGSize.zero
@@ -127,7 +126,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
 
     deinit { self.symbolDisposable.dispose() }
 
-    private func applySymbolTemplate(_ template: CGImage, animated: Bool) {
+    private func applySymbolTemplate(_ template: LoomPixelImage, animated: Bool) {
         self.symbolImage = qrStudioTinted(template, color: self.gift.patternColor.platformColor)
         self.shineImage = qrStudioTinted(template, color: self.gift.text.platformColor)
         for node in self.symbolNodes.values {
