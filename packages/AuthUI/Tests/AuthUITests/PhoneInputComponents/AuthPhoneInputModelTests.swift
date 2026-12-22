@@ -41,7 +41,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         return model
     }
 
-    // MARK: - Formatting
 
     func testFormatsAsYouTypeAndKeepsTheCaretAfterTheSameDigit() {
         let cases: [(String, Int, String, Int?)] = [
@@ -79,7 +78,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Backspace
 
     func testBackspaceRemovesOnlyATrailingSeparator() {
         let model = model(selecting: us)
@@ -173,7 +171,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertEqual(model.number, "555 010 0")
     }
 
-    // MARK: - Return and Tab
 
     func testReturnAndTabBecomePortableFocusAndSubmitRequests() {
         let model = model(selecting: us)
@@ -235,7 +232,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
             )
         )
 
-        // Repeated Return must not submit the same value again.
         XCTAssertEqual(
             model.handle(.submit(.number), locked: false),
             AuthPhoneInputChange(
@@ -273,7 +269,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Ambiguous country codes
 
     func testASharedCodeStaysInTheCodeFieldUntilTheNumberPicksTheCountry() {
         let ca = Country(
@@ -348,7 +343,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         )
     }
 
-    // MARK: - International numbers
 
     func testLongCodeSplitsAPastedInternationalNumber() {
         let model = model()
@@ -445,7 +439,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         }
     }
 
-    // MARK: - External updates
 
     func testAnEntryIsReplacedByOneExternalNumberAndDoesNotOverwriteLaterEdits() {
         let model = model()
@@ -483,7 +476,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertEqual(model.code, "+4")
     }
 
-    // MARK: - Country selection
 
     func testPickingACountryFillsItsCode() {
         let model = model()
@@ -528,7 +520,6 @@ final class AuthPhoneInputModelTests: XCTestCase {
         )
     }
 
-    // MARK: - AuthPhoneFields integration
 
     func testSelectingACountryRefreshesTheStateAndNotifies() {
         let fields = AuthPhoneFields()
