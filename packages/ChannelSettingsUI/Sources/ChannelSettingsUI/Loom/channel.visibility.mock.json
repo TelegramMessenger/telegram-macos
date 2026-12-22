@@ -65,6 +65,7 @@
     "username": "loom_news"
   },
   "scenarios": {
+    "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "none": {
       "state": {
         "data": {

@@ -82,3 +82,11 @@ test "the title names a channel or a group from the host's flag" {
     handle("appear")
     expect(state("titleKey") == (typeOptions() ? "PeerInfo.GroupType" : "Telegram.ChannelVisibilityController.Group"))
 }
+
+test "a refused username activation puts the link back" {
+    scenario("toggleFails")
+    tap("username_old_loom")
+    handle("toggleUsernameConfirmed", args: [])
+    expectCall("peers.setUsernameActive", count: 1)
+    expect(count(where(items, "active", true)) == 2)
+}
