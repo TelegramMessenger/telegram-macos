@@ -199,7 +199,7 @@ if measureButtons {
     ]) {
         slot row(r) {
             if r.id == "enable" {
-                SwitchRow(title: l10n("ProxySettings.Enable"), on: active(), id: "enable", enabled: settings.serverCount > 0 || active()).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }
+                SwitchRow(title: l10n("ProxySettings.Enable"), on: active(), id: "enable", enabled: settings.serverCount > 0 || active()).onTap { if active() { proxy.disable() } else { proxy.enable() } }
             } else {
                 SwitchRow(title: l10n("ProxySettings.UseForCalls"), on: settings.calls && callsAllowed(), id: "calls", enabled: callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }
             }
