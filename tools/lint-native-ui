@@ -10,6 +10,9 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import swift_masking
 
 BASELINE = "tools/lint-native-ui.baseline.json"
 ALLOWLIST = "tools/lint-native-ui.allow.json"
@@ -54,51 +57,13 @@ SHAPE_TYPES = re.compile(r"\b(?:NSBezierPath|CGMutablePath|CGPath|CTLineDraw|CTF
 NSVIEW_ROOTS = {name for name in VIEW_ROOTS if not name.endswith("Layer")}
 SWIFT_PATHS = [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
 VIEW_DECL = re.compile(r"\b(class|typealias)\s+(\w+)\s*(?:<[^{};=]*?>\s*)?([:=])\s*(?:\w+\s*\.\s*)*(\w+)")
-SWIFT_MARK = re.compile(r'//|/\*|\*/|#*"""|#*"|\\#*.|[()]|\n')
 OWNER = re.compile(r"\b(?:class(?!\s+(?:func|var|let)\b)|extension|enum|struct|protocol|actor|func)\s+(\w+)|"
                    r"\b(?:let|var|typealias)\s+(\w+)|[{};\n]|\b\w+")
 CONSTRUCTOR = re.compile(r"\s*(?:<[^{};=]*?>\s*)?(?:\(|(?:[?!]?\s*=\s*)?\.\s*(?:self\s*\.\s*)?init\b)")
 
 
 def swift_source(text):
-    masked = list(text)
-    stack = []
-    start = 0
-    for marker in SWIFT_MARK.finditer(text):
-        token = marker.group()
-        mode = stack[-1] if stack else None
-        if mode == "/*":
-            if token == "/*":
-                stack.append(mode)
-            elif token == "*/":
-                stack.pop()
-        elif mode == "//":
-            if token == "\n":
-                stack.pop()
-        elif mode and mode != "(":
-            if mode.startswith("#") and token == r'\"':
-                token = '"'
-            if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
-                stack.pop()
-            elif token == "\\" + mode.rstrip('"') + "(":
-                stack.append("(")
-        elif token in ("//", "/*") or token.endswith('"') and not token.startswith("\\"):
-            stack.append(token)
-        elif stack and token == "(":
-            stack.append("(")
-        elif stack and token == ")":
-            stack.pop()
-        else:
-            continue
-        if mode in (None, "(") and (not stack or stack[-1] == "("):
-            continue
-        if mode in (None, "("):
-            start = marker.start()
-        if not stack or stack[-1] == "(":
-            masked[start:marker.end()] = re.sub(r"[^\n]", " ", text[start:marker.end()])
-    if stack and stack[-1] == "//":
-        masked[start:] = " " * (len(text) - start)
-    return "".join(masked).replace("`", " ")
+    return swift_masking.mask_source(text).replace("`", " ")
 
 
 def view_types(declarations):

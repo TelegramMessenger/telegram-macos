@@ -13,6 +13,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "tgdocs"))
 
+import swift_masking
+
 USAGE = """tgprecommit: the checks a change must pass before it is committed, on the files it touches.
 
   tools/tgprecommit                   the staged files (or, with nothing staged, the uncommitted changes)
@@ -190,17 +192,22 @@ def check_forbidden(change, report):
         report.add("forbidden files (.loomb, symlinks, submodule pointers)", "ok", notes)
 
 
-def comment_lines(source, suffix):
-    from l10n_source import comment_starts
-    problems = {}
-    for number, tail in comment_starts(source, loom=suffix == ".loom"):
+def comment_problem(code, suffix):
+    stripped = code.strip()
+    if not stripped:
+        return None
+    if stripped.startswith(COMMENT_MARKERS):
+        return None
+    if "//" in code:
+        position = code.index("//")
+        tail = code[position:].strip()
         if tail.startswith(COMMENT_MARKERS):
-            continue
+            return None
         if tail.startswith("//"):
-            problems[number] = "comment"
-        elif suffix == ".swift":
-            problems[number] = "block comment"
-    return problems
+            return "comment"
+    if suffix == ".swift" and "/*" in code:
+        return "block comment"
+    return None
 
 
 def check_comments(change, report):
@@ -211,10 +218,13 @@ def check_comments(change, report):
         if path.startswith(("submodules/", "third-party/", "core-xprojects/")) or "/Strings+" in path:
             continue
         suffix = ".swift" if path.endswith(".swift") else ".loom"
-        added = change.added_lines(path)
-        comments = comment_lines(change.text(path), suffix) if added else {}
-        for number, text in added:
-            kind = comments.get(number)
+        masker = None
+        previous = None
+        for number, text in change.added_lines(path):
+            if masker is None or number != previous + 1:
+                masker = swift_masking.Masker(mask_comments=False)
+            previous = number
+            kind = comment_problem(masker.feed(text), suffix)
             if kind:
                 problems.append("%s:%d: %s: %s" % (path, number, kind, text.strip()[:120]))
     if problems:

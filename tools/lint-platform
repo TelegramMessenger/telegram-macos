@@ -9,6 +9,9 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import swift_masking
 
 BASELINE = "tools/lint-platform.baseline.json"
 SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
@@ -71,48 +74,8 @@ SERVICES = (
             r"addLocalMonitorForEvents|addGlobalMonitorForEvents|removeMonitor)\b"),
 )
 SERVICE_NAMES = tuple(s.name for s in SERVICES)
-SWIFT_MARK = re.compile(r'//|/\*|\*/|#*"""|#*"|\\#*.|[()]|\n')
-
-
 def masked_source(text):
-    masked = list(text)
-    stack = []
-    start = 0
-    for marker in SWIFT_MARK.finditer(text):
-        token = marker.group()
-        mode = stack[-1] if stack else None
-        if mode == "/*":
-            if token == "/*":
-                stack.append(mode)
-            elif token == "*/":
-                stack.pop()
-        elif mode == "//":
-            if token == "\n":
-                stack.pop()
-        elif mode and mode != "(":
-            if mode.startswith("#") and token == r'\"':
-                token = '"'
-            if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
-                stack.pop()
-            elif token == "\\" + mode.rstrip('"') + "(":
-                stack.append("(")
-        elif token in ("//", "/*") or token.endswith('"') and not token.startswith("\\"):
-            stack.append(token)
-        elif stack and token == "(":
-            stack.append("(")
-        elif stack and token == ")":
-            stack.pop()
-        else:
-            continue
-        if mode in (None, "(") and (not stack or stack[-1] == "("):
-            continue
-        if mode in (None, "("):
-            start = marker.start()
-        if not stack or stack[-1] == "(":
-            masked[start:marker.end()] = re.sub(r"[^\n]", " ", text[start:marker.end()])
-    if stack and stack[-1] == "//":
-        masked[start:] = re.sub(r"[^\n]", " ", text[start:])
-    return "".join(masked)
+    return swift_masking.mask_source(text)
 
 
 def counted(path):
