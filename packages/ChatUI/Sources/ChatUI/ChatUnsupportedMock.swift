@@ -49,12 +49,12 @@ extension TelegramEngine {
     func insertChatSample(peerId: PeerId, threadId: Int64?, resolved: Bool) {
         let page = resolved ? resolvedFileSample() : unsupportedBlockInstantPage()
         let timestamp = Int32(Date().timeIntervalSince1970)
-        let messages = (0 ..< (resolved ? 1 : 2)).map { offset in
+        let messages = (0 ..< (resolved ? 1 : 2)).map { (offset: Int) -> StoreMessage in
             StoreMessage(peerId: peerId, namespace: Namespaces.Message.Local, customStableId: nil,
                          globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: timestamp + Int32(offset),
                          flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "",
-                         attributes: offset == 0 ? [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)] : [],
-                         media: offset == 0 ? [] : [TelegramMediaUnsupported()])
+                         attributes: (offset == 0 ? [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)] : []) as [MessageAttribute],
+                         media: (offset == 0 ? [] : [TelegramMediaUnsupported()]) as [Media])
         }
         _ = account.postbox.transaction { transaction -> Void in
             _ = transaction.addMessages(messages, location: .UpperHistoryBlock)

@@ -189,7 +189,7 @@ public final class AccountPrivacySession {
             "suggestions": .bool(recentPeersEnabled),
             "webSessions": .bool(webSessions > 0), "webSessionCount": .int(webSessions),
             "secretPreview": FastSettings.isSecretChatWebPreviewAvailable(for: context.account.id.int64).map(Value.bool) ?? .null,
-        ])
+        ] as LoomRecord)
     }
 
     private static func privacyRecord(_ privacy: AccountPrivacySettings) -> Value {

@@ -22,7 +22,7 @@ extension ChatControllerView {
     func syncHistoryInset(_ height: CGFloat) {
         guard let plan = screenLayout?.request("inputInset", [
             .bool(!showsInput), .double(height), .double(actionChipsHeight), LoomSkinHost.chatMetrics(for: "chat.screen"),
-            .double(chatInteraction.bottomInset.with { $0 })
+            .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
         loomHistoryList.floatingAvatars.setBottomInset(bottom, animated: window != nil)
