@@ -45,7 +45,7 @@ on select(id) {
     if id == "from" { ui.menu("pickFrom", hours()) }
     else if id == "to" { ui.menu("pickTo", hours()) }
     else if id == "disabled" { account.setNightMode("disabled") }
-    else if id == "scheduled" { account.setNightHours(nightStart, nightEnd) }
+    else if id == "scheduled" && !scheduled() { account.setNightHours(nightStart, nightEnd) }
     else if id == "system" { account.setNightMode("system") }
 }
 on pickFrom(h) { account.setNightHours(h, nil) }
