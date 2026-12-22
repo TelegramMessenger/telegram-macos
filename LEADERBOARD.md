@@ -58,8 +58,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 184 | Regular | 37 | 0 | – |
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 173 | Regular | 25 | 1 | – |
-| 25 | [@tazhate](https://github.com/tazhate) | 171 | Regular | 53 | 0 | 12 |
+| 24 | [@tazhate](https://github.com/tazhate) | 174 | Regular | 54 | 0 | 12 |
+| 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 173 | Regular | 25 | 1 | – |
 | 26 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 163 | Regular | 7 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
