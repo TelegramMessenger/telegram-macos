@@ -217,6 +217,7 @@ func installPeerMediaUIHooks() {
         return parameters
     }
     hooks.makeDownloadSearch = { context in ChatHistoryUIHooks.shared.makeDownloadSearch(context) }
+    hooks.makeInstantVideoLayer = { path, host in LoomInstantVideoLayer(path: path, host: host) }
     hooks.inAppLink = { url, context, peerId, openInfo, applyProxy in
         let link = ChatHistoryLink.inApp(for: url as NSString, context: context, peerId: peerId, openInfo: openInfo, applyProxy: applyProxy, confirm: false)
         let externalUrl: String?

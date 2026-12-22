@@ -1,9 +1,7 @@
 import AppAnalytics; import PlatformServices
-import AVFoundation
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import Cocoa
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -300,7 +298,7 @@ final class PeerMediaListSource {
     func videoLayer(_ element: Element) -> LoomHostedLayer? {
         let prefix = "peerMediaVideo:"
         guard element.style.image.hasPrefix(prefix), let path = resources[String(element.style.image.dropFirst(prefix.count))]?.state.videoPath else { return nil }
-        return PeerMediaInstantVideoLayer(path: path, host: view)
+        return PeerMediaUIHooks.shared.makeInstantVideoLayer(path, view)
     }
 
     private func schedulePublish() {
@@ -436,76 +434,5 @@ final class PeerMediaListSource {
     private func focus(_ id: MessageId, gallery: Bool, scroll: Bool = true) {
         let state: TableScrollState = scroll ? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0) : .none(liveUpdate: false)
         interaction.focusMessageId(id, state: state)
-    }
-}
-
-final class PeerMediaInstantVideoLayer: LoomHostedLayer {
-    let layer: CALayer = AVPlayerLayer()
-    var playsMedia: Bool { true }
-    private let player = AVQueuePlayer()
-    private let looper: AVPlayerLooper
-    private weak var host: LoomView?
-    private weak var element: Element?
-    private weak var observedWindow: PlatformWindow?
-    private var windowObservers: [NSObjectProtocol] = []
-    private var playable = true
-    private(set) var isPlayingRequested = false
-
-    init(path: String, host: LoomView? = nil) {
-        self.host = host
-        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: URL(fileURLWithPath: path)))
-        player.isMuted = true
-        if let playerLayer = layer as? AVPlayerLayer {
-            playerLayer.player = player
-            playerLayer.videoGravity = .resizeAspectFill
-        }
-        layer.cornerRadius = 20
-        layer.masksToBounds = true
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        self.element = element
-        updateWindowObservers()
-        refresh()
-    }
-
-    func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else { return }
-        self.playable = playable
-        refresh()
-    }
-
-    private func updateWindowObservers() {
-        let window = host?.window
-        guard window !== observedWindow else { return }
-        removeObservers()
-        observedWindow = window
-        guard let window else { return }
-        for name in [Platform.current.application.notification(.windowDidBecomeKey), Platform.current.application.notification(.windowDidResignKey)] {
-            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
-                self?.refresh()
-            })
-        }
-    }
-
-    private func refresh() {
-        guard playable, let host, host.window?.isKeyWindow == true, let element, let scroll = host.firstScroll(),
-              host.rect(of: element).intersects(host.rect(of: scroll)) else {
-            isPlayingRequested = false
-            player.pause()
-            return
-        }
-        isPlayingRequested = true
-        if player.rate == 0 { player.play() }
-    }
-
-    private func removeObservers() {
-        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
-        windowObservers.removeAll()
-    }
-
-    deinit {
-        removeObservers()
-        player.pause()
     }
 }

@@ -137,6 +137,7 @@ public struct PeerMediaUIHooks {
     public var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
     public var makeGalleryParameters: (Media, @escaping (Message) -> Void) -> AnyObject? = { _, _ in nil }
     public var makeFileGalleryParameters: (TelegramMediaFile, @escaping (Message) -> Void, @escaping (Message) -> Void) -> AnyObject? = { _, _, _ in nil }
+    public var makeInstantVideoLayer: (String, LoomView?) -> LoomHostedLayer? = { _, _ in nil }
     public var makeDownloadSearch: (any AccountContextProtocol) -> Void = { _ in }
     public var inAppLink: (String, any AccountContextProtocol, PeerId, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (ProxyServerSettings) -> Void) -> PeerMediaInAppLink = { url, _, _, _, _ in PeerMediaInAppLink(externalUrl: nil, raw: url) }
     public var previewLinks: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> [(entity: MessageTextEntity, url: String, link: Any)] = { _, _, _ in [] }

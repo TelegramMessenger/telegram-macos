@@ -1,5 +1,5 @@
 {
-  "total": 323,
+  "total": 322,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -36,7 +36,6 @@
     "NeuralActivityViews": 3,
     "NewsUI": 11,
     "PeerInfoUI": 17,
-    "PeerMediaUI": 1,
     "PremiumUI": 1,
     "PreviewSenderUI": 1,
     "QrStudioUI": 11,
@@ -256,7 +255,6 @@
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaPages.swift": ["Cocoa"],
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": ["AppKit"],
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftOrbitDriver.swift": ["AppKit"],
-    "packages/PeerMediaUI/Sources/PeerMediaUI/PeerMediaListSource.swift": ["Cocoa"],
     "packages/PremiumUI/Sources/PremiumUI/PremiumFeatureSlideView.swift": ["Cocoa"],
     "packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderSession.swift": ["Cocoa"],
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioAppearanceReveal.swift": ["QuartzCore"],
@@ -377,7 +375,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 732,
+  "drawing_total": 731,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -525,7 +523,6 @@
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaLoomProfileScroll.swift": {"types": 1},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": {"types": 8},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftOrbitDriver.swift": {"types": 6},
-    "packages/PeerMediaUI/Sources/PeerMediaUI/PeerMediaListSource.swift": {"types": 1},
     "packages/PlatformServices/Sources/PlatformServices/CoreGraphicsValues.swift": {"CoreGraphics": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioAppearanceReveal.swift": {"QuartzCore": 1, "types": 7},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift": {"QuartzCore": 1, "types": 10},

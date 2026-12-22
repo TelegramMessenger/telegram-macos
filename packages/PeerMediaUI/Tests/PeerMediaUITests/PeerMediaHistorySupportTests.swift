@@ -227,13 +227,6 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         }
     }
 
-    func testInstantVideoLayerDeclaresPlaysMedia() {
-        let layer = PeerMediaInstantVideoLayer(path: "/nonexistent/video.mp4")
-        XCTAssertTrue(layer.playsMedia)
-        layer.setPlayable(false)
-        XCTAssertFalse(layer.isPlayingRequested)
-    }
-
     func testRowResourceStateDeduplicatesUnchangedEmissions() {
         var state = PeerMediaRowResourceState()
         XCTAssertTrue(state.apply(status: .Fetching(isActive: true, progress: 0.25), complete: false, videoPath: nil))
