@@ -49,6 +49,14 @@ final class ShareExtensionFlowTests: XCTestCase {
         return out
     }
 
+    private func badgeColors(_ runtime: LoomRuntime, _ id: String) throws -> [[String]] {
+        var out: [[String]] = []
+        try XCTUnwrap(find(runtime, id), id).forEachDescendant {
+            if case let .record(gradient) = $0.style.gradient { out.append((gradient["colors"]?.asList ?? []).map { $0.text }) }
+        }
+        return out
+    }
+
     private func divided(_ e: Element) -> Bool { e.kind == .divider || e.children.contains(where: divided) }
 
     private func layout(_ runtime: LoomRuntime) -> [String] {
@@ -83,7 +91,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         title: String = "",
         isCommunity: Bool = false,
         isForum: Bool = false,
-        isMonoforum: Bool = false
+        isMonoforum: Bool = false,
+        iconColor: Int? = 0xFB6F5F
     ) -> Value {
         .record([
             "id": .string(id),
@@ -93,7 +102,7 @@ final class ShareExtensionFlowTests: XCTestCase {
             "avatar": .string(avatar.isEmpty && kind == "peer" ? "peer:\(peerId)" : avatar),
             "topicMedia": topicMedia.isEmpty ? .null : .string(topicMedia),
             "isSaved": .bool(avatar == "peerLook:saved"),
-            "iconColor": .int(0xFB6F5F),
+            "iconColor": iconColor.map(Value.int) ?? .null,
             "title": .string(title),
             "isCommunity": .bool(isCommunity),
             "isForum": .bool(isForum),
@@ -398,5 +407,25 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         try tap(runtime, "dismiss")
         XCTAssertTrue(stub.calls.contains("cancel"))
+    }
+
+    func testTopicBadges() throws {
+        let stub = StubState()
+        stub.itemsProvider = { mode, _, _ in
+            guard mode == "forum" else { return self.items([self.row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)]) }
+            return self.items([
+                self.row(id: "topic:2", kind: "topic", peerId: "300", threadId: "2", title: "News"),
+                self.row(id: "topic:3", kind: "topic", peerId: "300", threadId: "3", iconColor: 123456),
+                self.row(id: "topic:4", kind: "topic", peerId: "300", threadId: "4", iconColor: nil),
+            ], mode: mode, id: "300", title: "Forum")
+        }
+        let runtime = try makeScreen(stub)
+        try tap(runtime, "peer:300")
+        XCTAssertEqual(try topicContent(runtime, "topic:2"), ["N", "News"])
+        XCTAssertEqual(try badgeColors(runtime, "topic:2"), [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]])
+        XCTAssertEqual(try topicContent(runtime, "topic:3"), ["A", ""])
+        XCTAssertEqual(try badgeColors(runtime, "topic:3"), [["#6fb9f0", "#0261e4"], ["#026cb5", "#064bb7"]])
+        XCTAssertEqual(try topicContent(runtime, "topic:4"), [""])
+        XCTAssertEqual(try badgeColors(runtime, "topic:4"), [])
     }
 }
