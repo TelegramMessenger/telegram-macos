@@ -27,6 +27,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
@@ -939,9 +940,8 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             signal = account.postbox.transaction { $0.getMessage(messageId) }
                 |> mapToSignal { message -> Signal<CGImage?, NoError> in
                     guard let message, !message.containsSecretMedia, !message.isCopyProtected(),
-                          let photo = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage,
-                          let representation = photo.representations.first else { return .single(nil) }
-                    return Self.cachedThumbnail(account, resource: representation.resource, maxPixelSize: maxPixelSize)
+                          let photo = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage else { return .single(nil) }
+                    return Self.cachedThumbnail(account, representations: photo.representations, inline: photo.immediateThumbnailData, maxPixelSize: maxPixelSize)
                 }
         case let .giftSticker(id):
             signal = context.engine.payments.cachedStarGifts()
@@ -952,20 +952,17 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                         return gift.file.previewRepresentations.first
                     }.first
                     guard let representation else { return .single(nil) }
-                    return Self.cachedThumbnail(account, resource: representation.resource, maxPixelSize: maxPixelSize)
+                    return Self.cachedThumbnail(account, representations: [representation], maxPixelSize: maxPixelSize)
                 }
         }
         let disposable = (signal |> deliverOnMainQueue).start(next: completion)
         return LoomImageRequest { disposable.dispose() }
     }
 
-    private static func cachedThumbnail(_ account: Account, resource: MediaResource, maxPixelSize: Int) -> Signal<CGImage?, NoError> {
-        account.postbox.mediaBox.resourceData(resource)
-            |> take(1)
-            |> mapToSignal { data -> Signal<CGImage?, NoError> in
-                let limit: Int64 = 8 * 1024 * 1024
-                guard data.complete, (1...limit).contains(data.size), let reader = data.reader(),
-                      (1...limit).contains(reader.contentSize), let bytes = reader.readAll() else { return .single(nil) }
+    private static func cachedThumbnail(_ account: Account, representations: [TelegramMediaImageRepresentation], inline: Data? = nil, maxPixelSize: Int) -> Signal<CGImage?, NoError> {
+        cachedImageBytes(representations, inlineThumbnail: inline) { account.postbox.mediaBox.resourceData($0) }
+            |> mapToSignal { bytes -> Signal<CGImage?, NoError> in
+                guard let bytes else { return .single(nil) }
                 return Signal { subscriber in
                     let options = ImageDecodeOptions(maxPixelSize: min(LoomPluginLimits.hostImagePixelDimension, maxPixelSize))
                     let task = ImageDecodeClient.shared.decodeWithRetry(bytes, options: options) { result in
