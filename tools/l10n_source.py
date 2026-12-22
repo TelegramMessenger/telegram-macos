@@ -60,11 +60,13 @@ _STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
 ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
 OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN_TO_CLOSE.values())
-REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
+REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "?", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
 REGEX_PREFIX_WORDS = frozenset((
     "await", "case", "default", "else", "guard", "if", "in", "let", "return",
     "throw", "try", "var", "where", "while",
 ))
+REGEX_ADJACENT_TOKEN = re.compile(r"[A-Za-z_]\w*|[0-9`]")
+REGEX_SUFFIX_KEYWORDS = frozenset(("as", "else", "in", "is", "where"))
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
@@ -168,7 +170,11 @@ def _regex_literal_end(source: str, start: int) -> int | None:
             character_classes -= 1
         elif not character_classes:
             if character == "/":
-                return index + 1
+                end = index + 1
+                suffix = REGEX_ADJACENT_TOKEN.match(source, end)
+                if suffix and suffix[0] not in REGEX_SUFFIX_KEYWORDS:
+                    return None
+                return end
             if character == "(":
                 parentheses += 1
             elif character == ")":
