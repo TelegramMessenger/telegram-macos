@@ -63,7 +63,7 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 | BASELINE | Mini-app same-origin clicked links / open_link bridge | `WebpageModalController` or global executor |
 | EXTENDED | Direct Instant View / TON browser opens, public add and popup/tab manager routes | `BrowserState`, `WebappBrowser`; internal confirmed insertion does not prompt again |
 | EXTENDED | Browser typed address / origin navigation | `WebsiteSession.navigate("address")` (`WebsiteLoomLibrary`) |
-| EXTENDED | Game clicked links; embedded-page clicked links; payment-web clicked links | `WebGameSession` (WebGameLoomLibrary), `instantPageWebEmbedView`, `PaymentWebPage` (PaymentWebInteractionController) |
+| EXTENDED | Game clicked links; embedded-page clicked links; payment-web clicked links | `WebGameSession` (WebGameLoomLibrary), `InstantPageHostedEmbed`, `PaymentWebPage` (PaymentWebInteractionController) |
 | EXTENDED | Chat HTML/widget and profile-widget external links, t.me/@id targets | `ChatHTMLRowItem`, `BotProfileWidgetRowItem`; base button confirmation remains at default, scoped rule rechecked after it |
 | EXTENDED | Profile-widget privacy-policy URL menu | `PeerInfoController+BotProfileWidget`; original `NSWorkspace.open` at default/OFF |
 | EXTENDED | Assistant provider URLs; crash website/App Store buttons | `AIAssistantSettingsController`, `CrashRecovery`; original `NSWorkspace.open` path at default/OFF |
@@ -92,7 +92,7 @@ Browser back, forward, reload and already-loaded history selection have no categ
 
 | Class | Entry points | Boundary / source |
 | --- | --- | --- |
-| EXTENDED | Instant View embed creation and navigation block | `instantPageWebEmbedView`, webEmbeds (default Allow) |
+| EXTENDED | Instant View embed creation and navigation block | `InstantPageHostedEmbed`, webEmbeds (default Allow) |
 | BASELINE | Payment-method / external-verification initial page loading | `PaymentWebLoomLibrary.make` (screen state) and `PaymentWebPage` init (no WKWebView under Never), webPayments |
 | EXTENDED | Payment JS submission and navigation verification callbacks | `PaymentWebPage.handleScriptMessage` and `PaymentWebPage.decide`, webPayments |
 | BASELINE | Native browser, mini-app, game, local-agent web-widget, embed and payment WebKit configurations | `LockdownMode.applyWebLockdown`, advancedWebFeatures |

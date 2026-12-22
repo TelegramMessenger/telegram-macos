@@ -27,6 +27,7 @@ public protocol PlatformServicing: AnyObject {
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
     func distanceString(meters: Double) -> String
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
@@ -43,6 +44,7 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
