@@ -105,18 +105,12 @@ extension ChatLoomDrawnWebpage {
             switch wallpaper.chatHistoryInAppLink {
             case let .wallpaper(_, _, preview):
                 switch preview {
-                case let .color(color):
-                    guard let arguments = layout.imageArguments else { return false }
-                    let size = arguments.boundingSize
-                    let rect = CGRect(origin: imageOrigin(layout, size: size), size: size).offsetBy(dx: container.minX, dy: container.minY)
-                    guard chrome.element(.rect("wpWallColor", rect, color: color, radius: .cornerRadius)) else { return false }
-                    chrome.anchor("webpage:media", rect)
                 case let .gradient(_, colors, settings):
                     guard let arguments = layout.imageArguments else { return false }
                     let size = arguments.boundingSize
                     let rect = CGRect(origin: CGPoint(x: layout.contentRect.width - size.width, y: 0), size: size).offsetBy(dx: container.minX, dy: container.minY)
                     guard ChatLoomDrawnChrome.valid(rect) else { return false }
-                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors, frame: rect, rotation: settings.rotation)) else { return false }
+                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { NSColor(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
                     chrome.anchor("webpage:media", rect)
                 default:
                     break

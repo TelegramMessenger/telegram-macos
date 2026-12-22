@@ -130,7 +130,6 @@ public class WPArticleLayout: WPLayout {
         
         if case let .wallpaper(_, _, preview)? = wallpaper?.chatHistoryInAppLink {
             switch preview {
-            case .color: imageSize = NSSize(width: 150, height: 150)
             case .gradient: imageSize = NSSize(width: 200, height: 200)
             case .slug: break
             }
