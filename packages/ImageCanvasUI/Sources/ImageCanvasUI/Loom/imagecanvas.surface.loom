@@ -160,6 +160,8 @@ component Artwork() {
             CanvasPlacement(box: b) {
                 if item.kind == "shape" || item.kind == "bubble" {
                     CanvasInk(path: item.kind == "bubble" ? bubblePath(item, b) : shapePath(item, b), ink: item.ink, width: b.w, height: b.h, stroke: item.stroke ? weight(item) * b.z : 0).opacity(item.alpha)
+                } else if item.kind == "reaction" {
+                    CanvasReaction(image: item.image + ":1", width: b.w, height: b.h, dark: item.dark, template: item.template, mirrored: b.mirror)
                 } else {
                     Picture(name: item.image + ":" + str(b.z)).frame(width: b.w, height: b.h)
                 }

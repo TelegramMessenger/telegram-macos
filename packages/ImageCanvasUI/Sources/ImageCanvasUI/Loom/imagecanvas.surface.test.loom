@@ -29,3 +29,10 @@ test "a bubble keeps its authored tail and has no background on export" {
     set(sampling: true)
     expect(element("item.24").exists)
 }
+test "a reaction keeps its shadow margin and its style" {
+    set(width: 240, height: 240, items: [["id": "7", "kind": "reaction", "image": "asset.7.0", "size": [60, 60], "x": 120, "y": 120, "zoom": 2, "reference": [240, 240], "rotation": 0, "mirror": true, "dark": true, "template": false]])
+    expect(box(items[0]).w == 144 && box(items[0]).x == 48 && box(items[0]).mirror)
+    expect(element("item.7").exists)
+    set(editing: "7")
+    expect(!element("item.7").exists)
+}

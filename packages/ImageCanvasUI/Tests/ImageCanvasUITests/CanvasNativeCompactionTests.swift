@@ -9,18 +9,18 @@ import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
-final class CanvasNativeCompactionTests: XCTestCase {
-    private func installCanvasHooks(_ image: CGImage) {
-        if !(presentation is TelegramPresentationTheme) {
-            let icon = NSImage(cgImage: image, size: .zero)
-            TelegramThemeHooks.install(.init(image: { _ in icon }, icons: generateIcons, setDefaultTheme: setDefaultTheme,
-                liteMode: { .standart }, darkAppearance: { theme }))
-        }
-        if InputDataUIHooks.current == nil {
-            InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") }))
-        }
+func installCanvasHooks(_ image: CGImage) {
+    if !(presentation is TelegramPresentationTheme) {
+        let icon = NSImage(cgImage: image, size: .zero)
+        TelegramThemeHooks.install(.init(image: { _ in icon }, icons: generateIcons, setDefaultTheme: setDefaultTheme,
+            liteMode: { .standart }, darkAppearance: { theme }))
     }
+    if InputDataUIHooks.current == nil {
+        InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") }))
+    }
+}
 
+final class CanvasNativeCompactionTests: XCTestCase {
     private func bitmap(_ width: Int, _ height: Int) throws -> CGContext {
         try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

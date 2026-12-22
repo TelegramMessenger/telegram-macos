@@ -7130,6 +7130,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"\", side: 96"
     },
+    "CanvasReaction": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "A reaction sticker on a story in the media editor: a soft shadow, a white or translucent black bubble with its tail and the reaction's picture. A template picture takes a color that contrasts with the bubble. The caller flips the whole sticker; mirrored turns the picture back so it stays readable. Width and height include a tenth of the sticker's side as padding around it.",
+      "parameters": ["image", "width", "height", "dark = false", "template = false", "mirrored = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"\", width: 96, height: 96"
+    },
     "CanvasItemHandle": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A 12 point resize handle of an image pasted on the photo editor canvas: a dot in the editor's day accent with a 1 point white rim inside it. The caller places one at each corner and edge and handles the drags.",
