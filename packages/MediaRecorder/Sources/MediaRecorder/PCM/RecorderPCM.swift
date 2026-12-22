@@ -159,31 +159,31 @@ func recorderPCM16Samples(_ data: Data) -> [Int16] {
 }
 
 struct LinearPCM16Resampler {
-    let step: Double
-    private var position: Double = 0
+    private let inputRate: Int
+    private let outputRate: Int
+    private var phase = 0
     private var previous: Int16?
 
     init(inputRate: Int, outputRate: Int) {
-        self.step = Double(inputRate) / Double(outputRate)
+        self.inputRate = inputRate
+        self.outputRate = outputRate
     }
 
     mutating func resample(_ input: [Int16]) -> [Int16] {
-        guard !input.isEmpty, step > 0 else {
-            return []
-        }
-        let samples = previous.map { [$0] + input } ?? input
+        guard let first = input.first, inputRate > 0, outputRate > 0, max(inputRate, outputRate) <= Int32.max else { return [] }
+        var from = previous ?? first
         var output: [Int16] = []
-        output.reserveCapacity(Int(Double(input.count) / step) + 2)
-        while position + 1 < Double(samples.count) {
-            let index = Int(position)
-            let fraction = position - Double(index)
-            let from = Double(samples[index])
-            let to = Double(samples[index + 1])
-            output.append(Int16(clamping: Int((from + (to - from) * fraction).rounded())))
-            position += step
+        output.reserveCapacity(input.count * outputRate / inputRate + 1)
+        for to in input.dropFirst(previous == nil ? 1 : 0) {
+            while phase < outputRate {
+                let value = Int(from) * (outputRate - phase) + Int(to) * phase
+                output.append(Int16((value + (value < 0 ? -outputRate : outputRate) / 2) / outputRate))
+                phase += inputRate
+            }
+            phase -= outputRate
+            from = to
         }
-        position -= Double(samples.count - 1)
-        previous = samples[samples.count - 1]
+        previous = from
         return output
     }
 
