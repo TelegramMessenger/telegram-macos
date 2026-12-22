@@ -268,6 +268,22 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
     }
 
+    func testRunningAChangedAppAsksAgainAndRestartsIt() throws {
+        let recorder = Recorder()
+        let manager = makeManager(recorder)
+        try manager.store.save(LoomAppManifest(id: "notes", title: "Notes", permissions: ["chats.read"]), source: "Text(\"Notes\")\n")
+        let first = try start(manager, "notes")
+        try manager.store.save(LoomAppManifest(id: "notes", title: "Notes", permissions: ["chats.read", "messages.read"]))
+        let second = try start(manager, "notes")
+        XCTAssertEqual(recorder.consents, [["chats.read"], ["messages.read"]])
+        XCTAssertEqual(second.grants, ["chats.read", "messages.read"])
+        XCTAssertNotEqual(second.processIdentifier, first.processIdentifier)
+        XCTAssertEqual(first.phase, .ended("exited (0)"))
+        XCTAssertEqual(try start(manager, "notes").processIdentifier, second.processIdentifier)
+        manager.stopAll()
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+    }
+
     func testDeniedConsentStartsNothing() throws {
         let recorder = Recorder()
         let manager = makeManager(recorder, consent: false)
