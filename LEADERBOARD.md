@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1991 | Legend | 304 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1994 | Legend | 305 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -85,8 +85,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
 | 49 | [@zetgame123](https://github.com/zetgame123) | 9 | Newcomer | 3 | 0 | – |
 | 50 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 9 | Newcomer | 3 | 0 | – |
-| 51 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
-| 52 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
+| 51 | [@xOrb1t](https://github.com/xOrb1t) | 9 | Newcomer | 3 | 0 | – |
+| 52 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
 | 53 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
 | 54 | [@Stolasbaby](https://github.com/Stolasbaby) | 6 | Newcomer | 2 | 0 | – |
 | 55 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
