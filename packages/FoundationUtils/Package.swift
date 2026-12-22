@@ -7,8 +7,8 @@ let package = Package(
     name: "FoundationUtils",
     products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
     targets: [
-        .target(name: "FoundationUtils", exclude: ["FileDownload.swift", "ResourcesQueue.swift"]),
-        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"]),
+        .target(name: "FoundationUtils", exclude: ["FileDownloadSignal.swift", "ResourcesQueue.swift", "TextLanguageDetector.swift"]),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"], exclude: ["TextLanguageDetectorTests.swift"]),
     ]
 )
 #else
