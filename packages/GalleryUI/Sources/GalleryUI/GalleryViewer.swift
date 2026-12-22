@@ -39,6 +39,7 @@ public final class GalleryInteractions {
     public var zoomOut: () -> Void = {}
     public var rotateLeft: () -> Void = {}
     public var fastSave: () -> Void = {}
+    var cachedPeerData: () -> CachedPeerData? = { nil }
     public var canShare: () -> Bool = { true }
     public var invokeAd: (PeerId, AdMessageAttribute) -> Void = { _, _ in }
     public var openLink: (String) -> Void = { _ in }
@@ -288,6 +289,7 @@ public class GalleryViewer: NSResponder {
         interactions.zoomOut = { [weak self] in self?.pager.zoomOut() }
         interactions.rotateLeft = { [weak self] in self?.pager.rotateLeft() }
         interactions.fastSave = { [weak self] in self?.saveAs(true) }
+        interactions.cachedPeerData = { [weak self] in self?.cachedPeerData }
         interactions.invokeAd = { [weak self] _, adAttribute in
             guard let self else { return }
             self.close()
@@ -925,13 +927,12 @@ public class GalleryViewer: NSResponder {
         if let item = pager.selectedItem, item.entry.message?.adAttribute == nil {
             let context = self.context
             let window = self.window
-            let messageProtected = item.entry.message?.isCopyProtected(cachedData: cachedPeerData) == true
-            let protected = item.entry.isProtected || messageProtected
+            let protected = isItemProtected(item)
             let selectedText = pager.selectedText
-            if !(item is MGalleryExternalVideoItem), !messageProtected {
+            if !(item is MGalleryExternalVideoItem), !protected {
                 actions["save"] = { [weak self] in self?.saveAs() }
             }
-            if let text = selectedText, !messageProtected {
+            if let text = selectedText, !protected {
                 actions["copyText"] = { Platform.current.pasteboard.copy(text) }
                 let translation = galleryTranslationAvailability(for: text, context: context)
                 if translation.isAllowed {
@@ -965,7 +966,7 @@ public class GalleryViewer: NSResponder {
     }
 
     private func isItemProtected(_ item: MGalleryItem) -> Bool {
-        item.entry.isProtected || item.entry.message?.isCopyProtected(cachedData: cachedPeerData) == true
+        item.entry.isProtected(cachedData: cachedPeerData)
     }
 
     private func authorizeFileExport(for item: MGalleryItem?, action: @escaping () -> Void) {
@@ -1078,7 +1079,7 @@ public class GalleryViewer: NSResponder {
     }
 
     @objc public func copy(_: Any? = nil) {
-        guard !pager.copySelectedText() else { return }
+        if pager.selectedItem.map(isItemProtected) != true, pager.copySelectedText() { return }
         authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.copyAuthorizedMedia() }
     }
 

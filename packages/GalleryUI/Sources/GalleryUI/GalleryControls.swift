@@ -92,13 +92,13 @@ final class GalleryControls {
     func update(_ item: MGalleryItem?) {
         guard let item, let interfaceState = item.entry.interfaceState else {
             peerId = nil
-            set(["entry": item.map { Self.entryFacts($0.entry) } ?? .null, "author": .null, "zoom": .null, "entryCanShare": .null])
+            set(["entry": item.map { Self.entryFacts($0.entry, cachedData: interactions.cachedPeerData()) } ?? .null, "author": .null, "zoom": .null, "entryCanShare": .null])
             zoomDisposable.set(nil)
             return
         }
         peerId = interfaceState.0
         set([
-            "entry": Self.entryFacts(item.entry),
+            "entry": Self.entryFacts(item.entry, cachedData: interactions.cachedPeerData()),
             "author": .record([
                 "id": .string(String(interfaceState.0.toInt64())),
                 "timestamp": .double(interfaceState.1),
@@ -125,18 +125,17 @@ final class GalleryControls {
         set(["phase": .string("out")])
     }
 
-    private static func entryFacts(_ entry: GalleryEntry) -> Value {
+    static func entryFacts(_ entry: GalleryEntry, cachedData: CachedPeerData?) -> Value {
         switch entry {
         case let .instantMedia(media, _):
-            return .record(["kind": .string("instantMedia"), "media": mediaFacts(media.media)])
-        case let .message(entry):
-            let message = entry.message
+            return .record(["kind": .string("instantMedia"), "protected": .bool(entry.isProtected(cachedData: cachedData)), "media": mediaFacts(media.media)])
+        case let .message(messageEntry):
+            let message = messageEntry.message
             let ad = message?.adAttribute != nil
             return .record([
                 "kind": .string("message"),
                 "ad": .bool(ad),
-                "secret": .bool(message?.containsSecretMedia == true),
-                "copyProtected": .bool(message?.isCopyProtected() == true),
+                "protected": .bool(entry.isProtected(cachedData: cachedData)),
                 "media": ad ? .null : mediaFacts(message?.anyMedia, messageDetails: true),
             ])
         case let .photo(_, _, photo, _, _, _, _, _, _):
