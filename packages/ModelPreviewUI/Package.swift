@@ -2,6 +2,15 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "ModelPreviewUI",
+    targets: [
+        .target(name: "ModelPreviewPolicy"),
+        .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -74,3 +83,4 @@ let package = Package(
             exclude: ["Fixtures"]),
     ]
 )
+#endif
