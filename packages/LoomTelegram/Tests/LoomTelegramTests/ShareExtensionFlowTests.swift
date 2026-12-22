@@ -140,7 +140,7 @@ final class ShareExtensionFlowTests: XCTestCase {
     }
 
     private func makeScreen(_ stub: StubState) throws -> LoomRuntime {
-        let libraries = LoomTelegramLibraries.registry()
+        let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
         libraries.implementSource("shareExtension.accounts") { _, _, update in
             update(stub.accounts)
             return {}
