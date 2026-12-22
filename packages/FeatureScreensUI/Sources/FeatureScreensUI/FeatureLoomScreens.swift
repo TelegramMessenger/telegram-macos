@@ -116,6 +116,7 @@ public enum FeatureLoomScreens {
         LoomScreenRegistry.registerScreen("share.modal", bundle: .module, requiresAccount: true, make: sharePicker)
         LoomScreenRegistry.registerScreen("translate.modal", bundle: .module, requiresAccount: true, make: translation)
         LoomScreenRegistry.registerScreen("ai.style.edit", bundle: .module, requiresAccount: true, make: styleEditor)
+        LoomScreenRegistry.registerScreen("about.feature", bundle: .module, requiresAccount: true, make: aboutFeature)
         LoomScreenRegistry.register("audio.rate.menu", bundle: .module)
         LoomScreenRegistry.register("media.volume", bundle: .module)
         LoomScreenRegistry.registerScreen("channel.wallpapers", bundle: .module, requiresAccount: true) { _, args in

@@ -56,10 +56,12 @@ on appear() {
 }
 
 on primary() {
-    if kind == "sharing" {
-        if premium { ui.publish(true) } else { navigate.premium("noforwards", true) }
+    if kind == "sharing" && premium {
+        ui.done(true)
+    } else {
+        if kind == "sharing" { navigate.premium("noforwards", true) }
+        ui.done()
     }
-    ui.done()
 }
 
 on key(name) {
