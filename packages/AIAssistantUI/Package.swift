@@ -3,6 +3,17 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "AIAssistantUI",
+    dependencies: [.package(path: "../Loom")],
+    targets: [
+        .target(name: "AIAssistantUI", dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+                path: "Sources/AIAssistantUI/DuckWire"),
+        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI"], path: "Tests/AIAssistantUITests/DuckWire"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
     ("SharedCore", "../SharedCore"),
@@ -59,3 +70,4 @@ let package = Package(
             path: "Tests/AIAssistantUITests")
     ]
 )
+#endif
