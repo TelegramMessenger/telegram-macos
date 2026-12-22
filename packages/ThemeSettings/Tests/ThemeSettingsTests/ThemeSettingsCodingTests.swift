@@ -1,5 +1,6 @@
 import XCTest
 import Postbox
+import TelegramCore
 import ColorPalette
 @testable import ThemeSettings
 
@@ -24,6 +25,28 @@ final class ThemeSettingsCodingTests: XCTestCase {
         XCTAssertEqual(try decode().bubbleBackground_outgoing.map(\.hexString), ["#445566", "#778899"])
         legacy["accentIcon"] = nil
         XCTAssertThrowsError(try decode())
+    }
+
+    func testLegacyAccentStoredAsAHexString() throws {
+        for (hex, argb) in [("#3e88f7", 0xff3e88f7), ("#3E88F7", 0xff3e88f7), ("#3e88f780", 0xff3e88f7)] as [(String, UInt32)] {
+            let json = try JSONSerialization.data(withJSONObject: ["name": "nightAccent", "color": hex])
+            let color = try JSONDecoder().decode(LocalAccentColor.self, from: json).color
+            XCTAssertEqual(color.accent.argb, argb, hex)
+            XCTAssertNil(color.messages, hex)
+        }
+        let malformed = try JSONSerialization.data(withJSONObject: ["name": "nightAccent", "color": "blue"])
+        XCTAssertEqual(try JSONDecoder().decode(LocalAccentColor.self, from: malformed).color, PaletteAccentColor(nightAccentPalette.basicAccent))
+    }
+
+    func testPatternWallpaperLinkKeepsItsColorAndAlpha() {
+        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+        func link(_ color: UInt32) -> PaletteWallpaper {
+            let settings = WallpaperSettings(colors: [color], intensity: 40)
+            return ThemeWallpaper(wallpaper: .file(slug: "slug", file: file, settings: settings, isPattern: true, gift: nil), associated: nil).paletteWallpaper
+        }
+        XCTAssertEqual(link(0xff0a0b0c), .url("https://t.me/bg/slug?bg_color=0a0b0c&intensity=40"))
+        XCTAssertEqual(link(0x800a0b0c), .url("https://t.me/bg/slug?bg_color=0a0b0c:0.50&intensity=40"))
+        XCTAssertEqual(link(0x0a0b0c), .url("https://t.me/bg/slug?bg_color=0a0b0c:0.00&intensity=40"))
     }
 
     private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {

@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import Strings
 import Postbox
 import SwiftSignalKit
@@ -7,12 +7,6 @@ import TelegramCore
 import ColorPalette
 import InAppSettings
 
-private func parseColor(_ decoder: KeyedDecodingContainer<StringCodingKey>, _ key: String) throws -> NSColor? {
-    if let value = try decoder.decodeIfPresent(Int32.self, forKey: .init(key)) {
-        return NSColor(argb: UInt32(bitPattern: value))
-    }
-    return nil
-}
 public extension TelegramTheme {
     var effectiveSettings: TelegramThemeSettings? {
         return self.settings?.first
@@ -500,9 +494,9 @@ public struct ThemeWallpaper : Codable, Equatable {
             }
             if isPattern {
                 if let pattern = settings.colors.first {
-                    var color = NSColor(argb: pattern).hexString.lowercased()
-                    color = String(color[color.index(after: color.startIndex) ..< color.endIndex])
-                    options.append("bg_color=\(color)")
+                    let alpha = pattern >> 24
+                    let suffix = alpha < 255 ? String(format: ":%.2f", Double(alpha) / 255) : ""
+                    options.append("bg_color=\(String(format: "%06x", pattern & 0xffffff))\(suffix)")
                 }
                 if let intensity = settings.intensity {
                     options.append("intensity=\(intensity)")
@@ -532,19 +526,19 @@ final class PaletteAccentColorNativeCodable : Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         
-        let accent = NSColor(argb: UInt32(bitPattern: try container.decode(Int32.self, forKey: "c")))
+        let accent = UInt32(bitPattern: try container.decode(Int32.self, forKey: "c"))
         let colors = try container.decodeIfPresent([Int32].self, forKey: "bc") ?? []
-        let messages: [NSColor]?
+        let messages: [UInt32]?
         if colors.isEmpty {
             if let rawTop = try container.decodeIfPresent(Int32.self, forKey: "bt"), let rawBottom = try container.decodeIfPresent(Int32.self, forKey: "bb") {
-                messages = [NSColor(argb: UInt32(bitPattern: rawTop)), NSColor(argb: UInt32(bitPattern: rawBottom))]
+                messages = [UInt32(bitPattern: rawTop), UInt32(bitPattern: rawBottom)]
             } else {
                 messages = nil
             }
         } else {
-            messages = colors.map { NSColor(argb: UInt32(bitPattern: $0)) }
+            messages = colors.map(UInt32.init(bitPattern:))
         }
-        self.value = .init(accent, messages)
+        self.value = .init(argb: accent, messages: messages)
     }
     
     func encode(to encoder: Encoder) throws {
@@ -586,8 +580,8 @@ final class ColorPaletteNativeCodable : Codable {
         self.value = try makeThemePalette(
             isNative: isNative, isDark: dark, tinted: tinted, name: name, parent: parent,
             wallpaper: wallpaper, copyright: copyright, accentList: accentList,
-            outgoingColors: outgoing.map { NSColor(argb: UInt32(bitPattern: $0)) },
-            color: { try parseColor(container, $0) }
+            outgoingARGB: outgoing.map(UInt32.init(bitPattern:)),
+            argb: { try container.decodeIfPresent(Int32.self, forKey: .init($0)).map(UInt32.init(bitPattern:)) }
         )
     }
 
@@ -765,8 +759,8 @@ public struct LocalAccentColor : Equatable, Codable {
        
         self.name = TelegramBuiltinTheme(rawValue: try container.decode(String.self, forKey: "name")) ?? .dayClassic
         let hex = try container.decodeIfPresent(String.self, forKey: "color")
-        if let hex = hex, let color = NSColor(hexString: hex) {
-            self.color = .init(color)
+        if let rgba = hex.flatMap(HexColorLiteral.rgba) {
+            self.color = .init(argb: rgba >> 8)
         } else if let value = try container.decodeIfPresent(PaletteAccentColorNativeCodable.self, forKey: "pac1")?.value {
             self.color = value
         } else {

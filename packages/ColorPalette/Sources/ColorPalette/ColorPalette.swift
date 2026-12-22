@@ -141,6 +141,10 @@ public struct PaletteAccentColor : ValueEquatable {
             $0.withAlphaComponent(1.0)
         }
     }
+
+    public init(argb: UInt32, messages: [UInt32]? = nil) {
+        self.init(NSColor(argb: argb), messages?.map(NSColor.init(argb:)))
+    }
 }
 
 public enum PaletteColor: Int, CaseIterable, CodingKey {
@@ -826,6 +830,18 @@ public func makeThemePalette(
         wallpaper: wallpaper ?? fallback.wallpaper, copyright: copyright, accentList: accentList
     )
     return ColorPalette(normalizing: info, colors: colors, outgoing: outgoing)
+}
+
+public func makeThemePalette(
+    isNative: Bool, isDark: Bool, tinted: Bool, name: String, parent: TelegramBuiltinTheme,
+    wallpaper: PaletteWallpaper?, copyright: String, accentList: [PaletteAccentColor],
+    outgoingARGB: [UInt32], argb: (String) throws -> UInt32?
+) rethrows -> ColorPalette {
+    try makeThemePalette(
+        isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent,
+        wallpaper: wallpaper, copyright: copyright, accentList: accentList,
+        outgoingColors: outgoingARGB.map(NSColor.init(argb:)), color: { try argb($0).map(NSColor.init(argb:)) }
+    )
 }
 
 public enum TelegramBuiltinTheme : String {
