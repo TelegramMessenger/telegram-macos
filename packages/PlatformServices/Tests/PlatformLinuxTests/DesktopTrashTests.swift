@@ -251,14 +251,20 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testLongNamesLeaveRoomForTheInfoSuffix() throws {
-        let name = String(repeating: "n", count: 250) + ".txt"
-        let path = root + "/home/" + name
-        try write(path)
-        let result = recycle([path])
+        var names = [String(repeating: "n", count: 250) + ".txt"]
+        #if os(Linux)
+        let limit = "a" + String(repeating: "\u{301}", count: 122)
+        names += ["file", limit, limit, limit + "\u{301}", limit + ".", limit + ".."]
+        #endif
+        let paths = names.enumerated().map { root + "/home/\($0.offset)/" + $0.element }
+        for path in paths { try write(path) }
+        let result = recycle(paths)
         XCTAssertNil(result.error)
-        let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
-        XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
-        XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, path)
+        for path in paths {
+            let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
+            XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
+            XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, path)
+        }
     }
 }
 #endif
