@@ -1,4 +1,3 @@
-import AppKit
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -18,7 +17,7 @@ public enum StoryViewerLoomMenus {
     static func show(_ plan: StoryMenuPlan, event: PlatformInputEvent, for anchor: PlatformHost, topWindow: Window? = nil) {
         let presentation = darkAppearance.colors
         guard let window = anchor.hostWindow, event.hostWindow === window,
-              let view = viewerLoomView(for: anchor), view.window === window,
+              let view = viewerLoomView(for: anchor), view.hostWindow === window,
               let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(presentation))?.context else {
             return
         }
@@ -37,16 +36,13 @@ public enum StoryViewerLoomMenus {
 
     private static func announce(_ view: LoomView) {
         guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
-        DispatchQueue.main.async { [weak view] in
-            guard let view, view.window?.isVisible == true, let first = view.accessibilityChildren()?.first else { return }
-            NSAccessibility.post(element: view, notification: .layoutChanged, userInfo: [.uiElements: [first]])
-        }
+        view.announceLayoutChange(focusingFirst: true)
     }
 
     public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost, media: @escaping LoomNativeControlFactory) -> Bool {
         guard menu.name == name else { return false }
         guard let window = anchor.hostWindow, event.hostWindow === window,
-              let view = viewerLoomView(for: anchor), view.window === window,
+              let view = viewerLoomView(for: anchor), view.hostWindow === window,
               let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation))?.context else {
             menu.options.onClose?()
             return true
