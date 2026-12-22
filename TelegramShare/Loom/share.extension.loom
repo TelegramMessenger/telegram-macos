@@ -13,6 +13,7 @@ state threadIds = [:]
 state accountMenuOpen = false
 state ready = false
 state appearFade = false
+state sending = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state folders = nil from shareExtension.folders()
@@ -156,7 +157,8 @@ on activateRow(rowId) {
 }
 
 on sendTapped() {
-    if canSend() {
+    if canSend() && !sending {
+        sending = true
         shareExtension.send(selectedPeerIds, threadIds, comment)
     }
 }

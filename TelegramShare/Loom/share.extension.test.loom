@@ -39,7 +39,16 @@ test "return adds a line without a chat and sends the exact comment with one" {
     handle("returnPressed", args: [false, false])
     handle("returnPressed", args: [false, true])
     expectCall("shareExtension.insertNewline", args: [], count: 1)
-    expectCall("shareExtension.send", args: [["10"], [:], " one\n日本 "], count: 2)
+    expectCall("shareExtension.send", args: [["10"], [:], " one\n日本 "], count: 1)
+}
+
+test "pressing send again while the items load sends once" {
+    set(selectedPeerIds: ["10"])
+    tap("sendButton")
+    tap("sendButton")
+    handle("returnPressed", args: [false, false])
+    expectCall("shareExtension.send", args: [["10"], [:], ""], count: 1)
+    expectCall("shareExtension.insertNewline", count: 0)
 }
 
 test "unfinished input keeps return and swallows it with command" {
