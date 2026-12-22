@@ -31,13 +31,13 @@ public protocol WindowsApplicationHost: AnyObject {
     func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
     func relaunchAfterExit() throws
     var deviceModelName: String { get }
-    func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
 public final class WindowsApplication: PlatformApplication {
     private let host: WindowsApplicationHost
     private let center: NotificationCenter
+    private let displayAwake: WindowsDisplayAwake?
     private var terminating = false
     private var modalResults: [Int?] = []
     private var attentionRequests = 0
@@ -46,9 +46,10 @@ public final class WindowsApplication: PlatformApplication {
     public private(set) var isHidden = false
     public weak var delegate: AnyObject?
 
-    public init(host: WindowsApplicationHost, center: NotificationCenter = .default) {
+    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = nil) {
         self.host = host
         self.center = center
+        self.displayAwake = displayAwake
     }
 
     public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
@@ -176,7 +177,7 @@ public final class WindowsApplication: PlatformApplication {
     public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
     public func relaunchAfterExit() throws { try host.relaunchAfterExit() }
     public var deviceModelName: String { host.deviceModelName }
-    public func keepDisplayAwake(reason: String) -> PlatformObservation? { host.keepDisplayAwake(reason: reason) }
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
     public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
         host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
     }
