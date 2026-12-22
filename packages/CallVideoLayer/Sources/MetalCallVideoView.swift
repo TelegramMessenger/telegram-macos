@@ -47,6 +47,7 @@ extension CallVideoFrame {
 public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     private let root = SimpleLayer()
     private let videoLayer = PrivateCallVideoLayer()
+    private var layout: CallVideoRenderLayout?
     private var listener: Disposable?
     private var hasReceivedFrame = false
     private var hasRenderedFrame = false
@@ -132,6 +133,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private func clearVideo() {
+        layout = nil
         videoLayer.renderSpec = nil
         videoLayer.blurredRenderSpec = nil
         videoLayer.video = nil
@@ -158,13 +160,16 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private func updateRenderSpecs(resolution: CGSize) {
-        let place = root.bounds.isEmpty ? CGSize(width: 300, height: 300) : root.bounds.size
-        var size = resolution.aspectFitted(place) * System.backingScale
-        if size.width > resolution.width { size = resolution }
-        videoLayer.renderSpec = RenderLayerSpec(size: RenderSize(width: max(1, Int(size.width)), height: max(1, Int(size.height))), edgeInset: 1)
-        let longest = max(size.width, size.height)
-        if longest > 256 { size = CGSize(width: size.width * 256 / longest, height: size.height * 256 / longest) }
-        videoLayer.blurredRenderSpec = RenderLayerSpec(size: RenderSize(width: max(1, Int(size.width)), height: max(1, Int(size.height))), edgeInset: 1)
+        let bounds = root.bounds.size
+        let scale = System.backingScale
+        if layout?.matches(resolution: resolution, bounds: bounds, scale: scale) == true { return }
+        let next = CallVideoRenderLayout(resolution: resolution, bounds: bounds, scale: scale, fit: resolution.aspectFitted)
+        layout = next
+        func spec(_ size: CGSize) -> RenderLayerSpec {
+            RenderLayerSpec(size: RenderSize(width: max(1, Int(size.width)), height: max(1, Int(size.height))), edgeInset: 1)
+        }
+        videoLayer.renderSpec = spec(next.video)
+        videoLayer.blurredRenderSpec = spec(next.blur)
     }
 
     private func renderIfVisible() {
@@ -177,8 +182,13 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         var isCovered = CallVideoTuning.isOptimized && videoLayer.contentsGravity == .resizeAspectFill
         let size = root.bounds.size
         if CallVideoTuning.isOptimized, !isCovered, let output = video?.currentOutput, size.width > 0, size.height > 0 {
-            let fitted = output.frame.metrics.displayResolution.aspectFitted(size)
-            isCovered = size.width - fitted.width < 1 && size.height - fitted.height < 1
+            let resolution = output.frame.metrics.displayResolution
+            if let layout, layout.matches(resolution: resolution, bounds: size, scale: System.backingScale) {
+                isCovered = layout.coversBounds
+            } else {
+                let fitted = resolution.aspectFitted(size)
+                isCovered = size.width - fitted.width < 1 && size.height - fitted.height < 1
+            }
         }
         if videoLayer.blurredLayer.isHidden != isCovered { videoLayer.blurredLayer.isHidden = isCovered }
     }
