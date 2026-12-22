@@ -85,7 +85,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@viteax](https://github.com/viteax) | 79 | Contributor | 6 | 0 | 10 |
 | 49 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 50 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 75 | Contributor | 2 | 1 | – |
-| 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
+| 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 52 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 53 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 54 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
