@@ -9,7 +9,7 @@ import LoomUI
 final class LoomInputControlLimitTests: XCTestCase {
     private var changes: [Value] = []
 
-    private func makeControl<Field: NSView>(_ props: [Prop], as _: Field.Type = TGModernGrowingTextView.self) throws -> (LoomInputControl, Field) {
+    private func makeControl<Field>(_ props: [Prop], as _: Field.Type = TGModernGrowingTextView.self) throws -> (LoomInputControl, Field) {
         UITestBootstrap.install()
         changes.removeAll()
         let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
@@ -37,7 +37,7 @@ final class LoomInputControlLimitTests: XCTestCase {
             ("a👨‍👩‍👧b", NSRange(location: 6, length: 8), "🇺🇳", "t.me/a🇺🇳b", 10, ["a🇺🇳b"], 0),
             ("", NSRange(location: 5, length: 0), "123456789😀", "t.me/123456789", 14, ["123456789", "123456789"], 1),
             ("", NSRange(location: 5, length: 0), "12345678🇺🇳", "t.me/12345678", 13, ["12345678", "12345678"], 1),
-            ("", NSRange(location: 5, length: 0), "12345678👨‍👩‍👧", "t.me/12345678", 13, ["12345678", "12345678"], 1),
+            ("", NSRange(location: 5, length: 0), "👨‍👩‍👧‍👦", "t.me/", 5, ["", ""], 1),
             ("", NSRange(location: 5, length: 0), "123456789e\u{301}", "t.me/123456789", 14, ["123456789", "123456789"], 1),
             ("", NSRange(location: 5, length: 0), "123456🇺🇳", "t.me/123456🇺🇳", 15, ["123456🇺🇳"], 0),
             ("name", NSRange(location: 9, length: 0), "123456789", "t.me/name123456", 15, ["name123456", "name123456"], 1),
