@@ -90,6 +90,20 @@ final class PushToTalkReleaseTests: XCTestCase {
         }
     }
 
+    func testInterruptedShortcutRecordingDiscardsThePartialBinding() {
+        var results: [PushToTalkValue?] = []
+        handler.recordShortcut { results.append($0) }
+        press(.keyDown, 0)
+        handler.releaseHeldInput()
+        press(.keyUp, 0)
+        XCTAssertEqual(results, [nil])
+
+        handler.recordShortcut { results.append($0) }
+        press(.keyDown, 1)
+        press(.keyUp, 1)
+        XCTAssertEqual(results, [nil, PushToTalkValue(keyCodes: [1], otherMouse: [], modifierFlags: [], string: "")])
+    }
+
     func testNativeModifierEvents() {
         for (code, flag) in [(54, .command), (55, .command), (56, .shift), (57, .capsLock), (58, .option), (59, .control), (60, .shift), (61, .option), (62, .control), (63, .function)] as [(UInt16, NSEvent.ModifierFlags)] {
             let binding = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [.init(keyCode: code, flag: flag.rawValue)], string: "")

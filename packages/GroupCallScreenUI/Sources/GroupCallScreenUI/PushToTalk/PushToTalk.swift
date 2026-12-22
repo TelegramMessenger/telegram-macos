@@ -219,6 +219,13 @@ final class KeyboardGlobalHandler {
         }
     }
 
+    func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
+        setHandler(nil) { change in
+            guard case let .ended(value, isCancelled) = change else { return }
+            completion(isCancelled ? nil : value)
+        }
+    }
+
     func setHandler(_ binding: PushToTalkValue?, _ handler: ((PushToTalkHold.Change) -> Void)?) {
         self.binding = binding
         self.handler = handler

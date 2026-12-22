@@ -64,11 +64,11 @@ public final class GroupCallSettingsInput {
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)
             recorder = handler
-            handler.setHandler(nil) { [weak self, weak handler, weak screen] change in
-                guard case let .ended(value, _) = change, let self, let handler, recorder === handler else { return }
+            handler.recordShortcut { [weak self, weak handler, weak screen] value in
+                guard let self, let handler, recorder === handler else { return }
                 recorder = nil
                 recorded = value
-                _ = screen?.handle("shortcutRecorded", [pushToTalkKeyNames(value)])
+                _ = screen?.handle("shortcutRecorded", [value.map(pushToTalkKeyNames) ?? .null])
             }
             permission.set(KeyboardGlobalHandler.hasPermission())
         case "saveShortcut":
