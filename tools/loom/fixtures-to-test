@@ -109,6 +109,8 @@ def read_cases(paths):
         handle = sys.stdin if path == "-" else open(path, encoding="utf-8")
         with handle:
             for number, line in enumerate(handle, 1):
+                if number == 1:
+                    line = line.removeprefix("\ufeff")
                 text = line.strip()
                 if not text.startswith("{"):
                     skipped += bool(text)
