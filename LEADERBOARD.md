@@ -87,7 +87,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@zetgame123](https://github.com/zetgame123) | 9 | Newcomer | 3 | 0 | – |
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 9 | Newcomer | 3 | 0 | – |
 | 52 | [@xOrb1t](https://github.com/xOrb1t) | 9 | Newcomer | 3 | 0 | – |
-| 53 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
+| 53 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 9 | Newcomer | 3 | 0 | – |
 | 54 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
 | 55 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
 | 56 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
