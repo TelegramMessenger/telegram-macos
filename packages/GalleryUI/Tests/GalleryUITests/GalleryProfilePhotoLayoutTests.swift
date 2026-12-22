@@ -99,6 +99,13 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, NSPageControllerDelegate
         let rotated = GalleryPhotoPreviewSize(base: NSSize(width: 800, height: 600), magnification: 2)
         XCTAssertEqual(rotated.renderSize, NSSize(width: 1600, height: 1200))
         XCTAssertEqual(rotated.base, NSSize(width: 800, height: 600))
+        let small = GalleryPhotoPreviewSize(base: NSSize(width: 400, height: 200), magnification: 8)
+        XCTAssertEqual(small.renderSize, NSSize(width: 3200, height: 1600))
+        let large = GalleryPhotoPreviewSize(base: NSSize(width: 2100, height: 1400), magnification: 8)
+        XCTAssertEqual(large.renderSize, NSSize(width: 8192, height: 5461))
+        let further = GalleryPhotoPreviewSize(base: NSSize(width: 2100, height: 1400), magnification: 16)
+        XCTAssertEqual(further.renderSize, large.renderSize)
+        XCTAssertLessThanOrEqual(max(further.renderSize.width, further.renderSize.height), 8192)
     }
 
     private final class FlippedView: NSView {
