@@ -190,7 +190,7 @@ def write(path, text, prefix):
 
 def check(screen, prefix, lines, loom, per_test=50):
     command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
-    process = subprocess.run(command, capture_output=True, text=True)
+    process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     start = process.stdout.find("{")
     try:
         report = json.loads(process.stdout[start:]) if start >= 0 else None
