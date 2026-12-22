@@ -7,7 +7,6 @@ enum AuthPhoneField {
     case number
 }
 
-/// A portable text selection measured in UTF-16 code units.
 struct AuthPhoneInputSelection: Equatable {
     var location: Int
     var length: Int
@@ -168,7 +167,6 @@ public final class AuthPhoneInputModel {
         return codeEdited(code)
     }
 
-    // MARK: - Portable input events
 
     func handle(
         _ event: AuthPhoneInputEvent,
@@ -210,8 +208,6 @@ public final class AuthPhoneInputModel {
         case let .backspace(selection):
             guard !locked else { return nil }
 
-            // Move focus to the calling-code field
-            // when Backspace is pressed at the start.
             if selection.location == 0 && selection.length == 0 {
                 return AuthPhoneInputChange(
                     focus: .code,
@@ -219,7 +215,6 @@ public final class AuthPhoneInputModel {
                 )
             }
 
-            // Remove only the trailing formatting separator.
             guard selection == AuthPhoneInputSelection(
                 location: number.utf16.count,
                 length: 0
@@ -236,7 +231,6 @@ public final class AuthPhoneInputModel {
         }
     }
 
-    // MARK: - Code editing
 
     func codeEdited(_ text: String) -> AuthPhoneInputChange {
         hasChanges = true
@@ -247,7 +241,6 @@ public final class AuthPhoneInputModel {
         return processCode()
     }
 
-    // MARK: - Number editing
 
     func numberEdited(
         _ text: String,
@@ -325,7 +318,6 @@ public final class AuthPhoneInputModel {
         return change
     }
 
-    // MARK: - Number pattern
 
     var numberPattern: String? {
         guard selected != nil,
@@ -339,7 +331,6 @@ public final class AuthPhoneInputModel {
         )
     }
 
-    // MARK: - Country-code processing
 
     private func processCode() -> AuthPhoneInputChange {
         var change = AuthPhoneInputChange()
@@ -412,7 +403,6 @@ public final class AuthPhoneInputModel {
         return change
     }
 
-    // MARK: - Caret calculation
 
     static func caret(
         in formatted: String,
