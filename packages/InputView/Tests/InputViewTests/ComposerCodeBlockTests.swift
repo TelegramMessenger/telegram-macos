@@ -401,6 +401,12 @@ final class ComposerCodeBlockTests: XCTestCase {
         XCTAssertEqual(entities(block), [Entity(kind: "quote", range: 0 ..< 10, value: ""), Entity(kind: "pre", range: 6 ..< 10, value: "")])
     }
 
+    func testInlineMarkdownInsideAQuoteIsParsed() {
+        let state = send("😀\n**bold** ||hidden|| `code`\n__after__", [.quote(3 ..< 29, false)])
+        XCTAssertEqual(state.inputText, "😀\nbold hidden code\nafter")
+        XCTAssertEqual(state.attributes, [.quote(3 ..< 19, false), .bold(3 ..< 7), .spoiler(8 ..< 14), .code(15 ..< 19), .italic(20 ..< 25)].sorted())
+    }
+
     func testEveryInlineCodeSpanDropsItsPastedFormatting() {
         let state = send("`a` `b`", [.bold(1 ..< 2), .italic(5 ..< 6)])
         XCTAssertEqual(state.inputText, "a b")
