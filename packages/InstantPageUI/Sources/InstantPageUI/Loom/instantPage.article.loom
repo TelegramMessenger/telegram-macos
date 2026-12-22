@@ -96,7 +96,7 @@ func enter(frame, p, markers) {
     ]
 }
 func frameOf(b, markers) = reduce(b.path, ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0], (frame, p) => enter(frame, p, markers))
-func rowEdges(b, edges) = b.kind == "item" ? itemEdges(b, edges)
+func rowEdges(b, edges) = b.kind == "item" ? (b.continued == true ? mergeRecord(itemEdges(b, edges), ["bottom": 0]) : itemEdges(b, edges))
     : b.kind == "details" || b.kind == "relatedHeader" ? ["top": edges.top, "bottom": 0]
     : b.kind == "post" ? ["top": edges.top, "bottom": 10]
     : b.kind == "relatedArticle" ? ["top": 0, "bottom": b.item == b.items - 1 ? edges.bottom : 0]

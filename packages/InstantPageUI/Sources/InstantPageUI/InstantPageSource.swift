@@ -125,9 +125,9 @@ struct InstantPageSource {
         append(page.blocks, in: [])
     }
 
-    private mutating func append(_ children: [InstantPageBlock], in path: [Value]) {
-        var upper = ""
-        for (index, block) in children.enumerated() {
+    private mutating func append(_ children: [InstantPageBlock], in path: [Value], from start: Int = 0) {
+        var upper = start > 0 ? Self.kind(children[start - 1]) : ""
+        for (index, block) in children.enumerated().dropFirst(start) {
             let kind = Self.kind(block)
             let place = Place(block: kind, fields: ["upper": .string(upper), "after": .string(index == 0 ? "" : Self.kind(children[index - 1])), "index": .int(index), "count": .int(children.count)], path: path)
             if append(block, at: place) { upper = kind } else if kind == "media" || kind == "table" { partial = true }
@@ -345,16 +345,27 @@ struct InstantPageSource {
         for (index, item) in items.enumerated() {
             var fields: [String: Value] = ["ordered": .bool(ordered), "list": .int(list), "item": .int(index), "items": .int(items.count)]
             switch item {
-            case let .blocks(children, _, _) where !children.isEmpty: append(children, in: place.nested("item", fields))
-            case .text, .blocks:
-                let id = nextId()
-                if case let .text(text, _, _) = item { fields["runs"] = runs(text, id) } else { fields["runs"] = .list([.record(["text": " "])]) }
-                fields["checked"] = item.taskChecked.map(Value.bool) ?? .null
-                row("item", id, place, fields)
+            case let .text(text, _, _): appendItem(text, checked: item.taskChecked, fields, place)
+            case let .blocks(children, _, _):
+                let lead: RichText
+                var blocks = children
+                if case let .paragraph(text)? = children.first {
+                    lead = text
+                } else {
+                    lead = .plain(" ")
+                    blocks.insert(.paragraph(lead), at: 0)
+                }
+                appendItem(lead, checked: item.taskChecked, fields.merging(["continued": .bool(blocks.count > 1)]) { $1 }, place)
+                append(blocks, in: place.nested("item", fields), from: 1)
             case .unknown: partial = true
             }
         }
         return true
+    }
+
+    private mutating func appendItem(_ text: RichText, checked: Bool?, _ fields: [String: Value], _ place: Place) {
+        let id = nextId()
+        row("item", id, place, fields.merging(["runs": runs(text, id), "checked": checked.map(Value.bool) ?? .null]) { $1 })
     }
 
     private mutating func appendRelated(_ title: RichText, _ articles: [InstantPageRelatedArticle], _ place: Place) {

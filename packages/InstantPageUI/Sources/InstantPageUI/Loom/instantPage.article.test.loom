@@ -344,6 +344,11 @@ test "a block takes its spacing from its neighbours" {
     expect(blockGap("table", "media") == 20)
 }
 
+test "a list item that goes on keeps its bottom space for its last block" {
+    expect(rowEdges(["kind": "item", "item": 1, "items": 2, "continued": true], ["top": 18, "bottom": 25]) == ["top": 18, "bottom": 0])
+    expect(rowEdges(["kind": "item", "item": 1, "items": 2], ["top": 18, "bottom": 25]) == ["top": 18, "bottom": 25])
+}
+
 test "nested blocks take their place from the lists, posts and details around them" {
     set(doc: ["blocks": [
         ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 2, "path": []],
