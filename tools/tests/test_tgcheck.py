@@ -77,6 +77,48 @@ class ToolchainTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+
+    def test_macos_checks_only_the_active_manifest_target_and_its_flags(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Gallery")
+            for part in ("Sources/Full/Captions", "Sources/Full/Docs"):
+                (package / part).mkdir(parents=True, exist_ok=True)
+            (package / "Package.swift").write_text(
+                '#if os(macOS)\n'
+                'let package = Package(name: "Gallery", targets: [\n'
+                '  .target(name: "Gallery", path: "Sources/Full", exclude: ["Docs"], '
+                'swiftSettings: [.define("MAC_HOST")])])\n'
+                '#else\n'
+                'let package = Package(name: "Gallery", targets: [\n'
+                '  .target(name: "Gallery", path: "Sources/Full/Captions", '
+                'swiftSettings: [.define("PORTABLE")])])\n'
+                '#endif\n'
+            )
+            file = package / "Sources/Full/Captions/Caption.swift"
+            file.touch()
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                for argument in ("Gallery", str(file)):
+                    with self.subTest(argument=argument):
+                        targets, problem = resolve(argument)
+                        self.assertIsNone(problem)
+                        self.assertEqual([(t["path"], t["exclude"], t["defines"]) for t in targets],
+                                         [("packages/Gallery/Sources/Full", ["Docs"], ["MAC_HOST"])])
+
+    def test_unhandled_compiler_condition_keeps_best_effort_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Demo")
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo")])\n'
+                '#if swift(>=6.0)\nlet extra = true\n#endif\n'
+            )
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("Demo")
+                self.assertIsNone(problem)
+                self.assertEqual([t["name"] for t in targets], ["Demo"])
+
     def test_package_lookup_stops_at_the_checkout_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
