@@ -7,7 +7,7 @@ from bisect import bisect_left
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from l10n_source import swift_code_tokens
+from l10n_source import Token, _tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
@@ -55,12 +55,25 @@ def normalize(body):
     return body
 
 
+def binding_code_tokens(text):
+    def walk(tokens):
+        for token in tokens:
+            if token.kind in ("word", "symbol"):
+                yield token
+            elif token.kind == "interpolated" and text.startswith("/", token.start):
+                yield Token("/", token.start, token.start + 1, "symbol")
+            for expression in token.interpolation:
+                yield from walk(expression)
+
+    return walk(_tokenize(text)[0])
+
+
 def implementation_ranges(text):
     starts = set()
     ends = {}
     braces = []
     possible_regex = []
-    for token in swift_code_tokens(text):
+    for token in binding_code_tokens(text):
         if token.kind == "word":
             starts.add(token.start)
         elif token.text == "/" and not text[token.end:token.end + 1].isspace():
@@ -93,7 +106,7 @@ def protect_swift_text(text):
             parts.append(line)
 
     offset = 0
-    for token in swift_code_tokens(text):
+    for token in binding_code_tokens(text):
         gap(text[offset:token.start])
         parts.append(text[token.start:token.end])
         offset = token.end
