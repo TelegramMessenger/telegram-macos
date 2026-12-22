@@ -293,7 +293,7 @@ Screen {
             let prepaid = [...setup.prepaid, "icon": isStars ? "theme:Icon_Giveaway_Stars" : "theme:Icon_Giveaway_Random"]
             Card {
                 Row(id: "prepaid", height: 48) {
-                    if isStars || prepaid.top == nil {
+                    if isStars {
                         BoostGiveawayPrepaidPicture(prepaid: prepaid)
                     } else {
                         BoostGiveawayPrepaidIcon(prepaid: prepaid)

@@ -305,9 +305,10 @@ component PremiumStatusCategory(group, category) {
         .onTap { emit("categoryPicked", group.id) }
 }
 component BoostGiveawayPrepaidIcon(prepaid) {
+    let tone = ["Red", "Orange", "Violet", "Green", "Cyan", "Blue", "Pink"][prepaid.months % 7]
     ZStack {
-        Glyph(name: prepaid.icon, color: .white).frame(width: prepaid.glyphWidth, height: prepaid.glyphHeight)
-    }.frame(width: 35, height: 35).gradient(colors: [prepaid.bottom, prepaid.top], start: [0, 0.2], end: [0, 1]).cornerRadius(17.5).margin(trailing: 10).id("prepaid.icon")
+        if prepaid.months > 0 { Glyph(name: prepaid.icon, color: .white) }
+    }.frame(width: 35, height: 35).gradient(colors: ["peerAvatar\(tone)Bottom", "peerAvatar\(tone)Top"], start: [0, 0.2], end: [0, 1]).cornerRadius(17.5).margin(trailing: 10).id("prepaid.icon")
 }
 component BoostGiveawayPrepaidPicture(prepaid) {
     Picture(name: prepaid.icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 10)

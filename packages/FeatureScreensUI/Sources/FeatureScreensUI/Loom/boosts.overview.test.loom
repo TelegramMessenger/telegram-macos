@@ -15,3 +15,37 @@ test "boost thresholds use the server's exact integer or the feature default" {
     expect(boostLevel(2147483648, 10) == 10)
     expect(boostLevel(-2147483649, 10) == 10)
 }
+
+test "the admin's boost link is composed from the public username or the private channel id" {
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "username": "design", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": true],
+        "target": ["kind": "basic", "amount": 0], "infoOnly": true, "onlyFeatures": false, "linkPrefix": "https://t.me/", "colorLevels": []])
+    expect(boostLink() == "https://t.me/design?boost")
+    tap("copy")
+    expectCall("ui.copy", args: ["https://t.me/design?boost", "Copied to Clipboard"], count: 1)
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": true],
+        "target": ["kind": "basic", "amount": 0], "infoOnly": true, "onlyFeatures": false, "linkPrefix": "https://t.me/", "colorLevels": []])
+    expect(boostLink() == "https://t.me/c/42?boost")
+}
+
+test "the peer chip draws the peer's avatar with 12 pt letters only away from that chat" {
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": false],
+        "target": ["kind": "basic", "amount": 0], "location": "-1000042", "infoOnly": false, "onlyFeatures": false, "linkPrefix": "", "colorLevels": []])
+    expect(!element("peer").exists)
+    expect(avatar() == "peer:-1000042:letters:12")
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": false],
+        "target": ["kind": "basic", "amount": 0], "infoOnly": false, "onlyFeatures": false, "linkPrefix": "", "colorLevels": []])
+    expect(element("peer").exists)
+    tap("peer")
+    expectCall("ui.done", count: 1)
+    expectCall("navigate.chat", args: ["-1000042"], count: 1)
+}
+
+test "free slots read from the raw status boost this peer" {
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": false],
+        "target": ["kind": "basic", "amount": 0], "infoOnly": false, "onlyFeatures": false, "linkPrefix": "", "colorLevels": []])
+    set(status: ["level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [["id": 3], ["id": 4, "peerId": "-1000042"]]])
+    expect(firstFreeSlot() == 3)
+    expect(appliedBoostCount() == 1)
+    handle("accept")
+    expectCall("boosts.boost", args: ["-1000042", 3], count: 1)
+}
