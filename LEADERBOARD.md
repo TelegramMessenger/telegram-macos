@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1035 | Legend | 23 | 8 |
 | 3 🥉 | [@null-nick](https://github.com/null-nick) | 637 | Legend | 14 | 8 |
 | 4 | [@DanyXC01](https://github.com/DanyXC01) | 579 | Core | 19 | 2 |
-| 5 | [@TysikGG](https://github.com/TysikGG) | 516 | Core | 19 | 2 |
+| 5 | [@TysikGG](https://github.com/TysikGG) | 566 | Core | 20 | 3 |
 | 6 | [@c1osed1](https://github.com/c1osed1) | 289 | Regular | 9 | 1 |
 | 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 |
 | 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 |
