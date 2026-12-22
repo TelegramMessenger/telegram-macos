@@ -41,4 +41,14 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(matched("3 mesi"), ["3 mesi"])
         XCTAssertEqual(matched("3 mesece"), ["3 mesece"])
     }
+
+    func testHugeMonthCountsLeadFarIntoTheFuture() {
+        for count in ["1000000000000000000", "99999999999999999999", String(repeating: "9", count: 400)] {
+            for text in ["in \(count) months", "\(count) months"] {
+                let dates = extractDates(from: text, referenceDate: referenceDate)
+                XCTAssertEqual(dates.count, 1, text)
+                XCTAssertTrue(dates.allSatisfy { $0.date.timeIntervalSince1970 > Double(Int32.max) }, text)
+            }
+        }
+    }
 }

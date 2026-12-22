@@ -204,7 +204,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         case .days:    return date.addingTimeInterval(value * 86400)
         case .weeks:   return date.addingTimeInterval(value * 604800)
         case .months:
-            let months = Int(value.rounded())
+            let months = Int(min(value.rounded(), 1_000_000))
             return Calendar.current.date(byAdding: .month, value: months, to: date) ?? date
         }
     }
