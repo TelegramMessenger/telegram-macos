@@ -1,5 +1,6 @@
 import AppKit
 import ChatModeTypes
+import LoomCore
 import Postbox
 import TelegramCore
 import XCTest
@@ -12,8 +13,8 @@ final class GalleryEntryTests: XCTestCase {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func message(_ id: Int32) -> Message {
-        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(_ id: Int32, peerId: PeerId? = nil) -> Message {
+        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
@@ -35,6 +36,14 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertNotEqual(instantMedia, media)
         XCTAssertFalse(instantMedia < media)
         XCTAssertFalse(media < instantMedia)
+    }
+
+    func testSaveControlFactsUseTheSaveProtectionRule() {
+        let secret = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7))
+        for (parent, expected) in [(message(1), false), (message(2, peerId: secret), true)] {
+            guard case let .record(facts) = GalleryControls.entryFacts(.instantMedia(instant(0), parent), cachedData: nil) else { return XCTFail() }
+            XCTAssertEqual(facts["protected"]?.isTruthy, expected)
+        }
     }
 
     func testEmbeddedImageReferencesPreferTheParentOnlyForNonCloudPages() {

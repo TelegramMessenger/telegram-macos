@@ -185,6 +185,10 @@ public enum GalleryEntry: Comparable {
         message?.containsSecretMedia == true || message?.isCopyProtected() == true || message?.id.peerId.isSecretChat == true || paidMedia
     }
 
+    func isProtected(cachedData: CachedPeerData?) -> Bool {
+        isProtected || message?.isCopyProtected(cachedData: cachedData) == true
+    }
+
     public var paidMedia: Bool { message?.media.first is TelegramMediaPaidContent }
     public var mediaId: MediaId? { media?.id }
 

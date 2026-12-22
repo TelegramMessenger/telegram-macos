@@ -32,7 +32,7 @@ func updateButtons(entry) {
             showButtons(false, false, false)
         } else if media.kind == "image" || media.kind == "file" {
             let canRotate = isImageOrVideo(media) || media.graphic == true
-            let canSave = !entry.secret && !entry.copyProtected && !media.hls
+            let canSave = !entry.protected && !media.hls
             showButtons(true, canRotate, canSave)
         } else if media.kind == "webpage" {
             if media.playable { showButtons(true, false, false) }
@@ -44,7 +44,7 @@ func updateButtons(entry) {
     } else if entry.kind == "media" {
         showButtons(true, isImageOrVideo(media) || shown.rotate, false)
     } else if entry.kind == "instantMedia" && isImageOrVideo(media) {
-        showButtons(true, true, true)
+        showButtons(true, true, !entry.protected)
     }
 }
 
