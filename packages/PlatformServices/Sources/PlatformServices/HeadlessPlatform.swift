@@ -153,6 +153,7 @@ private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformS
     func unhide() {}
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {}
     func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { return false }
     func sound(named name: String) -> PlatformSound? { return nil }
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { return nil }
     func sound(data: Data) -> PlatformSound? { return nil }

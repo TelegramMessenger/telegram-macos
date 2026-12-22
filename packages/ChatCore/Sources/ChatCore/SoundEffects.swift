@@ -49,20 +49,14 @@ private func soundEffectOutputIsAudible(_ outputSelector: AudioObjectPropertySel
 }
 
 public func playSoundEffect(_ sound: SoundEffect) {
-    guard soundEffectOutputIsAudible() else { return }
-    let afterSentSound: PlatformSound? = {
-        
-        let p = Bundle.main.path(forResource: sound.name, ofType: sound.ext)
-        var sound: PlatformSound?
-        if let p = p {
-            sound = Platform.current.sounds.sound(contentsOf: URL(fileURLWithPath: p), byReference: true)
-            sound?.volume = 0.1
-        }
-        
-        return sound
-    }()
-    guard soundEffectOutputIsAudible() else { return }
-    afterSentSound?.play()
+    guard let url = Bundle.main.url(forResource: sound.name, withExtension: sound.ext) else { return }
+    playSoundEffect(contentsOf: url, sounds: Platform.current.sounds) { soundEffectOutputIsAudible($0) }
+}
+
+func playSoundEffect(contentsOf url: URL, sounds: PlatformSounds, isAudible: (AudioObjectPropertySelector) -> Bool) {
+    guard isAudible(kAudioHardwarePropertyDefaultSystemOutputDevice), !sounds.playSystemSound(contentsOf: url),
+          isAudible(kAudioHardwarePropertyDefaultOutputDevice) else { return }
+    sounds.sound(contentsOf: url, byReference: true)?.play()
 }
 
 public func playSoundEffectBeep() {
