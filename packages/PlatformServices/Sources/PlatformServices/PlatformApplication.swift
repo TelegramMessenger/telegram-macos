@@ -13,6 +13,58 @@ public protocol PlatformApplicationIcon: AnyObject {
 
 public protocol PlatformStatusItem: AnyObject {
     func remove()
+    func setIcon(_ icon: PlatformStatusIcon?)
+    func setTooltip(_ tooltip: String?)
+    func setMenu(_ menu: [PlatformStatusMenuItem])
+}
+
+public extension PlatformStatusItem {
+    func setIcon(_ icon: PlatformStatusIcon?) {}
+    func setTooltip(_ tooltip: String?) {}
+    func setMenu(_ menu: [PlatformStatusMenuItem]) {}
+}
+
+public struct PlatformStatusIcon: Equatable {
+    public let name: String
+    public let isTemplate: Bool
+
+    public init(name: String, isTemplate: Bool = true) {
+        self.name = name
+        self.isTemplate = isTemplate
+    }
+}
+
+public struct PlatformStatusMenuItem: Equatable {
+    public let id: String
+    public let title: String
+    public let isEnabled: Bool
+    public let isChecked: Bool
+    public let isSeparator: Bool
+    public let children: [PlatformStatusMenuItem]
+
+    public init(id: String, title: String, isEnabled: Bool = true, isChecked: Bool = false, children: [PlatformStatusMenuItem] = []) {
+        self.id = id
+        self.title = title
+        self.isEnabled = isEnabled
+        self.isChecked = isChecked
+        self.isSeparator = false
+        self.children = children
+    }
+
+    public static let separator = PlatformStatusMenuItem(separatorWithID: "")
+
+    private init(separatorWithID id: String) {
+        self.id = id
+        self.title = ""
+        self.isEnabled = false
+        self.isChecked = false
+        self.isSeparator = true
+        self.children = []
+    }
+
+    public static func separator(id: String) -> PlatformStatusMenuItem {
+        PlatformStatusMenuItem(separatorWithID: id)
+    }
 }
 
 public protocol PlatformApplication: AnyObject {
