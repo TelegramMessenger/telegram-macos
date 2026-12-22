@@ -72,8 +72,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 36 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 37 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 38 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
-| 39 | [@null00x](https://github.com/null00x) | 15 | Newcomer | 5 | 0 | – |
+| 38 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
+| 39 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
 | 40 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 41 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 12 | Newcomer | 4 | 0 | – |
