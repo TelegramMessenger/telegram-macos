@@ -291,7 +291,9 @@ def identifier_result(root, data, name):
 
 def path_result(root, data, query):
     match = re.match(r"^(.+?)(?::(\d+))?$", query)
-    path, line = match.group(1), match.group(2)
+    if not match:
+        return None
+    path, line = match.groups()
     full = os.path.join(root, path)
     if not os.path.exists(full):
         return None
@@ -313,7 +315,7 @@ def where(root, query, data):
     query = query.strip().strip("\"'")
     sections = []
     kinds = []
-    if "/" in query and " " not in query:
+    if "/" in query or re.search(r":\d+$", query):
         found = path_result(root, data, query)
         if found:
             sections += found

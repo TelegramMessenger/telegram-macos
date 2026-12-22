@@ -3,6 +3,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -294,6 +295,23 @@ class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
+
+    def test_where_root_file_line(self):
+        result = self.run_json("where", "CONTRIBUTING.md:1")
+        self.assertEqual(result["kinds"], ["path"])
+        lines = result["sections"][0]["lines"]
+        self.assertEqual(lines[0], "CONTRIBUTING.md:1")
+        self.assertEqual(lines[1].strip(), "1> " + (ROOT / "CONTRIBUTING.md").read_text().splitlines()[0])
+
+    def test_where_file_line_with_spaces(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "Sources" / "Test File.swift"
+            path.parent.mkdir()
+            path.write_text("first\nsecond\n", encoding="utf-8")
+            result = tgdocs_where.where(root, "Sources/Test File.swift:2", {"modules": {}})
+            self.assertEqual(result["kinds"], ["path"])
+            self.assertEqual(result["sections"][0]["lines"][2].strip(), "2> second")
 
     def test_search_json_shape(self):
         value = self.run_json("search", "flow test")
