@@ -299,7 +299,7 @@ class Graph:
                         top[0] = False
                     else:
                         top[0] = None if top[2] and value is True else value
-                    top[1] = top[1] or top[0] is True
+                    top[1] = top[1] or value is True
                     top[2] = top[2] or value is None
                     top[3] = top[3] or "canImport" in condition
                 elif directive == "#else":
