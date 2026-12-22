@@ -35,9 +35,12 @@ let package = Package(
     targets: [
         .target(name: "HeaderStackFacts"),
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
+        .target(name: "CaptureRegions"),
+        .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
         .target(
             name: "ChatHeaderPanels",
             dependencies: [
+                "CaptureRegions",
                 "HeaderStackFacts",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -55,6 +58,8 @@ let package = Package(
     targets: [
         .target(name: "HeaderStackFacts"),
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
+        .target(name: "CaptureRegions"),
+        .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
     ]
 )
 #endif

@@ -1,4 +1,5 @@
 import AppKit
+import CaptureRegions
 import ObjcUtils
 
 public final class CaptureExclusionManager {
@@ -13,12 +14,8 @@ public final class CaptureExclusionManager {
         }
     }
 
-    private struct WindowExclusions {
-        let window: NSWindow
-        var entries: [Token: WeakViewRef] = [:]
-    }
-
-    private var windows: [ObjectIdentifier: WindowExclusions] = [:]
+    private var regions = CaptureRegions<NSWindow, Token>()
+    private var entries: [Token: WeakViewRef] = [:]
 
     public func addExclusion(for window: NSWindow, view: NSView) -> Token {
         let token = Token(id: UUID())
@@ -61,8 +58,8 @@ public final class CaptureExclusionManager {
             ))
         }
 
-        windows[ObjectIdentifier(window), default: WindowExclusions(window: window)].entries[token] =
-            WeakViewRef(view: view, observers: observers)
+        regions.add(token, to: window)
+        entries[token] = WeakViewRef(view: view, observers: observers)
         reapply(for: window)
         return token
     }
@@ -74,48 +71,44 @@ public final class CaptureExclusionManager {
     }
 
     public func removeExclusion(_ token: Token, for window: NSWindow) {
-        let key = ObjectIdentifier(window)
-        guard let entry = windows[key]?.entries.removeValue(forKey: token) else { return }
-        entry.removeObservers()
-        if windows[key]?.entries.isEmpty == true {
-            windows.removeValue(forKey: key)
-            clearExclusion(for: window)
-        } else {
-            reapply(for: window)
-        }
+        guard let update = regions.remove(token, from: window, bounds: bounds(in: window)) else { return }
+        entries.removeValue(forKey: token)?.removeObservers()
+        perform(update, for: window)
     }
 
     public func cleanup() {
-        for exclusions in windows.values {
-            clearExclusion(for: exclusions.window)
-            for entry in exclusions.entries.values {
-                entry.removeObservers()
-            }
+        for window in regions.removeAll() {
+            perform(.clear, for: window)
         }
-        windows.removeAll()
-    }
-
-    private func clearExclusion(for window: NSWindow) {
-        DispatchQueue.main.async {
-            setWindowCaptureExclusion(window, .zero, false)
+        for entry in entries.values {
+            entry.removeObservers()
         }
+        entries.removeAll()
     }
 
     private func reapply(for window: NSWindow) {
-        guard let exclusions = windows[ObjectIdentifier(window)] else { return }
+        perform(regions.update(for: window, bounds: bounds(in: window)), for: window)
+    }
 
-        var combined = CGRect.null
-        for entry in exclusions.entries.values {
-            guard let view = entry.view, view.window === window, let superview = view.superview else { continue }
-            var rect = superview.convert(view.frame, to: nil)
-            if rect.isEmpty { continue }
-            rect.origin.y = window.frame.height - rect.maxY
-            combined = combined.union(rect)
+    private func bounds(in window: NSWindow) -> [Token: CaptureRect] {
+        entries.compactMapValues { entry in
+            guard let view = entry.view, view.window === window, let superview = view.superview else { return nil }
+            let rect = superview.convert(view.frame, to: nil)
+            return CaptureRect(x: Double(rect.minX), y: Double(window.frame.height - rect.maxY), width: Double(rect.width), height: Double(rect.height))
         }
+    }
 
-        if !combined.isNull {
-            DispatchQueue.main.async { [combined] in
-                setWindowCaptureExclusion(window, combined, true)
+    private func perform(_ update: CaptureRegionUpdate, for window: NSWindow) {
+        switch update {
+        case .unchanged:
+            break
+        case let .apply(rect):
+            DispatchQueue.main.async {
+                setWindowCaptureExclusion(window, CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height), true)
+            }
+        case .clear:
+            DispatchQueue.main.async {
+                setWindowCaptureExclusion(window, .zero, false)
             }
         }
     }
