@@ -53,6 +53,15 @@ class LocalizationGeneratorTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogError, "UTF-16"):
             Catalog.load(self.catalog_path)
 
+    def test_surrogate_escapes_in_catalog_entries(self):
+        self.catalog(r'"Chat.Title" = "\UD83D\UDE00";')
+        self.assertEqual(Catalog.load(self.catalog_path).entries["Chat.Title"].raw.value, "\U0001f600")
+        for entry in (r'"Chat.Title" = "\UD83D";', r'"Chat.\UDE00" = "Title";'):
+            with self.subTest(entry=entry):
+                self.catalog('// Heading\n\n' + entry)
+                result = self.run_tool("gen", "--check", expected=1)
+                self.assertIn("Localizable.strings:3: unpaired UTF-16 surrogate", result.stderr)
+
     def test_unsafe_placeholder_layouts_are_diagnosed(self):
         for value in ("%2$@", "%1$@ + %1$@", "%1$@ %1$d", "%.2f", "%$@", "%1$d %@"):
             with self.subTest(value=value):
