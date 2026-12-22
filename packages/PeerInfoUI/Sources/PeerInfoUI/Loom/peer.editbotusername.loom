@@ -24,6 +24,7 @@ on link(url) { navigate.link("https://fragment.com") }
 on done() { ui.done() }
 
 on toggle(name, active) {
+    if find(items, u => u.username == name).editable { return }
     pending = ["name": name, "active": !active]
     let key = active ? "BotUsername.Deactivate" : "BotUsername.Activate"
     ui.confirm("toggleConfirmed", l10n(key + ".Title"), l10n(key + ".Info"), l10n(key + ".Ok"))
