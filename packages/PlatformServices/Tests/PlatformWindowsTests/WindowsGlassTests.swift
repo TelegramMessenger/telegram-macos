@@ -73,7 +73,7 @@ final class WindowsGlassTests: XCTestCase {
             forceAppearance: .forceDark,
             customTint: nil,
             forceBlur: forceBlur,
-            background: CGColor(),
+            background: CGColor(gray: 0, alpha: 1),
             dark: true,
             darkBorder: true
         )
