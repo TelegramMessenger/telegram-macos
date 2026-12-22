@@ -67,10 +67,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@null00x](https://github.com/null00x) | 9 | Newcomer | 3 | 0 | – |
 | 31 | [@Alkury](https://github.com/Alkury) | 9 | Newcomer | 3 | 0 | – |
 | 32 | [@MAKSIM496](https://github.com/MAKSIM496) | 6 | Newcomer | 2 | 0 | – |
-| 33 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 34 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
-| 35 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 36 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 37 | [@xOrb1t](https://github.com/xOrb1t) | 3 | Newcomer | 1 | 0 | – |
-| 38 | [@v0id-core](https://github.com/v0id-core) | 3 | Newcomer | 1 | 0 | – |
-| 39 | [@starsinc1708](https://github.com/starsinc1708) | 3 | Newcomer | 1 | 0 | – |
+| 33 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
+| 34 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 35 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
+| 36 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 37 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 38 | [@xOrb1t](https://github.com/xOrb1t) | 3 | Newcomer | 1 | 0 | – |
+| 39 | [@v0id-core](https://github.com/v0id-core) | 3 | Newcomer | 1 | 0 | – |
