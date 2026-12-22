@@ -74,7 +74,7 @@ public struct WindowsFileDialogRequest: Equatable {
         var options: WindowsFileDialogOptions = [.forceFileSystem, .noChangeDir, .overwritePrompt, .pathMustExist]
         if !filters.isEmpty { options.insert(.strictFileTypes) }
         let defaultExtension = extensions.first
-        let fileName = Self.sanitizedFileName(request.nameFieldStringValue, extensions: extensions)
+        let fileName = Self.sanitizedFileName(request.nameWithoutBidiControls, extensions: extensions)
         self.init(
             mode: .save,
             host: host,

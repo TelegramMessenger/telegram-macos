@@ -50,6 +50,12 @@ public struct PlatformSavePanelRequest {
     }
 }
 
+public extension PlatformSavePanelRequest {
+    var nameWithoutBidiControls: String {
+        String(String.UnicodeScalarView(nameFieldStringValue.unicodeScalars.map { $0.properties.isBidiControl ? "_" : $0 }))
+    }
+}
+
 public enum PlatformPanelResult<Value> {
     case chosen(Value)
     case cancelled

@@ -53,7 +53,7 @@ public struct PortalFileChooserRequest: Equatable {
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         let extensions = Self.literalExtensions(request.allowedFileExtensions)
-        if let name = Self.fileName(request.nameFieldStringValue, extensions: extensions) {
+        if let name = Self.fileName(request.nameWithoutBidiControls, extensions: extensions) {
             options["current_name"] = .string(name)
         }
         if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
