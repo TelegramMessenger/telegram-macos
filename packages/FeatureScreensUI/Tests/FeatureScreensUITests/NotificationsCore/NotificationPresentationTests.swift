@@ -102,6 +102,24 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertTrue(reaction.sound == .default && reaction.showPreview && reaction.hideSender && !reaction.muted)
     }
 
+    func testReactionsToOwnMessagesNotifyAsTheReactor() {
+        let me = testUser(1), other = testUser(2)
+        func message(from author: TelegramUser, flags: MessageFlags = []) -> Message {
+            Message(stableId: 7, stableVersion: 0, id: MessageId(peerId: other.id, namespace: Namespaces.Message.Cloud, id: 7), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        }
+        let own = message(from: me), incoming = message(from: other, flags: [.Incoming]), scheduled = message(from: me, flags: [.WasScheduled])
+        for (source, sender, notifies) in [
+            (.reaction(own, other, .builtin("👍"), 0, nil, nil), other.id, true),
+            (.reaction(own, me, .builtin("👍"), 0, nil, nil), me.id, false),
+            (.messages([own], .root, nil), me.id, false),
+            (.messages([incoming], .root, nil), other.id, true),
+            (.messages([scheduled], .root, nil), me.id, true),
+        ] as [(NotificationListener.Source, PeerId, Bool)] {
+            XCTAssertEqual(source.sender(of: source.messages[0])?.id, sender)
+            XCTAssertEqual(source.shouldNotify(source.messages[0], accountPeerId: me.id), notifies)
+        }
+    }
+
     func testHiddenPreviewsNeverBuildMessageReactionOrThreadText() {
         for locked in [false, true] {
             for previews in [false, true] {
