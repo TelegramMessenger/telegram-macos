@@ -642,6 +642,19 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testShareLinksDecodeQueryValuesOnce() {
+        for route in ["https://t.me/share/url", "tg://msg_url"] {
+            let link = route + "?url=https%3A%2F%2Fexample.org%2Fa%2Bb&text=C%2B%2B+100%25+%252B"
+            guard case let .shareUrl(_, url, text) = parse(link) else { return XCTFail(link) }
+            XCTAssertEqual(url, "https://example.org/a+b", route)
+            XCTAssertEqual(text, "C++ 100% %2B", route)
+            guard case let .shareUrl(_, rawUrl, rawText) = parse(route + "?url=example.org/100%&text=100%+sure") else { return XCTFail(route) }
+            XCTAssertEqual(rawUrl, "example.org/100%", route)
+            XCTAssertEqual(rawText, "100% sure", route)
+        }
+        XCTAssertEqual(urlVars(with: "tg://resolve?domain=a+b").0["domain"], "a+b")
+    }
+
     func testSharingAndLoginWithoutNavigation() {
         guard case let .shareUrl(_, url, text) = parse("tg://msg_url?url=https%3A%2F%2Fexample.com&text=hello+world") else {
             return XCTFail("Expected share data")

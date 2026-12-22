@@ -108,11 +108,8 @@ private func parsePollOption(_ raw: String?) -> Data? {
 }
 
 private func parseShareUrl(link: String, vars: [String: String], options: InAppLinkParsingOptions) -> ParsedInAppLink? {
-    guard options.hasContext, let rawUrl = vars["url"],
-          let decodedUrl = rawUrl.nsstring.replacingOccurrences(of: "+", with: " ").removingPercentEncoding else {
-        return nil
-    }
-    return .shareUrl(link: link, decodedUrl, vars["text"]?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
+    guard options.hasContext, let url = vars["url"] else { return nil }
+    return .shareUrl(link: link, url, vars["text"])
 }
 
 private func splitPlusList(_ raw: String?) -> [String]? {
@@ -409,7 +406,7 @@ private func parseWebMultiSegment(_ string: String, urlString: String, options: 
     if name == "s" || name.hasPrefix("iv?") { return .external(link: urlString, false) }
     if name == "addtheme" { return options.hasContext ? .theme(link: urlString, name: parts[1]) : nil }
     if name == "share" || name.hasPrefix("share?") {
-        return parseShareUrl(link: urlString, vars: urlVars(with: urlString).0, options: options) ?? .external(link: urlString, false)
+        return parseShareUrl(link: urlString, vars: urlVars(with: urlString, formEncoded: true).0, options: options) ?? .external(link: urlString, false)
     }
     guard options.hasContext else { return nil }
 
@@ -664,8 +661,9 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     if value.hasPrefix("/"), options.hasCommand { return .botCommand(urlString) }
     if (value.hasPrefix("#") || value.hasPrefix("$")), options.hasHashtag { return .hashtag(urlString) }
     if value.hasPrefix(telegram_scheme) {
-        let (vars, flags) = urlVars(with: urlString)
-        let link = SchemeLink(action: value.substring(from: telegram_scheme.length), url: urlString, options: options, vars: vars, flags: flags)
+        let action = value.substring(from: telegram_scheme.length)
+        let (vars, flags) = urlVars(with: urlString, formEncoded: action.hasPrefix("msg_url"))
+        let link = SchemeLink(action: action, url: urlString, options: options, vars: vars, flags: flags)
         if let route = link.parse() { return route }
     }
 

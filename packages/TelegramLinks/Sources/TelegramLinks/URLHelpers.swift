@@ -10,7 +10,7 @@ public func escape(with link:String, addPercent: Bool = true) -> String {
     return escaped
 }
 
-public func urlVars(with url: String) -> ([String: String], Set<String>) {
+public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: String], Set<String>) {
     var vars: [String: String] = [:]
     let range = url.nsstring.range(of: "?")
     let ns: NSString = range.location != NSNotFound ? url.nsstring.substring(from: range.location + 1).nsstring : url.nsstring
@@ -21,7 +21,8 @@ public func urlVars(with url: String) -> ([String: String], Set<String>) {
         let param = hash.components(separatedBy: "=")
         if param.count > 1 {
             let key = param[0].lowercased()
-            let rawValue = param[1...].joined(separator: "=")
+            let joined = param[1...].joined(separator: "=")
+            let rawValue = formEncoded ? joined.replacingOccurrences(of: "+", with: " ") : joined
             vars[key] = rawValue.removingPercentEncoding ?? rawValue
         } else if param.count == 1 {
             emptyVars.insert(param[0])
