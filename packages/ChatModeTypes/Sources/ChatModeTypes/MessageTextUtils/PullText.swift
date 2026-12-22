@@ -194,11 +194,11 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                 } else if let file = content.file {
                     if (file.isVideo && !file.isInstantVideo)  {
                         if mediaViewType == .emoji {
-                            messageText = ("🖼 " + messageText)
+                            messageText = ("📹 " + messageText)
                         }
                     } else if file.isGraphicFile {
                         if mediaViewType == .emoji {
-                            messageText = ("📹 " + messageText)
+                            messageText = ("🖼 " + messageText)
                         }
                     }
                 }
