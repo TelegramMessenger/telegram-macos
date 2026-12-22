@@ -17,15 +17,20 @@ from l10n_source import find_targets, rewrite, scan_file
 OWNED_ROOTS = ("packages", "tools/agent-harness/Packages", "Telegram-Mac", "TelegramShare")
 
 
+def relative_path(root, path):
+    return path.relative_to(root).as_posix()
+
+
 def target_picker(root, found, requested):
     if not requested:
         return found
     selected = []
-    missing = set(requested)
+    normalized = [item.replace("\\", "/") for item in requested]
+    missing = set(normalized)
     for target in found:
-        relative = target.package_dir.relative_to(root)
-        names = {target.name, target.package_dir.name, str(relative), f"{relative}:{target.name}"}
-        matches = names.intersection(requested)
+        relative = relative_path(root, target.package_dir)
+        names = {target.name, target.package_dir.name, relative, f"{relative}:{target.name}"}
+        matches = names.intersection(normalized)
         if matches:
             selected.append(target)
             missing.difference_update(matches)
@@ -68,7 +73,7 @@ def collect(targets, catalog, root):
             entry = tables[ref.kind].get(ref.spelling)
             if entry is None:
                 if ref.required:
-                    issues.add(f"{ref.file.relative_to(root)}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
+                    issues.add(f"{relative_path(root, ref.file)}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
             else:
                 used_keys.add(entry.key)
                 if ref.kind in ("typed", "legacy"):
@@ -112,13 +117,14 @@ def generated_changes(root, targets, accessors):
     for target in targets:
         path = output_for(target)
         if require_workspace_file(root, path) != path:
-            raise ValueError(f"generated output must have its own path: {path.relative_to(root)}")
+            raise ValueError(f"generated output must have its own path: {relative_path(root, path)}")
         entries = accessors[target].values()
         expected = render(entries, import_runtime=target.name != "Localization").encode() if entries else None
         actual = path.read_bytes() if path.is_file() else None
-        if actual != expected:
+        normalized = actual.replace(b"\r\n", b"\n") if actual is not None else None
+        if normalized != expected:
             if actual is not None and not is_generated(actual):
-                raise ValueError(f"{path.relative_to(root)}: generated output path is occupied by ordinary source")
+                raise ValueError(f"{relative_path(root, path)}: generated output path is occupied by ordinary source")
             changes[path] = expected
     return changes
 
@@ -163,13 +169,13 @@ def translation_issues(root, catalog):
             for key, raw in localized.items():
                 original = catalog.entries.get(key)
                 if original is None:
-                    issues.append(f"{path.relative_to(root)}:{raw.line}: no English localization for {key!r}")
+                    issues.append(f"{relative_path(root, path)}:{raw.line}: no English localization for {key!r}")
                     continue
                 actual, errors = parameter_types(raw.value)
                 expected, _ = parameter_types(original.raw.value, compatibility_key=key)
                 if actual != expected:
                     errors.append(f"placeholder types are {actual}, expected {expected}")
-                issues.extend(f"{path.relative_to(root)}:{raw.line}: {key}: {error}" for error in errors)
+                issues.extend(f"{relative_path(root, path)}:{raw.line}: {key}: {error}" for error in errors)
             locale = path.parent.stem
             missing.extend(f"{directory}/{locale}: {key}" for key in sorted(translated_keys - set(localized)))
     return issues, missing
@@ -217,7 +223,7 @@ def main(argv=None):
         targets = target_picker(root, known_targets, selectors)
         if args.command == "list":
             for target in targets:
-                print(f"{target.package_dir.relative_to(root)}:{target.name}\t{output_for(target).relative_to(root)}")
+                print(f"{relative_path(root, target.package_dir)}:{target.name}\t{relative_path(root, output_for(target))}")
             return 0
         catalog = Catalog.load(root / ENGLISH_CATALOG)
         accessors, used_keys, references = collect(targets, catalog, root)
@@ -245,7 +251,7 @@ def main(argv=None):
             generated.update((path, None) for path in orphaned_outputs(root, known_targets))
         if getattr(args, "check", False):
             for path in generated:
-                print(f"{path.relative_to(root)}: generated output is stale; run tools/l10n gen", file=sys.stderr)
+                print(f"{relative_path(root, path)}: generated output is stale; run tools/l10n gen", file=sys.stderr)
             return int(bool(generated))
         if args.command == "migrate":
             apply_changes(migrated)

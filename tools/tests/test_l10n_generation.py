@@ -136,7 +136,12 @@ class LocalizationGeneratorTests(unittest.TestCase):
         shared = main / "View.swift"
         shared.write_text("let title = strings().commonTitle\n")
         link = share / "SharedView.swift"
-        link.symlink_to(shared)
+        try:
+            link.symlink_to(shared)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314:
+                self.skipTest("creating symlinks requires privileges on Windows")
+            raise
         self.run_tool("migrate", "Share")
         self.assertTrue(link.is_symlink())
         self.assertEqual(shared.read_text(), "let title = L.common.title\n")
@@ -157,6 +162,28 @@ class LocalizationGeneratorTests(unittest.TestCase):
         localized.write_text('"ShareExtension.Label" = "%d";\n', encoding="utf-16")
         result = self.run_tool("gen", "--check", "--check-translations", expected=1)
         self.assertIn("TelegramShare/de.lproj/Localizable.strings:1: ShareExtension.Label: placeholder types", result.stderr)
+
+    def test_crlf_generated_outputs_and_posix_selectors(self):
+        self.catalog('"Example.Title" = "Title";\n"Example.Subtitle" = "Subtitle";\n')
+        source = self.target("Example", loom=True)
+        (source / "Example.swift").write_text("let title = L.example.title\n")
+        self.run_tool("gen", "packages/Example")
+        output = source / "Strings+Example.swift"
+        output.write_bytes(output.read_bytes().replace(b"\n", b"\r\n"))
+        self.run_tool("gen", "packages/Example:Example", "--check")
+        self.run_tool("gen", r"packages\Example", "--check")
+        listed = self.run_tool("list").stdout
+        self.assertIn("packages/Example:Example\tpackages/Example/Sources/Example/Strings+Example.swift", listed)
+        (source / "Example.swift").write_text("let title = L.example.title\nlet subtitle = L.example.subtitle\n")
+        stale = self.run_tool("gen", "packages/Example", "--check", expected=1)
+        self.assertIn("packages/Example/Sources/Example/Strings+Example.swift: generated output is stale", stale.stderr)
+        self.run_tool("gen", "packages/Example")
+        self.assertNotIn(b"\r\n", output.read_bytes())
+        output.write_bytes(b'private let generatedLoomLocalizationKeys = [\r\n    "Example.Title",\r\n]\r\n')
+        (source / "Example.swift").write_text("")
+        (source / "Loom/view.loom").write_text('view { Text(l10n("Example.Title")) }\n')
+        self.run_tool("gen", "packages/Example")
+        self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

@@ -68,6 +68,7 @@ def render(entries, *, import_runtime=True):
 
 
 def is_generated(content):
+    content = content.replace(b"\r\n", b"\n")
     if content.startswith(LOOM_KEYS_DECLARATION.encode()):
         return True
     source = content.removeprefix(FOUNDATION_IMPORT.encode()).removeprefix(RUNTIME_IMPORT.encode()).lstrip(b"\n")
