@@ -273,6 +273,12 @@ final class DesktopNotificationCenterTests: XCTestCase {
 
     func testConcurrentPostsEachCompleteOnce() {
         let center = DesktopNotificationCenter(bus: daemon)
+        let connected = expectation(description: "connected")
+        center.requestAuthorization {
+            XCTAssertTrue($0)
+            connected.fulfill()
+        }
+        wait(for: [connected], timeout: 10)
         let completed = expectation(description: "completed")
         completed.expectedFulfillmentCount = 200
         completed.assertForOverFulfill = true
