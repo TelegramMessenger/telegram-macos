@@ -46,8 +46,8 @@ func hasException() = banFlags != nil
 func submitsUnedited(participant, isChannel, banFlags) = participant == "member" ? banFlags == nil : participant == "" && isChannel == true
 func flags() = editedFlags ?? initialFlags()
 func until() = editedUntil ?? initialUntil()
-func rightEnabled(bit) = !hasBit(chat.defaults, bit)
-func allowed(bit) = rightEnabled(bit) && !hasBit(flags(), bit)
+func rightEnabled(bit) = bit == banSendMedia ? any(mediaSubBits(), sub => !hasBit(chat.defaults, sub)) : !hasBit(chat.defaults, bit)
+func allowed(bit) = rightEnabled(bit) && (bit == banSendMedia ? all(mediaSubBits(), sub => hasBit(chat.defaults, sub) || !hasBit(flags(), sub)) : !hasBit(flags(), bit))
 
 func intervalText(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
     : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
@@ -165,14 +165,14 @@ FormPage(ready: available(), sections: [
                         let isMedia = right.bit == banSendMedia
                         Row(id: id, enabled: enabled) {
                             if isMedia {
-                                let mediaCount = count(mediaSubBits(), bit => !hasBit(flags(), bit))
+                                let mediaCount = count(mediaSubBits(), bit => allowed(bit))
                                 RichLabel(spans: [["text": permissionTitle(right.kind)], ["text": " \(mediaCount)/\(count(mediaSubBits()))", "role": "countSmall"]], role: .row).lineLimit(1).padding(bottom: 1)
                             } else {
                                 RowTitle(text: permissionTitle(right.kind)).lineLimit(1)
                             }
                             Spacer()
                             PermissionSettingSwitch(on: allowed(right.bit), enabled: enabled).offset(y: -1).id("toggle_" + id)
-                                .onChange { emit("toggleRight", right.bit, newValue) }
+                                .onTap { if enabled { emit("toggleRight", right.bit, !allowed(right.bit)) } else { emit("disabled", id) } }
                         }.onTap {
                             if !enabled {
                                 emit("disabled", id)
