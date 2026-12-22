@@ -49,9 +49,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@Devilumen](https://github.com/Devilumen) | 315 | Core | 9 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 300 | Core | 16 | 3 | – |
 | 14 | [@TheStalin1](https://github.com/TheStalin1) | 278 | Regular | 34 | 1 | – |
-| 15 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 16 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
-| 17 | [@yakushevhk](https://github.com/yakushevhk) | 228 | Regular | 28 | 0 | – |
+| 15 | [@yakushevhk](https://github.com/yakushevhk) | 253 | Regular | 29 | 0 | – |
+| 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
+| 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 18 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 19 | [@synt2x](https://github.com/synt2x) | 194 | Regular | 16 | 0 | 3 |
 | 20 | [@Alkury](https://github.com/Alkury) | 189 | Regular | 12 | 2 | – |
