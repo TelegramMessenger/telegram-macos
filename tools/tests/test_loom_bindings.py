@@ -107,6 +107,19 @@ class LoomBindingsTests(unittest.TestCase):
         self.assertEqual(codemod.convert(source, catalog, types), (source, 0))
         self.assertEqual(types, {})
 
+    def test_codemod_skips_examples_before_a_live_binding(self):
+        catalog = {("demo.open", "action"): ("demo", {"parameters": ["id"]})}
+        example = 'lib.implementAction("demo.open") { args, _ in open(args[0].text) }'
+        for prefix in (f"// {example}\n", f"/* outer /* {example} */ */\n", f'let sample = """\n{example}\n"""\n'):
+            with self.subTest(prefix=prefix):
+                types = {}
+                self.assertEqual(codemod.convert(prefix, catalog, types), (prefix, 0))
+                self.assertEqual(types, {})
+                text, count = codemod.convert(prefix + example, catalog, types)
+                self.assertEqual(count, 1)
+                self.assertEqual(text, prefix + "lib.bind.demo.open { id, _ in open(id) }")
+                self.assertEqual(types[("demo.open", "action")], ["string"])
+
     def test_follow(self):
         source = (
             'libraries.bind.demo.state { emit in\n'
