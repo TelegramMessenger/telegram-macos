@@ -12,7 +12,7 @@ PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
 CACHE_NAME = "ios.marshal"
-IOS_CACHE_VERSION = 2
+IOS_CACHE_VERSION = 3
 
 WEAK = {"chat", "message", "peer", "telegram", "list", "controller", "screen"}
 GENERIC = set("""node item itemnode component components screen controller view content contentnode bubble impl sources ui container
@@ -156,9 +156,9 @@ def load(root, cache):
         cached["source"] = source
         return cached
     strings = read_strings(os.path.join(ios, IOS_STRINGS), "utf-8")
-    files = [line for line in git(ios, "ls-files", "--", "*.swift", "*.m", "*.mm", "*.h").split("\n") if line]
+    files = [line for line in git(ios, "ls-files", "-z", "--", "*.swift", "*.m", "*.mm", "*.h").split("\0") if line]
     swift = [path for path in files if path.endswith(".swift") and not path.startswith(("third-party/", "build-system/"))]
-    guides = [line for line in git(ios, "ls-files", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\n") if line]
+    guides = [line for line in git(ios, "ls-files", "-z", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\0") if line]
     data = {
         "version": INDEX_VERSION,
         "root": root,
