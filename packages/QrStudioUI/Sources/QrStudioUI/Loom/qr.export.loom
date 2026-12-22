@@ -1,0 +1,20 @@
+meta pixelSnap = false
+
+state width = 1
+state height = 1
+state fill = "#000000"
+state backdrop = ""
+state backdropMode = "stretch"
+state backdropX = 0
+state backdropY = 0
+state backdropWidth = 1
+state backdropHeight = 1
+state sprites = []
+state cardX = 0
+state cardY = 0
+state cardWidth = 1
+state cardHeight = 1
+state shadowRadius = 0
+state shadowOpacity = 0
+
+QrStudioExportScene(width: width, height: height, fill: fill, backdrop: backdrop, backdropMode: backdropMode, backdropX: backdropX, backdropY: backdropY, backdropWidth: backdropWidth, backdropHeight: backdropHeight, sprites: sprites, cardX: cardX, cardY: cardY, cardWidth: cardWidth, cardHeight: cardHeight, shadowRadius: shadowRadius, shadowOpacity: shadowOpacity)

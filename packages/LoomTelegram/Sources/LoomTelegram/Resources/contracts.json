@@ -9597,6 +9597,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: [\"#8fb4ff\", \"#1b2a55\"], side: 96"
     },
+    "QrStudioExportScene": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The still export of QR Studio at a given size: backdrop, placed pattern sprites with their fade, and the card image with its soft shadow.",
+      "parameters": ["width", "height", "fill", "backdrop", "backdropMode", "backdropX", "backdropY", "backdropWidth", "backdropHeight", "sprites", "cardX", "cardY", "cardWidth", "cardHeight", "shadowRadius", "shadowOpacity"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 200, height: 300, fill: \"#1b2a55\", backdrop: \"\", backdropMode: \"stretch\", backdropX: 0, backdropY: 0, backdropWidth: 200, backdropHeight: 300, sprites: [], cardX: 50, cardY: 100, cardWidth: 100, cardHeight: 100, shadowRadius: 11, shadowOpacity: 0.12"
+    },
     "QrStudioCardPlate": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The white 300 point rounded plate of the QR card with its soft shadow at glow opacity; animated fades changes over 0.45 s.",

@@ -40,7 +40,7 @@ def bundled_files():
     result = {}
     for folder in SEARCH:
         for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, folder)):
-            dirnames[:] = [d for d in dirnames if d != '.build']
+            dirnames[:] = [d for d in dirnames if d not in ('.build', 'Devkit')]
             for filename in filenames:
                 if not filename.endswith('.tgs'):
                     continue
