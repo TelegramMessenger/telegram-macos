@@ -792,6 +792,41 @@ component CanvasReaction(image, width, height, dark = false, template = false, m
             .offset(x: (width - iconSide) / 2 + side * (mirrored ? 0.01 : -0.01), y: (height - iconSide) / 2 - side * 0.03)
     }.frame(width: width, height: height).accessibility(role: "none")
 }
+component CanvasBadge(plan, fill, ink, image = "", tints = []) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(fill).frame(width: plan.w, height: plan.h).cornerRadius(plan.r)
+        ZStack(alignment: .topLeading) {
+            if count(tints) > 0 {
+                Rect().gradient(colors: tints, start: [1, 0], end: [0, 1]).frame(width: plan.icon.side, height: plan.icon.side).mask {
+                    Image(image).contentMode("stretch").frame(width: plan.icon.side, height: plan.icon.side)
+                }
+            } else if image != "" {
+                Image(image).contentMode("stretch").frame(width: plan.icon.side, height: plan.icon.side)
+            } else if plan.emoji != nil {
+                Text(plan.emoji.text).font(size: plan.emoji.size).lineLimit(1).frame(width: plan.emoji.w).pixelSnap(false).offset(x: plan.emoji.x, y: plan.emoji.y)
+            }
+        }.frame(width: plan.icon.side, height: plan.icon.side).offset(x: plan.icon.x, y: plan.icon.y).pixelSnap(false)
+        Text(plan.title.text).font(size: plan.title.font.size, weight: plan.title.font.weight).kerning(plan.title.font.kern)
+            .monospaced(plan.title.font.digits ? "digits" : false).smoothFonts(true).color(ink).lineLimit(1)
+            .frame(maxWidth: plan.title.room).pixelSnap(false).offset(x: plan.title.x, y: plan.title.y)
+    }.frame(width: plan.w, height: plan.h).accessibility(role: "none")
+}
+component CanvasLinkCard(plan, fill, accent, ink, image = "") {
+    let u = plan.u
+    ZStack(alignment: .topLeading) {
+        Rect().fill(fill).frame(width: plan.w, height: plan.h).cornerRadius(plan.r)
+        Rect().fill(color(accent, opacity: 0.1)).frame(width: plan.body.w, height: plan.body.h).cornerRadius(12 * u).offset(x: plan.body.x, y: plan.body.y)
+        Rect().fill(accent).frame(width: 4 * u, height: plan.body.h - 8 * u).cornerRadius(2 * u).offset(x: plan.body.x, y: plan.body.y + 4 * u)
+        if plan.picture != nil && image != "" {
+            Image(image).contentMode(.fill).frame(width: plan.picture.w, height: plan.picture.h).cornerRadius(10 * u).clip().offset(x: plan.picture.x, y: plan.picture.y)
+        }
+        for i in range(count(plan.lines)) key i {
+            let line = plan.lines[i]
+            Text(line.text).font(size: line.size, weight: line.weight).smoothFonts(true).color(line.accent ? accent : ink).lineLimit(1).textAlign(.leading)
+                .frame(maxWidth: line.room).pixelSnap(false).offset(x: line.x, y: line.y)
+        }
+    }.frame(width: plan.w, height: plan.h).accessibility(role: "none")
+}
 component CanvasItemHandle() {
     Rect()
         .fill("#2481cc")

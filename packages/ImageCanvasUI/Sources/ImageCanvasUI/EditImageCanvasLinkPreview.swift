@@ -1,8 +1,8 @@
 import ImageDecodeXPC
-import Cocoa
-import CoreText
+import CoreGraphics
+import Foundation
 import ImageIO
-import LoomUI
+import LoomCore
 
 public struct EditImageCanvasLinkPreview: Codable, Equatable {
     private struct Thumbnail: Codable, Equatable {
@@ -70,108 +70,13 @@ public struct EditImageCanvasLinkPreview: Codable, Equatable {
         }
     }
 
-    struct Layout {
-        let size: CGSize
-        let radius: CGFloat
-        let labelOrigin: CGPoint
-        let bodyFrame: CGRect
-        let imageFrame: CGRect?
-        let textOrigin: CGPoint
-        let lines: [CTLine]
-        let label: CTLine
-        let unit: CGFloat
+    var image: CGImage? { thumbnail?.image }
+
+    var pictureSize: Value {
+        image.map { [.int($0.width), .int($0.height)] } ?? .null
     }
 
-    func layout(label: String, referenceSize: CGSize, dark: Bool) -> Layout {
-        let unit = max(0.2, referenceSize.width / 1080)
-        let width = 620 * unit
-        let padding = 20 * unit
-        let inset = 16 * unit
-        let labelHeight = 48 * unit
-        let bodyWidth = width - 2 * padding
-        let smallSide = 106 * unit
-        let thumbWidth = hasImage && !largeMedia ? smallSide + inset : 0
-        let contentWidth = bodyWidth - 2 * inset
-        let textWidth = contentWidth - thumbWidth
-        let linkColor = dark ? NSColor(srgbRed: 0.39, green: 0.82, blue: 1, alpha: 1) : NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1)
-        let contentColor = dark ? NSColor.white : NSColor(calibratedWhite: 0.1, alpha: 1)
-        let lines = textLines(site, size: 25 * unit, weight: .semibold, color: linkColor, width: textWidth, maximum: 1)
-            + textLines(headline, size: 29 * unit, weight: .semibold, color: contentColor, width: textWidth, maximum: 2)
-            + textLines(summary, size: 25 * unit, weight: .regular, color: contentColor, width: textWidth, maximum: 2)
-        let textHeight = max(1, CGFloat(lines.count)) * 34 * unit
-        var bodyHeight = 2 * inset + max(textHeight, thumbWidth > 0 ? smallSide : 0)
-        var imageFrame: CGRect?
-        if let image = thumbnail?.image {
-            if largeMedia {
-                let ratio = CGFloat(image.height) / CGFloat(image.width)
-                let imageHeight = min(315 * unit, max(140 * unit, contentWidth * ratio))
-                imageFrame = CGRect(x: inset, y: bodyHeight, width: contentWidth, height: imageHeight)
-                bodyHeight += imageHeight + inset
-            } else {
-                imageFrame = CGRect(x: bodyWidth - inset - smallSide, y: inset, width: smallSide, height: smallSide)
-            }
-        }
-        let gap = 8 * unit
-        let bodyY = positionBelowText ? padding + labelHeight + gap : padding
-        let labelY = positionBelowText ? padding : bodyY + bodyHeight + gap
-        let height = padding * 2 + bodyHeight + gap + labelHeight
-        let centered = CGVector(dx: -width / 2, dy: -height / 2)
-        let bodyFrame = CGRect(x: padding + centered.dx, y: bodyY + centered.dy, width: bodyWidth, height: bodyHeight)
-        let labelLine = textLines(label, size: 32 * unit, weight: .medium, color: linkColor,
-                                  width: bodyWidth, maximum: 1).first ?? LoomCoreTextBackend.line("")
-        return Layout(size: CGSize(width: width, height: height), radius: 32 * unit,
-            labelOrigin: CGPoint(x: bodyFrame.minX, y: centered.dy + labelY + 33 * unit),
-            bodyFrame: bodyFrame,
-            imageFrame: imageFrame?.offsetBy(dx: bodyFrame.minX, dy: bodyFrame.minY),
-            textOrigin: CGPoint(x: padding + inset + centered.dx, y: bodyY + inset + 25 * unit + centered.dy),
-            lines: lines, label: labelLine, unit: unit)
-    }
-
-    func draw(_ layout: Layout, dark: Bool, in context: CGContext) {
-        let frame = CGRect(x: -layout.size.width / 2, y: -layout.size.height / 2, width: layout.size.width, height: layout.size.height)
-        let unit = layout.unit
-        let background = dark ? NSColor(srgbRed: 0.11, green: 0.15, blue: 0.19, alpha: 1) : .white
-        context.fillCanvasBadge(frame, radius: layout.radius, color: background.cgColor)
-        let accent = dark ? NSColor(srgbRed: 0.39, green: 0.82, blue: 1, alpha: 1) : NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1)
-        context.fillCanvasBadge(layout.bodyFrame, radius: 12 * unit, color: accent.withAlphaComponent(0.10).cgColor)
-        let rule = CGRect(x: layout.bodyFrame.minX, y: layout.bodyFrame.minY + 4 * unit,
-                          width: 4 * unit, height: layout.bodyFrame.height - 8 * unit)
-        context.fillCanvasBadge(rule, radius: 2 * unit, color: accent.cgColor)
-        if let image = thumbnail?.image, let rect = layout.imageFrame {
-            context.saveGState()
-            context.addPath(CGPath(roundedRect: rect, cornerWidth: 10 * unit, cornerHeight: 10 * unit, transform: nil))
-            context.clip()
-            let scale = max(rect.width / CGFloat(image.width), rect.height / CGFloat(image.height))
-            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.scaleBy(x: 1, y: -1)
-            context.draw(image, in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
-            context.restoreGState()
-        }
-        for (index, line) in layout.lines.enumerated() {
-            context.drawCanvasBadgeLine(line, at: CGPoint(x: layout.textOrigin.x, y: layout.textOrigin.y + CGFloat(index) * 34 * unit))
-        }
-        context.drawCanvasBadgeLine(layout.label, at: layout.labelOrigin)
-    }
-
-    private func textLines(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, width: CGFloat, maximum: Int) -> [CTLine] {
-        let flattened = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
-        guard !flattened.isEmpty else { return [] }
-        let font = NSFont.systemFont(ofSize: size, weight: weight)
-        let value = LoomCoreTextBackend.Label(flattened, font: font, color: color)
-        let typesetter = value.typesetter
-        var offset = 0
-        var lines: [CTLine] = []
-        while offset < value.length, lines.count < maximum - 1 {
-            let count = max(1, CTTypesetterSuggestLineBreak(typesetter, offset, width))
-            lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: offset, length: count)))
-            offset += count
-        }
-        if offset < value.length {
-            let last = CTTypesetterCreateLine(typesetter, CFRange(location: offset, length: value.length - offset))
-            let ellipsis = LoomCoreTextBackend.Label("…", font: font, color: color).line
-            lines.append(CTLineCreateTruncatedLine(last, width, .end, ellipsis) ?? last)
-        }
-        return lines
+    var page: Value {
+        ["site": .string(site), "headline": .string(headline), "summary": .string(summary), "below": .bool(positionBelowText), "large": .bool(largeMedia)]
     }
 }

@@ -1,0 +1,94 @@
+test "a weather badge grows with its temperature in both units" {
+    expect(weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).height == 106)
+    expect(abs(weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).r - 18.02) < 0.001)
+    expect(weatherPlan("18°C", "🌤", "🌤", [1920, 1080]).width == weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).width)
+    expect(weatherPlan("64°F", "🌤", "🌤", [1080, 1920]).width > 200)
+    expect(weatherPlan("-104°F", "🌤", "🌤", [1080, 1920]).width > weatherPlan("64°F", "🌤", "🌤", [1080, 1920]).width + 40)
+    expect(weatherPlan("18°C", "🌤", "🌤", [20, 20]).height == 14)
+}
+
+test "a weather symbol without color takes its emoji form" {
+    expect(colorful("☀", "☀️", 40) == "☀️")
+    expect(colorful("🌤", "wrong", 40) == "🌤")
+    expect(centeredStamp("🌤", 60).size == 54)
+}
+
+test "a long location title stops at the edge in either direction" {
+    expect(locationPlan("مقهى ومطعم النخيل الكبير في وسط المدينة القديمة", 47, nil, [540, 960]).width <= 476)
+    expect(locationPlan("مقهى ومطعم النخيل الكبير في وسط المدينة القديمة", 47, nil, [540, 960]).width > 440)
+    expect(locationPlan("THE QUITE LONG NAME OF A COFFEE HOUSE ON THE CORNER", 51, "🇳🇴", [540, 960]).width <= 476)
+    expect(locationPlan("بيت", 3, nil, [540, 960]).width < 200)
+    expect(locationPlan("OSLO", 4, nil, [540, 960]).title.y == locationPlan("OSLO", 4, "🇳🇴", [540, 960]).title.y)
+}
+
+test "a flag replaces the pin and takes more room" {
+    expect(locationPlan("OSLO", 4, nil, [1080, 1920]).emoji == nil)
+    expect(locationPlan("OSLO", 4, "🇳🇴", [1080, 1920]).emoji.text == "🇳🇴")
+    expect(locationPlan("OSLO", 4, "🇳🇴", [1080, 1920]).icon.side > locationPlan("OSLO", 4, nil, [1080, 1920]).icon.side)
+}
+
+test "large photos measure the text at a size fonts support" {
+    expect(locationPlan("OSLO", 4, nil, [7680, 7680]).unit == 2)
+    expect(locationPlan("OSLO", 4, nil, [7680, 7680]).title.font.size == locationPlan("OSLO", 4, nil, [3840, 3840]).title.font.size)
+    expect(abs(locationPlan("OSLO", 4, nil, [7680, 7680]).width - 2 * locationPlan("OSLO", 4, nil, [3840, 3840]).width) <= 2)
+}
+
+test "styles choose readable text and pin colors" {
+    set(style: "white")
+    expect(badgeFill() == "#ffffff" && badgeInk() == "#000000" && pinTints()[0] == "#1ebd5e")
+    set(style: "black")
+    expect(badgeFill() == "#000000" && badgeInk() == "#ffffff" && pinTints()[1] == "#4faaff")
+    set(style: "transparent")
+    expect(badgeFill() == "#000000@0.2" && badgeInk() == "#ffffff" && pinTints()[0] == "#ffffff")
+    set(style: "custom", ink: "#E6BF33", alpha: 0.5, lightness: 0.71)
+    expect(badgeFill() == "#E6BF33@0.5" && badgeInk() == "#000000")
+    set(lightness: 0.7)
+    expect(badgeInk() == "#ffffff")
+}
+
+test "a link badge is sized like a location badge and colors its icon like its title" {
+    expect(locationPlan("TELEGRAM.ORG", 20, nil, [1080, 1920]).height < locationPlan("TELEGRAM.ORG", 10, nil, [1080, 1920]).height)
+    handle("link", args: ["TELEGRAM.ORG", 20, [1080, 1920]])
+    expect(plan.width == locationPlan("TELEGRAM.ORG", 20, nil, [1080, 1920]).width)
+    set(style: "white")
+    expect(badgeInk() == "#0a84ff" && iconTints() == ["#0a84ff", "#0a84ff"])
+    set(style: "black")
+    expect(badgeInk() == "#64d2ff" && iconTints() == ["#64d2ff", "#64d2ff"])
+    set(style: "transparent")
+    expect(badgeInk() == "#ffffff" && iconTints() == ["#ffffff", "#ffffff"])
+    set(style: "custom", lightness: 0.9)
+    expect(badgeInk() == "#000000" && iconTints() == ["#ffffff", "#ffffff"])
+    handle("location", args: ["OSLO", 4, nil, [1080, 1920]])
+    set(style: "white")
+    expect(badgeInk() == "#000000" && iconTints() == pinTints())
+}
+
+test "a link card grows with its text and its picture" {
+    expect(cardPlan("t", ["site": "", "headline": "", "summary": "", "below": false, "large": true], nil, [1080, 1920]).height == 162)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [1080, 1920]).height == 162)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "A sentence that is longer than one line of the card and even longer than two of them, so it is cut", "summary": "A sentence that is longer than one line of the card and even longer than two of them, so it is cut", "below": false, "large": true], nil, [1080, 1920]).height == 298)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], [100, 50], [1080, 1920]).height == 162 + 274 + 16)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], [100, 900], [1080, 1920]).height == 162 + 315 + 16)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], [900, 10], [1080, 1920]).height == 162 + 140 + 16)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": false], [100, 50], [1080, 1920]).height == 234)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": false], [100, 50], [1080, 1920]).lines[0].room == 426)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [540, 960]).height == 81)
+    expect(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [10800, 19200]).unit == 5)
+    expect(abs(cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [10800, 19200]).height - 1620) < 0.001)
+}
+
+test "the link label moves above the page and the picture stays under the text" {
+    handle("card", args: ["t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": false, "large": true], [100, 50], [1080, 1920]])
+    expect(plan.body.y == 20 && plan.picture.y == 120 && last(plan.lines).y > plan.body.y + plan.body.h)
+    expect(count(plan.lines) == 3 && count(where(plan.lines, "accent", true)) == 2 && !plan.lines[1].accent)
+    handle("card", args: ["t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": true, "large": true], [100, 50], [1080, 1920]])
+    expect(plan.body.y == 76 && plan.picture.y == 176 && last(plan.lines).y < plan.body.y)
+}
+
+test "wrapped text keeps the direction of its paragraph" {
+    expect(readsRightToLeft("بيت hello") && !readsRightToLeft("hello بيت") && !readsRightToLeft(".NET") && !readsRightToLeft(""))
+    expect(steer("hello", true) == fromCodepoints([8207]) + "hello" && steer("بيت", true) == "بيت" && steer("بيت", false) == fromCodepoints([8206]) + "بيت")
+    expect(wrapped("بيت hello hello hello", [["text": "بيت hello "], ["text": "hello "], ["text": "hello"]]) == ["بيت hello ", fromCodepoints([8207]) + "hello hello"])
+    expect(wrapped("hello", [["text": "hello"]]) == ["hello"])
+    expect(flattened("  one\n two" + fromCodepoints([8203]) + "three ") == "one two three")
+}

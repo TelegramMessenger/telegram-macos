@@ -552,23 +552,26 @@ func editImageCanvasPaintBuffer(_ touches: [EditImageDrawTouch], size: CGSize, s
 func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanvasTextLayoutCache, frame: CGImage?, size: CGSize, scale: CGFloat, zoom: CGFloat) -> CGImage? {
     if case let .sticker(sticker) = entity.content { return frame ?? sticker.image }
     if let reaction = entity.storyReaction { return reaction.icon.image }
-    return editImageCanvasGenerateImage(CGSize(width: size.width * scale, height: size.height * scale), colorSpace: deviceColorSpace, flipped: true) { pixels, context in
+    let pixels = CGSize(width: size.width * scale, height: size.height * scale), reference = entity.referenceSize
+    func badge(_ plan: EditImageCanvasBadgePlan, _ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?) -> CGImage? {
+        plan.image(appearance, icon: icon, size: pixels, scale: scale * zoom, colorSpace: deviceColorSpace)
+    }
+    switch entity.content {
+    case let .link(link):
+        return badge(link.layout(referenceSize: reference), link, icon: link.icon)
+    case let .location(location):
+        return badge(location.layout(referenceSize: reference), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?._cgImage : nil)
+    case let .weather(weather):
+        return badge(weather.layout(referenceSize: reference), weather, icon: frame ?? weather.artwork?.image)
+    case .text, .sticker, .reaction, .shape, .bubble, .vector:
+        break
+    }
+    return editImageCanvasGenerateImage(pixels, colorSpace: deviceColorSpace, flipped: true) { pixels, context in
+        guard case let .text(text) = entity.content else { return }
         context.translateBy(x: pixels.width / 2, y: pixels.height / 2)
         context.scaleBy(x: scale * zoom, y: scale * zoom)
-        let referenceSize = entity.referenceSize
-        switch entity.content {
-        case let .text(text):
-            let layout = cache.layout(for: entity.id, text: text, referenceSize: referenceSize)
-            layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2, y: -layout.boxSize.height / 2))
-        case let .location(location):
-            location.draw(in: context, referenceSize: referenceSize)
-        case let .link(link):
-            link.draw(in: context, referenceSize: referenceSize)
-        case let .weather(weather):
-            weather.draw(in: context, referenceSize: referenceSize, stickerFrame: frame)
-        case .sticker, .reaction, .shape, .bubble, .vector:
-            break
-        }
+        let layout = cache.layout(for: entity.id, text: text, referenceSize: reference)
+        layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2, y: -layout.boxSize.height / 2))
     }
 }
 

@@ -7137,6 +7137,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"\", width: 96, height: 96"
     },
+    "CanvasBadge": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "A weather or location badge on a story in the media editor: a rounded plate, an icon and one line of text. The plan carries the measured size, radius, icon square, emoji and title positions. The icon is the image, the emoji when there is no image, or with tints the image used as a mask for a diagonal gradient.",
+      "parameters": ["plan", "fill", "ink", "image = \"\"", "tints = []"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "plan: [\"w\": 120, \"h\": 40, \"r\": 8, \"icon\": [\"x\": 6, \"y\": 6, \"side\": 28], \"emoji\": [\"text\": \"🌤\", \"size\": 24, \"w\": 32, \"x\": 0, \"y\": 0], \"title\": [\"font\": [\"size\": 26, \"weight\": \"semibold\"], \"text\": \"18°C\", \"x\": 42, \"y\": 4, \"room\": 400]], fill: \"#ffffff\", ink: \"#000000\""
+    },
+    "CanvasLinkCard": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "A link with a web page preview on a story in the media editor: a rounded card holding a tinted panel with a rule at its left edge, up to five lines of text, an optional picture that fills its frame, and the link label above or below the panel. The plan carries the measured size, the length u of one design pixel, the panel and picture frames, and each line with its font, position and room; accent lines take the accent color, the rest the ink.",
+      "parameters": ["plan", "fill", "accent", "ink", "image = \"\""],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "plan: [\"w\": 310, \"h\": 98, \"r\": 16, \"u\": 0.5, \"body\": [\"x\": 10, \"y\": 10, \"w\": 290, \"h\": 50], \"lines\": [[\"text\": \"Telegram\", \"size\": 12.5, \"weight\": \"semibold\", \"accent\": true, \"x\": 18, \"y\": 18, \"room\": 274], [\"text\": \"telegram.org\", \"size\": 16, \"weight\": \"medium\", \"accent\": true, \"x\": 10, \"y\": 65, \"room\": 290]]], fill: \"#ffffff\", accent: \"#0a85ff\", ink: \"#222222\""
+    },
     "CanvasItemHandle": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A 12 point resize handle of an image pasted on the photo editor canvas: a dot in the editor's day accent with a 1 point white rim inside it. The caller places one at each corner and edge and handles the drags.",
