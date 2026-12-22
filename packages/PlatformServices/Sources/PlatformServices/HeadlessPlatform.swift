@@ -64,6 +64,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func open(_ urls: [URL], withApplicationAt application: URL) {}
     func openFile(_ path: String) -> Bool { return false }
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
+    let revealsFiles = false
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
     func urlForApplication(toOpen url: URL) -> URL? { return nil }

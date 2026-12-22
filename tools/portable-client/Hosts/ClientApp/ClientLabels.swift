@@ -65,6 +65,15 @@ final class ClientLabels {
         return strings.formatted("Timer.Seconds", [.int(Int(seconds))]) ?? ""
     }
 
+    func bytes(_ size: Int64) -> String {
+        var value = Double(max(0, size)), units = ["B", "KB", "MB", "GB", "TB"][...]
+        while value >= 1024, units.count > 1 {
+            value /= 1024
+            units.removeFirst()
+        }
+        return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
+    }
+
     func length(_ seconds: Int32) -> String { "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
 
     func service(_ message: Message) -> String? {

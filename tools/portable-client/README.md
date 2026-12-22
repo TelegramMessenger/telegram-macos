@@ -50,12 +50,20 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 | `native/` | One Rust library: the MTProto engine, the CommonCrypto functions we use, gzip, big numbers and sound output |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
+| `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
 | `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper` |
 | `Hosts/MediaPlayback` | `PlaybackSession`: serves byte ranges of one file to the helper and receives frames and samples |
 | `Hosts/ClientProbe` | Command-line client that signs in on the test servers, prints the chat list and sends a message |
+
+## Test
+
+```sh
+cd <folder>/tree
+swift test --filter ClientDownloadsTests   # with the same variables as swift build
+```
 
 ## Change a patched file
 
@@ -75,7 +83,8 @@ python3 -B tools/portable-client/stage.py <folder>
 - Media bytes are decoded only in two helper processes that `ProcessIsolatedBackend` starts in the platform sandbox (seccomp and Landlock on Linux, an AppContainer on Windows). `ImageDecodeHelper` turns photos, stickers and thumbnails into RGBA of at most 2048 pixels per edge. `MediaPlaybackHelper` returns frames and samples of animated stickers, custom emoji, GIFs, videos, round videos, voice messages and music. Keep both beside `ClientApp`.
 - On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable.
 - At most 16 animations are open at once, each closes a second after it leaves the screen, and decoded pictures stay under 96 MB. VP9 video stickers show their thumbnail. Single-colour custom emoji keep the file's colour. Videos play inside the chat: the gallery and the player bar are not connected. Without a sound device playback follows the clock.
-- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice and music. Other media, plain files included, shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice, music and files. Other media shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- A click on a received file downloads it, a second click stops it, and the finished file is copied to the download folder. Save As in the message menu works for every photo and file that isn't copy protected. Until a platform with file panels and a file manager is installed ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)), Save As uses the download folder and Show Folder tells the path. File rows have no thumbnails, files are never opened from the chat, and sending files is not connected.
 - Search finds chats, people and messages. Its media, links, files and music tabs, and the filters by date and sender, are not connected.
 - Settings has Privacy and Security with its rules, Active Sessions, Blocked Users and Notifications. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Exceptions to privacy rules, two-step verification, passcode, hidden chats, lockdown mode, editing the profile and the per-category notification pages answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet.
 - A profile shows the facts, the main actions and up to 64 members. Shared media, gifts, stories, editing and administration are missing: `peer.info.page.loom` expects its header and media rows from the Mac host.

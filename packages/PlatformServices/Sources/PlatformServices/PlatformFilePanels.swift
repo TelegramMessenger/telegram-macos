@@ -3,6 +3,7 @@ import Foundation
 public enum PlatformPanelHost {
     case sheet(window: AnyObject)
     case floating
+    case above(window: AnyObject)
     case modal
 }
 
@@ -16,15 +17,15 @@ public struct PlatformOpenPanelRequest {
     public var directoryURL: URL?
     public var message: String?
     public var prompt: String?
-    public var appearanceName: String?
+    public var appearance: PlatformAppearance?
 
     public init(canChooseFiles: Bool = true, canChooseDirectories: Bool = false, canCreateDirectories: Bool? = nil, allowsMultipleSelection: Bool = false,
                 allowedFileExtensions: [String]? = nil, allowedContentTypeIdentifiers: [String]? = nil, directoryURL: URL? = nil,
-                message: String? = nil, prompt: String? = nil, appearanceName: String? = nil) {
+                message: String? = nil, prompt: String? = nil, appearance: PlatformAppearance? = nil) {
         (self.canChooseFiles, self.canChooseDirectories) = (canChooseFiles, canChooseDirectories)
         (self.canCreateDirectories, self.allowsMultipleSelection) = (canCreateDirectories, allowsMultipleSelection)
         (self.allowedFileExtensions, self.allowedContentTypeIdentifiers) = (allowedFileExtensions, allowedContentTypeIdentifiers)
-        (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
+        (self.directoryURL, self.message, self.prompt, self.appearance) = (directoryURL, message, prompt, appearance)
     }
 }
 

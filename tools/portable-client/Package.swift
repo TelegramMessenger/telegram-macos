@@ -221,10 +221,12 @@ let package = Package(
             path: "Sources/MediaPlaybackHelper",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
+        .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Tests/ClientDownloadsTests", swiftSettings: portable),
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "ClientSession", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "ClientDownloads", "ClientSession", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices",
             ],
             path: "Sources/ClientApp",

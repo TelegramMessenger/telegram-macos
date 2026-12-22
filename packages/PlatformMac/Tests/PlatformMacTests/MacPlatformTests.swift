@@ -195,6 +195,8 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         }
         let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
         XCTAssertEqual(once(.floating, openPanel: true), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: window)), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: NSObject())), ["will", "cancel"])
+        window.level = .floating
+        XCTAssertEqual(once(.above(window: window)), ["will", "cancel"]); XCTAssertEqual(window.level, .floating)
     }
 
     func testLegacyNotificationActivationBecomesAResponse() {

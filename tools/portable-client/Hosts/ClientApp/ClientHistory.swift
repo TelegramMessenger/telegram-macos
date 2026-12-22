@@ -17,6 +17,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, open peerId: PeerId)
     func history(_ history: ClientHistory, menu message: Message)
+    func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
 }
@@ -177,19 +178,25 @@ final class ClientHistory {
     private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
+        guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
         guard let scrub else { return media.toggle(item) }
         guard scrub.count > 2, scrub[2].isTruthy, let share = scrub[1].asDouble, let player = media.player, player.key == item.key, player.message == item.message else { return }
         player.seek(share)
     }
 
     private func advance() {
-        guard let player = media.player, let item = message(player.message).flatMap(media.item) else { return screen.show(["live": [:]]) }
-        guard item.kind != .video else {
-            let clock = "\(player.state) \(Int((player.duration - player.position).rounded()))"
-            if clock != self.clock { layout() }
-            return self.clock = clock
+        var live: [ClientItem] = rows.compactMap(\.file)
+        if let player = media.player, let item = message(player.message).flatMap(media.item) {
+            if item.kind == .video {
+                let clock = "\(player.state) \(Int((player.duration - player.position).rounded()))"
+                if clock != self.clock { layout() }
+                self.clock = clock
+            } else {
+                live.append(item)
+            }
         }
-        screen.show(["live": .record(LoomRecord([item.row: bubble.live(item)]))])
+        let bubble = bubble
+        screen.show(["live": .record(LoomRecord(Dictionary(live.map { ($0.row, bubble.live($0)) }) { $1 }))])
     }
 
     private func layout() {
@@ -216,6 +223,7 @@ final class ClientHistory {
             }
         }
         rows = made
+        media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
         cache.trim(Set(made.map(\.key)))
         screen.show(["rows": .list(shown)])
@@ -306,6 +314,7 @@ final class ClientHistory {
         case let .message(id): id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
+        case let .press(item): delegate?.history(self, press: item)
         }
     }
 

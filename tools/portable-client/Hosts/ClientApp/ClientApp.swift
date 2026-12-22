@@ -103,6 +103,7 @@ final class ClientApp {
                 proxies?.close()
                 screens = [:]
                 proxies = ClientProxies(self, network: account.network)
+                if options.sample { ClientSample.serve(account) }
                 main = try ClientMain(self, account: account)
             }
         } catch {

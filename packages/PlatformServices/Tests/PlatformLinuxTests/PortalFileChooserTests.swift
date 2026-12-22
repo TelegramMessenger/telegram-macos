@@ -59,9 +59,11 @@ final class PortalFileChooserTests: XCTestCase {
         let window = Window()
         XCTAssertEqual(PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .sheet(window: window), token: "t").parent, "x11:1a")
         XCTAssertEqual(PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .sheet(window: NSObject()), token: "t").parent, "")
-        let floating = PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .floating, token: "t")
-        XCTAssertEqual(floating.parent, "")
-        XCTAssertEqual(floating.options["modal"], .flag(false))
+        for host in [PlatformPanelHost.floating, .above(window: window)] {
+            let floating = PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: host, token: "t")
+            XCTAssertEqual(floating.parent, "")
+            XCTAssertEqual(floating.options["modal"], .flag(false))
+        }
         XCTAssertEqual(open(PlatformOpenPanelRequest(), "t").options["modal"], .flag(true))
         XCTAssertEqual(PortalFileChooserRequest.handlePath(sender: ":1.42", token: "t1"), "/org/freedesktop/portal/desktop/request/1_42/t1")
     }

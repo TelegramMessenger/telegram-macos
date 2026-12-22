@@ -1,4 +1,5 @@
 import CLoomHost
+import ClientDownloads
 import Foundation
 import LoomCore
 import MediaPlayback
@@ -7,7 +8,7 @@ import SwiftSignalKit
 import TelegramCore
 
 struct ClientItem {
-    enum Kind { case photo, video, animation, sticker, round, voice, music }
+    enum Kind { case photo, video, animation, sticker, round, voice, music, file }
 
     let kind: Kind
     let key: String
@@ -15,6 +16,9 @@ struct ClientItem {
     var message: MessageId?
     var still: ClientResource?
     var motion: ClientResource?
+    var original: ClientResource?
+    var fileName = ""
+    var isGuarded = false
     var bytes: Int64 = 0
     var tiny: Data?
     var duration = 0.0
@@ -27,6 +31,7 @@ struct ClientItem {
     var name: String { ClientMedia.prefix + key }
     var isFloating: Bool { kind == .sticker || kind == .round }
     var isAudio: Bool { kind == .voice || kind == .music }
+    var isCard: Bool { isAudio || kind == .file }
     var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
 
     static func peaks(_ data: Data?) -> [Int] {
@@ -45,6 +50,7 @@ final class ClientMedia {
     private static let loopLimit: Int64 = 20 << 20
 
     let pictures: ClientPictures
+    let downloads: Downloads
     private(set) var player: ClientPlayer?
     var changed: (() -> Void)?
     var advanced: (() -> Void)?
@@ -59,16 +65,40 @@ final class ClientMedia {
     private var animated: [String: TelegramMediaFile]?
     private var isReading = false
 
-    init(_ account: Account, engine: TelegramEngine, pictures: ClientPictures) { (self.account, self.engine, self.pictures) = (account, engine, pictures) }
+    init(_ account: Account, engine: TelegramEngine, pictures: ClientPictures) {
+        (self.account, self.engine, self.pictures, downloads) = (account, engine, pictures, Downloads(account.postbox.mediaBox))
+        downloads.changed = { [weak self] settled in
+            settled ? self?.changed?() : self?.advanced?()
+            loom_host_redraw()
+        }
+    }
 
     deinit { disposables.dispose() }
 
     func item(_ message: Message) -> ClientItem? {
         guard var item = message.media.lazy.compactMap({ self.item($0, message) }).first ?? lone(message) else { return nil }
         (item.message, item.row) = (message.id, String(message.stableId))
+        item.isGuarded = message.isCopyProtected() || message.containsSecretMedia
         item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
         items[item.key] = item
         return item
+    }
+
+    func source(_ item: ClientItem) -> DownloadSource? {
+        item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, fetch: $0.fetch(account.postbox.mediaBox)) }
+    }
+
+    private static let stamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return formatter
+    }()
+
+    private static func unnamed(_ prefix: String, _ mimeType: String, _ message: Message?) -> String {
+        let kind = String(mimeType.split(separator: "/").last ?? ""), plain = kind.count < 5 && kind.allSatisfy { $0.isLetter || $0.isNumber } ? kind : ""
+        let ending = ["audio/mpeg": "mp3", "image/jpeg": "jpg", "video/quicktime": "mov", "text/plain": "txt"][mimeType] ?? plain
+        return prefix + "_" + stamp.string(from: message.map { Date(timeIntervalSince1970: Double($0.timestamp)) } ?? Date()) + (ending.isEmpty ? "" : "." + ending)
     }
 
     private static func area(_ size: PixelDimensions) -> Int32 { size.width * size.height }
@@ -85,22 +115,25 @@ final class ClientMedia {
         if let image = media as? TelegramMediaImage {
             let sizes = image.representations.sorted { Self.area($0.dimensions) < Self.area($1.dimensions) }
             guard let chosen = sizes.last(where: { max($0.dimensions.width, $0.dimensions.height) <= 1280 }) ?? sizes.first else { return nil }
-            return ClientItem(kind: .photo, key: "photo \(image.imageId.namespace) \(image.imageId.id)", size: Self.fitted(chosen.dimensions, 300), still: source(chosen.resource, .image), tiny: image.immediateThumbnailData)
+            return ClientItem(kind: .photo, key: "photo \(image.imageId.namespace) \(image.imageId.id)", size: Self.fitted(chosen.dimensions, 300), still: source(chosen.resource, .image), original: source((sizes.last ?? chosen).resource, .image),
+                              fileName: Self.unnamed("photo", "image/jpeg", message), tiny: image.immediateThumbnailData)
         }
-        return (media as? TelegramMediaFile).flatMap { item($0, source) }
+        return (media as? TelegramMediaFile).map { item($0, message, source) }
     }
 
-    private func item(_ file: TelegramMediaFile, side: Double? = nil, _ source: (TelegramMediaResource, MediaResourceUserContentType) -> ClientResource) -> ClientItem? {
+    private func item(_ file: TelegramMediaFile, _ message: Message? = nil, side: Double? = nil, _ source: (TelegramMediaResource, MediaResourceUserContentType) -> ClientResource) -> ClientItem {
         let preview = file.previewRepresentations.max { Self.area($0.dimensions) < Self.area($1.dimensions) }, isTGS = file.isAnimatedSticker
         let isSticker = file.isSticker || file.isCustomEmoji || isTGS || file.isVideoSticker, isPicture = isSticker && !file.isVideoSticker
         let kind: ClientItem.Kind
-        if isSticker { kind = .sticker } else if file.isVoice { kind = .voice } else if file.isInstantVideo { kind = .round } else if file.isAnimated { kind = .animation } else if file.isVideo { kind = .video } else if file.isMusic { kind = .music } else { return nil }
+        if isSticker { kind = .sticker } else if file.isVoice { kind = .voice } else if file.isInstantVideo { kind = .round } else if file.isAnimated { kind = .animation } else if file.isVideo { kind = .video } else if file.isMusic { kind = .music } else { kind = .file }
         let size = file.dimensions ?? preview?.dimensions ?? PixelDimensions(width: 512, height: 512)
         let limit = side ?? (kind == .sticker ? 160 : kind == .round ? 200 : 300)
         var item = ClientItem(kind: kind, key: "file \(file.fileId.namespace) \(file.fileId.id)", size: kind == .round ? CGSize(width: limit, height: limit) : Self.fitted(size, limit), tiny: file.immediateThumbnailData)
         item.still = isPicture ? source(file.resource, .sticker) : preview.map { source($0.resource, .image) }
         item.bytes = file.size ?? 0
-        if !isSticker || isTGS { item.motion = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : .video) }
+        item.original = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : kind == .file ? .file : .video)
+        if kind != .file, !isSticker || isTGS { item.motion = item.original }
+        item.fileName = file.fileName ?? Self.unnamed(item.isAudio ? "audio" : kind == .file ? "file" : "video", file.mimeType, message)
         for attribute in file.attributes {
             switch attribute {
             case let .Video(duration, _, _, _, _, _, _): item.duration = duration
@@ -108,7 +141,7 @@ final class ClientMedia {
             default: break
             }
         }
-        if item.isAudio { item.size = CGSize(width: kind == .music ? 230 : min(230, max(130, 110 + item.duration * 4)), height: 40) }
+        if item.isCard { item.size = CGSize(width: kind == .music ? 230 : min(230, max(130, 110 + item.duration * 4)), height: 40) }
         return item
     }
 
@@ -123,7 +156,7 @@ final class ClientMedia {
             readAnimated()
             return nil
         }
-        return animated[Self.plain(message.text)].flatMap { item($0, side: 112) { self.standalone($0, $1) } }
+        return animated[Self.plain(message.text)].map { item($0, side: 112) { self.standalone($0, $1) } }
     }
 
     private static func plain(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0 != "\u{fe0f}" })) }
@@ -220,9 +253,9 @@ final class ClientMedia {
 
     private func stream(_ source: ClientResource, _ size: Int64, edge: Double) -> PlaybackSession? {
         guard size > 0 else { return nil }
-        let box = account.postbox.mediaBox, location: MediaResourceUserLocation = source.peerId.map { .peer($0) } ?? .other
+        let box = account.postbox.mediaBox
         return PlaybackSession(size: size, edge: Int(edge.rounded(.up)), rate: 30) { [disposables] range, completion in
-            let fetch = fetchedMediaResource(mediaBox: box, userLocation: location, userContentType: source.type, reference: source.reference, range: (range, .elevated)).start()
+            let fetch = source.fetch(box, range: (range, .elevated)).start()
             disposables.add(fetch)
             let read = box.resourceData(source.resource, size: size, in: range, mode: .complete) |> filter { $0.1 } |> take(1) |> map { Optional($0.0) } |> timeout(60, queue: .mainQueue(), alternate: .single(nil))
             disposables.add(read.start(next: { data in

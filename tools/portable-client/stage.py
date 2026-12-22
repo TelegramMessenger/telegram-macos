@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -74,7 +75,7 @@ DOCUMENTS = {
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
-         **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check"}.items()},
+         **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "file": "MessageFile"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
@@ -200,11 +201,10 @@ def build_base(base, cache):
             copy(shim, base / "Sources" / shim.name)
     for host in sorted((HERE / "Hosts").glob("*")):
         copy(host, base / "Sources" / host.name)
+    copy(HERE / "Tests", base / "Tests")
     build_app(base, cache)
-    credentials = next(path for path in (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift") if "apiHash" in path.read_text())
-    identifier = re.search(r"apiId:\s*Int32 \{\s*return (\d+)", credentials.read_text()).group(1)
-    secret = re.search(r'apiHash:\s*String \{\s*return "(\w+)"', credentials.read_text()).group(1)
-    (base / "Sources/ClientSession/ClientCredentials.swift").write_text(f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
+    identifier, secret = int(os.environ.get("TELEGRAM_API_ID") or 9), os.environ.get("TELEGRAM_API_HASH", "")
+    (base / "Sources/ClientSession/ClientCredentials.swift").write_text(f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = {json.dumps(secret)}\n}}\n')
     for module in [*SWIFT_SOURCES, "TelegramApi"]:
         for path in (base / "Sources" / module).rglob("*.swift"):
             text = path.read_bytes().decode("utf8")
@@ -282,13 +282,13 @@ def build_app(base, cache):
     sample.mkdir(parents=True, exist_ok=True)
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
                          "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
-                         "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "music.mp3": clips / "tone.mp3"}.items():
+                         "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():
         shutil.copy2(source, sample / name)
 
 
 def shimmed(name):
     parts = Path(name).parts
-    if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
+    if parts[0] in {"Package.swift", "package.py", "native", "playback", "app", "Tests"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
         return True
     return parts[0] == "Sources" and len(parts) > 2 and any((root / Path(*parts[1:])).exists() for root in (HERE / "Shims", HERE / "Hosts"))
 

@@ -1,4 +1,5 @@
 import CLoomHost
+import ClientDownloads
 import ClientSession
 import Foundation
 import LoomCore
@@ -30,6 +31,7 @@ final class ClientMain {
     private var forwarding: [MessageId] = []
     private let resolving = MetaDisposable()
     private let facts = MetaDisposable()
+    private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
         self.app = app
@@ -183,6 +185,14 @@ final class ClientMain {
         }
     }
 
+    private func saved(_ notice: FileSaver.Notice) {
+        switch notice {
+        case let .stored(file): app.ask(ClientDialog(title: file.lastPathComponent, text: file.path, single: true)) { _ in }
+        case .failed(is Downloads.Interrupted): app.ask(ClientDialog(text: labels.text("LocalAgent.EngineService.DownloadIncomplete"), single: true)) { _ in }
+        case let .failed(error): app.ask(ClientDialog(text: labels.text("ReadingActions.SaveFailed", error.localizedDescription), single: true)) { _ in }
+        }
+    }
+
     private func failed() { app.ask(ClientDialog(text: labels.text("UnknownError"), single: true)) { _ in } }
 }
 
@@ -213,16 +223,20 @@ extension ClientMain: ClientHistoryDelegate {
         }
     }
 
+    func history(_ history: ClientHistory, press file: ClientItem) {
+        if let source = media.source(file) { saver.press(source) }
+    }
+
     func history(_ history: ClientHistory, menu message: Message) {
         let peer = message.peers[message.id.peerId], facts = messageFacts(message, peer)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete"]
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage"]
         app.choose(menus.items("chat.message.menu", facts, supported: supported)) { [weak self] in self?.perform(ClientMenus.name($0), message) }
     }
 
     private func messageFacts(_ message: Message, _ peer: Peer?) -> [String: Value] {
         let own = message.author?.id == account.peerId, cloud = message.id.namespace == Namespaces.Message.Cloud
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
-        let guarded = message.isCopyProtected()
+        let guarded = message.isCopyProtected(), item = media.item(message)
         let editable = cloud && !service && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
@@ -232,6 +246,7 @@ extension ClientMain: ClientHistoryDelegate {
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
             "forward": cloud && !guarded ? ["submenu": false] : .null, "canDelete": .bool(deletable(message, peer)), "translations": [:], "untranslated": [], "emojiPacks": 0, "groupPhotos": 0, "views": 0,
+            "media": item.map { $0.isGuarded || $0.kind == .sticker } ?? true ? .null : ["kind": item?.kind == .photo ? "image" : "file"],
             "failed": .bool(message.flags.contains(.Failed)), "unsent": .bool(message.flags.contains(.Unsent)), "sending": .bool(message.flags.contains(.Sending)),
         ]
     }
@@ -265,6 +280,7 @@ extension ClientMain: ClientHistoryDelegate {
         case "pin":
             let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
             let _ = (engine.messages.requestUpdatePinnedMessage(peerId: id.peerId, update: update) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        case "saveFile", "saveImage": if let source = media.item(message).flatMap(media.source) { saver.saveAs(source) }
         case "forward":
             forwarding = [id]
             app.show(["forwarding": .string(labels.preview(message).replacingOccurrences(of: "\n", with: " "))])

@@ -84,10 +84,9 @@ public struct PortalFileChooserRequest: Equatable {
 
     private static func options(host: PlatformPanelHost, token: String, folder: URL?, prompt: String?) -> [String: PortalOption] {
         var options: [String: PortalOption] = ["handle_token": .string(token)]
-        if case .floating = host {
-            options["modal"] = .flag(false)
-        } else {
-            options["modal"] = .flag(true)
+        switch host {
+        case .floating, .above: options["modal"] = .flag(false)
+        case .sheet, .modal: options["modal"] = .flag(true)
         }
         if let folder = folder, folder.isFileURL, ["", "localhost"].contains(folder.host?.lowercased() ?? ""),
            folder.user == nil, folder.password == nil, folder.port == nil, folder.query == nil, folder.fragment == nil,

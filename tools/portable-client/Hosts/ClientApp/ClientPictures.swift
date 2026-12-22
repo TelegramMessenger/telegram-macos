@@ -25,6 +25,10 @@ struct ClientResource {
     let peerId: PeerId?
 
     var key: String { resource.id.stringRepresentation }
+
+    func fetch(_ box: MediaBox, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
+        fetchedMediaResource(mediaBox: box, userLocation: peerId.map { .peer($0) } ?? .other, userContentType: type, reference: reference, range: range)
+    }
 }
 
 final class ClientPictures {
@@ -57,8 +61,7 @@ final class ClientPictures {
             return path
         }
         guard fetching.insert(key).inserted else { return nil }
-        let location: MediaResourceUserLocation = source.peerId.map { .peer($0) } ?? .other
-        disposables.add(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: location, userContentType: source.type, reference: source.reference).start())
+        disposables.add(source.fetch(account.postbox.mediaBox).start())
         disposables.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
             self?.files[key] = data.path
             loom_host_redraw()
