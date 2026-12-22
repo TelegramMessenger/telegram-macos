@@ -73,7 +73,7 @@ func callPresentation(c) = [
     ...c,
     "conference": conference(c),
     "missed": missed(c),
-    "outgoing": c.firstIncoming == false,
+    "outgoing": c.action.kind == "phone" ? c.incoming == false : c.firstIncoming == false,
     "durationSeconds": c.firstPhoneDuration ?? 0,
 ]
 

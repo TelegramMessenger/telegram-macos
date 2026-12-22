@@ -221,6 +221,25 @@ test "classifies raw call actions and group direction" {
     expect(recentFirst(["oldest", "newer", "newest"]) == ["newest", "newer", "oldest"])
 }
 
+test "an incoming callback updates the grouped call status" {
+    set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
+        "messageIds": ["a", "b"], "firstIncoming": false, "incoming": true]]])
+    expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Incoming")
+}
+
+test "an outgoing callback updates the grouped call status" {
+    set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
+        "messageIds": ["a", "b"], "firstIncoming": true, "incoming": false]]])
+    expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Outgoing")
+}
+
+test "a grouped incoming busy call cannot be both missed and outgoing" {
+    set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone", "discardReason": 3],
+        "messageIds": ["a", "b"], "firstIncoming": false, "incoming": true]]])
+    expect(callFailed(callPresentation(data.calls[0])))
+    expect(!callPresentation(data.calls[0]).outgoing)
+}
+
 test "messageListDate fixtures 1" {
     expect(messageListDate(1762935568, 1797495568, "en_US", "America/New_York") == "11/12/25")
     expect(messageListDate(1763017937, 1797495568, "en_US", "America/New_York") == "11/13/25")
