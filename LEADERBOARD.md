@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1207 | Legend | 49 | 11 | – |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
-| 8 | [@vanulkins](https://github.com/vanulkins) | 433 | Core | 29 | 0 | – |
+| 8 | [@vanulkins](https://github.com/vanulkins) | 436 | Core | 30 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 301 | Core | 16 | 2 | – |
 | 10 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
