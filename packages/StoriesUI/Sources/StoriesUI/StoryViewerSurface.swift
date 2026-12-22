@@ -72,6 +72,7 @@ final class StoryInteraction {
         var input: ChatTextInputState { findInput(entryId) }
         func findInput(_ entryId: PeerId?) -> ChatTextInputState { entryId.flatMap { inputs[$0] } ?? ChatTextInputState() }
 
+        var isPaused: Bool = true
         var mouseDown: Bool = false
         var longDown: Bool = false
         var inputInFocus: Bool = false
@@ -83,7 +84,6 @@ final class StoryInteraction {
         var lock: Bool = false
         var hasReactions: Bool = false
         var hasLikePanel: Bool = false
-        var isSpacePaused: Bool = false
         var readingText: Bool = false
         var magnified: Bool = false
         var isMuted: Bool = false
@@ -116,10 +116,6 @@ final class StoryInteraction {
         var wideInput: Bool {
             let accept = entryId?.namespace == Namespaces.Peer.CloudUser || entryId?.namespace == Namespaces.Peer.CloudChannel
             return (inputInFocus || hasPopover) && accept
-        }
-
-        var isPaused: Bool {
-            mouseDown || inputInFocus || hasPopover || hasModal || !windowIsKey || inTransition || hasMenu || hasReactions || isSpacePaused || readingText || inputRecording != nil || closed || magnified || longDown || hasLikePanel || isSeeking
         }
 
         var inTransition: Bool { _inTransition || lock }
@@ -190,7 +186,6 @@ final class StoryInteraction {
     }
 
     func updateMagnify(_ value: CGFloat) { update { $0.magnified = value != 1.0 } }
-    func flushPauses() { update { $0.isSpacePaused = false } }
     func resetRecording() { update { $0.inputRecording = nil } }
     func canBeMuted(_ story: EngineStoryItem) -> Bool { story.media._asMedia() is TelegramMediaFile }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
@@ -244,8 +239,8 @@ final class StoryArguments {
     func longDown() { interaction.update { $0.longDown = true } }
     func down() { interaction.update { $0.mouseDown = true } }
     func up() { interaction.update { $0.mouseDown = false; $0.longDown = false } }
-    func inputFocus() { interaction.update { $0.inputInFocus = true; $0.isSpacePaused = true; $0.readingText = false } }
-    func inputUnfocus() { interaction.update { $0.inputInFocus = false; $0.isSpacePaused = false } }
+    func inputFocus() { interaction.update { $0.inputInFocus = true; $0.readingText = false } }
+    func inputUnfocus() { interaction.update { $0.inputInFocus = false } }
 }
 
 func selectedStoryReactions(_ reaction: MessageReaction.Reaction?) -> [StorySelectedReaction] {
@@ -447,6 +442,7 @@ enum StoryViewerLoomLibrary {
         .init(key: .RightArrow, modifiers: nil, name: "right", defaultPass: .invokeNext, requiresEmptyInput: false),
         .init(key: .UpArrow, modifiers: nil, name: "up", defaultPass: .invokeNext, requiresEmptyInput: false),
         .init(key: .DownArrow, modifiers: nil, name: "down", defaultPass: .invokeNext, requiresEmptyInput: false),
+        .init(key: .Space, modifiers: nil, name: "space", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .Delete, modifiers: nil, name: "delete", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .R, modifiers: [.command], name: "record", defaultPass: .rejected, requiresEmptyInput: true),
         .init(key: .Equal, modifiers: [.command], name: "zoomIn", defaultPass: .rejected, requiresEmptyInput: false),
@@ -507,8 +503,6 @@ enum StoryViewerLoomLibrary {
         private weak var attachedWindow: Window?
         private var windowResizeObserver: NSObjectProtocol?
         private let keyHandlerOwner = KeyHandlerOwner()
-        private var spaceTimer: SwiftSignalKit.Timer?
-        private var spaceIsLong = false
 
         private var statePublish: ((Value) -> Void)?
         private var viewportSize: NSSize
@@ -618,12 +612,7 @@ enum StoryViewerLoomLibrary {
                 pendingDelete = nil
                 executeDelete(target)
             case "showViewers": if let story = current?.story { showViewers(story) }
-            case "toggleSpacePause":
-                if args.first?.isTruthy == true {
-                    if interactions.presentation.isSpacePaused { interactions.update { $0.isSpacePaused = false } }
-                } else {
-                    interactions.update { $0.isSpacePaused = $0.isPaused ? false : !$0.isSpacePaused }
-                }
+            case "pause": interactions.update(animated: args.last?.isTruthy == true) { $0.isPaused = args.first?.isTruthy == true }
             case "startRecordingShortcut": startRecordingShortcut()
             case "zoom": if args.first?.asString == "in" { current?.zoomIn() } else { current?.zoomOut() }
             case "formatInput":
@@ -836,30 +825,9 @@ enum StoryViewerLoomLibrary {
                 return .invoked
             }, with: keyHandlerOwner, priority: .modal)
 
-            window.set(handler: { [weak self] _ -> KeyHandlerResult in
-                guard let self, !self.isNotMainScreen else { return .rejected }
-                guard !self.interactions.presentation.inputInFocus, !self.interactions.presentation.hasModal else {
-                    return .rejected
-                }
-                if self.spaceTimer == nil {
-                    _ = self.dispatchKey("space")
-                    let timer = SwiftSignalKit.Timer(timeout: 0.35, repeat: false, completion: { [weak self] in
-                        self?.spaceIsLong = true
-                    }, queue: .mainQueue())
-                    self.spaceTimer = timer
-                    timer.start()
-                }
-                return .invoked
-            }, with: keyHandlerOwner, for: .Space, priority: .modal)
-
             window.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
                 guard let self, !self.isNotMainScreen else { return .rejected }
-                self.spaceTimer?.invalidate()
-                self.spaceTimer = nil
-                if self.spaceIsLong, self.interactions.presentation.isSpacePaused {
-                    _ = self.hostScreen?.handle("key", [.string("spaceUp")])
-                }
-                self.spaceIsLong = false
+                _ = self.dispatchKey("spaceUp")
                 return .invokeNext
             }, with: keyHandlerOwner, for: .keyUp, priority: .modal)
 
@@ -887,9 +855,6 @@ enum StoryViewerLoomLibrary {
         }
 
         private func detachWindowHandlers() {
-            spaceTimer?.invalidate()
-            spaceTimer = nil
-            spaceIsLong = false
             if let observer = windowResizeObserver {
                 NotificationCenter.default.removeObserver(observer)
                 windowResizeObserver = nil
@@ -974,7 +939,6 @@ enum StoryViewerLoomLibrary {
 
         private func openPage(_ key: String, back: Bool) {
             interactions.update { $0._inTransition = true }
-            interactions.flushPauses()
             let page = makePage(key, entry: back ? stories.stateValue?.previousSlice : stories.stateValue?.nextSlice)
             pages.append(page)
             currentPage = page
@@ -1501,6 +1465,11 @@ enum StoryViewerLoomLibrary {
 
             statePublish(.record([
                 "ready": .bool(current != nil),
+                "story": contentState?.slice.map { .string("\($0.mediaPeer.id.toInt64()).\($0.item.storyItem.id).\($0.additionalPeerData.preferHighQualityStories)") } ?? .null,
+                "windowIsKey": .bool(p.windowIsKey),
+                "isPressed": .bool(p.mouseDown || p.longDown),
+                "isMagnified": .bool(p.magnified),
+                "isSeeking": .bool(p.isSeeking),
                 "viewportWidth": .double(Double(viewportSize.width)),
                 "viewportHeight": .double(Double(viewportSize.height)),
                 "contentWidth": current.map { .double(Double($0.contentWidth)) } ?? .null,

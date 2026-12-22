@@ -49,9 +49,19 @@ state turn = nil
 state turnProgress = 0.0
 state turnSettled = false
 state turnTimer = nil
+state paused = true
+state pauseScope = nil
+state spacePaused = false
+state spaceTimer = nil
+state spaceHeld = false
 
 state data = [
     "ready": false,
+    "story": nil,
+    "windowIsKey": false,
+    "isPressed": false,
+    "isMagnified": false,
+    "isSeeking": false,
     "viewportWidth": 900,
     "viewportHeight": 700,
     "contentWidth": 360,
@@ -136,7 +146,20 @@ func stageCube() = turn == nil ? nil : [
     "box": data.stageBox
 ]
 
+func blocked() = closing || spacePaused || !data.windowIsKey || data.isPressed || data.isMagnified || data.isSeeking
+    || data.inTransition || data.hasModal || data.hasMenu || data.hasPopover || data.hasReactions || data.hasLikePanel
+    || data.isInputFocused || data.isReadingText || data.isRecording
+
+func updatePause(animated) {
+    let next = blocked()
+    if paused != next {
+        paused = next
+        ui.publish(["pause", next, animated])
+    }
+}
+
 func startTurn(back) {
+    spacePaused = false
     turn = ["outgoing": page, "incoming": lastPage + 1, "back": back]
     lastPage += 1
     turnProgress = 0.0
@@ -242,20 +265,22 @@ on notice(kind) {
     }
 }
 
+func beginClose() {
+    closing = true
+    turnTimer.cancel()
+    spaceTimer.cancel()
+    ui.publish(["prepareClose"])
+    updatePause(true)
+}
+
 on requestClose() {
     if !closing {
-        closing = true
-        turnTimer.cancel()
-        ui.publish(["prepareClose"])
+        beginClose()
         ui.done()
     }
 }
 
-on willDisappear() {
-    closing = true
-    turnTimer.cancel()
-    ui.publish(["prepareClose"])
-}
+on willDisappear() { beginClose() }
 
 on close() {
     emit("requestClose")
@@ -272,6 +297,13 @@ on backdropTap() {
 on change(name) {
     if name == "stealth" && stealth != nil { ui.publish(["stealth", stealth.activeUntil, stealth.cooldownUntil]) }
     if name == "data" {
+        let scope = [data.story, data.isInputFocused, data.isReadingText]
+        let sameStory = pauseScope != nil && pauseScope[0] == scope[0]
+        if pauseScope != scope {
+            pauseScope = scope
+            spacePaused = false
+        }
+        updatePause(sameStory)
         emit("updateTooltip")
     }
 }
@@ -519,13 +551,19 @@ on keyControl(name) {
             ui.pass()
         }
     } else if name == "space" {
-        if !data.isInputFocused && !data.hasModal {
-            ui.publish(["toggleSpacePause", false])
-        } else {
+        if data.isInputFocused || data.hasModal {
             ui.pass()
+        } else if spaceTimer == nil && !closing {
+            spacePaused = !blocked()
+            spaceTimer = after(0.35) { spaceHeld = true }
+            updatePause(true)
         }
     } else if name == "spaceUp" {
-        ui.publish(["toggleSpacePause", true])
+        spaceTimer.cancel()
+        spaceTimer = nil
+        if spaceHeld { spacePaused = false }
+        spaceHeld = false
+        updatePause(true)
     } else if name == "record" {
         if data.isTextEmpty {
             ui.publish(["startRecordingShortcut"])

@@ -94,63 +94,40 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let hostWindow = try XCTUnwrap(content.window)
         XCTAssertEqual(hostWindow.convertToScreen(content.convert(content.bounds, to: nil)), menuFrame.insetBy(dx: 20, dy: 20))
         XCTAssertTrue(LoomMenuPresenter.isShown)
-        var state = StoryInteraction.State()
-        state.windowIsKey = true
-        state.hasMenu = StoryInteraction.menuIsShown
-        XCTAssertFalse(state.isPaused)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
         presenter.name = nil
-        state.hasMenu = StoryInteraction.menuIsShown
-        XCTAssertTrue(state.isPaused)
+        XCTAssertTrue(StoryInteraction.menuIsShown)
     }
 
-    func testStoryResumesOnlyAfterTheReactionsWindowAndEveryOtherBlockerAreGone() {
+    func testOnlyTheReactionsWindowCountsAsAnOpenMenu() {
         let previous = Platform.current
         let windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         defer { Platform.install(previous) }
-        var state = StoryInteraction.State()
-        state.windowIsKey = true
         let reactions = NSObject(), other = NSObject()
-        func refresh() { state.hasMenu = StoryInteraction.menuIsShown }
 
-        refresh()
-        XCTAssertFalse(state.isPaused)
-
+        XCTAssertFalse(StoryInteraction.menuIsShown)
         windows.setName("sticker-picker", of: other)
-        refresh()
-        XCTAssertFalse(state.isPaused)
-
+        XCTAssertFalse(StoryInteraction.menuIsShown)
         windows.setName("reactions", of: reactions)
-        refresh()
-        XCTAssertTrue(state.isPaused)
-
-        state.hasPopover = true
+        XCTAssertTrue(StoryInteraction.menuIsShown)
         windows.close(reactions)
-        refresh()
-        XCTAssertFalse(state.hasMenu)
-        XCTAssertTrue(state.isPaused)
-
-        state.hasPopover = false
-        XCTAssertFalse(state.isPaused)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
     }
 
-    func testAReleasedReactionsWindowNoLongerPausesTheStory() {
+    func testAReleasedReactionsWindowNoLongerCountsAsAnOpenMenu() {
         let previous = Platform.current
         let windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         defer { Platform.install(previous) }
-        var state = StoryInteraction.State()
-        state.windowIsKey = true
         weak var released: NSObject?
         autoreleasepool {
             let reactions = NSObject()
             released = reactions
             windows.setName("reactions", of: reactions)
-            state.hasMenu = StoryInteraction.menuIsShown
-            XCTAssertTrue(state.isPaused)
+            XCTAssertTrue(StoryInteraction.menuIsShown)
         }
         XCTAssertNil(released)
-        state.hasMenu = StoryInteraction.menuIsShown
-        XCTAssertFalse(state.isPaused)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
     }
 }

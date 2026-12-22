@@ -105,15 +105,13 @@ final class StoryViewerWiringTests: XCTestCase {
         window.close()
     }
 
-    func testStoryInteractionReplyValidityAndPauseInvariants() {
+    func testStoryInteractionReplyValidityAndLock() {
         let interaction = StoryInteraction(presentation: .init(isMuted: false))
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(101))
         interaction.update(animated: false) { current in
-            current.windowIsKey = true
             current.entryId = peerId
             current.focusedStoryId = StoryId(peerId: peerId, id: 1)
         }
-        XCTAssertFalse(interaction.presentation.isPaused)
 
         let validity = interaction.captureReplyValidity()
         let oneShot = interaction.captureReplyAction()
@@ -129,13 +127,12 @@ final class StoryViewerWiringTests: XCTestCase {
         interaction.update(animated: false) { current in
             current.lock = true
         }
-        XCTAssertTrue(interaction.presentation.isPaused)
         XCTAssertTrue(interaction.presentation.inTransition)
 
         interaction.update(animated: false) { current in
             current.lock = false
         }
-        XCTAssertFalse(interaction.presentation.isPaused)
+        XCTAssertFalse(interaction.presentation.inTransition)
     }
 
     func testKeyBindingsTableUsesNilModifiersForArrowsAndDeleteAndRoutesUnderModalAllOverlay() throws {
