@@ -5,7 +5,7 @@ import os
 import platform
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
 loader = importlib.machinery.SourceFileLoader("skin_verify", str(Path(__file__).with_name("verify")))
@@ -68,6 +68,14 @@ import labels from "./labels.loom"
 VStack { rows.Body() Cell() labels.Cell() }''')
         self.screen("empty", 'import "./labels.loom"\nText("empty")')
         self.assertEqual(self.screens(), {file: ("Icon", "Label")})
+
+    def test_relative_import_from_a_windows_document(self):
+        folder = PureWindowsPath("C:/repo/Feature/Loom")
+        page = verify.Document(folder / "page.loom", 'import "./parts/icons.loom"')
+        icons = verify.Document(folder / "parts/icons.loom", "component Cell() { Icon() }")
+        with patch.object(verify, "Path", PureWindowsPath):
+            page.link({icons.file: icons})
+        self.assertEqual(page.imported["Cell"], (icons, "Cell"))
 
     def test_host_modules_resolve_from_the_telegram_resources(self):
         modules = self.root / verify.coverage["HOST_MODULES"]
