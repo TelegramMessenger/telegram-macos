@@ -473,6 +473,25 @@ class TgdocsNestedDocsCacheTests(unittest.TestCase):
                     self.assertEqual(search(query), [])
 
 
+class TgdocsGrepTests(unittest.TestCase):
+    def test_limit_stops_a_live_writer(self):
+        import tgdocs_where
+        code = "import time; print('first'); print('second', flush=True); time.sleep(10)"
+        with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as process:
+            started = time.monotonic()
+            self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [(["first"], True)])
+            self.assertLess(time.monotonic() - started, 5)
+
+    def test_timeout_stops_a_silent_writer(self):
+        import tgdocs_where
+        from unittest.mock import patch
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"], stdout=subprocess.PIPE) as process:
+            with patch.object(tgdocs_where, "GREP_TIMEOUT_SECONDS", 0.2):
+                started = time.monotonic()
+                self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [([], False)])
+                self.assertLess(time.monotonic() - started, 5)
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)

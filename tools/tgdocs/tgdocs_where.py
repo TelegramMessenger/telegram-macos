@@ -3,6 +3,7 @@ import os
 import re
 import select
 import subprocess
+import threading
 import time
 
 from tgdocs_modules import LIBRARIES_PATH, bound_classes
@@ -36,6 +37,18 @@ def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
 
 def read_grep_lines(process, limit):
     lines = []
+    if os.name == "nt":
+        timer = threading.Timer(GREP_TIMEOUT_SECONDS, process.kill)
+        timer.start()
+        try:
+            for line in process.stdout:
+                lines.append(line.removesuffix(b"\n"))
+                if len(lines) > limit:
+                    break
+        finally:
+            timer.cancel()
+            timer.join()
+        return lines
     buffer = b""
     fd = process.stdout.fileno()
     deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
