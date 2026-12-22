@@ -289,6 +289,25 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertCountEqual(profiles.values(), [self.root, root])
         self.assertCountEqual(calls, [self.root, root] * 2)
 
+    def test_shot_trees_are_staged_on_the_cache_volume(self):
+        file = self.screen("plain", "Page()")
+        digest = verify.hashlib.sha256(b"fixture").hexdigest()
+        cached = verify.tree_cache(digest)
+        folders = []
+
+        def run(command, env):
+            folder = Path(command[-1])
+            folders.append(folder)
+            (folder / "day.png").write_bytes(b"fixture")
+            (folder / "day.png.json").write_text("[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"), patch.object(verify, "run", side_effect=run):
+            self.assertEqual(verify.check_shots(file, "builtin", None, None), ([], {"plain/day.png": digest}))
+        self.assertEqual(cached.read_text(), "[]")
+        self.assertEqual(folders[0].parent, cached.parent)
+        self.assertFalse(folders[0].exists())
+
     def test_pixel_only_requires_two_trees_and_a_successful_comparison(self):
         before, after = "a" * 64, "b" * 64
         self.assertIn("unavailable", verify.explain_pixels(before, after))
