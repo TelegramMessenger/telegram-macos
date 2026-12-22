@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2235 | Legend | 383 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2241 | Legend | 385 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1279 | Legend | 73 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -60,21 +60,21 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
 | 24 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 25 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
-| 26 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 29 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 30 | [@viteax](https://github.com/viteax) | 44 | Newcomer | 5 | 0 | – |
-| 31 | [@yakushevhk](https://github.com/yakushevhk) | 40 | Newcomer | 6 | 0 | – |
+| 26 | [@yakushevhk](https://github.com/yakushevhk) | 65 | Contributor | 7 | 0 | – |
+| 27 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
+| 28 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 29 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
+| 30 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 31 | [@viteax](https://github.com/viteax) | 44 | Newcomer | 5 | 0 | – |
 | 32 | [@TheStalin1](https://github.com/TheStalin1) | 39 | Newcomer | 13 | 0 | – |
 | 33 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 34 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 35 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 36 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 38 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 22 | Newcomer | 5 | 0 | – |
-| 39 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
-| 40 | [@tazhate](https://github.com/tazhate) | 21 | Newcomer | 7 | 0 | – |
+| 36 | [@tazhate](https://github.com/tazhate) | 27 | Newcomer | 9 | 0 | – |
+| 37 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
+| 39 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 22 | Newcomer | 5 | 0 | – |
+| 40 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 41 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 42 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
 | 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 19 | Newcomer | 4 | 0 | – |
