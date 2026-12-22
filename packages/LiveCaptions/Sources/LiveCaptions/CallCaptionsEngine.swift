@@ -124,8 +124,12 @@ public final class CallCaptionsEngine {
     public func tick() {
         dispatchPrecondition(condition: .onQueue(self.queue))
         let time = self.now()
-        for (_, speaker) in self.speakers where speaker.stream != nil && time - speaker.lastVoice >= self.configuration.idleCloseSeconds {
-            self.closeStream(speaker)
+        for (key, speaker) in self.speakers {
+            if speaker.stream != nil && time - speaker.lastVoice >= self.configuration.idleCloseSeconds {
+                self.closeStream(speaker)
+            } else if speaker.streamToken == nil && time - speaker.lastAudio >= self.configuration.idleCloseSeconds {
+                self.speakers.removeValue(forKey: key)
+            }
         }
         for (_, speaker) in self.speakers {
             guard let stream = speaker.stream, time - speaker.lastAudio >= self.configuration.silenceFillAfterSeconds else {
