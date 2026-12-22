@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 struct MediaDecodeFailurePolicy {
     private let poisonFile: URL?
@@ -18,13 +17,13 @@ struct MediaDecodeFailurePolicy {
         self.poisonFile = poisonFile
         self.maximumCount = max(1, min(4096, maximumCount))
         guard let poisonFile else { return }
-        let descriptor = Darwin.open(poisonFile.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        let descriptor = open(poisonFile.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return }
-        defer { Darwin.close(descriptor) }
+        defer { close(descriptor) }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= 0, info.st_size <= 4096 * 130 + 64 else { return }
         var data = [UInt8](repeating: 0, count: Int(info.st_size))
-        let count = Darwin.read(descriptor, &data, data.count)
+        let count = read(descriptor, &data, data.count)
         guard count == data.count, let text = String(bytes: data, encoding: .utf8) else { return }
         let lines = text.split(separator: "\n")
         guard let header = lines.first, header == Self.header else { return }

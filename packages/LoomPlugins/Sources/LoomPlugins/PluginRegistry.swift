@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import LoomAssetWire
 import LoomCompilerXPC
