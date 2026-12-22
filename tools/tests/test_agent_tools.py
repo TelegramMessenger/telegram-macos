@@ -109,8 +109,25 @@ class PrecommitTests(unittest.TestCase):
                 with self.subTest(mode=mode):
                     change = tgprecommit.Change(mode, "HEAD", [])
                     self.assertCountEqual(change.paths((".swift",)), [new, other])
+                    self.assertCountEqual(change.paths((".swift",), include_deleted=True), [old, new, other])
                     self.assertEqual(change.added_lines(new), [(4, "let d = 4")])
                     self.assertEqual(change.paths((".loom",)), [] if mode == "staged" else ["Новый экран.loom"])
+
+    def test_rename_to_markdown_still_checks_the_source_package(self):
+        old = "packages/Example/Sources/Example/Old.swift"
+        new = "docs/Example.md"
+        change = tgprecommit.Change("paths", None, [])
+        change.entries = [{"status": "R", "old_path": old, "path": new}]
+        self.assertEqual(change.paths((".swift",)), [])
+        with mock.patch.object(tgprecommit, "owning_modules", return_value=({}, {}, {})) as owners:
+            tgprecommit.affected_tests(change)
+            owners.assert_called_once_with([old])
+        with mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.typecheck_targets(change, SilentReport())
+            self.assertEqual(run.call_args.args[1][-1], old)
+
+        change.entries[0]["status"] = "C"
+        self.assertEqual(change.paths(include_deleted=True), [new])
 
     def test_added_lines_preserve_leading_plus_signs(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
