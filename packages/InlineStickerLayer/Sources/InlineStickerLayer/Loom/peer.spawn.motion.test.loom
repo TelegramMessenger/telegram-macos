@@ -44,3 +44,14 @@ test "Cover tint, center, opacity and skin scale apply to the same pattern" {
     handle("place", args: [380, 218, nil, 1, false, 0.83, 1])
     expect(plan.items[0].alpha == 0.83)
 }
+
+test "Resizing a profile keeps an explicit zero center and recenters after it clears" {
+    handle("place", args: [181, 179, [0, 0], 0, false, 0, 0.5])
+    expect(plan.frame == [0, 0, 181, 179])
+    expect(plan.items[0].frame[2] == 12)
+    expect(plan.items[0].alpha == 0)
+    handle("place", args: [381, 219, nil, 0, false, nil, 1])
+    expect(plan.frame == [190.5, 79.5, 381, 219])
+    expect(plan.items[0].frame[2] == 24)
+    expect(plan.items[0].alpha == 1)
+}
