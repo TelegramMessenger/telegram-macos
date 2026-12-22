@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1880 | Legend | 267 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1883 | Legend | 268 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -67,11 +67,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 32 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
-| 33 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
-| 34 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 35 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
-| 36 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 37 | [@divefoojewi](https://github.com/divefoojewi) | 13 | Newcomer | 2 | 0 | – |
+| 33 | [@divefoojewi](https://github.com/divefoojewi) | 23 | Newcomer | 3 | 0 | – |
+| 34 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
+| 35 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
+| 36 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
+| 37 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 38 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 39 | [@null00x](https://github.com/null00x) | 12 | Newcomer | 4 | 0 | – |
 | 40 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
