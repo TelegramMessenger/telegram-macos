@@ -64,6 +64,12 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(platform.glass.makeSurface(style(0.5)))
     }
 
+    func testAPlatformWithoutAWebViewHostsNoEmbedAndRunsNoneOfIt() {
+        let embed = PlatformWebEmbed(url: "https://example.com", html: "<p></p>", scrolls: true, restrict: { _ in XCTFail() },
+                                     decide: { _, _ in XCTFail() }, receive: { _, _ in XCTFail() })
+        XCTAssertNil(HeadlessPlatform().webHost(embed))
+    }
+
     func testImagesKeepPixelsScaleAndRejectWrongSizes() throws {
         let pixels = PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 64, 0, 64]))
         let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, scale: 2, pixels: pixels))

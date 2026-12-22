@@ -1,5 +1,5 @@
 {
-  "total": 133,
+  "total": 132,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -16,7 +16,6 @@
     "InputTextView": 3,
     "InputView": 4,
     "InstantPageRendering": 2,
-    "InstantPageUI": 1,
     "LockdownMode": 1,
     "LoomPlugins": 6,
     "LottiePlayer": 1,
@@ -81,7 +80,6 @@
     "packages/InputView/Sources/InputView/ComposerLoomEditor.swift": ["AppKit"],
     "packages/InstantPageRendering/Sources/InstantPageRendering/DocumentPreviewRenderer.swift": ["AppKit"],
     "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": ["Cocoa"],
-    "packages/InstantPageUI/Sources/InstantPageUI/instantPageWebEmbedView.swift": ["WebKit"],
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
@@ -167,7 +165,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 588,
+  "drawing_total": 591,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -333,7 +331,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 255,
+  "objc_total": 250,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -363,7 +361,6 @@
     "InputTextView": 4,
     "InputView": 31,
     "InstantPageRendering": 2,
-    "InstantPageUI": 2,
     "LoomPlugins": 5,
     "LottiePlayer": 4,
     "MediaDecodeXPC": 6,
@@ -381,7 +378,7 @@
     "TelegramCallsCore": 3,
     "TelegramCoreBackend": 2,
     "TelegramHelpers": 1,
-    "TelegramMedia": 5,
+    "TelegramMedia": 2,
     "TelegramTheme": 1,
     "TelegramUtils": 2,
     "TelegramXPC": 15,

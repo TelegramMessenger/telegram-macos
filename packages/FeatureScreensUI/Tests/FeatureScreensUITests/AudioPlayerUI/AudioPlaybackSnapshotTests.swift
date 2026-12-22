@@ -67,7 +67,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         hooks.getAudioPlayer = { _ in players[1] }
         hooks.endInlinePlayer = { _, _ in ended += 1 }
         AudioPlayerUIHooks.install(hooks)
-        func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<NSObject>])?.contains { $0.value != nil } == true }
+        func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<AnyObject>])?.contains { $0.value != nil } == true }
         InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
         XCTAssertTrue(listens(players[0]) && !navigation.hasHeader(.audio))
         players[0].ready.set(.single(true))

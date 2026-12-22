@@ -2,13 +2,19 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let package = Package(
     name: "InstantPageUI",
     platforms: [.macOS(.v10_13)],
-    products: [
+    products: portableOnly ? [] : [
         .library(name: "InstantPageUI", targets: ["InstantPageUI"]),
     ],
-    dependencies: [
+    dependencies: portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -25,9 +31,12 @@ let package = Package(
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "InstantPageState"), .testTarget(name: "InstantPageStateTests", dependencies: ["InstantPageState"]),
+    ] + (portableOnly ? [] : [
         .target(
             name: "InstantPageUI",
             dependencies: [
+                "InstantPageState",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -63,5 +72,5 @@ let package = Package(
                 .product(name: "TelegramMedia", package: "TelegramMedia"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/InstantPageUITests"),
-    ]
+    ])
 )
