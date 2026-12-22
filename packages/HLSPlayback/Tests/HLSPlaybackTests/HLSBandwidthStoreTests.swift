@@ -71,6 +71,16 @@ final class HLSBandwidthStoreTests: XCTestCase {
         XCTAssertEqual(store.endLoad(second, now: 1.8), 0.8, accuracy: 1e-9)
     }
 
+    func testOutOfOrderTimestampsKeepTheWholeBusyPeriodWithoutDoubleCharging() {
+        let store = HLSBandwidthStore()
+        let second = store.beginLoad(networkClass: self.wifi, now: 1.0)
+        let first = store.beginLoad(networkClass: self.wifi, now: 0.0)
+        let third = store.beginLoad(networkClass: self.wifi, now: 2.0)
+        XCTAssertEqual(store.endLoad(second, now: 5.0), 5.0, accuracy: 1e-9)
+        XCTAssertEqual(store.endLoad(first, now: 3.0), 0.0, accuracy: 1e-9)
+        XCTAssertEqual(store.endLoad(third, now: 6.0), 1.0, accuracy: 1e-9)
+    }
+
     func testAnIdleGapStartsANewBusyPeriod() {
         let store = HLSBandwidthStore()
         let first = store.beginLoad(networkClass: self.wifi, now: 0.0)
