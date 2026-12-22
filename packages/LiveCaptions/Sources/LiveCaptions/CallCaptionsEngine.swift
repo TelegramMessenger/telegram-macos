@@ -1,4 +1,5 @@
 import Foundation
+@_exported import LiveCaptionsContract
 
 public protocol CaptionStreamSink: AnyObject {
     func append(_ samples: [Float])
