@@ -356,6 +356,13 @@ class TgdocsPageTests(unittest.TestCase):
         line = "x" * tgdocs_core.PAGE_BYTES
         self.assertEqual(tgdocs_core.page_split("before\n" + line + "\nafter"), ["before", line, "after"])
 
+    def test_blank_lines_at_a_page_boundary_count_once(self):
+        for blanks in (1, 2, 3):
+            with self.subTest(blanks=blanks):
+                body = "a" * (tgdocs_core.PAGE_BYTES - 2) + "\n" * (blanks + 1) + "next"
+                pages = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+                self.assertEqual([(p["line"], p["text"]) for p in pages[1:]], [(blanks + 2, "next")])
+
     def test_page_start_lines_remember_consumed_positions(self):
         prefix = "a" * 80
         body = "## Demo\n" + prefix + "X" * 4000 + "\n" + prefix + "Y" * 4000

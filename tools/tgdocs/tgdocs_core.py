@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 12
+INDEX_VERSION = 13
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -245,7 +245,7 @@ def page_split_with_lines(text, limit=PAGE_BYTES):
         else:
             if paragraph:
                 if current_line is None and not current:
-                    current_line = paragraph_line + leading_blank(paragraph)
+                    current_line = paragraph_line
                 current.extend(paragraph)
                 size += psize
         paragraph = []
