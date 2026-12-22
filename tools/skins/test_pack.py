@@ -156,6 +156,46 @@ class CompiledTests(unittest.TestCase):
             self.run_compile(folder, cli)
             self.assertEqual(len(log.read_text().splitlines()), 2)
 
+    def test_failed_refresh_does_not_bundle_a_stale_skin_and_is_retried(self):
+        for diagnostic in ("compiler interrupted", "desk: refused: invalid skin", "unexpected exit"):
+            with self.subTest(diagnostic=diagnostic), tempfile.TemporaryDirectory() as root:
+                folder, cli, log = self.make(root)
+                mode = folder / "mode"
+                (folder / "loomc").write_text(
+                    f'#!/bin/sh\necho call >> "{log}"\n'
+                    f'if [ -f "{mode}" ]; then cat "{mode}"; '
+                    f'if grep -q refused "{mode}"; then echo partial > "$6"; fi; '
+                    f'if grep -q unexpected "{mode}"; then echo partial > "$6"; exit 2; fi; exit 1; fi\n'
+                    'cat "$2" > "$6"\necho "desk: skipped header: renderer refused input"\nexit 1\n'
+                )
+                self.run_compile(folder, cli)
+                bundle = folder / "bundle"
+                output = bundle / "desk.compiled"
+                self.assertEqual(output.read_text(), "desk")
+                (bundle / "desk.tgskin").write_text("revised")
+                mode.write_text(diagnostic)
+                lines = self.run_compile(folder, cli)
+                self.assertTrue(any("not precompiled" in line for line in lines), lines)
+                self.assertFalse(output.exists())
+                mode.unlink()
+                self.run_compile(folder, cli)
+                self.assertEqual(output.read_text(), "revised")
+                self.run_compile(folder, cli)
+                self.assertEqual(len(log.read_text().splitlines()), 3)
+
+    def test_failed_key_write_cannot_reuse_new_bytes_for_reverted_inputs(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder, cli, log = self.make(root)
+            self.run_compile(folder, cli)
+            archive = folder / "bundle/desk.tgskin"
+            archive.write_text("revised")
+            with patch.object(Path, "write_text", side_effect=OSError("cannot write key")):
+                with self.assertRaisesRegex(OSError, "cannot write key"):
+                    self.run_compile(folder, cli)
+            archive.write_text("desk")
+            self.run_compile(folder, cli)
+            self.assertEqual(len(log.read_text().splitlines()), 3)
+
     def test_check_rejects_a_stale_cli_even_with_a_binary_override(self):
         with tempfile.TemporaryDirectory() as root:
             folder, cli, log = self.make(root)

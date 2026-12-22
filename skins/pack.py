@@ -365,19 +365,22 @@ def compile_official(directory, cache):
         if assemble(folder)[0].get("manifest", {}).get("abstract"):
             continue
         name = folder.name + ".compiled"
-        wanted.add(name)
         cached = cache / name
         stamp = cache / (name + ".key")
         if not cached.exists() or not stamp.exists() or stamp.read_text() != key:
-            command = [binary, "skin-check", str(directory / (folder.name + ".tgskin")), "--build", build, "--emit", str(cached)]
-            result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
-            if not cached.exists() or (result.returncode and "refused" in result.stdout):
-                cached.unlink(missing_ok=True)
+            with tempfile.TemporaryDirectory(dir=cache) as staging:
+                emitted = Path(staging) / name
+                command = [binary, "skin-check", str(directory / (folder.name + ".tgskin")), "--build", build, "--emit", str(emitted)]
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
+                refused = any(line.startswith(f"{folder.name}: refused:") for line in result.stdout.splitlines())
+                if not emitted.is_file() or result.returncode not in (0, 1) or (result.returncode and refused):
+                    print(f"warning: {folder.name} is not precompiled: {result.stdout.strip()}", flush=True)
+                    continue
                 stamp.unlink(missing_ok=True)
-                print(f"warning: {folder.name} is not precompiled: {result.stdout.strip()}", flush=True)
-                continue
-            stamp.write_text(key)
+                emitted.replace(cached)
+                stamp.write_text(key)
         shutil.copyfile(cached, directory / name)
+        wanted.add(name)
     for stale in directory.glob("*.compiled"):
         if stale.name not in wanted:
             stale.unlink()
