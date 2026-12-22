@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -197,6 +198,23 @@ let text = sender.draggingPasteboard.string(forType: .string)
             selected = lint.selected_paths(r"C:\repo", paths)
         self.assertEqual(selected, [feature])
         self.assertEqual(lint.scan(self.root, selected), lint.scan(self.root))
+
+    def test_repo_path_uses_on_disk_casing_when_windows_root_expands(self):
+        short_root = r"C:\Users\73B5~1\repo"
+        real_root = r"C:\Users\Example\repo"
+        expected = "packages/Feature/Sources/Feature/Feature.swift"
+        alias = short_root + r"\packages\feature\Sources\feature\feature.swift"
+
+        def fake_realpath(path):
+            if path == short_root:
+                return real_root
+            if path == alias:
+                return real_root + r"\packages\Feature\Sources\Feature\Feature.swift"
+            return path
+
+        fake_os = SimpleNamespace(name="nt", path=ntpath, sep=ntpath.sep)
+        with patch.object(lint, "os", fake_os), patch.object(ntpath, "realpath", side_effect=fake_realpath):
+            self.assertEqual(lint.repo_path(short_root, alias), expected)
 
     def test_path_filter_reads_only_the_selected_file(self):
         first = "packages/Feature/Sources/Feature/Feature.swift"

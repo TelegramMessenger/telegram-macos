@@ -129,8 +129,10 @@ def repo_path(root, path):
         return None
     if os.name == "nt":
         resolved = os.path.realpath(absolute)
-        if os.path.normcase(resolved) == os.path.normcase(os.path.normpath(absolute)):
-            relative = os.path.relpath(resolved, root).replace(os.sep, "/")
+        resolved_root = os.path.realpath(root)
+        expected = os.path.normpath(os.path.join(resolved_root, relative))
+        if os.path.normcase(resolved) == os.path.normcase(expected):
+            relative = os.path.relpath(resolved, resolved_root).replace(os.sep, "/")
     return relative
 
 
