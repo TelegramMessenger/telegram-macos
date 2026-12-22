@@ -61,3 +61,8 @@ test "forward avatars keep their 15 pt placeholder letters" {
     expect(forwardAvatar("peer:42") == "peer:42:letters:15")
     expect(forwardAvatar("") == "")
 }
+
+test "private shares tile picks the story or message key" {
+    expect(privateSharesKey(false) == "Stats.MessagePrivateForwardsTitle")
+    expect(privateSharesKey(true) == "Channel.Stats.Overview.Story.PrivateShares")
+}

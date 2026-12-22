@@ -91,7 +91,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                     if data.publicShares > 0 {
                         OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
                     }
-                    OverviewTile(id: "privateShares", title: l10n(isStory ? "Stats.MessagePrivateForwardsTitle" : "Channel.Stats.Overview.Story.PrivateShares"), value: "≈" + format.number(data.privateShares))
+                    OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(data.privateShares))
                 } else {
                     for index in range(3) key index {
                         OverviewTile(id: "overviewLoading-" + str(index), loading: true)
@@ -118,6 +118,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
 }
 
 func titleKey(story) = story ? "Stats.MessageStats.StoryTitle" : "Stats.MessageTitle"
+func privateSharesKey(story) = story ? "Channel.Stats.Overview.Story.PrivateShares" : "Stats.MessagePrivateForwardsTitle"
 
 on appear() {
     barTitle = titleKey(isStory)
