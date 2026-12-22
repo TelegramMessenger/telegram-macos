@@ -8,6 +8,7 @@ on:
     paths:
       - 'packages/*XPC/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/FoundationUtils/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
