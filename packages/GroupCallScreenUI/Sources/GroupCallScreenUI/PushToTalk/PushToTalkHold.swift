@@ -61,7 +61,18 @@ struct PushToTalkHold {
         guard let binding else { return true }
         return binding != Self.nothing && binding.keyCodes.allSatisfy(held.keyCodes.contains)
             && binding.otherMouse.allSatisfy(held.otherMouse.contains)
-            && binding.modifierFlags.allSatisfy(held.modifierFlags.contains)
+            && matchesModifiers(binding.modifierFlags)
+    }
+
+    private func matchesModifiers(_ required: [PushToTalkValue.ModifierFlag]) -> Bool {
+        var recordedFlags: UInt = 0
+        var pressedFlags: UInt = 0
+        for modifier in required {
+            guard let pressed = held.modifierFlags.first(where: { $0.keyCode == modifier.keyCode }) else { return false }
+            recordedFlags |= modifier.flag
+            pressedFlags |= pressed.flag
+        }
+        return recordedFlags == pressedFlags
     }
 }
 
