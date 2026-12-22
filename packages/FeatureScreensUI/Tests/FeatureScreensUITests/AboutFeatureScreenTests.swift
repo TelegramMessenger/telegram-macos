@@ -22,7 +22,6 @@ final class AboutFeatureScreenTests: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
-        FeatureLoomScreens.register()
     }
 
     override func tearDown() {
@@ -33,9 +32,7 @@ final class AboutFeatureScreenTests: XCTestCase {
     private func open(_ kind: String, premium: Bool = false, onResult: @escaping (Value) -> Void = { _ in }) throws -> LoomScreenController {
         let context = FeatureTestAccountContext()
         context.premium = premium
-        let presented = LoomScreens.controller("about.feature", environment: environment, account: context, state: ["kind": .string(kind)],
-                                               native: ["analyticsContext": Analytics.shared.unresolvedContext()], onResult: onResult)
-        let screen = try XCTUnwrap((presented as? LoomScreenModal)?.screen)
+        let screen = try XCTUnwrap(aboutFeature(kind, environment: environment, context: context, analytics: Analytics.shared.unresolvedContext(), onResult: onResult)?.screen)
         _ = screen.view
         return screen
     }

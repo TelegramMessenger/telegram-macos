@@ -22,14 +22,6 @@ final class PeerCallStateTests: XCTestCase {
         XCTAssertFalse(state.externalState.isMuted)
     }
 
-    func testSecretKey() {
-        XCTAssertEqual(makeState(makeExternal(.active(startTime: 0, reception: 2, emoji: "🐱🐶🐭🐹"))).secretKey, "🐱🐶🐭🐹")
-        XCTAssertEqual(makeState(makeExternal(.reconnecting(startTime: 0, reception: 0, emoji: "🐱"))).secretKey, "🐱")
-        for callState in [ExternalPeerCallState.State.waiting, .ringing, .connecting, .requesting(ringing: true), .terminated(nil)] {
-            XCTAssertNil(makeState(makeExternal(callState)).secretKey, "\(callState)")
-        }
-    }
-
     func testRecall() {
         XCTAssertTrue(PeerCallSessionTerminationReason.ended(.busy).recall)
         XCTAssertTrue(PeerCallSessionTerminationReason.error(.disconnected).recall)

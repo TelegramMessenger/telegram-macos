@@ -1,4 +1,5 @@
-import Cocoa
+import LoomCore; import LoomUI; import Foundation
+import Colors
 import ChatHistoryModel
 import TelegramCore
 import ColorPalette
@@ -8,10 +9,6 @@ import TelegramTheme
 import TelegramUtils
 
 extension TelegramChatColors {
-    public func instantPageIcon(_ incoming: Bool, _ bubbled: Bool, presentation: TelegramPresentationTheme) -> CGImage {
-        return bubbled ? incoming ? presentation.icons[.chatInstantViewBubble_incoming] : presentation.icons[.chatInstantViewBubble_outgoing] : presentation.icons[.chatInstantView]
-    }
-    
     private func replyAuthor(_ message: Message?) -> Peer? {
         guard let message, let replyAttribute = message.replyAttribute else { return nil }
         return message.associatedMessages[replyAttribute.messageId]?.effectiveAuthor
@@ -84,18 +81,18 @@ extension TelegramChatColors {
         return author.backgroundEmojiId
     }
     
-    private static let quoteBaseImage: NSImage = TelegramThemeHooks.shared.image(.iconQuote)
+    private static let quoteBaseImage = TelegramThemeHooks.shared.image(.iconQuote)
 
-    private func replyQuote(_ message: Message?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> CGImage {
+    private func replyQuote(_ message: Message?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> LoomPixelImage {
         if !app.colors.parent.isMonochrome, incoming || !bubbled, let nameColor = replyAuthor(message)?.namePeerColor {
             let color = context.peerNameColors.get(nameColor).main
-            return Self.quoteBaseImage.precomposed(color)
+            return Self.quoteBaseImage.precomposed(color.cgColor)
         }
-        return hasBubble ? (incoming ? app.icons[.message_quote_bubble_incoming] : app.icons[.message_quote_bubble_outgoing]) : app.icons[.message_quote_accent]
+        return app.icons[!hasBubble ? .message_quote_accent : incoming ? .message_quote_bubble_incoming : .message_quote_bubble_outgoing]
     }
     
     func historyReplyPresentation(message: Message, context: any AccountContextProtocol, app: TelegramPresentationTheme,
-                                  incoming: Bool, bubbled: Bool, hasBubble: Bool, background: NSColor? = nil) -> ChatAccessoryPresentation {
+                                  incoming: Bool, bubbled: Bool, hasBubble: Bool, background: PlatformColor? = nil) -> ChatAccessoryPresentation {
         let colors = replyTitle(message: message, incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, context: context, presentation: app)
         let background = background ?? (hasBubble ? bubble(incoming, bubbled).background : bubbled ? app.colors.grayForeground : app.colors.background)
         let text = hasBubble ? (incoming ? app.colors.chatReplyTextEnabledBubble_incoming : app.colors.chatReplyTextEnabledBubble_outgoing) : app.colors.chatReplyTextEnabled

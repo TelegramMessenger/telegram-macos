@@ -1,12 +1,11 @@
 import InlineStickerLayer
 import LoomUI
-import Cocoa
 import ChatDrawnRows
 import ColorPalette
 import InputTextView
 import Postbox
 import TelegramContext
-import LoomAppKit; import Colors
+import Colors
 
 public enum ChatLoomDrawnContact {
     static let avatarFrame = CGRect(x: 10, y: 8, width: 40, height: 40)
@@ -25,9 +24,9 @@ public enum ChatLoomDrawnContact {
         let context: any AccountContextProtocol
     }
 
-    static func actionLayout(_ text: String, color: NSColor) -> TelegramTextLayout {
+    static func actionLayout(_ text: String, color: PlatformColor) -> TelegramTextLayout {
         actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.text), color: color), lineLimit: 1, alignment: .center)
+            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.text), color: color.cgColor), lineLimit: 1, alignment: .center)
         }
     }
 
@@ -45,10 +44,7 @@ public enum ChatLoomDrawnContact {
         let avatarName = ChatLoomDrawnRichImages.avatar(card.peer, token: ChatLoomDrawnRichImages.token("contact", card.message, card.peer), font: .avatar(.title))
         guard chrome.element(.source("contactAvatar", avatarName, avatar, mode: "stretch")) else { return nil }
         if let pattern = card.peer.backgroundEmojiId {
-            let elements = ChatLoomDrawnWebpageMedia.patternElements("contactPattern", fileId: pattern, start: CGPoint(x: origin.x + size.width, y: origin.y), color: color.main, context: card.context)
-            for element in elements {
-                guard chrome.element(element) else { return nil }
-            }
+            guard chrome.element(ChatLoomDrawnWebpageMedia.patternElement("contactPattern", fileId: pattern, start: CGPoint(x: origin.x + size.width, y: origin.y), color: color.main, context: card.context)) else { return nil }
         }
 
         let namePoint = CGPoint(x: origin.x + textX, y: avatar.minY + 3)

@@ -7,6 +7,7 @@ meta buttonHeight = 70
 meta buttonInset = 10
 meta buttonEnabled = "canSubmit"
 meta returnKey = "primary"
+requires account
 
 import text
 import ui

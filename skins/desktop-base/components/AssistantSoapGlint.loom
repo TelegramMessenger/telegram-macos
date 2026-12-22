@@ -1,0 +1,5 @@
+component AssistantSoapGlint(x, y, w, h, o) {
+    Rect().frame(width: w, height: h)
+        .gradient(type: "radial", colors: ["#ffffff@0.9", "#ffffff@0"], start: [0.5, 0.5], end: [1, 1])
+        .opacity(o).offset(x: x, y: y)
+}

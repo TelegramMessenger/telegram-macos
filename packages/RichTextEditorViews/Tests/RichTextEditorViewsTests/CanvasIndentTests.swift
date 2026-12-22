@@ -79,6 +79,15 @@ final class CanvasIndentTests: XCTestCase {
         XCTAssertEqual(level(v, "b"), 1)
     }
 
+    func test_indent_changesRenderedMarkerGlyph() {
+        let v = canvas(); caretIn(v, "li")
+        let before = v.listMarkerLabels()[BlockID("li")]
+        v.indent()
+        let after = v.listMarkerLabels()[BlockID("li")]
+        XCTAssertNotNil(before)
+        XCTAssertNotEqual(before, after, "indenting cycles the rendered bullet glyph (level 0 → 1)")
+    }
+
     func test_outdent_nonListParagraph_isNoOp() {
         let v = canvas(); caretIn(v, "pl")
         v.outdent()

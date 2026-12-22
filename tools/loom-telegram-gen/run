@@ -7,7 +7,11 @@ if [[ -d "$engine/TelegramEngine" ]]; then
 fi
 build="$root/.build/loom-telegram-gen"
 mkdir -p "$build"
-toolchain="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host"
+if [[ $(uname -s) == Linux ]]; then
+    toolchain="$(swiftc -print-target-info | python3 -c 'import json, sys; print(json.load(sys.stdin)["paths"]["runtimeResourcePath"])')/host"
+else
+    toolchain="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host"
+fi
 if [[ ! -x "$build/inventory" || "$root/tools/loom-telegram-gen/Inventory.swift" -nt "$build/inventory" ]]; then
     nice -n 10 swiftc -num-threads 4 -module-cache-path "$build/modules" -I "$toolchain" -L "$toolchain" \
         -Xlinker -rpath -Xlinker "$toolchain" "$root/tools/loom-telegram-gen/Inventory.swift" -o "$build/inventory"

@@ -16,10 +16,11 @@ public final class WindowsScreens: PlatformScreens {
 
     public init(source: WindowsDisplaySource) {
         self.source = source
-        self.layout = WindowsDisplayLayout(source.currentMonitors())
+        self.layout = WindowsDisplayLayout([])
         self.sourceObservation = source.observeDisplayChanges { [weak self] in
             self?.refresh()
         }
+        refresh()
     }
 
     deinit {

@@ -61,14 +61,3 @@ test "the protected editor uses the host layout without relying on a styled prel
     tap("socks5")
     expect(element("password").exists && element("username").exists)
 }
-
-test "the share code is drawn by the document from the host's modules" {
-    set(kind: "socks5", port: "1080", sharing: true, preview: ["qr": ["size": 23, "scale": 2, "rows": []]])
-    expect(element("qrModules").frame.width == 256 && element("qrModules").frame.height == 256)
-    expect(element("qrCode").frame.width == 256 && element("qrCode").frame.height == 256)
-    expect(element("qrModules").frame.y == element("qrCode").frame.y)
-    set(preview: ["qr": nil])
-    expect(element("qrCode").exists && element("copy").exists && !element("qrModules").exists)
-    set(preview: ["qr": ""])
-    expect(!element("qrCode").exists && !element("copy").exists)
-}

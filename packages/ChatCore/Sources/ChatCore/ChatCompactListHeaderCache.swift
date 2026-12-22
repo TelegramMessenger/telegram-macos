@@ -1,5 +1,5 @@
-import Cocoa
-import LoomUI
+import Colors; import Foundation
+import LoomCore; import LoomUI
 import Postbox
 import ChatModeTypes
 
@@ -7,11 +7,11 @@ public final class ChatCompactListHeaderCache {
     public struct Key: Hashable {
         public let peerId: PeerId?
         public let text: String
-        public let color: NSColor
-        public let font: NSFont
+        public let color: PlatformColor
+        public let font: LoomFont
         public let openChat: Bool
 
-        public init(peerId: PeerId?, text: String, color: NSColor, font: NSFont, openChat: Bool) {
+        public init(peerId: PeerId?, text: String, color: PlatformColor, font: LoomFont, openChat: Bool) {
             self.peerId = peerId
             self.text = text
             self.color = color

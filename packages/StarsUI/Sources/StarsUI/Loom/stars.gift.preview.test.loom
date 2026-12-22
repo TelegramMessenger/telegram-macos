@@ -78,7 +78,7 @@ test "shows a fraction rounding to a whole number" {
 test "shows a balance above the exact double integer range" {
     set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
     set(starFunds: ["available": true, "balance": parseInt("9007199254740993"), "nanos": 0])
-    expect(element("balanceInfo").text == "Your balance is 🤡 9007199254740992. Get More Stars >")
+    expect(element("balanceInfo").text == "Your balance is 🤡 9007199254740993. Get More Stars >")
 }
 
 test "Purchase remains locked until the result" {

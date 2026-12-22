@@ -15,7 +15,7 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
+        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
     }
 
     private func drawn(kind: ChatLoomDrawnAudio.Kind = .voice) -> ChatLoomDrawnAudio {
@@ -77,8 +77,7 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
             guard case let .registered(musicRow) = music.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: LoomHostText(limit: 64, costLimit: 1 << 20), images: ChatLoomBubbleImages(limit: 16), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
                 return XCTFail("Music row was not registered")
             }
-            XCTAssertEqual(musicRow.regions.filter { $0.region == .comments }.map(\.frame), [footer])
-            XCTAssertEqual(musicRow.regions.filter { $0.region == .reactions }.map(\.frame), [reactions])
+            XCTAssertTrue(musicRow.regions.map(\.region) == [.reactions] && musicRow.regions.map(\.frame) == [reactions])
         }
 
         var empty = drawn(kind: .music)

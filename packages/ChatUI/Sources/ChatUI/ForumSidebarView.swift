@@ -4,11 +4,28 @@ import LoomUI
 import ChatHistoryModel
 import Foundation
 import InputDataUI
-import LoomAppKit
 import TelegramCore
 import TelegramTheme
 import TelegramContext
 import Postbox
+
+final class ForumSidebarPage: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, directory: Bool
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (self.context, directory) = (context, arguments.state["directory"] == true)
+    }
+
+    func attach(_ page: LoomScreenController) {
+        let width = LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack")
+        page._frameRect = NSMakeRect(0, 0, CGFloat(width ?? 358), 0)
+        if width == nil { page.insets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 8) }
+        func open<C: AccountContextProtocol>(_ context: C) { page.pageSession = ForumSidebarSession(context: context, page: page, directory: directory) }
+        open(context)
+        if !directory { page.observeNavigation(context.bindings.rootNavigation()) }
+    }
+}
 
 final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageContent {
     private weak var page: LoomScreenController?
@@ -24,19 +41,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
         self?.page?.handle("selected")
     })
 
-    static func make(context: Context, directory: Bool = false) -> LoomScreenController? {
-        guard let page = ChatLoomScreens.page("forum.sidebar", context: context, state: ["directory": .bool(directory)], session: { page in
-            let width = LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack")
-            page._frameRect = NSMakeRect(0, 0, CGFloat(width ?? 358), 0)
-            page.barHeight = 0
-            if width == nil { page.insets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 8) }
-            return ForumSidebarSession(context: context, page: page, directory: directory)
-        }) else { return nil }
-        if !directory { page.observeNavigation(context.bindings.rootNavigation()) }
-        return page
-    }
-
-    private init(context: Context, page: LoomScreenController, directory: Bool) {
+    init(context: Context, page: LoomScreenController, directory: Bool) {
         self.presented = directory
         self.context = context
         self.page = page

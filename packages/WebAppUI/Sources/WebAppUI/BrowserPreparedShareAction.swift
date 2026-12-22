@@ -53,7 +53,7 @@ final class BrowserPreparedShareAction {
             let presentation = origin.beginPresentation(); defer { presentation.end() }
             journey.metadataReady()
             guard let preview = LoomScreens.modal("webapp.sharemessage", context: context,
-                native: ["bot": EnginePeer(bot), "prepared": preparedMessage, "window": window, "analyticsContext": origin, "journey": journey], onResult: { [weak self] result in
+                native: ["share": WebbotShareMessage(context: context, bot: EnginePeer(bot), message: preparedMessage, window: window, origin: origin, journey: journey), "analyticsContext": origin], onResult: { [weak self] result in
                 guard let self, self.finish(generation), canPresent() else { return }
                 let delivery = origin.beginPresentation(); defer { delivery.end() }
                 completion(result.isTruthy)

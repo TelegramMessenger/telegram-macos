@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomCore
 import LoomUI
 
 public final class LoomChainedImageSource: LoomImageSource {
@@ -14,7 +15,7 @@ public final class LoomChainedImageSource: LoomImageSource {
     }
 
     public enum FallbackOptions { case whenSupported, always, withDefault }
-    public typealias Update = (CGImage?, Bool) -> Void
+    public typealias Update = (LoomPixelImage?, Bool) -> Void
     public typealias Load = (String, CGSize, CGFloat, LoomImageOptions?, @escaping Update) -> LoomImageRequest?
 
     private let names: Names
@@ -30,7 +31,7 @@ public final class LoomChainedImageSource: LoomImageSource {
 
     public func handles(_ name: String) -> Bool { names.contains(name) || fallback?.handles(name) == true }
     public func appliesTransforms(_ name: String) -> Bool { names.contains(name) ? localTransforms(name) : fallback?.appliesTransforms(name) == true }
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { forwardsInlineMedia ? fallback?.inlineMedia(id, size: size, tint: tint) : nil }
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { forwardsInlineMedia ? fallback?.inlineMedia(id, size: size, tint: tint) : nil }
     public func drawsRowThumbInWindowSpace(_ name: String) -> Bool { !names.contains(name) && fallback?.drawsRowThumbInWindowSpace(name) == true }
     public func imageSize(_ name: String, scale: CGFloat) -> CGSize? { names.contains(name) ? nil : fallback?.imageSize(name, scale: scale) }
     public func contentIdentity(_ name: String) -> String { names.contains(name) ? name : (fallback?.contentIdentity(name) ?? name) }

@@ -188,9 +188,9 @@ def write(path, text, prefix):
         handle.write((kept + "\n\n" if kept else "") + text)
 
 
-def check(screen, prefix, lines, loom):
+def check(screen, prefix, lines, loom, per_test=50):
     command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
-    process = subprocess.run(command, capture_output=True, text=True)
+    process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     start = process.stdout.find("{")
     try:
         report = json.loads(process.stdout[start:]) if start >= 0 else None
@@ -206,6 +206,12 @@ def check(screen, prefix, lines, loom):
     if not tests:
         raise FixtureError(f'no tests matched "{prefix} fixtures" in {screen}')
     cases = sum(len(names) for names in lines.values())
+    if not failed:
+        names = {test.get("name") for test in tests}
+        for index in range(1, (cases + per_test - 1) // per_test + 1):
+            expected = f"{prefix} fixtures {index}"
+            if expected not in names:
+                raise FixtureError(f'loom test did not run "{expected}" in {screen}')
     print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
     sources = {}
     for test in failed:
@@ -256,7 +262,7 @@ def main():
         if options.tolerance is not None and nested:
             print(f"{nested} results hold doubles inside lists or records; --tolerance applies only to a result that is a number", file=sys.stderr)
         if options.check:
-            return check(options.check, prefix, lines, options.loom)
+            return check(options.check, prefix, lines, options.loom, options.per_test)
         return 0
     except FixtureError as error:
         print(f"fixtures-to-test: {error}", file=sys.stderr)

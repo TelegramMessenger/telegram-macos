@@ -1,6 +1,6 @@
+import Foundation
 import Strings
-import Cocoa
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import ColorPalette
 import SwiftSignalKit
@@ -16,15 +16,15 @@ public final class ChatMediaPresentation : ValueEquatable {
     public let isIncoming: Bool
     public let isBubble: Bool
 
-    public let activityBackground: NSColor
-    public let activityForeground: NSColor
-    public let waveformBackground: NSColor
-    public let waveformForeground: NSColor
-    public let text: NSColor
-    public let grayText: NSColor
-    public let link: NSColor
+    public let activityBackground: PlatformColor
+    public let activityForeground: PlatformColor
+    public let waveformBackground: PlatformColor
+    public let waveformForeground: PlatformColor
+    public let text: PlatformColor
+    public let grayText: PlatformColor
+    public let link: PlatformColor
     public let presentation: TelegramPresentationTheme
-    public init(presentation: TelegramPresentationTheme, isIncoming: Bool, isBubble: Bool, activityBackground: NSColor, activityForeground: NSColor, text: NSColor, grayText: NSColor, link: NSColor, waveformBackground: NSColor, waveformForeground: NSColor) {
+    public init(presentation: TelegramPresentationTheme, isIncoming: Bool, isBubble: Bool, activityBackground: PlatformColor, activityForeground: PlatformColor, text: PlatformColor, grayText: PlatformColor, link: PlatformColor, waveformBackground: PlatformColor, waveformForeground: PlatformColor) {
         self.presentation = presentation
         self.isIncoming = isIncoming
         self.isBubble = isBubble
@@ -37,9 +37,7 @@ public final class ChatMediaPresentation : ValueEquatable {
         self.waveformForeground = waveformForeground
     }
 
-    public var blendingMode: CGBlendMode {
-        return !self.isIncoming && self.isBubble ? .clear : .normal
-    }
+    public var cutsOut: Bool { !isIncoming && isBubble }
 
     public static func make(for message: Message, account: Account, renderType: ChatItemRenderType, theme: TelegramPresentationTheme) -> ChatMediaPresentation {
         let bubbled = renderType == .bubble
@@ -64,15 +62,15 @@ public final class ChatMediaPresentation : ValueEquatable {
         return BubbleVariant(isIncoming, isBubble)
     }
 
-    public var fileThumb: CGImage {
+    public var fileThumb: LoomPixelImage {
         let icons = presentation.icons
         return variant.pick(icons[.chatFileThumbBubble_incoming], icons[.chatFileThumbBubble_outgoing], icons[.chatFileThumb])
     }
-    public var pauseThumb: CGImage {
+    public var pauseThumb: LoomPixelImage {
         let icons = presentation.icons
         return variant.pick(icons[.chatMusicPauseBubble_incoming], icons[.chatMusicPauseBubble_outgoing], icons[.chatMusicPause])
     }
-    public var playThumb: CGImage {
+    public var playThumb: LoomPixelImage {
         let icons = presentation.icons
         return variant.pick(icons[.chatMusicPlayBubble_incoming], icons[.chatMusicPlayBubble_outgoing], icons[.chatMusicPlay])
     }
@@ -86,7 +84,7 @@ public final class ChatMediaPresentation : ValueEquatable {
     }
 }
 
-private func generatePollReplyBarIcon(color: NSColor) -> CGImage {
+private func generatePollReplyBarIcon(color: PlatformColor) -> LoomPixelImage {
     let x = floorToScreenPixels(System.backingScale, (14 - 10.5) / 2)
     let bars = [(8.0, 0.0), (5.0, 4.0), (11.0, 8.0)].map { height, offset in
         "<rect x=\"\(x + offset)\" y=\"\(13 - height)\" width=\"2.5\" height=\"\(height)\" rx=\"1.25\"/>"
@@ -94,7 +92,7 @@ private func generatePollReplyBarIcon(color: NSColor) -> CGImage {
     return renderThemeArtwork(NSMakeSize(14, 14), [.shape(bars.joined(), color)])
 }
 
-private func generatePollReplyCheckIcon(backgroundColor: NSColor, checkColor: NSColor, isMultiple: Bool) -> CGImage {
+private func generatePollReplyCheckIcon(backgroundColor: PlatformColor, checkColor: PlatformColor, isMultiple: Bool) -> LoomPixelImage {
     let box = isMultiple ? #"<rect x="1" y="1" width="12" height="12" rx="3"/>"# : #"<circle cx="7" cy="7" r="6"/>"#
     let check = #"<path d="M4.5 7L6.5 9.5L10 5" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#
     return renderThemeArtwork(NSMakeSize(14, 14), [.shape(box, backgroundColor), .shape(check, checkColor)])
@@ -119,23 +117,23 @@ enum BubbleVariant: Int {
 }
 
 public final class BubbleColors {
-    public let text: NSColor
-    public let grayText: NSColor
-    public let link: NSColor
-    public let selectText: NSColor
-    public let redUI: NSColor
-    public let greenUI: NSColor
-    public let activity: NSColor
-    public let activityBackground: NSColor
-    public let activityForeground: NSColor
-    public let waveformBackground: NSColor
-    public let waveformForeground: NSColor
-    public let monospacedPre: NSColor
-    public let monospacedCode: NSColor
-    public let bubbleBackground: NSColor
-    public let pollOptionBorder: NSColor
+    public let text: PlatformColor
+    public let grayText: PlatformColor
+    public let link: PlatformColor
+    public let selectText: PlatformColor
+    public let redUI: PlatformColor
+    public let greenUI: PlatformColor
+    public let activity: PlatformColor
+    public let activityBackground: PlatformColor
+    public let activityForeground: PlatformColor
+    public let waveformBackground: PlatformColor
+    public let waveformForeground: PlatformColor
+    public let monospacedPre: PlatformColor
+    public let monospacedCode: PlatformColor
+    public let bubbleBackground: PlatformColor
+    public let pollOptionBorder: PlatformColor
     public let strokeLinks: Bool
-    private let opaqueBackground: NSColor
+    private let opaqueBackground: PlatformColor
     private let isBubbled: Bool
 
     init(_ p: ColorPalette, _ variant: BubbleVariant) {
@@ -159,7 +157,7 @@ public final class BubbleColors {
         opaqueBackground = isBubbled ? bubbleBackground : p.chatBackground
     }
 
-    public var background: NSColor {
+    public var background: PlatformColor {
         return isBubbled && System.supportsTransparentFontDrawing ? .clear : opaqueBackground
     }
 }
@@ -179,7 +177,7 @@ public enum ChatServiceIcon: Hashable {
 public final class TelegramChatColors {
 
     private enum ImageKey: Hashable {
-        case premium(CGColor, CGFloat)
+        case premium(LoomColor, CGFloat)
         case service(ChatServiceIcon)
         case percentage(BubbleVariant, Int, Int)
     }
@@ -189,7 +187,7 @@ public final class TelegramChatColors {
     @usableFromInline let incomingColors: BubbleColors
     @usableFromInline let outgoingColors: BubbleColors
     private let imagesLock = NSLock()
-    private var images: [ImageKey: CGImage] = [:]
+    private var images: [ImageKey: LoomPixelImage] = [:]
     private(set) var generatedPercentageImageCount: Int = 0
 
     public init(_ palette: ColorPalette, _: Bool) {
@@ -203,7 +201,7 @@ public final class TelegramChatColors {
         return bubbled ? incoming ? incomingColors : outgoingColors : plainColors
     }
 
-    private func cachedImage(_ key: ImageKey, make: () -> CGImage) -> CGImage {
+    private func cachedImage(_ key: ImageKey, make: () -> LoomPixelImage) -> LoomPixelImage {
         imagesLock.lock()
         if let image = images[key] {
             imagesLock.unlock()
@@ -225,11 +223,11 @@ public final class TelegramChatColors {
         return image
     }
 
-    public func premiumBadge(_ color: NSColor) -> CGImage {
+    public func premiumBadge(_ color: PlatformColor) -> LoomPixelImage {
         cachedImage(.premium(color.cgColor, System.backingScale)) { generatePremium(false, color: color, small: true) }
     }
 
-    func percentageImage(_ variant: BubbleVariant, value: Int) -> CGImage {
+    func percentageImage(_ variant: BubbleVariant, value: Int) -> LoomPixelImage {
         let value = max(0, min(100, value))
         return cachedImage(.percentage(variant, value, ThemeInk.generation)) {
             var theme = palette.isDark ? LoomTheme.dark : .light
@@ -241,10 +239,10 @@ public final class TelegramChatColors {
         }
     }
 
-    public func serviceIcon(_ icon: ChatServiceIcon, theme: TelegramPresentationTheme) -> CGImage {
+    public func serviceIcon(_ icon: ChatServiceIcon, theme: TelegramPresentationTheme) -> LoomPixelImage {
         return cachedImage(.service(icon)) {
             let hooks = TelegramThemeHooks.shared
-            let image: NSImage
+            let image: LoomImage
             switch icon {
             case .gotoMessage: image = hooks.image(.iconGotoBubbleMessage)
             case .share, .replySwipe: image = hooks.image(.iconChannelShare)
@@ -255,11 +253,11 @@ public final class TelegramChatColors {
             case .actionWebUrl: image = TelegramVectorIcons.named("Icon_InlineBotWeb")!
             case .invoice: image = hooks.image(.iconChatInvoice)
             }
-            return image.precomposed(theme.chatServiceItemTextColor, flipHorizontal: icon == .replySwipe)
+            return image.precomposed(theme.chatServiceItemTextColor.cgColor, flipHorizontal: icon == .replySwipe)
         }
     }
 
-    public func pollPercentAnimatedIcons(_ incoming: Bool, _ bubbled: Bool, from fromValue: CGFloat, to toValue: CGFloat, duration: Double) -> [CGImage] {
+    public func pollPercentAnimatedIcons(_ incoming: Bool, _ bubbled: Bool, from fromValue: CGFloat, to toValue: CGFloat, duration: Double) -> [LoomPixelImage] {
         let minimumFrameDuration = 1.0 / 60
         let numberOfFrames = max(1, Int(duration / minimumFrameDuration))
         let variant = BubbleVariant(incoming, bubbled)
@@ -269,7 +267,7 @@ public final class TelegramChatColors {
         }
     }
 
-    public func pollPercentAnimatedIcon(_ incoming: Bool, _ bubbled: Bool, value: Int) -> CGImage {
+    public func pollPercentAnimatedIcon(_ incoming: Bool, _ bubbled: Bool, value: Int) -> LoomPixelImage {
         return percentageImage(BubbleVariant(incoming, bubbled), value: value)
     }
 
@@ -288,45 +286,45 @@ public final class TelegramChatColors {
         return .init(main: main, secondary: secondary, tertiary: tertiary)
     }
 
-    public func pollOptionUnselectedImage(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme? = nil) -> CGImage {
+    public func pollOptionUnselectedImage(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme? = nil) -> LoomPixelImage {
         let icons = icons ?? theme.icons
         return BubbleVariant(incoming, bubbled).pick(icons[.chatPollVoteUnselectedBubble_incoming], icons[.chatPollVoteUnselectedBubble_outgoing], icons[.chatPollVoteUnselected])
     }
-    public func pollSquareUnselected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSquareUnselected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_square_unselected_incoming], icons[.poll_square_unselected_outgoing], icons[.poll_square_unselected])
     }
-    public func pollSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_selected_incoming], icons[.poll_selected_outgoing], icons[.poll_selected])
     }
-    public func pollSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_selection_incoming], icons[.poll_selection_outgoing], icons[.poll_selection])
     }
-    public func todoSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func todoSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.todo_selected_other_incoming], icons[.todo_selected_other_outgoing], icons[.todo_selection])
     }
-    public func todoSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func todoSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.todo_selection_other_incoming], icons[.todo_selection_other_outgoing], icons[.todo_selected])
     }
-    public func pollSquareSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSquareSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_square_selected_incoming], icons[.poll_square_selected_outgoing], icons[.poll_square_selected])
     }
-    public func pollSquareSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSquareSelection(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_square_selection_incoming], icons[.poll_square_selection_outgoing], icons[.poll_square_selection])
     }
-    public func pollSelectedCorrect(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSelectedCorrect(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_selected_correct_incoming], icons[.poll_selected_correct_outgoing], icons[.poll_selected_correct])
     }
-    public func pollSelectedIncorrect(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func pollSelectedIncorrect(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.poll_selected_incorrect_incoming], icons[.poll_selected_incorrect_outgoing], icons[.poll_selected_incorrect])
     }
-    public func channelInfoPromo(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
+    public func channelInfoPromo(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> LoomPixelImage {
         return BubbleVariant(incoming, bubbled).pick(icons[.channel_info_promo_bubble_incoming], icons[.channel_info_promo_bubble_outgoing], icons[.channel_info_promo])
     }
 
-    public func pollReplyIcon(_ incoming: Bool, _ bubbled: Bool) -> CGImage {
+    public func pollReplyIcon(_ incoming: Bool, _ bubbled: Bool) -> LoomPixelImage {
         return generatePollReplyBarIcon(color: bubble(incoming, bubbled).text)
     }
-    public func pollReplyOptionIcon(_ incoming: Bool, _ bubbled: Bool, isMultiple: Bool) -> CGImage {
+    public func pollReplyOptionIcon(_ incoming: Bool, _ bubbled: Bool, isMultiple: Bool) -> LoomPixelImage {
         let variant = BubbleVariant(incoming, bubbled)
         let checkColor = variant.pick(palette.bubbleBackground_incoming, palette.blendedOutgoingColors, palette.background)
         return generatePollReplyCheckIcon(backgroundColor: bubble(incoming, bubbled).text, checkColor: checkColor, isMultiple: isMultiple)

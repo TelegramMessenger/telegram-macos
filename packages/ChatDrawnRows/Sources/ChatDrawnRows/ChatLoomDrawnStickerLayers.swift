@@ -1,4 +1,3 @@
-import Cocoa
 import InlineStickerLayer
 import LocalAnimations
 import LoomCore
@@ -8,24 +7,20 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
-public final class ChatLoomDrawnFileStickerLayer: LoomHostedLayer {
+public final class ChatLoomDrawnFileStickerLayer: LoomHostedArtwork {
     public typealias Source = (file: TelegramMediaFile, context: any AccountContextProtocol)
 
-    public let layer: CALayer = SimpleLayer()
     private let resolve: () -> Source?
     private var sticker: InlineStickerItemLayer?
     private var shown: (id: MediaId, size: CGSize)?
     private weak var context: (any AccountContextProtocol)?
-    private weak var view: NSView?
-    private var playable = false
 
     public init(resolve: @escaping () -> Source?) {
         self.resolve = resolve
+        super.init()
     }
-
-    public var playsMedia: Bool { true }
 
     public static func fittedFrame(_ file: TelegramMediaFile, in size: CGSize) -> CGRect {
         let fitted = file.dimensions?.size.aspectFitted(size) ?? size
@@ -33,7 +28,7 @@ public final class ChatLoomDrawnFileStickerLayer: LoomHostedLayer {
                       width: fitted.width, height: fitted.height)
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let source = resolve() else { return }
         let frame = Self.fittedFrame(source.file, in: size)
         if let sticker, shown?.id == source.file.fileId, shown?.size == size {
@@ -43,34 +38,30 @@ public final class ChatLoomDrawnFileStickerLayer: LoomHostedLayer {
         sticker?.removeFromSuperlayer()
         let policy: LottiePlayPolicy = LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) ? .onceEnd : .loop
         let current = InlineStickerItemLayer(account: source.context.account, file: source.file, size: frame.size, playPolicy: policy)
-        current.superview = view
+        current.superview = host
         current.isPlayable = false
         current.frame = frame
         layer.addSublayer(current)
         sticker = current
         shown = (source.file.fileId, size)
         context = source.context
-        setPlayable(playable)
+        playbackChanged()
     }
 
-    public func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
-    }
+    public override func hostChanged() { sticker?.superview = host }
 
-    public func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable && context?.isLite(.stickers) == false
+    public override func playbackChanged() {
+        sticker?.isPlayable = isPlayable && context?.isLite(.stickers) == false
     }
 }
 
-final class ChatLoomDrawnLocalStickerLayer: LoomHostedLayer {
-    let player = LottieLayerPlayer(frame: .zero)
+final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
+    let player: LottieLayerPlayer
     private let sticker: LocalAnimatedSticker
     private let data: () -> Data?
     private let policy: LottiePlayPolicy
     private var size: CGSize = .zero
-    private var playable = false
+    private var playing = false
     private var finished = false
     private let states = MetaDisposable()
 
@@ -79,9 +70,8 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedLayer {
     }
 
     init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, data: @escaping () -> Data?) {
-        self.sticker = sticker
-        self.data = data
-        self.policy = policy
+        (self.sticker, self.data, self.policy, player) = (sticker, data, policy, LottieLayerPlayer(frame: .zero))
+        super.init(player.layer)
         states.set(player.state.start(next: { [weak self] state in
             guard let self, state == .finished, self.player.animation?.playPolicy == self.policy else { return }
             self.finished = true
@@ -92,27 +82,23 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedLayer {
         states.dispose()
     }
 
-    var layer: CALayer { player.layer }
-
-    var playsMedia: Bool { true }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         resize(size)
     }
 
     func resize(_ size: CGSize) {
         guard size != self.size, size.width > 0, size.height > 0 else { return }
         self.size = size
-        load(policy: playable ? policy : .framesCount(1))
+        load(policy: playing ? policy : .framesCount(1))
     }
 
-    func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else { return }
-        self.playable = playable
+    override func playbackChanged() {
+        guard playing != isPlayable else { return }
+        playing = isPlayable
         guard size != .zero else { return }
-        if playable, !finished {
+        if playing, !finished {
             load(policy: policy)
-        } else if !playable, !finished, player.animation?.playPolicy == policy {
+        } else if !playing, !finished, player.animation?.playPolicy == policy {
             load(policy: .media(loop: false, still: false, held: Int(player.currentFrame ?? 0), from: nil, to: nil))
         }
     }

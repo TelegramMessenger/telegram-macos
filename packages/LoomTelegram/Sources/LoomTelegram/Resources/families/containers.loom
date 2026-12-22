@@ -259,17 +259,10 @@ component ArticlePreviewSurface(fill, radius, width, height, clipped = true) {
 }
 component RichEditorBlockPanel(width, height, quote, dark) {
     ZStack(alignment: .topLeading) {
-        Rect().background(quote ? .systemBlue : .editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
+        Rect().background(.editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
     }.frame(width: width, height: height).pixelSnap(false)
-        .background(color(quote ? .systemBlue : dark ? .black : .editorBlockBody, quote ? 0.1 : 0.25))
+        .background(color(quote || !dark ? .editorBlockBody : .black, quote ? 0.1 : 0.25))
         .cornerRadius(quote ? 2.5 : 3).clip()
-}
-component RichEditorQuoteToggle(collapsed) {
-    ZStack(alignment: .topLeading) {
-        Circle().background(color(.systemBlue, 0.15)).frame(width: 16, height: 16).pixelSnap(false)
-        Path(collapsed ? "M4.8 7.04 L8 10.88 L11.2 7.04" : "M4.8 8.96 L8 5.12 L11.2 8.96").contentMode("original")
-            .border(.systemBlue, width: 1.5).lineCap("round").lineJoin("round").frame(width: 16, height: 16).pixelSnap(false)
-    }.frame(width: 16, height: 16).pixelSnap(false)
 }
 component RichEditorTableFrame(over, width, height, border, headerHeight, cells, verticals, horizontals) {
     let grid = color(light: "#E0E0E0", dark: "#454545")

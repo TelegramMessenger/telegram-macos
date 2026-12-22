@@ -5,6 +5,11 @@ import FoundationUtils
 let markdownTaskListUncheckedNumber = "\u{001f}tg-md-task:unchecked"
 let markdownTaskListCheckedNumber = "\u{001f}tg-md-task:checked"
 
+private func explicitListNumber(_ number: String?) -> String? {
+    guard let number, !number.isEmpty, number != markdownTaskListCheckedNumber, number != markdownTaskListUncheckedNumber else { return nil }
+    return number
+}
+
 private let previewWhitespace = CharacterSet.whitespacesAndNewlines
 private let formulaPreviewGlyph = "𝑓𝑥"
 private let formulaPreviewUTF16Length = formulaPreviewGlyph.utf16.count
@@ -186,6 +191,7 @@ private func appendPreviewBlock(_ block: InstantPageBlock, into out: inout Strin
         out.append(formulaPreviewGlyph)
         utf16Length += formulaPreviewUTF16Length
     case let .list(items, ordered):
+        let hasExplicitNumbers = ordered && items.contains { explicitListNumber($0.num) != nil }
         var counter = 0
         for item in items {
             let number: String?
@@ -213,21 +219,12 @@ private func appendPreviewBlock(_ block: InstantPageBlock, into out: inout Strin
                 utf16Length += 2
             }
             counter += 1
-            let isChecked: Bool?
-            if let checked = checked {
-                isChecked = checked
-            } else if number == markdownTaskListCheckedNumber {
-                isChecked = true
-            } else if number == markdownTaskListUncheckedNumber {
-                isChecked = false
-            } else {
-                isChecked = nil
-            }
+            let isChecked = checked ?? [markdownTaskListCheckedNumber: true, markdownTaskListUncheckedNumber: false][number ?? ""]
             if let isChecked = isChecked {
                 out.append(isChecked ? "☑ " : "☐ ")
                 utf16Length += 2
             } else if ordered {
-                let marker = "\(counter). "
+                let marker = hasExplicitNumbers ? explicitListNumber(number).map { "\($0). " } ?? "" : "\(counter). "
                 out.append(marker)
                 utf16Length += marker.utf16.count
             } else {

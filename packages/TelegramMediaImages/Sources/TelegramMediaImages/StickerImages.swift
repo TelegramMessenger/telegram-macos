@@ -3,8 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import ObjcUtils
 import Postbox
-import LoomAppKit
-import Accelerate
+import LoomUI
 import RangeSet
 import FoundationUtils
 import TelegramUtils
@@ -76,7 +75,7 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
             c.setBlendMode(.normal)
             switch color {
             case let .color(color):
-                c.setFillColor(color.cgColor)
+                c.setFillColor(color)
                 c.fill(drawingRect)
             default:
                 break

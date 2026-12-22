@@ -22,9 +22,7 @@ public final class LiveCaptionsService: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = LiveCaptionsXPCInterface.service()
-        connection.remoteObjectInterface = LiveCaptionsXPCInterface.client()
         let session = LiveCaptionsServiceSession(sandboxed: !requiresSandbox || LiveCaptionsSandbox.isSandboxed)
-        session.connection = connection
         connection.exportedObject = session
         let key = ObjectIdentifier(connection)
         connectionsLock.lock()
@@ -45,7 +43,6 @@ public final class LiveCaptionsService: NSObject, NSXPCListenerDelegate {
 }
 
 final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
-    weak var connection: NSXPCConnection?
     private let sandboxed: Bool
     private let streams = CaptionStreams { try CaptionModels(recognizer: $0, voiceDetector: $1, threads: $2) }
 
@@ -75,33 +72,24 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
         streams.open(stream, languages: languages, reply: reply)
     }
 
-    func append(_ stream: Int64, samples: Data) {
-        streams.append(stream, samples: samples) { [weak self] json in
-            self?.deliver(stream, json: json)
-        }
-    }
-
     func decodeOrdered(_ stream: Int64, samples: Data, reply: @escaping (Data?) -> Void) {
-        streams.decodeOrdered(stream, samples: samples, reply: reply)
+        streams.decodeOrdered(stream, samples: samples) { reply($0.flatMap(Self.transcript)) }
     }
 
     func finishOrdered(_ stream: Int64, reply: @escaping (Data?) -> Void) {
-        streams.finishOrdered(stream, reply: reply)
+        streams.finishOrdered(stream) { reply($0.flatMap(Self.transcript)) }
     }
 
     func close(_ stream: Int64, reply: @escaping () -> Void) {
-        streams.close(stream, deliver: { [weak self] json in self?.deliver(stream, json: json) }, reply: reply)
+        streams.close(stream, reply: reply)
     }
 
     func closeAll() {
         streams.closeAll()
     }
 
-    private func deliver(_ stream: Int64, json: Data) {
-        guard !json.isEmpty, let client = connection?.remoteObjectProxy as? LiveCaptionsClientXPC else {
-            return
-        }
-        client.events(stream, json: json)
+    private static func transcript(_ json: Data) -> Data? {
+        return CaptionEventWire.encode(CaptionEvent.decodeList(json))
     }
 
     static func read(_ handle: FileHandle, limit: Int) -> [UInt8]? {

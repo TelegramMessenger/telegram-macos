@@ -1,7 +1,7 @@
 import AppKit
 import CoreMedia
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
 import ObjcUtils
 import SwiftSignalKit
@@ -133,7 +133,7 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
         release?.cancel(); release = nil
         if movie == nil {
             let display = takeSampleBufferLayer()
-            (display.layer.videoGravity, display.layer.backgroundColor, display.layer.frame) = (.resizeAspectFill, NSColor.clear.cgColor, CGRect(origin: .zero, size: size))
+            (display.layer.videoGravity, display.layer.backgroundColor, display.layer.frame) = (.resizeAspectFill, PlatformColor.clear.cgColor, CGRect(origin: .zero, size: size))
             layer.addSublayer(display.layer)
             let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: reference, layerHolder: display)
             movie = (manager, display)

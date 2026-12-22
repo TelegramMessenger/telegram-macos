@@ -1,6 +1,8 @@
 title "AIAgent.ProfileController.Title"
 meta ready = "data"
 meta priority = "medium"
+meta host = "AIAssistantUI.AIProfileBox"
+requires account
 
 import "./ai.error.loom"
 import "./ai.agent.removal.loom"

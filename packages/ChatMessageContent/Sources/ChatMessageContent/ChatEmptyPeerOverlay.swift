@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
     private enum Asset {
@@ -116,7 +116,7 @@ final class ChatEmptyPeerOverlay {
         let art = item.managedBotColors.map { colors in
             func icon(_ name: TelegramThemeImage) -> Value {
                 let icon = TelegramThemeHooks.shared.image(name)
-                guard let image = icon.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return .null }
+                guard let image = icon.cgImage else { return .null }
                 return assetRecord(.image(image), key: name.rawValue, size: icon.size)
             }
             return dimensions(Metrics.managedBotPreview, [
@@ -346,7 +346,7 @@ private final class EmptyPeerStickerLayer: LoomHostedLayer {
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 
     func setPlayable(_ value: Bool) {
-        let playable = value && context?.isLite(.emoji) == false && sticker.superview?.window?.isKeyWindow == true
+        let playable = value && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
         sticker.isPlayable = playable
         if playable { sticker.resumeIfNeeded() }
     }

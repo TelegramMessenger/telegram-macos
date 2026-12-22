@@ -53,8 +53,7 @@ extension ChatCompactStickerLocationRow {
                                        frame: CGRect(x: content.minX, y: self.height - 2 - height, width: max(content.width, comments.width + 10), height: height))
             }
             if let author, let frame = authorFrame {
-                chrome.parts.append(.init(suffix: "ln", text: .init(author, drawingSize: frame.size, origin: frame.origin)))
-                chrome.regions.append((.senderName, frame))
+                chrome.parts.append(.init(suffix: "ln", text: .init(author, drawingSize: frame.size, origin: frame.origin), region: .senderName))
                 chrome.families.insert(.links)
             }
             if showsAvatar, let peer {
@@ -69,9 +68,8 @@ extension ChatCompactStickerLocationRow {
                 let box = effectFrame.offsetBy(dx: -1, dy: 0)
                 let inner = CGRect(origin: .zero, size: box.size).focus(layout.layoutSize)
                 let origin = CGPoint(x: box.minX + inner.minX, y: box.minY + inner.minY)
-                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin)))
+                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
             }
-            chrome.regions.append((.effect, effectFrame))
             chrome.families.insert(.effects)
         }
         return chrome

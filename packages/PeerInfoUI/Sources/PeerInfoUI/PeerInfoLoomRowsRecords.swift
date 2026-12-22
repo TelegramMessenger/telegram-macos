@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import Foundation
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -198,7 +198,7 @@ extension PeerInfoLoomRowsItem {
         let label = ink?.label ?? theme.colors.listGrayText
         let peer = row.peer._asPeer()
         let status = PremiumStatusControl.controlSize(peer, true, left: false).map { size -> Value in
-            .record(["image": .string(PeerInfoLoomRowsImages.personalChannelStatus(row.peer.id)),
+            .record(["peerId": .string(String(row.peer.id.toInt64())),
                      "width": .double(size.width), "height": .double(size.height)])
         }
         return .record([
@@ -217,7 +217,7 @@ extension PeerInfoLoomRowsItem {
         ])
     }
 
-    static func personalChannelPreviewColor(_ ink: PeerInfoCardAppearance?) -> NSColor {
+    static func personalChannelPreviewColor(_ ink: PeerInfoCardAppearance?) -> PlatformColor {
         ink?.label ?? theme.chatList.grayTextColor
     }
 
@@ -263,7 +263,7 @@ extension PeerInfoLoomRowsItem {
             details["contactMode"] = row.profileRole["contactMode"]
             details["iconWidth"] = row.leadingIconSize.map { .double($0.width) }
             if case .context = row.type { details["contextOnly"] = .bool(true) }
-            details["nameSize"] = .double(NSFont.normal(.title).pointSize)
+            details["nameSize"] = .double(LoomFont.normal(.title).pointSize)
             details["nameColor"] = .string(Self.hex(row.nameColor))
             details["outerInset"] = .double(row.inset.left)
             if case .modern = row.viewType {
@@ -374,7 +374,7 @@ extension PeerInfoLoomRowsItem {
                 }
             } else if includeFont, let font = segment.font {
                 span["size"] = .double(Double(font.pointSize))
-                if font.fontDescriptor.symbolicTraits.contains(.bold) {
+                if font.isBold {
                     span["weight"] = .string("bold")
                 }
             }
@@ -391,16 +391,15 @@ extension PeerInfoLoomRowsItem {
         var span: [String: Value] = [:]
         if let font = segment.font {
             let size = font.pointSize
-            let traits = font.fontDescriptor.symbolicTraits
             let code = font == .code(size)
             span["size"] = .double(Double(size))
             if code || font == .medium(size) || font == .boldItalic(size) {
                 span["weight"] = .string("medium")
-            } else if font == .bold(size) || traits.contains(.bold) {
+            } else if font == .bold(size) || font.isBold {
                 span["weight"] = .string("semibold")
             }
-            if traits.contains(.italic) { span["italic"] = .bool(true) }
-            if code || traits.contains(.monoSpace) { span["mono"] = .bool(true) }
+            if font.isItalic { span["italic"] = .bool(true) }
+            if code || font.isMonospaced { span["mono"] = .bool(true) }
             if segment.monospace { span["code"] = .bool(true) }
         }
         if segment.strike { span["strike"] = .bool(true) }
@@ -411,23 +410,23 @@ extension PeerInfoLoomRowsItem {
         }
         if let quote = segment.quote, !quote.isCode {
             var record: [String: Value] = [
-                "id": .string(String(quote.id)), "color": .string(hex(quote.colors.main)),
+                "id": .string(String(quote.id)), "color": .string(hex(PlatformColor(quote.colors.main))),
                 "icon": .string("icon.quote"), "space": .double(Double(quote.space)),
             ]
-            if let secondary = quote.colors.secondary { record["secondary"] = .string(hex(secondary)) }
-            if let tertiary = quote.colors.tertiary { record["tertiary"] = .string(hex(tertiary)) }
+            if let secondary = quote.colors.secondary { record["secondary"] = .string(hex(PlatformColor(secondary))) }
+            if let tertiary = quote.colors.tertiary { record["tertiary"] = .string(hex(PlatformColor(tertiary))) }
             span["quote"] = .record(record)
         }
         return span
     }
 
-    static func inlineStickerTextColor(_ segments: [PeerInfoTextSegment]) -> NSColor {
+    static func inlineStickerTextColor(_ segments: [PeerInfoTextSegment]) -> PlatformColor {
         segments.last(where: { !$0.text.isEmpty })?.color ?? theme.colors.text
     }
 
-    private static let hexCache = Atomic<[NSColor: String]>(value: [:])
+    private static let hexCache = Atomic<[PlatformColor: String]>(value: [:])
 
-    static func hex(_ color: NSColor) -> String {
+    static func hex(_ color: PlatformColor) -> String {
         if let cached = hexCache.with({ $0[color] }) { return cached }
         let value = color.loomSRGBHex(uppercase: false)
         _ = hexCache.modify { cache in

@@ -256,36 +256,36 @@ test "floating avatars skip missing peers and share video eligibility" {
 
 test "a passive admin badge mounts measured ink and its optional tint" {
     handle("previewBadge", args: [["text": "Captain", "speech": "Captain", "frame": [107, 5, 42, 14],
-        "box": true, "boxFrame": [103, 4, 50, 16]], false, true])
+        "box": "#2481cc", "boxFrame": [103, 4, 50, 16]], false, true])
     expect(state("activeBadgeInk").frame == [107, 5, 42, 14])
     expect(state("activeBadgeInk").speech == "Captain")
     expect(state("activeBadgeBox").frame == [103, 4, 50, 16])
     expect(!state("activeBadgeBox").enter && !state("activeBadgeBox").move && !state("badgeAnimatesGlyphs"))
-    handle("previewBadge", args: [["text": "Admin", "speech": "Admin", "frame": [107, 5, 28, 14], "box": false], false, true])
+    handle("previewBadge", args: [["text": "Admin", "speech": "Admin", "frame": [107, 5, 28, 14], "box": nil], false, true])
     expect(state("activeBadgeBox") == nil && count(state("retiringBadgeParts")) == 0)
     expect(state("activeBadgeInk").key == "ink-1")
 }
 
 test "animated member tag entry fades its background and rename moves the existing background" {
     handle("previewBadge", args: [["text": "Cap", "frame": [107, 5, 20, 14],
-        "box": true, "boxFrame": [103, 4, 28, 16]], true, true])
+        "box": "#2481cc", "boxFrame": [103, 4, 28, 16]], true, true])
     expect(state("badgeAnimatesGlyphs") && state("badgeTextChanged"))
     expect(state("activeBadgeBox").enter && !state("activeBadgeBox").move)
     handle("previewBadge", args: [["text": "Captain", "frame": [107, 5, 42, 14],
-        "box": true, "boxFrame": [103, 4, 50, 16]], true, true])
+        "box": "#2481cc", "boxFrame": [103, 4, 50, 16]], true, true])
     expect(state("badgeAnimatesGlyphs") && state("badgeTextChanged"))
     expect(state("activeBadgeBox").key == "box-2" && !state("activeBadgeBox").enter && state("activeBadgeBox").move)
     handle("previewBadge", args: [["text": "Captain", "frame": [111, 5, 42, 14],
-        "box": true, "boxFrame": [107, 4, 50, 16]], true, true])
+        "box": "#2481cc", "boxFrame": [107, 4, 50, 16]], true, true])
     expect(state("badgeAnimatesGlyphs") && !state("badgeTextChanged") && !state("activeBadgeBox").move)
 }
 
 test "animated removal keeps distinct retiring parts across rapid replacement" {
-    handle("previewBadge", args: [["text": "Captain", "frame": [107, 5, 42, 14], "box": true, "boxFrame": [103, 4, 50, 16]], false, false])
+    handle("previewBadge", args: [["text": "Captain", "frame": [107, 5, 42, 14], "box": "#2481cc", "boxFrame": [103, 4, 50, 16]], false, false])
     handle("previewBadge", args: [nil, true, false])
     expect(state("activeBadgeInk") == nil && state("activeBadgeBox") == nil && count(state("retiringBadgeParts")) == 2)
     expect(state("retiringBadgeParts")[0].leaving && state("retiringBadgeParts")[1].leaving)
-    handle("previewBadge", args: [["text": "Editor", "frame": [107, 5, 31, 14], "box": false], true, false])
+    handle("previewBadge", args: [["text": "Editor", "frame": [107, 5, 31, 14], "box": nil], true, false])
     expect(state("activeBadgeInk").key == "ink-3" && !state("badgeAnimatesGlyphs"))
     advance(210)
     expect(count(state("retiringBadgeParts")) == 0 && state("activeBadgeInk").key == "ink-3")

@@ -7,6 +7,7 @@ meta sizeToWindow = "modalSize"
 meta analytics = "app.qr_studio"
 meta ready = "data"
 meta structuralAnimation = 0
+requires account
 
 import ui
 import motion

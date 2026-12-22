@@ -9,6 +9,7 @@ let package = Package(
         .executable(name: "loom-plugin-publish", targets: ["LoomPluginPublish"])
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(path: "../Loom"),
@@ -20,6 +21,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "LoomPlugins", dependencies: [
+            .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
@@ -41,7 +43,6 @@ let package = Package(
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "AudioDecodeCore", package: "TelegramXPC"),
             .product(name: "AudioDecodeServer", package: "TelegramXPC")
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),

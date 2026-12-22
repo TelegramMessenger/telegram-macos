@@ -1,8 +1,7 @@
-import Cocoa
 import TelegramCore
 import Postbox
 import ColorPalette
-import LoomAppKit; import Colors
+import Colors
 import ThemeSettings
 
 public extension TelegramBaseTheme {
@@ -21,8 +20,8 @@ public extension TelegramThemeSettings {
     }
 
     var accent: PaletteAccentColor {
-        let messages = messageColors.map { NSColor(rgb: UInt32(bitPattern: $0)) }
-        return PaletteAccentColor(NSColor(rgb: UInt32(bitPattern: accentColor)), messages)
+        let messages = messageColors.map { PlatformColor(rgb: UInt32(bitPattern: $0)) }
+        return PaletteAccentColor(PlatformColor(rgb: UInt32(bitPattern: accentColor)), messages)
     }
 
     var background: TelegramWallpaper? {

@@ -12,19 +12,26 @@ meta height = 520
 meta modalBackground = "background"
 meta background = "background"
 meta analytics = "gifts.marketplace.picker"
+requires account
 
 import ui
+import account
 import "./stars.marketplace.format.loom"
 
 state kind = ""
 state title = ""
 state items = []
+state artwork = [:]
+state backdrops = [:]
 state checked = []
 state limit = 0
 state price = false
 state glass = false
 state ink = ""
 state groupingSeparator = ","
+state decimalSeparator = "."
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
+state gramRate = nil from account.config("ton_usd_rate")
 state query = ""
 state byPrice = false
 state initial = []
@@ -33,6 +40,13 @@ state initialAll = false
 state unchecked = []
 state useUnchecked = false
 state button = ["title": "", "enabled": true]
+
+func collectionPrice(stars) {
+    let usd = withdrawRate ?? 1200
+    let gram = gramRate ?? 1.0
+    return (stars ?? 0) <= 0 || usd <= 0 || gram <= 0 ? ""
+        : marketGramAmount(floor(stars * (usd / 100000.0) / gram * 1000000000), groupingSeparator, decimalSeparator, 1)
+}
 
 func craftedIds() = map(filter(items, item => item.crafted == true), "id")
 func craftedChecked() = count(craftedIds()) > 0 && !any(craftedIds(), id => !contains(checked, id))
@@ -150,7 +164,8 @@ component PickerRow(item, last) {
     let on = useUnchecked ? !contains(unchecked, item.id) : contains(checked, item.id)
     let rarity = rarityText(item)
     let sale = item.owned ? "\(item.count)" : l10n("Gift.Market.OnSale", marketInteger(item.count ?? 0, groupingSeparator))
-    MarketPickerRow(item: item, last: last, on: on, rarity: rarity, sale: sale, marketInteger: marketInteger(item.floorStars, groupingSeparator))
+    let model = [...item, "image": artwork[item.id] ?? item.image, "backdrop": backdrops[item.id] ?? item.backdrop]
+    MarketPickerRow(item: model, last: last, on: on, rarity: rarity, sale: sale, marketInteger: collectionPrice(item.floorStars))
 }
 
 component PickerBody() {

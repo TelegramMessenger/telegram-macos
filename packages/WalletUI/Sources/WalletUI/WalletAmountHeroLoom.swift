@@ -120,10 +120,7 @@ private final class WalletDiamondCanvas: LoomHostedLayer {
         guard case let .record(playback) = element.style.playback, let height = playback["canvas"]?.asDouble else { return }
         let frame = CGRect(x: 0, y: (size.height - height) / 2, width: size.width, height: height)
         if scene.layer.frame != frame {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            scene.layer.frame = frame
-            CATransaction.commit()
+            withoutLayerActions { scene.layer.frame = frame }
         }
         scene.update(element, size: frame.size, scale: scale, space: space, theme: theme)
     }

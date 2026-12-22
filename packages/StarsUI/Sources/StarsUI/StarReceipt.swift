@@ -15,53 +15,18 @@ import AppAnalytics
 import LoomCore
 import LoomUI
 
-public final class StarReceipt {
-    static func make(
-        context: any AccountContextProtocol,
-        fromPeerId: PeerId,
-        peer: EnginePeer?,
-        transaction: StarsContext.State.Transaction,
-        purpose: Star_TransactionPurpose = .payment,
-        reference: StarGiftReference? = nil,
-        profileContext: ProfileGiftsContext? = nil,
-        currency: CurrencyAmount.Currency = .stars,
-        transactionUpdates: Signal<StarsContext.State.Transaction, NoError>? = nil
-    ) -> LoomScreenConfiguration {
-        let session = StarReceipt(
-            context: context,
-            fromPeerId: fromPeerId,
-            peer: peer,
-            transaction: transaction,
-            purpose: purpose,
-            reference: reference,
-            profileContext: profileContext,
-            currency: currency,
-            transactionUpdates: transactionUpdates
-        )
-        let layers = GiftStickerHost.layers(context) { [weak session] key in
-            key == "receipt" ? session?.currentGiftFile : nil
+public final class StarReceipt: LoomBoundLibrary {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let images = UniqueGiftLoomImages(context: context, fallback: avatars)
+        backdropImages = images
+        screen.images = images
+        screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "receipt" ? self?.currentGiftFile : nil }
+        let analytics: AnalyticsScreen = switch purpose {
+        case .starGift: .giftsGift
+        case .unavailableGift: .giftsSoldOut
+        default: .starsTransaction
         }
-        let images = UniqueGiftLoomImages(context: context, fallback: session.avatars)
-        session.backdropImages = images
-
-        let analytics: String
-        switch purpose {
-        case .starGift:
-            analytics = AnalyticsScreen.giftsGift.rawValue
-        case .unavailableGift:
-            analytics = AnalyticsScreen.giftsSoldOut.rawValue
-        default:
-            analytics = AnalyticsScreen.starsTransaction.rawValue
-        }
-
-        return LoomScreenConfiguration(
-            media: StarsSceneView.media,
-            layers: layers,
-            images: images,
-            meta: ["analytics": .string(analytics)], configure: { controller in
-                _ = (controller as? LoomScreenModal)?.screen.hostObject("starReceipt") { session }
-            }
-        )
+        screen.meta["analytics"] = .string(analytics.rawValue)
     }
 
     let context: any AccountContextProtocol
@@ -82,33 +47,22 @@ public final class StarReceipt {
     weak var backdropImages: UniqueGiftLoomImages?
     static let backdropStyle: UniqueGiftBackgroundStyle = .header(patternCenterY: 91)
 
-    init(
-        context: any AccountContextProtocol,
-        fromPeerId: PeerId,
-        peer: EnginePeer?,
-        transaction: StarsContext.State.Transaction,
-        purpose: Star_TransactionPurpose,
-        reference: StarGiftReference?,
-        profileContext: ProfileGiftsContext?,
-        currency: CurrencyAmount.Currency,
-        transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
-    ) {
-        self.context = context
-        self.fromPeerId = fromPeerId
-        self.initialPeer = peer
-        self.purpose = purpose
-        self.reference = reference
-        self.profileContext = profileContext
-        self.transactionUpdates = transactionUpdates
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let fromPeerId = arguments.peer("fromPeerId"),
+              let transaction: StarsContext.State.Transaction = arguments.native("transaction") else { return nil }
+        (self.context, self.fromPeerId, self.transaction) = (context, fromPeerId, transaction)
+        purpose = arguments.native("purpose") ?? .payment
+        reference = arguments.native("reference")
+        profileContext = arguments.native("profileContext")
+        transactionUpdates = arguments.native("transactionUpdates")
+        currency = arguments.native("currency") ?? .stars
+        initialPeer = arguments.native("peer")
+        peer = initialPeer
         self.mediaImages = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: mediaImages, placeholderFont: { $0.width >= 50 ? .avatar(20) : .avatar(6) })
         avatars.inlineEmoji = { [weak context] id, size, tint in
             context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
         }
-
-        self.transaction = transaction
-        self.peer = peer
-        self.currency = currency
     }
 
     public var saved: Bool? { purpose.giftDetails?.savedToProfile }
@@ -174,7 +128,7 @@ public final class StarReceipt {
     public func celebrate(_ call: LoomCall) { PlayConfetti(for: call.window(in: context), stars: true) }
 
     public func openAffiliate() {
-        if let controller = Affiliate_PeerController(context: context, peerId: fromPeerId, onlyDemo: false) { context.bindings.rootNavigation().push(controller) }
+        LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(fromPeerId.toInt64()))], presentation: .push)
     }
 
     public func upgrade(prepaidHash: String?, call: LoomCall) -> ((StarGiftUpgradePreview) -> Void)? {

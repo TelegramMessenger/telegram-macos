@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import LoomUI
 import XCTest
@@ -20,7 +21,7 @@ final class ReactionsWindowContentViewTests: XCTestCase {
         destination.registerForDraggedTypes([.string])
         content.addSubview(destination)
 
-        let panel = LoomMenuPanel(content: content, backdrop: .veil, dark: false, fill: NSColor.clear.cgColor)
+        let panel = LoomMenuPanel(content: content, backdrop: .veil, dark: false, fill: PlatformColor.clear.cgColor)
         panel.clipsContentHitsToReveal = true
         panel.frame = CGRect(x: 0, y: 0, width: 360, height: 340)
         panel.bodyRect = CGRect(x: 20, y: 20, width: 320, height: 300)
@@ -42,7 +43,7 @@ final class ReactionsWindowContentViewTests: XCTestCase {
     func testRevealMaskUsesThePickersOwnCoordinatesRatherThanTheWindowCoordinates() {
         let content = NSView()
         content.wantsLayer = true
-        let panel = LoomMenuPanel(content: content, backdrop: .veil, dark: true, fill: NSColor.clear.cgColor)
+        let panel = LoomMenuPanel(content: content, backdrop: .veil, dark: true, fill: PlatformColor.clear.cgColor)
         panel.clipsContentHitsToReveal = true
         panel.frame = CGRect(x: 0, y: 0, width: 360, height: 340)
         panel.bodyRect = CGRect(x: 20, y: 20, width: 320, height: 300)

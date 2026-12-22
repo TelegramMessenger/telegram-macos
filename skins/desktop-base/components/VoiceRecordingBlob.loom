@@ -1,0 +1,6 @@
+component VoiceRecordingBlob(level, disc, tint, running, flat) {
+    let side = disc * 2.8 + 42
+    GlassWave(level: level, max: 4, disc: disc, colors: [tint], flat: flat, animated: running)
+        .frame(width: side, height: side)
+        .accessibility(role: "none")
+}

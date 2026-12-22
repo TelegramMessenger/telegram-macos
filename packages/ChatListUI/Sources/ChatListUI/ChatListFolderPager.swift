@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -89,7 +89,7 @@ final class ChatListFolderPager {
         lists = folders.map { _ in nil }
         preloads = folders.map { _ in MetaDisposable() }
         let section = LoomSections(frame: bounds, count: folders.count, selected: index)
-        section.setContent(list.view, at: index)
+        section.setContent(list.screen.view, at: index)
         lists[index] = list
         section.onPageDetach = { [weak self] page in self?.discardDistantPage(at: page) }
         section.view.layer?.masksToBounds = true
@@ -118,7 +118,7 @@ final class ChatListFolderPager {
     private func loadPage(at index: Int, preload: Bool) -> ChatListLoomBody? {
         if let existing = lists[index] { return existing }
         guard let section, let list = ChatListLoomBody(context: context) else { return nil }
-        section.setContent(list.view, at: index)
+        section.setContent(list.screen.view, at: index)
         lists[index] = list
         list.setSpace(height: insets.top)
         list.setBottomInset(insets.bottom)

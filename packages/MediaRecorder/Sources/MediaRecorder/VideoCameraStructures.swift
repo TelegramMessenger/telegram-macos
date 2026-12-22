@@ -1,7 +1,7 @@
+import CoreGraphics
 import Foundation
 import Strings
 import TelegramUtils
-import ObjcUtils
 
 public struct VideoRecorderPreviewCommand {
     public let trimRange: Range<Double>?

@@ -1,9 +1,11 @@
 import importlib.machinery
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
 loader = importlib.machinery.SourceFileLoader("tguikit_imports", str(TOOLS / "tguikit-imports"))
 spec = importlib.util.spec_from_loader("tguikit_imports", loader)
 tool = importlib.util.module_from_spec(spec)
@@ -11,6 +13,17 @@ loader.exec_module(tool)
 
 
 class RewriteSwiftTests(unittest.TestCase):
+    def test_import_keeps_trailing_line_comment(self):
+        source = "    @testable import TGUIKit  // TGUIKit.View\n"
+        expected = "    @testable import LoomNative  // TGUIKit.View\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+        self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_duplicate_import_leaves_its_comment_in_place(self):
+        source = "    import TGUIKit // widgets\n    import LoomNative // existing\n"
+        expected = "    // widgets\n    import LoomNative // existing\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+
     def test_plain_import_becomes_loom_native(self):
         self.assertEqual(tool.rewrite_swift("import Cocoa\nimport TGUIKit\n"), "import Cocoa\nimport LoomNative\n")
 
@@ -50,6 +63,27 @@ class RewriteSwiftTests(unittest.TestCase):
     def test_strings_and_comments_keep_the_name(self):
         source = 'let name = "TGUIKit.WindowSaver"\nlet x = TGUIKit.presentation // TGUIKit.View\n'
         self.assertEqual(tool.rewrite_swift(source), 'let name = "TGUIKit.WindowSaver"\nlet x = LoomNative.presentation // TGUIKit.View\n')
+
+    def test_multiline_source_examples_are_not_imports_or_qualifiers(self):
+        for hashes in ("", "##"):
+            with self.subTest(hashes=hashes):
+                example = (f'let example = {hashes}"""\n'
+                           'import LoomNative\n@testable import TGUIKit\n'
+                           'import struct TGUIKit.Window\nTGUIKit.View\n'
+                           f'"""{hashes}\n')
+                source = example + 'import TGUIKit\nlet view = TGUIKit.View()\n'
+                expected = example + 'import LoomNative\nlet view = LoomNative.View()\n'
+                self.assertEqual(tool.rewrite_swift(source), expected)
+                self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_conditional_directives_in_comments_do_not_change_real_import_scopes(self):
+        source = ('#if DEBUG\nimport LoomNative\n/* outer /* nested */\n#else\n'
+                  'TGUIKit.Example\n*/\nimport TGUIKit\n#endif\n')
+        self.assertEqual(tool.rewrite_swift(source), source.replace('import TGUIKit\n', ''))
+
+    def test_only_code_in_string_interpolations_is_rewritten(self):
+        source = r'let value = #"TGUIKit.View: \#(TGUIKit.View("TGUIKit.View"))"#'
+        self.assertEqual(tool.rewrite_swift(source), source.replace('\\#(TGUIKit.', '\\#(LoomNative.'))
 
     def test_other_names_are_untouched(self):
         source = "TGUIKitAccessibility.isEnabled\nTGUIKitTestBootstrap.install()\n"

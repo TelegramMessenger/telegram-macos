@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -12,7 +12,6 @@ import WalletEngineFFI
 
 @available(macOS 10.15, *)
 public final class WalletApproval {
-    static let source = LoomScreenSource.bundled(id: "wallet.tonconnect", bundle: .module)
     private let context: any AccountContextProtocol
     private let environment: WalletUIEnvironment
     public let wallet: WalletContext
@@ -33,11 +32,11 @@ public final class WalletApproval {
     private weak var preview: LoomScreenController?
     private let changes = ValuePromise<Int>(0, ignoreRepeated: false)
     private let iconRequest = MetaDisposable()
-    private var icon: CGImage?
+    private var icon: LoomPixelImage?
     private static var nextIcon = 0
     private var iconVersion = allocateIconVersion()
     private let transfer = WalletCardSession()
-    private var media: WalletHomeLoomMedia?
+    private var card: WalletCardSession?
     let images = LoomImagePipeline()
 
     static func allocateIconVersion() -> Int {
@@ -45,7 +44,7 @@ public final class WalletApproval {
         return nextIcon
     }
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool, bot: Peer?, delay: TimeInterval, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
+    public init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool = true, bot: Peer? = nil, delay: TimeInterval = 0, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
         self.context = context
         self.environment = environment
         self.wallet = wallet
@@ -61,10 +60,13 @@ public final class WalletApproval {
         }
         changes.set(iconVersion)
         if connection != nil {
-            media = WalletHomeLoomMedia(context: context, environment: environment, stage: WalletCollectablesStage(context: context, walletContext: wallet), receive: { source in
+            let card = WalletCardSession(account: context.account)
+            card.receive = { [weak card] in
                 guard let address = wallet.stateValue.walletAddress, !address.isEmpty else { return }
-                LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": wallet], source: source)
-            }, openCollectible: { _ in })
+                LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": wallet], source: .region { card?.view.map { .init(view: $0, rect: $0.bounds) } })
+            }
+            card.show(balance: nil, fiatRates: .null, name: "", address: "")
+            self.card = card
         }
         transfer.transferInfo = { [weak self] in self?.openPreview() }
         images.register("walletTC:appIcon:") { [weak self] _, _, _, deliver in
@@ -118,7 +120,7 @@ public final class WalletApproval {
         attached = true
         rearm()
         guard inputDelay > 0 else { return }
-        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp] {
+        for type: PlatformEventKind in [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp] {
             context.window.set(mouseHandler: { [weak self] _ in
                 self?.inputOpen == false ? .invoked : .invokeNext
             }, with: gateOwner, for: type, priority: .supreme)
@@ -143,14 +145,14 @@ public final class WalletApproval {
     }
 
     public func observe(_ call: LoomCall) -> Signal<(Bool, Bool, Int, Bool), NoError> {
-        if let view = call.origin as? LoomView { (media?.cardSession ?? transfer).install(in: view) }
+        if let view = call.origin as? LoomView { (card ?? transfer).install(in: view) }
         return changes.get() |> map { [weak self] revision in
             (self?.inputOpen == true, self?.processing == true, revision, self?.icon != nil)
         }
     }
 
     public func render(_ state: WalletContext.State, owner: String) {
-        media?.cardSession.show(balance: state.balance.currentValue, fiatRates: walletFiatRates(state), name: owner, address: state.phase.walletInfo?.address ?? "")
+        card?.show(balance: state.balance.currentValue, fiatRates: walletFiatRates(state), name: owner, address: state.phase.walletInfo?.address ?? "")
     }
 
     public func decodeCell(_ schema: String, _ cell: Data, _ testnet: Bool) -> [(String, String, Int)] {
@@ -171,5 +173,5 @@ public final class WalletApproval {
     }
 
     public func reject() { completion.rejectAndClose(cancelled: cancelled, close: { [weak self] in self?.modal?.closeDirectly() }) }
-    func dismiss() { completion.dismiss { [weak self] in self?.modal?.closeDirectly() } }
+    public func dismiss() { completion.dismiss { [weak self] in self?.modal?.closeDirectly() } }
 }

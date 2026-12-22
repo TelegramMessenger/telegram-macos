@@ -278,7 +278,7 @@ func fifthBlock(m) = present([
 ])
 
 func sixBlock(m) = !service(m) && m.emojiPacks > 0
-    ? [["custom": "packs", "title": l10n("Chat.Context.Message.ContainsEmoji_other", m.emojiPacks)]] : []
+    ? [["title": l10n("Chat.Context.Message.ContainsEmoji_other", m.emojiPacks), "icon": "menu_smile", "full": true, "height": 39, "textTop": 4, "id": "packs"]] : []
 
 func addedByTitle(a) = l10n("ChatMenu.AddedBy", a.you ? l10n("ChatMenu.AddedByYou") : a.name, dates.fullDate(a.date))
 

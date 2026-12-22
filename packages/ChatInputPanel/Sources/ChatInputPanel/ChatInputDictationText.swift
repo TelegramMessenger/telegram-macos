@@ -38,23 +38,6 @@ struct ChatInputDictationInsertion {
     func insertedRange(_ transcript: String) -> NSRange { NSRange(location: start, length: fragment(transcript).utf16.count) }
 }
 
-struct ChatDictationHeightHold {
-    private(set) var floor: CGFloat = 0
-
-    init() {}
-
-    mutating func measure(_ height: CGFloat, minimum: CGFloat, maximum: CGFloat, rewriteFloor: CGFloat,
-                          transcribing: Bool, document: ChatInputDocumentHost? = nil) -> (natural: CGFloat, height: CGFloat) {
-        let plan = ChatInputRootPlanner.shared.resolve("fitComposerText", [
-            loomD(height), loomD(minimum), loomD(maximum), loomD(floor), loomD(rewriteFloor), .bool(transcribing)
-        ], document: document)
-        if let held = plan["hold"]?.asDouble { floor = CGFloat(held) }
-        return (plan["natural"]?.asDouble.map { CGFloat($0) } ?? height, plan["height"]?.asDouble.map { CGFloat($0) } ?? height)
-    }
-
-    mutating func release() { floor = 0 }
-}
-
 enum ChatInputDictationText {
     static func changedCharacters(from old: String, to new: String, limit: Int = 640_000) -> [NSRange] {
         let before = Array(old)

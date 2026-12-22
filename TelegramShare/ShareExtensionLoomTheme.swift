@@ -21,7 +21,7 @@ private extension Value {
 func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     let theme = presentation
     let colors = theme.colors
-    let map: [String: NSColor] = [
+    let map: [String: PlatformColor] = [
         "text": colors.text,
         "secondary": colors.grayText,
         "listGray": colors.listGrayText,
@@ -55,12 +55,12 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
         "clear": .clear,
         "gray": colors.grayText,
         "blue": colors.accent,
-        "orange": NSColor(0xff9500),
-        "purple": NSColor(0xaf52de),
-        "pink": NSColor(0xff2d55),
-        "indigo": NSColor(0x5856d6),
-        "teal": NSColor(0x30b0c7),
-        "yellow": NSColor(0xffcc00),
+        "orange": PlatformColor(0xff9500),
+        "purple": PlatformColor(0xaf52de),
+        "pink": PlatformColor(0xff2d55),
+        "indigo": PlatformColor(0x5856d6),
+        "teal": PlatformColor(0x30b0c7),
+        "yellow": PlatformColor(0xffcc00),
     ]
     var cg: [String: CGColor] = [:]
     for (name, color) in map {

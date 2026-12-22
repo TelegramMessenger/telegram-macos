@@ -1,9 +1,8 @@
-import ChatModeTypes
+import ChatModeTypes; import PlatformServices
 import AVFoundation
 import AppAnalytics
 import OnDeviceSpeech
 import Foundation
-import HotKey
 import InAppSettings
 import InlineStickerLayer
 import InputDataUI
@@ -26,38 +25,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import TgVoipWebrtc
-
-enum GroupCallSurface {
-    static func make(
-        data: GroupCallUIController.UIData,
-        initialSize: NSSize,
-        window: Window?
-    ) -> (libraries: LoomLibraries, media: LoomNativeControlFactory, layers: LoomHostedLayerFactory, avatars: LoomImageSource, session: GroupCallLoomSession) {
-        let fallbackImages = (data.call.accountContext as? LoomUIContextProviding)?.loomImages
-        let peerAvatars = LoomPeerAvatars.make(account: data.call.account, fallback: fallbackImages)
-        let imageSource = GroupCallImageSource(avatars: peerAvatars, context: data.call.accountContext, fallback: fallbackImages)
-        let session = GroupCallLoomSession(data: data, initialSize: initialSize, window: window, avatars: peerAvatars, imageSource: imageSource)
-        let libraries = LoomTelegramLibraries.windowControls(pointer: { [weak session] in
-            session?.pointerState(for: $0) ?? .null
-        }, hasScreencastPicker: { [weak session] in session?.hasScreencastPicker == true })
-        CallAsk.register()
-
-        let media: LoomNativeControlFactory = { element, _ in
-            guard element.kind == .media else { return nil }
-            let source = element.style.image
-            return source.hasPrefix("gcVideo:") ? session.makeVideoControl(source: source) : nil
-        }
-
-        let layers: LoomHostedLayerFactory = { element in
-            let source = element.style.image
-            if source.hasPrefix(GroupCallLottieLayer.prefix) { return GroupCallLottieLayer() }
-            return source.hasPrefix("gcVideo:") ? session.videoRenderer(source: source)?.layer : nil
-        }
-
-        return (libraries, media, layers, imageSource, session)
-    }
-
-}
 
 private final class GroupCallImageSource: LoomImageSource {
     private let avatars: any LoomPeerAvatarSource
@@ -104,7 +71,7 @@ private final class GroupCallImageSource: LoomImageSource {
 
     func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
         guard let context, let fileID = Int64(id) else { return fallback?.inlineMedia(id, size: size, tint: tint) }
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileID, file: reactionFiles[fileID], emoji: ""), size: size, playPolicy: .onceEnd, textColor: NSColor(cgColor: tint) ?? .white)
+        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileID, file: reactionFiles[fileID], emoji: ""), size: size, playPolicy: .onceEnd, textColor: PlatformColor(tint))
         return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
     }
 }
@@ -141,7 +108,7 @@ private final class GroupCallVideoControl: LoomNativeControl {
     }
 }
 
-public final class GroupCallLoomSession: NSObject {
+public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
     public let data: GroupCallUIController.UIData
     public var disableSounds: Bool = false
 
@@ -149,7 +116,7 @@ public final class GroupCallLoomSession: NSObject {
     private weak var originView: NSView?
     private let avatars: any LoomPeerAvatarSource
     private let imageSource: GroupCallImageSource
-    private var displayActivity: NSObjectProtocol?
+    private let displayAwake = PlatformDisplayAwake(reason: "Group Call")
     private var started = false
     private var stopped = false
 
@@ -174,7 +141,7 @@ public final class GroupCallLoomSession: NSObject {
     private var acceptsInvitationErrors = true
     private var requestedVideoSources = Set<String>()
     private var videoViews: [(endpointId: String, mode: GroupCallActiveVideo.Mode, renderer: GroupCallVideoRenderer)] = []
-    private static let reactionStripId = "chat.reactions.strip.hosted"
+    private static let reactionStripId = "chat.reactions.bar"
     private var reactionStripReady = false
     private var reactionRevealSource: StickerFrameSource?
     private var reactions: AvailableReactions?
@@ -200,20 +167,46 @@ public final class GroupCallLoomSession: NSObject {
     private var nextSubscriberId = 0
     private var published: Value?
 
-    fileprivate init(data: GroupCallUIController.UIData, initialSize: NSSize, window: Window?, avatars: any LoomPeerAvatarSource, imageSource: GroupCallImageSource) {
+    init(data: GroupCallUIController.UIData, window: Window) {
+        let context = data.call.accountContext, images = (context as? LoomUIContextProviding)?.loomImages
         self.data = data
-        self.currentSize = initialSize
+        self.currentSize = window.frame.size
         self.window = window
-        self.avatars = avatars
-        self.imageSource = imageSource
+        self.avatars = LoomPeerAvatars.make(account: data.call.account, fallback: images)
+        self.imageSource = GroupCallImageSource(avatars: avatars, context: context, fallback: images)
         super.init()
     }
 
     private var room: CallRoomBinding?
 
-    func register() -> String? {
-        room = GroupCallScreenUIHooks.shared.callRoom?(data.call.accountContext, self)
-        return room?.key
+    func makeScreen() -> LoomScreenController? {
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()),
+              let room = GroupCallScreenUIHooks.shared.callRoom?(data.call.accountContext, self) else { return nil }
+        self.room = room
+        CallAsk.register()
+        return LoomScreens.controller("calls.groupcall", environment: environment, account: data.call.accountContext, state: ["session": .string(room.key)], native: ["call": self]) as? LoomScreenController
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = LoomTelegramLibraries.windowControls(pointer: { [weak self] in self?.pointerState(for: $0) ?? .null }, hasScreencastPicker: { [weak self] in self?.hasScreencastPicker == true })
+        screen.media = { [weak self] element, _ in
+            element.kind == .media && element.style.image.hasPrefix("gcVideo:") ? self?.makeVideoControl(source: element.style.image) : nil
+        }
+        screen.layers = { [weak self] element in
+            let source = element.style.image
+            if source.hasPrefix(GroupCallLottieLayer.prefix) { return GroupCallLottieLayer() }
+            return source.hasPrefix("gcVideo:") ? self?.videoRenderer(source: source)?.layer : nil
+        }
+        screen.images = imageSource
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self] in self?.publish($0) }
+        screen.onStateUpdate = { [weak self] in self?.updateControlsAfterLayout() }
+        screen.insets = NSEdgeInsets()
+        screen._frameRect = NSRect(origin: .zero, size: currentSize)
+        screen.loadViewIfNeeded()
+        if let view = screen.loomView { attach(view) }
     }
 
     deinit {
@@ -278,7 +271,7 @@ public final class GroupCallLoomSession: NSObject {
         case "playSound":
             if let sound = args.first?.asString { SoundEffectPlay.play(postbox: data.call.accountContext.account.postbox, name: sound) }
         case "showPeerMenu":
-            if args.count == 2, let id = peer(args), let rows = args[1].asList { self.showPeerMenu(id, rows: rows) }
+            if args.count == 2, let id = peer(args) { self.showPeerMenu(id, rows: args[1]) }
         case "openPeerInfo":
             peer(args).map(self.openPeerInfo)
         case "shareLink":
@@ -376,7 +369,7 @@ public final class GroupCallLoomSession: NSObject {
                 if case let .builtin(emoji) = item.value { return .record(["builtin": .bool(true), "emoji": .string(emoji)]) }
                 return .record(["builtin": .bool(false)])
             }
-            let cellWidth = LoomScreens.configuration(Self.reactionStripId, account: context)?.meta["cellStride"]?.asDouble ?? 0
+            let cellWidth = (try? LoomScreenRegistry.entry(Self.reactionStripId)?.source.bundledDocument())?.meta["cellStride"]?.asDouble ?? 0
             view.runtime.handle("reactionsOffered", [.list(rows), .list(enabledRows), .bool(context.isPremium), .double(cellWidth)])
             guard case let .record(strip)? = view.runtime.value(of: "reactionStrip"),
                   let picks = strip["picks"]?.asList else { return }
@@ -472,8 +465,7 @@ public final class GroupCallLoomSession: NSObject {
         messageTexts.removeAll()
         pushToTalk = nil
         if pushToTalkIsActive { data.call.setIsMuted(action: .muted(isPushToTalkActive: false)) }
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
-        displayActivity = nil
+        displayAwake.hold(false)
         window?.removeAllHandlers(for: self)
         NotificationCenter.default.removeObserver(self)
     }
@@ -636,7 +628,7 @@ public final class GroupCallLoomSession: NSObject {
         }
         disposable.set((facts |> deliverOnMainQueue).start(next: { [weak self] facts in
             guard let self else { return }
-            self.displayActivity = self.displayActivity ?? ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Group Call")
+            self.displayAwake.hold(true)
             self.avatars.update(facts.peers)
             self.updateMessageTexts(facts.messages)
             self.captions?.setSpeakers(Dictionary(facts.participants.compactMap { peer, value in
@@ -723,7 +715,7 @@ public final class GroupCallLoomSession: NSObject {
         guard let window = resolvedWindow() else { return }
         windowPinned = window.level == .popUpMenu
 
-        let onPointer: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
+        let onPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             if let view = self?.originView as? LoomView { view.runtime.handle("playerControlsPointerMoved") }
             return .rejected
         }
@@ -737,7 +729,7 @@ public final class GroupCallLoomSession: NSObject {
             let topY = contentView.isFlipped ? location.y : contentView.bounds.height - location.y
             view.runtime.handle("titleBarDoubleClicked", [.double(location.x), .double(topY)])
             return .rejected
-        }, with: self, for: .leftMouseUp, priority: .modal)
+        }, with: self, for: .mouseUp, priority: .modal)
 
         for (command, event, taken) in [("toggle_camera", "toggleCamera", false), ("toggle_screen", "toggleScreen", true)] {
             window.set(shortcut: command, with: self, priority: .modal) { [weak self] _ in
@@ -805,13 +797,12 @@ public final class GroupCallLoomSession: NSObject {
     func leave(terminate: Bool) { _ = data.call.sharedContext.endGroupCall(terminate: terminate).start() }
 
     func openSettings(anchorID: String? = nil) {
-        guard let window = resolvedWindow(),
-              let controller = GroupCallSettingsController(facts: factsPromise.get(), call: data.call, captions: captions) else { return }
+        guard let window = resolvedWindow() else { return }
         let morphSource: (() -> NSView?)? = anchorID.flatMap { id in
             guard let view = originView as? LoomView else { return nil }
             return { [weak view] in view?.interactionView(id: id) }
         }
-        _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { LoomScreens.present(controller, for: window) }
+        _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { GroupCallSettingsInput.open(call: data.call, captions: captions, facts: factsPromise.get(), window: window) }
     }
 
     func toggleSpeaker() {
@@ -908,38 +899,28 @@ public final class GroupCallLoomSession: NSObject {
         _ = (combineLatest(data.call.state, data.call.callInfo, data.call.inviteLinks) |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak window] _, info, inviteLinks in
             guard let window, let info, let inviteLinks, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
             let presentation = TelegramThemeHooks.shared.darkAppearance()
-            let call = EngineCreatedGroupCall(slug: "", link: inviteLinks.listenerLink, callInfo: info)
             guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
-                  let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(call.link), "shareMode": .bool(true)], native: ["call": call, "presentation": presentation]) as? LoomScreenModal else { return }
+                  let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(inviteLinks.listenerLink), "shareMode": .bool(true)], native: ["conference": "\(info.id):\(info.accessHash)", "canRevoke": info.isCreator, "presentation": presentation]) as? LoomScreenModal else { return }
+            controller.screen.onPublish = { [weak controller] value in
+                let window = controller?.window ?? context.window
+                guard value.asString != nil, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+                LoomScreens.present("share.modal", context: context, state: ["link": value], native: ["presentation": presentation], window: window)
+            }
             controller.screen.analyticsScreen = AnalyticsScreen(rawValue: "group_call.share_link")
             LoomScreens.present(controller, for: window)
         })
     }
 
-    func showPeerMenu(_ peerId: PeerId, rows: [Value]) {
+    func showPeerMenu(_ peerId: PeerId, rows: Value) {
         guard let peer = facts?.peer(peerId),
               let view = originView as? LoomView,
               let event = view.menuEvent ?? Platform.current.input.nativeEvent else { return }
-        let items = rows.compactMap { peerMenuItem($0, peer: peer) }
+        let context = data.call.accountContext
+        let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
+            self?.handle("peerMenuPicked", [id, .string("\(peerId.toInt64())")])
+        }
         guard !items.isEmpty else { return }
         LoomMenuHost.present(items, event: event, for: view, presentation: TelegramThemeHooks.shared.darkAppearance().colors)
-    }
-
-    private func peerMenuItem(_ row: Value, peer: Peer) -> ContextMenuItem? {
-        guard case let .record(fields) = row else { return nil }
-        if fields["separator"]?.isTruthy == true { return ContextMenuItem.separator() }
-        guard let id = fields["id"]?.asString else { return nil }
-        let peerId = Value.string("\(peer.id.toInt64())")
-        switch id {
-        case "avatar":
-            return AppActions.perform(.featureMakeGroupCallAvatarMenuItem, data.call.accountContext, peer) ?? nil
-        case "volume":
-            return GroupCallScreenUIHooks.shared.makeVolumeMenuItem(CGFloat(fields["value"]?.asDouble ?? 1)) { [weak self] value, sync in
-                self?.handle("peerVolume", [peerId, .double(Double(value)), .bool(sync)])
-            }
-        default:
-            return ContextMenuItem(fields["title"]?.asString ?? "", handler: { [weak self] in self?.handle("peerMenuPicked", [.string(id), peerId]) }, destructive: fields["destructive"]?.isTruthy == true, itemImage: (fields["icon"]?.asString), removeTail: fields["keepTail"]?.isTruthy != true, overrideWidth: fields["width"]?.asDouble.map { CGFloat($0) })
-        }
     }
 
     func openPeerInfo(_ peerId: PeerId) {
@@ -953,18 +934,17 @@ public final class GroupCallLoomSession: NSObject {
     func openMessageEmoji() {
         guard let view = originView as? LoomView,
               let input = GroupCallScreenUIHooks.shared.findRichInput(view, "message-input") else { return }
-        let picker: LoomScreenController
-        if let messageEmojiPicker {
-            picker = messageEmojiPicker
-        } else {
-            guard let controller = GroupCallScreenUIHooks.shared.makeMessageEmojiPicker(data.call.accountContext, { [weak input] in
-                input?.insertRichText(Updated_ChatTextInputState(string: $0))
-            }, { [weak input] file in
-                input?.insertRichText(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed))
-            }) else { return }
-            picker = controller
+        if messageEmojiPicker == nil {
+            guard let controller = LoomScreens.controller("entertainment.emojies", context: data.call.accountContext, state: ["input": true],
+                native: ["presentation": TelegramThemeHooks.shared.darkAppearance()]) as? LoomScreenController else { return }
+            controller.onResult = { [weak input, weak controller] value in
+                if case let .record(record) = value, let file = controller?.stickerFiles.file(record["file"]?.text ?? "") {
+                    input?.insertRichText(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed))
+                } else if let text = value.asString { input?.insertRichText(Updated_ChatTextInputState(string: text)) }
+            }
             messageEmojiPicker = controller
         }
+        guard let picker = messageEmojiPicker else { return }
         LoomPopovers.show(picker, in: view, element: "message-emoji-btn", isStatic: true)
     }
 

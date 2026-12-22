@@ -3,27 +3,6 @@ import Postbox
 import ChatHistoryModel
 import ChatModeTypes
 
-public struct ChatHistoryProjectionStamp {
-    public let generation: Int
-    public let historyGeneration: Int
-    public let timeDifference: TimeInterval
-    public let emojiKeys: Set<String>
-
-    public init(generation: Int, historyGeneration: Int, timeDifference: TimeInterval, emojiKeys: Set<String>) {
-        self.generation = generation
-        self.historyGeneration = historyGeneration
-        self.timeDifference = timeDifference
-        self.emojiKeys = emojiKeys
-    }
-
-    public func precedesHistoryOnlyStep(_ next: ChatHistoryProjectionStamp) -> Bool {
-        return next.generation == generation + 1
-            && next.historyGeneration == historyGeneration + 1
-            && next.timeDifference == timeDifference
-            && next.emojiKeys == emojiKeys
-    }
-}
-
 public struct ChatHistoryViewPatch {
     static let neighborhood = 12
     public static let candidateLimit = 16

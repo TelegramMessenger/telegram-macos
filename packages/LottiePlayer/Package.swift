@@ -18,7 +18,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(path: "../ApiCredentials"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: frameStorage + [
         .target(
@@ -28,7 +28,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
-                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/LottiePlayer"),
         .testTarget(

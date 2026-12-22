@@ -12,15 +12,7 @@ private final class PaddedNative: LoomNativeControl {
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
-final class NativePaddingTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class NativePaddingTests: WindowTestCase {
     private func context(_ made: @escaping (PaddedNative) -> Void) -> LoomUIContext {
         LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.segments], makeNativeControl: { e, _ in
             guard e.kind == .segments else { return nil }

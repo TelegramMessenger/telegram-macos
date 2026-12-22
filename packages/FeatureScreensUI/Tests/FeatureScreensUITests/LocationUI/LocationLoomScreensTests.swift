@@ -1,14 +1,15 @@
 import CoreLocation
 import LoomCore
 import MapKit
+import PlatformServices
 import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
 
 final class LocationLoomScreensTests: XCTestCase {
-    func testNavigationRequestPreservesLocationAndMapsEachFailure() {
-        let location = CLLocation(latitude: 37, longitude: -122)
-        var delivered: CLLocation?
+    func testNavigationRequestPreservesLocationAndMapsEachFailure() throws {
+        let location = try XCTUnwrap(PlatformLocationFix(latitude: 37, longitude: -122, accuracy: 10, date: Date()))
+        var delivered: PlatformLocationFix?
         LocationNavigation.navigationResults(from: .single(.success(location))).start(next: { if case let .success(loc) = $0 { delivered = loc } }).dispose()
         XCTAssertEqual(delivered, location)
 
@@ -23,6 +24,30 @@ final class LocationLoomScreensTests: XCTestCase {
             }).dispose()
             XCTAssertTrue(emitted)
         }
+    }
+
+    func testALocationRequestUsesThePlatformAndMapsEachFailure() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(windows: HeadlessWindows()))
+        let location = try XCTUnwrap(Platform.current.location as? HeadlessLocation)
+        func request() -> (location: PlatformLocationFix?, error: UserLocationError?) {
+            var found: PlatformLocationFix?, failure: UserLocationError?
+            let ended = expectation(description: "ended")
+            let request = requestUserLocation().start(next: { if case let .success(value) = $0 { found = value } }, error: { failure = $0; ended.fulfill() }, completed: { ended.fulfill() })
+            wait(for: [ended], timeout: 5)
+            request.dispose()
+            return (found, failure)
+        }
+        for (error, expected) in [(.disabled, .disabled), (.restricted, .restricted), (.denied, .denied), (.unavailable, .wifiRequired)] as [(PlatformLocationError, UserLocationError)] {
+            location.result = .failure(error)
+            XCTAssertEqual(request().error, expected)
+        }
+        let fix = try XCTUnwrap(PlatformLocationFix(latitude: 50, longitude: 30, accuracy: 25, date: Date(timeIntervalSince1970: 1_000)))
+        location.result = .success(fix)
+        let answer = request()
+        XCTAssertEqual(answer.location, fix)
+        XCTAssertNil(answer.error)
     }
 
     func testPickerHelpersPlacemarkAndMapFocus() {

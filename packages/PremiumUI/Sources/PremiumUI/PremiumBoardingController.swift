@@ -1,6 +1,6 @@
+import Foundation
 import AppAnalytics
 import ChatModeTypes
-import Cocoa
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -15,14 +15,8 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public func PremiumBoardingController(context: any AccountContextProtocol, source: PremiumLogEventsSource = .settings, openFeatures: Bool = false, presentation: TelegramPresentationTheme = theme, focusOnItemTag: PremiumBoardingEntryTag? = nil, analyticsContext: AnalyticsContext? = nil) -> LoomPresentable? {
-    LoomScreens.controller("premium.boarding", context: context, native: [
-        "source": source, "openFeatures": openFeatures, "theme": presentation,
-        "focus": focusOnItemTag as Any, "analytics": analyticsContext as Any,
-    ])
-}
-
-final class PremiumBoardingSession {
+public final class PremiumBoardingSession: LoomBoundLibrary {
+    private let environment: LoomUIEnvironment?, focus: PremiumBoardingEntryTag?
     let context: any AccountContextProtocol
     let source: PremiumLogEventsSource
     let openFeatures: Bool
@@ -37,42 +31,26 @@ final class PremiumBoardingSession {
     private weak var screen: LoomScreenController?
     private let disposables = DisposableSet()
     private var openedChat = false
-    var close: (() -> Void)?
+    private var closeScreen: (() -> Void)?
     var feature: (value: PremiumValue, months: Int?, animated: Bool, back: () -> Void)?
     private var pageController: LoomScreenHost?
 
-    static func configuration(context: any AccountContextProtocol, environment: LoomUIEnvironment, source: PremiumLogEventsSource, openFeatures: Bool, presentation: TelegramPresentationTheme, focus: PremiumBoardingEntryTag?, analyticsContext: AnalyticsContext?) -> LoomScreenConfiguration {
-        let session = PremiumBoardingSession(context: context, source: source, openFeatures: openFeatures, presentation: presentation, analyticsContext: analyticsContext ?? Analytics.shared.unresolvedContext(), presented: analyticsContext?.beginPresentation())
-        let libraries = LoomTelegramLibraries.requests { command, args, call in
-            session.handle(command, args: args, call: call)
-        }
-        var meta: [String: Value] = ["analytics": .string(analytics(source).rawValue)]
-        if source == .business_standalone { meta["presentation"] = .string("push") }
-        let state: [String: Value] = [
-            "boardingSource": sourceRecord(source),
-            "hostStyle": session.hostStyleRecord(),
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
+        screen.state.merge([
+            "boardingSource": Self.sourceRecord(source),
+            "hostStyle": hostStyleRecord(),
             "focus": .string(focus == .toggleAds ? "toggle_ads" : ""),
             "openInitialFeature": .bool(openFeatures),
-        ]
-        var stickers: [TelegramMediaFile] = []
-        if case let .limitedGift(gift) = source { stickers.append(gift.file) }
-        return LoomScreenConfiguration(
-            environment: periodEnvironment(environment, presentation: presentation),
-            title: source == .business_standalone ? L.premiumBoarding.businessTelegramBusiness : nil,
-            state: state, stickers: stickers, libraries: libraries, media: { [weak session] element, _ in session?.media(element) },
-            images: (context as? LoomUIContextProviding)?.loomImages, meta: meta,
-            configure: { controller in
-                let screen: LoomScreenController?
-                if let modal = controller as? LoomScreenModal {
-                    modal.screen.analyticsContext = session.analyticsContext
-                    modal.analyticsContext = session.analyticsContext
-                    screen = modal.screen
-                } else {
-                    screen = controller as? LoomScreenController
-                }
-                if let screen { session.attach(to: screen) }
-            }
-        )
+        ]) { $1 }
+        screen.meta["analytics"] = .string(Self.analytics(source).rawValue)
+        if source == .business_standalone {
+            screen.meta["presentation"] = "push"
+            screen.title = L.premiumBoarding.businessTelegramBusiness
+        }
+        if case let .limitedGift(gift) = source { screen.stickers = [gift.file] }
+        screen.libraries = LoomTelegramLibraries.requests { [self] in handle($0, args: $1, call: $2) }
+        screen.media = { [weak self] element, _ in self?.media(element) }
     }
 
     private static func sourceRecord(_ source: PremiumLogEventsSource) -> Value {
@@ -100,7 +78,7 @@ final class PremiumBoardingSession {
 
     private static func periodEnvironment(_ base: LoomUIEnvironment, presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
         let selected = generateChatGroupToggleSelected(foregroundColor: presentation.colors.premium, backgroundColor: presentation.colors.underSelectedColor)
-        let unselected = generateChatGroupToggleUnselected(foregroundColor: presentation.colors.grayIcon.withAlphaComponent(0.6), backgroundColor: NSColor.black.withAlphaComponent(0.05))
+        let unselected = generateChatGroupToggleUnselected(foregroundColor: presentation.colors.grayIcon.withAlphaComponent(0.6), backgroundColor: PlatformColor.black.withAlphaComponent(0.05))
         return base.derived {
             var ctx = base.refresh()
             let fallback = ctx.theme.images
@@ -119,9 +97,17 @@ final class PremiumBoardingSession {
         }
     }
 
-    init(context: any AccountContextProtocol, source: PremiumLogEventsSource, openFeatures: Bool, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext, presented: AnalyticsPresentation?) {
-        self.presented = presented; self.context = context; self.source = source
-        self.openFeatures = openFeatures; self.presentation = presentation; self.analyticsContext = analyticsContext
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+        environment = arguments.environment
+        source = arguments.native("source") ?? PremiumLogEventsSource(loomName: arguments.state["sourceName"]?.text ?? "settings")
+        openFeatures = arguments.state["openFeatures"] == .bool(true)
+        presentation = arguments.native("theme") ?? theme
+        focus = arguments.native("focus")
+        let analytics: AnalyticsContext? = arguments.native("analytics")
+        analyticsContext = analytics ?? Analytics.shared.unresolvedContext()
+        presented = analytics?.beginPresentation()
         #if APP_STORE || DEBUG
         canMakePayment = context.inAppPurchaseManager.canMakePayments
         #else
@@ -145,7 +131,8 @@ final class PremiumBoardingSession {
         ])
     }
 
-    func attach(to screen: LoomScreenController) {
+    public func attach(_ screen: LoomScreenController) {
+        if screen.hostModal != nil { screen.adoptAnalytics(analyticsContext) }
         self.screen = screen
         let media = screen.hostObject("premium.media") { Promise<(PremiumPromoConfiguration, [TelegramMediaFile])>() }
         disposables.add((media.get() |> deliverOnMainQueue).start(next: { [weak self] promo, stickers in
@@ -177,7 +164,7 @@ final class PremiumBoardingSession {
         switch command {
         case "appeared":
             if args.count >= 2, let event = args[0].asString, let closeEvent = args[1].asString {
-                close = { call.send(closeEvent, []) }
+                closeScreen = { call.send(closeEvent, []) }
                 DispatchQueue.main.async { call.send(event, []) }
             }
             call.reply(.null)
@@ -231,20 +218,18 @@ final class PremiumBoardingSession {
         guard let feature, pageController == nil else { return nil }
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
-        let controller = PremiumBoardingFeaturesController(context, presentation: presentation, value: feature.value,
-            stickers: stickers, configuration: premiumConfiguration, frame: NSRect(origin: .zero, size: element.frame.size),
-            back: feature.back, makeAcceptView: {
-                (element.style.embedState, { [weak self] window, call in
-                    guard let self else { return call.reply(.null) }
-                    if case let .gift(_, toId, _, slug?, true) = self.source, toId == self.context.peerId, !slug.isEmpty {
-                        self.screen?.handle("buy")
-                        return call.reply(.null)
-                    }
-                    guard self.canMakePayment else { return call.reply(.null) }
-                    self.accept(months: feature.months, window: window, call: call) { [weak self] in self?.close?() }
-                })
-            })
-        guard let controller else { return nil }
+        let accept: (Window?, LoomCall) -> Void = { [weak self] window, call in
+            guard let self else { return call.reply(.null) }
+            if case let .gift(_, toId, _, slug?, true) = self.source, toId == self.context.peerId, !slug.isEmpty {
+                self.screen?.handle("buy")
+                return call.reply(.null)
+            }
+            guard self.canMakePayment else { return call.reply(.null) }
+            self.accept(months: feature.months, window: window, call: call) { [weak self] in self?.closeScreen?() }
+        }
+        guard let controller = LoomScreens.controller("premium.features", context: context,
+            state: ["feature": .string(feature.value.rawValue), "offerButton": element.style.embedState],
+            native: ["theme": presentation, "stickers": stickers, "configuration": premiumConfiguration, "size": element.frame.size, "back": feature.back, "accept": accept]) as? LoomScreenController else { return nil }
         controller.analyticsContext = analyticsContext
         pageController = controller
         DispatchQueue.main.async { [weak self, weak controller] in

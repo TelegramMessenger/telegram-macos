@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -10,7 +10,7 @@ public final class LoomDockIcons {
     public static let prefix = "appearance.dock:"
     public var onChange: (() -> Void)?
     private var paths: [String: String] = [:]
-    private var images: [String: CGImage] = [:]
+    private var images: [String: LoomPixelImage] = [:]
     private var local: [String: Bool] = [:]
     private var watched = Set<String>()
     private var fetch = DisposableSet()
@@ -59,7 +59,7 @@ public final class LoomDockIcons {
         watched.removeAll()
     }
 
-    public func load(_ name: String, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func load(_ name: String, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else {
             update(nil, false)
             return nil
@@ -74,11 +74,11 @@ public final class LoomDockIcons {
             return nil
         }
         var cancelled = false
-        let disposable = (Signal<CGImage?, NoError> { subscriber in
+        let disposable = (Signal<LoomPixelImage?, NoError> { subscriber in
             let data = MediaBoxContent.read(path: path)
             let pixels = Int(ceil(60 * max(scale, 1)))
             let image = data.flatMap { data in
-                isolatedIcnsImage(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels, size: NSMakeSize(60, 60))
+                isolatedIcnsImage(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels)
             }
             subscriber.putNext(image)
             subscriber.putCompletion()

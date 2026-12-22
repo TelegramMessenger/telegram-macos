@@ -1,8 +1,8 @@
 import BoundedInflateNative
 import BoundedMemory
+import Foundation
 import LottieRenderCore
 import LottieRenderHelper
-import AppKit
 import IOSurface
 import Security
 import TLottie
@@ -188,7 +188,7 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     }
 
     func open(_ json: Data, options: Data = Data(), slot: Int32, reply: @escaping (Int64, Int32, Int32, Int32) -> Void) {
-        guard sandboxed, !json.isEmpty, json.count <= LottieRenderXPCInterface.maximumJSONSize, options.count <= 1024,
+        guard sandboxed, !json.isEmpty, json.count <= LottieRenderXPCInterface.maximumJSONSize, options.count <= LottieRenderLimits.maximumOptionsSize,
               let settings = options.isEmpty ? LottieRenderOptions() : try? JSONDecoder().decode(LottieRenderOptions.self, from: options), settings.isValid else {
             reply(0, 0, 0, 0)
             return

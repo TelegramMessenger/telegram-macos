@@ -1,4 +1,4 @@
-import CanvasMetrics
+import LoomCore; import Colors; import CanvasMetrics
 import Cocoa
 import TelegramCore
 import TelegramTheme
@@ -20,17 +20,17 @@ public struct EditImageCanvasColor: Hashable, Codable {
         self.init(red: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: alpha)
     }
 
-    public init(_ color: NSColor) {
-        let converted = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.deviceRGB) ?? NSColor.white
+    public init(_ color: PlatformColor) {
+        let converted = color.sRGB
         self.init(red: converted.redComponent, green: converted.greenComponent, blue: converted.blueComponent, alpha: converted.alphaComponent)
     }
 
-    public var nsColor: NSColor {
-        return NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
+    public var platformColor: PlatformColor {
+        return PlatformColor(red: red, green: green, blue: blue, alpha: alpha)
     }
 
     public var cgColor: CGColor {
-        return nsColor.cgColor
+        return platformColor.cgColor
     }
 
     public var lightness: CGFloat {
@@ -173,11 +173,11 @@ public struct EditImageCanvasEntity: Equatable, Codable {
 
         public var title: String { Self.names[rawValue].title }
 
-        public func font(size: CGFloat) -> NSFont {
-            if let name = Self.names[rawValue].postScript, let font = NSFont(name: name, size: size) {
+        public func font(size: CGFloat) -> LoomFont {
+            if let name = Self.names[rawValue].postScript, let font = LoomFont.named(name, size: size) {
                 return font
             }
-            return NSFont.systemFont(ofSize: size, weight: .semibold)
+            return LoomFont.systemFont(ofSize: size, weight: .semibold)
         }
     }
 

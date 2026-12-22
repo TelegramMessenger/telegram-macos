@@ -9,7 +9,27 @@ import HiddenChats
 import TelegramMedia
 import InputDataUI
 extension ChatController {
-    func installNavigationActions(chatLocation: @escaping ()->ChatLocation) {
+    private func jump(to timestamp: Int32) {
+        cancelMessageFocus()
+        let history = genericView.history, inset = history.contentInsets.top + 40, rows = loadedMessages
+        let target: ChatHistoryMessageRow?
+        if chatInteraction.hiddenChatsFloor != nil {
+            target = rows.last { ($0.message?.timestamp ?? 0) >= timestamp } ?? rows.first
+        } else if mode == .scheduled {
+            target = rows.last { $0.message.map { chatDateId(for: $0.timestamp) } == chatDateId(for: timestamp) }
+        } else if let window, mode == .history || mode == .preview || mode.threadMode != nil {
+            let found = context.engine.messages.searchMessageIdByTimestamp(peerId: chatInteraction.peerId, threadId: chatLocation.threadId, timestamp: timestamp)
+            return run(.date, pendingToast(found, for: window).start(next: { [weak self] id in
+                guard let self, let id else { return }
+                self.chatInteraction.focusMessageId(nil, .init(messageId: id, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
+            }))
+        } else {
+            return
+        }
+        if let target { history.scroll(to: .top(id: target.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: inset)) }
+    }
+
+    func installNavigationActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
@@ -18,73 +38,7 @@ extension ChatController {
             return (view.holeEarlier || view.earlierId != nil ? nil : view.entries.first?.message.timestamp,
                     view.holeLater || view.laterId != nil ? nil : view.entries.last?.message.timestamp)
         }
-        chatInteraction.jumpToDate = { [weak self] date in
-            if let strongSelf = self, let window = self?.window, let peerId = self?.chatInteraction.peerId {
-                strongSelf.cancelMessageFocus()
-                let requestId = strongSelf.messageFocusRequestId
-                let chatLocation = strongSelf.chatLocation
-                let locationTag = strongSelf.locationValue?.tag
-                
-                if strongSelf.chatInteraction.hiddenChatsFloor != nil {
-                    let timestamp = Int32(date.timeIntervalSince1970)
-                    var newestItem: ChatHistoryMessageRow?
-                    var targetItem: ChatHistoryMessageRow?
-                    strongSelf.genericView.history.enumerateItems(with: { item -> Bool in
-                        guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                            return true
-                        }
-                        if newestItem == nil {
-                            newestItem = item
-                        }
-                        if message.timestamp >= timestamp {
-                            targetItem = item
-                            return true
-                        }
-                        return false
-                    })
-                    if let item = targetItem ?? newestItem {
-                        strongSelf.genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
-                    }
-                    return
-                }
-                
-                switch strongSelf.mode {
-                case .history, .thread, .preview:
-                    let signal = context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: chatLocation.threadId, timestamp: Int32(date.timeIntervalSince1970))
-                    
-                    strongSelf.dateDisposable.set(pendingToast(signal, for: window).start(next: { [weak strongSelf] messageId in
-                        guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                              strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
-                        if let messageId = messageId {
-                            strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
-                        }
-                    }))
-                case .scheduled:
-                    let targetDay = chatDateId(for: Int32(date.timeIntervalSince1970))
-                    var previousItem: ChatHistoryMessageRow?
-                    var targetItem: ChatHistoryMessageRow?
-                    strongSelf.genericView.history.enumerateItems(with: { item -> Bool in
-                        if let item = item as? ChatHistoryDateSeparator {
-                            if Int64(item.timestamp) == targetDay {
-                                targetItem = previousItem
-                                return false
-                            }
-                            previousItem = nil
-                        } else if let item = item as? ChatHistoryMessageRow {
-                            previousItem = item
-                        }
-                        return true
-                    })
-                    if let targetItem {
-                        strongSelf.genericView.history.scroll(to: .top(id: targetItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
-                    }
-                case .pinned, .customChatContents, .customLink:
-                    break
-                }
-                
-                
-            }
-        }
+        chatInteraction.jumpToDate = { [weak self] date in self?.jump(to: Int32(date.timeIntervalSince1970)) }
         chatInteraction.scrollToLatest = { [weak self] removeStack in
             if let strongSelf = self {
                 if removeStack {
@@ -149,49 +103,18 @@ extension ChatController {
         }
 
         chatInteraction.scrollToTheFirst = { [weak self] in
-            guard let strongSelf = self else {
-                return
-            }
-            strongSelf.cancelMessageFocus()
-            let requestId = strongSelf.messageFocusRequestId
-            let chatLocation = strongSelf.chatLocation
-            let locationTag = strongSelf.locationValue?.tag
-            
-            let scroll: ChatHistoryLocation = .Scroll(index: .lowerBound, anchorIndex: .lowerBound, sourceIndex: .lowerBound, scrollPosition: .up(true), count: 50, animated: true)
-            
-            let historyView = preloadedChatHistoryViewForLocation(scroll, context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
-            
-            
-            let signal = historyView
-            |> map { historyView -> Bool in
-                if case .Loading = historyView { return true }
-                return false
-            }
-            |> take(until: { isLoading in
-                return SignalTakeAction(passthrough: !isLoading, complete: !isLoading)
-            })
-
-            
-            strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
-            strongSelf.messageIndexDisposable.set(pendingToast(signal, for: context.window).start(next: { [weak strongSelf] _ in
-                guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                      strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
-                strongSelf.setLocation(scroll)
-            }, completed: { [weak strongSelf] in
-                guard let strongSelf, strongSelf.messageFocusRequestId == requestId else { return }
-                strongSelf.chatInteraction.loadingMessage.set(.single(false))
+            guard let self, let loader = self.loader else { return }
+            self.cancelMessageFocus()
+            self.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: .mainQueue()))
+            self.run(.jump, pendingToast(loader.jump(to: .oldest, scroll: .up(true)), for: context.window).start(completed: { [weak self] in
+                self?.chatInteraction.loadingMessage.set(.single(false))
             }))
         }
 
         chatInteraction.openFocusedMedia = { [weak self] timemark in
-            if let focusTarget = self?.openingFocusTarget {
-                self?.genericView.history.enumerateItems(with: { item in
-                    if let item = item as? ChatCompactMediaItem, let index = item.messages.firstIndex(where: { $0.id == focusTarget.messageId }) {
-                        item.openMedia(at: index)
-                        return false
-                    }
-                    return true
-                })
+            guard let self, let id = self.openingFocusTarget?.messageId else { return }
+            for row in self.loadedMessages {
+                if let item = row as? ChatCompactMediaItem, let index = item.messages.firstIndex(where: { $0.id == id }) { return item.openMedia(at: index) }
             }
         }
 
@@ -205,10 +128,9 @@ extension ChatController {
             }
         }
 
-        chatInteraction.restartTopic = {
-            if case let .thread(data) = chatLocation() {
-                _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false).start()
-            }
+        chatInteraction.restartTopic = { [weak self] in
+            guard case let .thread(data)? = self?.chatLocation else { return }
+            _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false).start()
         }
 
         chatInteraction.replyToAnother = { [weak self] subject, reset in
@@ -246,7 +168,7 @@ extension ChatController {
             let timeout = TimeInterval(peek) - Date().timeIntervalSince1970
             if timeout > 0 {
                 let signal = Signal<NoValue, NoError>.complete() |> delay(timeout, queue: .mainQueue())
-                self?.peekDisposable.set(signal.start(completed: showConfirm))
+                self?.run(.peek, signal.start(completed: showConfirm))
             } else {
                 showConfirm()
             }

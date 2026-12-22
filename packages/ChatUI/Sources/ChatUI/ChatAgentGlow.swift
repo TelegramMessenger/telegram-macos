@@ -1,5 +1,6 @@
-import QuartzCore
+import Foundation
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -27,13 +28,6 @@ public final class ChatAgentGlow {
         screen.view.passesThroughNonInteractive = true
         screen.view.layer?.zPosition = 1000
         host.addSubview(screen.view)
-    }
-
-    public convenience init?(layer: CALayer, rect: NSRect, cornerRadius: CGFloat, environment: LoomUIEnvironment) {
-        guard let host = layer.delegate as? LoomView else {
-            return nil
-        }
-        self.init(host: host, rect: rect, cornerRadius: cornerRadius, environment: environment)
     }
 
     static var isReduced: Bool {

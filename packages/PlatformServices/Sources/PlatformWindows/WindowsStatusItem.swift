@@ -113,11 +113,11 @@ public final class WindowsStatusItem: PlatformStatusItem {
         self.commands = built.commands
         self.commandMap = built.map
         observation = transport.observe { [weak self] event in self?.handle(event) }
-        registerCurrent()
+        registerCurrent(initial: true)
     }
 
     deinit {
-        observation?.cancel()
+        remove()
     }
 
     public var isAvailable: Bool {
@@ -186,9 +186,9 @@ public final class WindowsStatusItem: PlatformStatusItem {
         )
     }
 
-    private func registerCurrent() {
+    private func registerCurrent(initial: Bool) {
         lock.lock()
-        guard !removed else {
+        guard !removed, !available, !initial || registrationAttempt == 0 else {
             lock.unlock()
             return
         }
@@ -208,6 +208,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
             lock.unlock()
             return
         }
+        activeAttempt = nil
         available = accepted
         registered = accepted ? descriptor : nil
         let current = descriptorLocked()
@@ -242,21 +243,19 @@ public final class WindowsStatusItem: PlatformStatusItem {
         case .activated:
             let handler: (() -> Void)?
             lock.lock()
-            handler = removed ? nil : onActivate
+            handler = available ? onActivate : nil
             lock.unlock()
             handler?()
         case .secondaryActivated:
             let handler: (() -> Void)?
             lock.lock()
-            handler = removed ? nil : onSecondaryActivate
+            handler = available ? onSecondaryActivate : nil
             lock.unlock()
             handler?()
         case let .menuCommand(commandID):
             let matched: (String, ((String) -> Void)?)?
             lock.lock()
-            if removed {
-                matched = nil
-            } else if let itemID = commandMap[commandID] {
+            if available, let itemID = commandMap[commandID] {
                 matched = (itemID, onMenuAction)
             } else {
                 matched = nil
@@ -268,7 +267,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
         case let .menuItem(itemID):
             let handler: ((String) -> Void)?
             lock.lock()
-            if !removed, let item = WindowsStatusItem.findItem(itemID, in: menu), item.isEnabled, !item.isSeparator {
+            if available, let item = WindowsStatusItem.findItem(itemID, in: menu), item.isEnabled, !item.isSeparator {
                 handler = onMenuAction
             } else {
                 handler = nil
@@ -276,12 +275,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
             lock.unlock()
             handler?(itemID)
         case .taskbarCreated:
-            lock.lock()
-            let shouldRegister = !removed && !available
-            lock.unlock()
-            if shouldRegister {
-                registerCurrent()
-            }
+            registerCurrent(initial: false)
         case .shellLost:
             lock.lock()
             available = false
@@ -306,7 +300,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
                     commands.append(WindowsTrayMenuCommand(commandID: commandID, itemID: item.id))
                     map[commandID] = item.id
                 }
-                if !item.children.isEmpty {
+                if item.isEnabled && !item.children.isEmpty {
                     visit(item.children)
                 }
             }
@@ -319,7 +313,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
     private static func findItem(_ id: String, in items: [PlatformStatusMenuItem]) -> PlatformStatusMenuItem? {
         for item in items {
             if item.id == id { return item }
-            if let nested = findItem(id, in: item.children) { return nested }
+            if item.isEnabled, let nested = findItem(id, in: item.children) { return nested }
         }
         return nil
     }

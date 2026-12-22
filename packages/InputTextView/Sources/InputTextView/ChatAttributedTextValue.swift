@@ -1,7 +1,7 @@
 import Cocoa
 import InlineStickerLayer
 import InputView
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 
 public struct ChatAttributedTextValue: ChatTextValue {
     private let text: NSAttributedString
@@ -40,8 +40,9 @@ public struct ChatAttributedTextValue: ChatTextValue {
         return result
     }
 
-    public func color(at index: Int) -> NSColor? {
-        index >= 0 && index < text.length ? text.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor : nil
+    public func color(at index: Int) -> PlatformColor? {
+        guard index >= 0, index < text.length else { return nil }
+        return (text.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor).map { PlatformColor($0) }
     }
 
     public var markKeys: Set<String> {

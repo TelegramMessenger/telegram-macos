@@ -7,7 +7,7 @@ import motion
 import ui
 
 state defaults = nil from calls.captureDefaults()
-state micOn = false
+state muted = true
 state micOverridden = false
 state micAnimated = false
 state reducedMotion = false from motion.reduced()
@@ -22,11 +22,11 @@ state previewAnimated = false
 
 func saveMicrophone() {
     micAnimated = !reducedMotion
-    calls.setCaptureMicrophone(micOn)
+    calls.setCaptureMicrophone(!muted)
 }
 
 on appear() {
-    if micOn { saveMicrophone() }
+    if !muted { saveMicrophone() }
 }
 
 func allSources(c) = c.cameras + c.screens + c.windows
@@ -70,8 +70,8 @@ func refreshSelection() {
 }
 
 on muteChanged(defaultMuted) {
-    if !micOverridden && micOn == defaultMuted {
-        micOn = !defaultMuted
+    if !micOverridden && muted != defaultMuted {
+        muted = defaultMuted
         saveMicrophone()
     }
 }
@@ -81,7 +81,7 @@ on button(id) {
         ui.done()
     }
     if id == "share" && selection.available && selection.id != "" {
-        ui.done(["id": selection.id, "microphone": micOn])
+        ui.done(["id": selection.id, "microphone": !muted])
     }
 }
 
@@ -151,14 +151,14 @@ ColorFill(color: color(.background, setAlpha: 1)) { VStack(spacing: 0, alignment
                 .transition(.fade).animation(duration: 0.2, curve: "easeOut")
         }
         CallPillButton(kind: "mic") {
-            let icon = micOn ? "voice_chat_unmute" : "voice_chat_mute"
+            let icon = !muted ? "voice_chat_unmute" : "voice_chat_mute"
             let playback = micAnimated ? "play" : "still"
             Media("desktopCapturer:microphone:\(icon):\(playback)").frame(width: 50, height: 50)
                 .offset(x: -5, y: -5).accessibility(role: "none")
         }.frame(width: 40, height: 40)
-            .pressScale(1.03).id("microphone").accessibility(l10n("Call.Mute"), role: "checkBox", value: !micOn)
+            .pressScale(1.03).id("microphone").accessibility(l10n("Call.Mute"), role: "checkBox", value: muted)
             .onTap {
-                micOn = !micOn
+                muted = !muted
                 micOverridden = true
                 saveMicrophone()
             }.margin(leading: 10, top: 310).aboveNatives()

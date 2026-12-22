@@ -1,0 +1,7 @@
+meta artwork = "StoryCollageStill"
+
+state tiles = []
+state width = 0
+state height = 0
+
+StoryCollageStill(tiles: tiles, width: width, height: height)

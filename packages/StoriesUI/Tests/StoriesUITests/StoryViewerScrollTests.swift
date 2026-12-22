@@ -52,7 +52,6 @@ final class StoryViewerScrollTests: XCTestCase {
     }
 
     func testOnlyTheNavigationBandsTakeHitsFromWiderNativeContent() throws {
-        _ = NSApplication.shared
         StoriesTestTheme.install()
         let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
         let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
@@ -88,7 +87,6 @@ final class StoryViewerScrollTests: XCTestCase {
     }
 
     func testOverlaysKeepPageCoordinatesInsideTheMovingContainerAndTakeHitsOutsideIt() throws {
-        _ = NSApplication.shared
         StoriesTestTheme.install()
         let loomTheme = LoomTheme(colors: [:], isDark: false)
         InputDataUIHooks.install(InputDataUIHooks(
@@ -129,7 +127,6 @@ final class StoryViewerScrollTests: XCTestCase {
     }
 
     func testContentPlacementCentersTheNativeContainerWithoutAWindow() {
-        _ = NSApplication.shared
         StoriesTestTheme.install()
         let view = StoryListView(frame: CGRect(x: 0, y: 0, width: 801, height: 700))
         view.updateLayout(size: CGSize(width: 800, height: 690), transition: .immediate)

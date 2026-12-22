@@ -219,7 +219,16 @@ func shareButtonFrame(f) {
     return mediaRect(x, f.list != nil ? f.stamp.y + f.stamp.h : f.bubble.y + f.bubble.h - size + 3, side, side)
 }
 
-on shareButton(facts) { plan = ["frame": shareButtonFrame(facts)] }
+func shareButtonPlan(f) = f.shares || f.source || f.pinned
+    ? ["frame": shareButtonFrame([...f, "leading": f.pinned && f.incoming == false]), "goes": f.source == true || f.pinned == true] : nil
+
+func authorVisible(f) = count(f.title) > 0 && (!f.assistant || f.custom == true)
+
+func commentsVisible(f) = !f.log && !f.root && (f.button ?? (!f.scheduled && f.eligible)) == true
+
+on shareButton(facts) { plan = shareButtonPlan(facts) }
+on authorVisible(facts) { plan = ["visible": authorVisible(facts)] }
+on commentsVisible(facts) { plan = ["visible": commentsVisible(facts)] }
 on commentsOverlayFrames(facts) { plan = commentsOverlayFrames(facts) }
 on textColumn(f) { plan = textColumn(f) }
 on textBody(f) { plan = textBody(f.data, f.column, f.reply) }

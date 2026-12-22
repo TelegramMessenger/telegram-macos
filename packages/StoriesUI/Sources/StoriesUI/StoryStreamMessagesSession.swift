@@ -1,5 +1,5 @@
-import QuartzCore
-import LoomAppKit; import Colors
+import Foundation
+import Colors
 import TelegramCore
 import Postbox
 import TelegramContext
@@ -39,7 +39,7 @@ final class StoryStreamSession {
         let runtime = screen.view.runtime
         let input: Value = .record([
             "messages": facts(state.messages, prefix: "ssm."), "pinned": facts(state.pinnedMessages, prefix: "ssf."),
-            "now": .int(Int(now)), "time": .double(CACurrentMediaTime()), "animated": .bool(animated),
+            "now": .int(Int(now)), "time": .double(ProcessInfo.processInfo.systemUptime), "animated": .bool(animated),
             "minimum": call?.state?.messagesEnabled?.sendPaidMessagesStars.map { .int(Int($0)) } ?? .null,
             "me": .string(LoomPeerAvatars.name(call?.state?.myPeerId ?? arguments.context.peerId)),
             "top": .list((call?.messages?.topStars ?? []).map { .string($0.peerId.map(LoomPeerAvatars.name) ?? "") })
@@ -100,9 +100,9 @@ final class StoryStreamSession {
     }
 }
 
-final class StoryStreamPreview {
-    let registry = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
-    let images: StoryStreamImages
+final class StoryStreamPreview: LoomScreenLibrary {
+    private let registry = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
+    private let context: any AccountContextProtocol, images: StoryStreamImages
     private let factory: StoryStreamRowFactory
     private let myPeer: EnginePeer
     private let text: String
@@ -110,6 +110,7 @@ final class StoryStreamPreview {
     private var cached: (stars: Int64, row: StoryStreamRow)?
 
     init(context: any AccountContextProtocol, myPeer: EnginePeer, text: String, entities: [MessageTextEntity]) {
+        self.context = context
         self.myPeer = myPeer
         self.text = text
         self.entities = entities
@@ -118,7 +119,7 @@ final class StoryStreamPreview {
         images.replace(peers: [myPeer._asPeer()])
     }
 
-    func row(stars: Int64) -> StoryStreamRow {
+    private func row(stars: Int64) -> StoryStreamRow {
         if let cached, cached.stars == stars {
             return cached.row
         }
@@ -131,21 +132,32 @@ final class StoryStreamPreview {
         return row
     }
 
-    func initialState(amount: Int64, peerTitle: String) -> [String: Value] {
-        let tiers = StoryLiveStreamStarConfig.tiers + [(Int64.min, StoryLiveStreamStarConfig.fallback)]
-        return [
-            "peerTitle": .string(peerTitle),
-            "preview": record(stars: amount),
-            "perkTiers": .list(tiers.map { threshold, config in
-                .record(["minimum": .int(Int(threshold)), "period": .int(config.period), "length": .int(config.length), "emojis": .int(config.emojis)])
-            }),
-            "colorTiers": .list(tiers.map { threshold, _ in
-                .record(["minimum": .int(Int(threshold)), "rgb": .int(Int(getStarAmountColorMapping(value: threshold).rgb))])
-            }),
-        ]
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let presentation = darkAppearance, tiers = StoryLiveStreamStarConfig.tiers + [(Int64.min, StoryLiveStreamStarConfig.fallback)]
+        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation) ?? screen.environment
+        (screen.images, screen.hostTextRegistry, screen.presentation) = (images.source, registry, presentation)
+        screen.buttonTheme = { .init(text: presentation.colors.text, background: presentation.colors.background, listBackground: presentation.colors.background) }
+        screen.state["preview"] = record(stars: Int64(screen.state["amount"]?.asInt ?? 10))
+        screen.state["perkTiers"] = .list(tiers.map { threshold, config in
+            .record(["minimum": .int(Int(threshold)), "period": .int(config.period), "length": .int(config.length), "emojis": .int(config.emojis)])
+        })
+        screen.state["colorTiers"] = .list(tiers.map { threshold, _ in
+            .record(["minimum": .int(Int(threshold)), "rgb": .int(Int(getStarAmountColorMapping(value: threshold).rgb))])
+        })
     }
 
-    func record(stars: Int64) -> Value {
+    func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] value in
+            if let self, let amount = value.asInt { screen?.set("preview", record(stars: Int64(amount))) }
+        }
+    }
+
+    func finish(_ result: Value) {
+        guard case let .record(fields) = result, fields["topUp"]?.isTruthy == true, let amount = fields["amount"]?.asInt else { return }
+        StoriesHooks.shared.showStarsTopupPurchase(context, myPeer, Int64(amount), context.window)
+    }
+
+    private func record(stars: Int64) -> Value {
         row(stars: stars).value
     }
 }

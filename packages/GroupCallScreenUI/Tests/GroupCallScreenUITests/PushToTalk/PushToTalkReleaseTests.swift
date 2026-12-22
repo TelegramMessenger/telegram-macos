@@ -130,6 +130,25 @@ final class PushToTalkReleaseTests: XCTestCase {
         XCTAssertEqual(changes, [.began, .ended(space, isCancelled: false)])
     }
 
+    func testShiftSpaceTogglesOnlyOnceInTheCallWindow() {
+        let shift = PushToTalkValue.ModifierFlag(keyCode: 56, flag: NSEvent.ModifierFlags.shift.rawValue)
+        let binding = PushToTalkValue(keyCodes: [49], otherMouse: [], modifierFlags: [shift], string: "⇧⎵")
+        let settings = VoiceCallSettings.defaultSettings.withUpdatedMode(.always).withUpdatedPushToTalk(binding)
+        let spaceHandler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
+        let pushToTalk = PushToTalk(settings: .single(settings), monitor: handler, spaceMonitor: spaceHandler)
+        var updates: [PushToTalkEvent] = []
+        pushToTalk.update = { updates.append($0) }
+
+        press(.flagsChanged, 56, flags: .shift)
+        press(.keyDown, 49, flags: .shift)
+        press(.keyDown, 49, flags: .shift, on: spaceHandler)
+        press(.flagsChanged, 56)
+        press(.keyUp, 49)
+        press(.keyUp, 49, on: spaceHandler)
+        XCTAssertEqual(updates, [.toggle])
+        _ = pushToTalk
+    }
+
     func testOverlappingBindingAndSpaceHoldsStaySpeakingUntilBothRelease() {
         let spaceHandler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
         var updates: [PushToTalkEvent] = []

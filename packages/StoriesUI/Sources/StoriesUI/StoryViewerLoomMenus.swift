@@ -15,9 +15,9 @@ struct StoryMenuPlan {
 public enum StoryViewerLoomMenus {
     static let name = "stories.viewer.menu"
 
-    static func show(_ plan: StoryMenuPlan, event: NSEvent, for anchor: NSView, topWindow: Window? = nil) {
+    static func show(_ plan: StoryMenuPlan, event: PlatformInputEvent, for anchor: PlatformHost, topWindow: Window? = nil) {
         let presentation = darkAppearance.colors
-        guard let window = anchor.window, event.window === window,
+        guard let window = anchor.hostWindow, event.hostWindow === window,
               let view = viewerLoomView(for: anchor), view.window === window,
               let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(presentation))?.context else {
             return
@@ -43,9 +43,9 @@ public enum StoryViewerLoomMenus {
         }
     }
 
-    public static func present(_ menu: LoomMenuHost, event: NSEvent, for anchor: NSView, media: @escaping LoomNativeControlFactory) -> Bool {
+    public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost, media: @escaping LoomNativeControlFactory) -> Bool {
         guard menu.name == name else { return false }
-        guard let window = anchor.window, event.window === window,
+        guard let window = anchor.hostWindow, event.hostWindow === window,
               let view = viewerLoomView(for: anchor), view.window === window,
               let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation))?.context else {
             menu.options.onClose?()
@@ -70,12 +70,12 @@ public enum StoryViewerLoomMenus {
         return true
     }
 
-    private static func viewerLoomView(for anchor: NSView) -> LoomView? {
-        let nearest = sequence(first: anchor, next: { $0.superview }).lazy.compactMap { $0 as? LoomView }.first { view in
+    private static func viewerLoomView(for anchor: PlatformHost) -> LoomView? {
+        let nearest = sequence(first: anchor, next: { $0.parentHost }).lazy.compactMap { $0 as? LoomView }.first { view in
             LoomScreenController.owner(of: view)?.screenId == "stories.viewer"
         }
         if let nearest { return nearest }
-        guard let window = anchor.window as? Window else { return nil }
+        guard let window = anchor.hostWindow as? Window else { return nil }
         return LoomModals.controllers(in: window).reversed().compactMap { ($0 as? LoomScreenModal)?.screen }
             .first { $0.screenId == "stories.viewer" }?.loomView
     }

@@ -1,15 +1,14 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import LoomUI
 import TelegramCore
 
 public protocol ChatModelPreviewView: AnyObject {
-    var slot: LoomViewSlot { get }
     func open(_ request: ChatModelPreviewOpenRequest)
     var openHandler: (() -> Void)? { get set }
     var fetchHandler: (() -> Void)? { get set }
     var fallbackHandler: (() -> Void)? { get set }
-    func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: NSColor, foregroundColor: NSColor, isDark: Bool)
+    func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: PlatformColor, foregroundColor: PlatformColor, isDark: Bool)
 }
 
 public struct ChatModelPreviewOpenRequest {
@@ -36,12 +35,9 @@ public struct ChatModelPreviewOpenRequest {
 
 public struct ChatModelPreviewHooks {
     public let canPreview: (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool
-    public let makeView: () -> ChatModelPreviewView
 
-    public init(canPreview: @escaping (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool,
-                makeView: @escaping () -> ChatModelPreviewView) {
+    public init(canPreview: @escaping (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool) {
         self.canPreview = canPreview
-        self.makeView = makeView
     }
 
     public private(set) static var shared: ChatModelPreviewHooks?

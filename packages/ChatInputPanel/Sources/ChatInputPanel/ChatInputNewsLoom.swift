@@ -2,7 +2,7 @@ import FeatureNavigation
 import ChatCore
 import AppAnalytics
 import LockdownDialogs
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext

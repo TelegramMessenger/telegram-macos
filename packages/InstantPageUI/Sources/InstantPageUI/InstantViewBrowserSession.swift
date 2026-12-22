@@ -1,11 +1,11 @@
 import Foundation
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LoomAppKit
 
 public final class InstantViewBrowserSession {
     public struct Chrome: Equatable {
@@ -18,26 +18,14 @@ public final class InstantViewBrowserSession {
     public let media: LoomNativeControlFactory
     public let chrome = ValuePromise<Chrome>(ignoreRepeated: true)
 
-    public static var source: LoomScreenSource {
-        .bundled(id: "instantPage.instantView", bundle: .module)
-    }
-
-    public static let initialState: [String: Value] = ["windowed": .bool(false)]
-
     public init?(context: any AccountContextProtocol, webPage: TelegramMediaWebpage, url: String, anchor: String?) {
-        let article = InstantPageArticle(context: context, url: url, webPage: webPage, message: nil, anchor: anchor)
-        guard let controller = LoomScreens.controller("instantPage.article", context: context, native: ["article": article]) as? LoomScreenController else { return nil }
-        let stack = InstantPageStack(root: article, controller: controller, values: [
-            "spaceScroll": .bool(true),
-            "fullScreen": .bool(false)
-        ])
+        guard let root = Self.page(context, webPage, url, anchor) else { return nil }
         self.context = context
-        self.stack = stack
+        self.stack = InstantPageStack(root: root)
         self.media = stack.media
-        chrome.set(Chrome(isBackButton: false, title: article.defaultBarTitle))
-        stack.onCurrentChanged = { [weak self] article in
-            guard let self else { return }
-            self.chrome.set(Chrome(isBackButton: self.stack.canBack, title: article.websiteName ?? ""))
+        chrome.set(Chrome(isBackButton: false, title: root.article?.defaultBarTitle ?? ""))
+        stack.onStackChanged = { [weak self] back, title in
+            self?.chrome.set(Chrome(isBackButton: back, title: title))
         }
     }
 
@@ -45,12 +33,20 @@ public final class InstantViewBrowserSession {
         stack.stop()
     }
 
+    private static func page(_ context: any AccountContextProtocol, _ webPage: TelegramMediaWebpage, _ url: String, _ anchor: String?) -> InstantPageStack.Page? {
+        let article = InstantPageArticle(context: context, url: url, webPage: webPage, anchor: anchor)
+        article.session.binding = AppActions.perform(.articleData, context, article) ?? nil
+        guard let binding = article.session.binding,
+              let controller = LoomScreens.controller("instantPage.article", context: context, state: ["session": .string(binding.key)], native: ["title": article.defaultBarTitle, "article": article]) as? LoomScreenController else { return nil }
+        return InstantPageStack.Page(webPageId: webPage.webpageId, values: article.values, controller: controller, article: article)
+    }
+
     public var currentArticle: InstantPageArticle? {
-        stack.currentArticle
+        stack.current?.article
     }
 
     public var canGoBack: Bool {
-        stack.canBack
+        stack.stack.count > 1
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -58,12 +54,11 @@ public final class InstantViewBrowserSession {
             let bounds = screen?.view.bounds ?? .zero
             return NSSize(width: max(1, bounds.width), height: max(1, bounds.height))
         }
-        stack.attach(screen, window: nil)
-        stack.start(observing: nil)
+        stack.attach(screen)
     }
 
     public func setWindow(_ window: Window?) {
-        stack.observeFullScreen(window)
+        stack.window = window
     }
 
     public func back() {
@@ -71,16 +66,13 @@ public final class InstantViewBrowserSession {
     }
 
     public func add(url: String, webPage: TelegramMediaWebpage, anchor: String?) -> Bool {
-        if let existing = stack.page(forWebPage: webPage.webpageId) {
+        if let existing = stack.stack.first(where: { $0.webPageId == webPage.webpageId }) {
             stack.push(existing)
-            if let anchor {
-                (existing.article as? InstantPageArticle)?.scrollToAnchor(anchor, animated: false)
-            }
+            if let anchor { existing.article?.openAnchor(anchor) }
             return true
         }
-        let article = InstantPageArticle(context: context, url: url, webPage: webPage, message: nil, anchor: anchor)
-        guard let controller = LoomScreens.controller("instantPage.article", context: context, native: ["article": article]) as? LoomScreenController else { return false }
-        stack.push(InstantPageStack.Page(article: article, controller: controller))
+        guard let page = Self.page(context, webPage, url, anchor) else { return false }
+        stack.push(page)
         return true
     }
 

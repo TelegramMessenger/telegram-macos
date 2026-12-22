@@ -59,7 +59,12 @@ public final class DesktopNotificationCenter: PlatformNotifications {
         run { $0.connect() }
     }
 
-    deinit { observation?.cancel() }
+    deinit {
+        observation?.cancel()
+        waiting.forEach { body in deliver { body(nil) } }
+        queued.forEach { finish($0, .cancelled) }
+        sent.sorted { $0.key < $1.key }.forEach { finish($0.value, .cancelled) }
+    }
 
     public var isSupported: Bool { lock.withLock { supported } }
 
@@ -155,7 +160,10 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     private func submit(_ post: Post) {
         switch server {
         case .connecting:
+            let key = DesktopNotificationStore.Key(post.request)
+            let previous = queued.firstIndex { DesktopNotificationStore.Key($0.request) == key }
             queued.append(post)
+            if let previous = previous { finish(queued.remove(at: previous), .cancelled) }
         case .unavailable:
             finish(post, .unavailable)
         case let .ready(capabilities):

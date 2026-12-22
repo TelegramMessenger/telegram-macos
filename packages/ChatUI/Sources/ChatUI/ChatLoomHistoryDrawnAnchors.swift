@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import HostedRows
 import LoomAppKit; import FoundationUtils
 import InputDataUI
@@ -11,10 +11,10 @@ import TelegramUtils
 
 struct ChatLoomDrawnDustSnapshot {
     let windowFrame: CGRect
-    let image: NSImage
+    let image: CGImage
     private let layers: [CALayer]
 
-    init?(frame: CGRect, in root: NSView, layers: [CALayer]) {
+    init?(frame: CGRect, in root: LoomView, layers: [CALayer]) {
         guard let window = root.window, let rootLayer = root.layer,
               let reference = layers.first(where: { LoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }
         let model = reference.convert(reference.bounds, to: rootLayer)
@@ -23,17 +23,14 @@ struct ChatLoomDrawnDustSnapshot {
         let rect = frame.offsetBy(dx: displayed.minX - model.minX, dy: displayed.minY - model.minY).intersection(visible)
         guard let image = LoomLayerSnapshot.image(of: layers, in: rect, relativeTo: rootLayer, scale: window.backingScaleFactor) else { return nil }
         self.windowFrame = root.convert(rect, to: nil)
-        self.image = NSImage(cgImage: image, size: rect.size)
+        self.image = image
         self.layers = layers
     }
 
     @discardableResult
-    func start(_ apply: (CGRect, NSImage) -> Bool) -> Bool {
+    func start(_ apply: (CGRect, CGImage) -> Bool) -> Bool {
         guard apply(windowFrame, image) else { return false }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layers.forEach { $0.isHidden = true }
-        CATransaction.commit()
+        withoutLayerActions { layers.forEach { $0.isHidden = true } }
         return true
     }
 }
@@ -99,7 +96,7 @@ extension ChatLoomHistoryList {
         return player
     }
 
-    func drawnMediaAnchor(for item: HostedRowItem) -> (view: NSView, rect: NSRect)? {
+    func drawnMediaAnchor(for item: HostedRowItem) -> (view: LoomView, rect: NSRect)? {
         guard let root = loomView, root.window != nil, let target = drawnTarget(for: item),
               let frame = target.regions.last(where: { $0.region == .media })?.frame else { return nil }
         let rect = drawnRootRect(frame, target: target)

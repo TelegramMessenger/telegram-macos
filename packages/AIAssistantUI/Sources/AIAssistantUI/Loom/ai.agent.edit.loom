@@ -1,4 +1,6 @@
 title "AIAgent.EditController.Title"
+meta host = "AIAssistantUI.AIAgentAvatarLoomImages"
+requires account, agentId
 
 import "./ai.error.loom"
 import ui

@@ -1,5 +1,4 @@
-import AppKit
-import LoomAppKit
+import Foundation
 import InputDataUI
 import LoomUI
 
@@ -21,28 +20,24 @@ enum PeerCallBackdropMedia {
     }
 }
 
-final class PeerCallMedia {
-    let chrome: PeerCallChrome
+final class PeerCallMedia: LoomScreenLibrary {
+    let chrome = PeerCallChrome()
     let video = PeerCallVideoFrames()
     private let avatars: (any PeerCallAvatarImages)?
     var audioLevel: ((Double) -> Void)?
 
     init(avatars: (any PeerCallAvatarImages)? = nil) {
         self.avatars = avatars
-        chrome = PeerCallChrome(avatars: avatars)
     }
 
-    func make() -> LoomScreenConfiguration {
-        let media: LoomNativeControlFactory = { [weak self] element, _ in
-            self?.video.control(for: element)
-        }
-        let layers: LoomHostedLayerFactory = { [weak self] in self?.video.layer(for: $0) }
-        return LoomScreenConfiguration(media: media, layers: layers, images: chrome.imageSource, configure: { [weak self] controller in
-            guard let screen = controller as? LoomScreenController else { return }
-            self?.chrome.attach(screen)
-            self?.video.screen = screen
-        })
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = chrome.bindings()
+        screen.media = { [weak self] element, _ in self?.video.control(for: element) }
+        screen.layers = { [weak self] in self?.video.layer(for: $0) }
+        screen.images = avatars
     }
+
+    func attach(_ screen: LoomScreenController) { chrome.screen = screen }
 
     func updateAudioLevel(_ level: Float) {
         audioLevel?(Double(max(0, min(1, level))))
@@ -52,8 +47,7 @@ final class PeerCallMedia {
         let peer = update.state.peer?._asPeer()
         avatars?.update([peer].compactMap { $0 } + update.state.externalState.participants.map { $0._asPeer() })
         let appearance = PeerCallSurfaceAppearance(metal: PeerCallBackdropMedia.isAvailable, avatar: peer.flatMap { avatars?.imageName($0.id) } ?? "")
-        video.update(size: update.size, animated: update.animated, videos: update.videos)
-        chrome.update(update.state, arguments: update.arguments, size: update.size, animated: update.animated, appearance: appearance)
+        chrome.update(update.state, arguments: update.arguments, size: update.size, animated: update.animated, appearance: appearance, videos: video.bind(update.videos))
     }
 }
 
@@ -63,7 +57,6 @@ final class PeerCallSurface {
 
     init?(environment: LoomUIEnvironment?, avatars: (any PeerCallAvatarImages)? = nil) {
         guard let environment else { return nil }
-        PrivateCallScreenLoomScreens.ensureRegistered()
         let media = PeerCallMedia(avatars: avatars)
         guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["media": media]) as? LoomScreenController else { return nil }
         self.media = media
@@ -79,7 +72,7 @@ final class PeerCallSurface {
         }
     }
 
-    var view: NSView { controller.view }
+    private(set) lazy var view = controller.view
     var loomView: LoomView? { controller.loomView }
 
     var frame: NSRect {
@@ -131,9 +124,8 @@ public enum PeerCallChromePrewarm {
     static func run(dark: Bool, environment: LoomUIEnvironment?, onLoaded: ((LoomScreenController, PeerCallMedia) -> Void)?) {
         autoreleasepool {
             _ = try? LoomScreenSource.bundled(id: "call.peer", bundle: .module).bundledDocument()
-            LoomMaterialWarmup.warm("light", dark: dark)
+            LoomMaterialWarmup.warm("dark", dark: dark)
             guard let environment else { return }
-            PrivateCallScreenLoomScreens.ensureRegistered()
             let media = PeerCallMedia()
             guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["media": media]) as? LoomScreenController else { return }
             withExtendedLifetime(media) {

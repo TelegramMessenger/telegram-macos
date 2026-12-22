@@ -2,8 +2,8 @@
   "width": 960,
   "height": 150,
   "state": {
+    "phase": "visible",
     "data": {
-      "phase": "in",
       "entry": {"kind": "message", "ad": false, "protected": false, "media": {"kind": "image"}},
       "entryCanShare": true,
       "galleryCanShare": true,
@@ -29,7 +29,6 @@
     "noDate": {
       "state": {
         "data": {
-          "phase": "in",
           "entry": {"kind": "photo", "videoCount": 0},
           "entryCanShare": true,
           "galleryCanShare": true,

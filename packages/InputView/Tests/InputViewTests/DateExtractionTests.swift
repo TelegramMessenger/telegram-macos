@@ -42,6 +42,38 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(matched("3 mesece"), ["3 mesece"])
     }
 
+    func testNextMonthDayIsClampedToTheLengthOfThatMonth() {
+        let calendar = Calendar.current
+        let january = calendar.date(from: DateComponents(year: 2025, month: 1, day: 15))!
+        let dates = extractDates(from: "next month on the 31", referenceDate: january)
+        XCTAssertEqual(dates.count, 1)
+        let components = calendar.dateComponents([.year, .month, .day], from: dates[0].date)
+        XCTAssertEqual(components.month, 2)
+        XCTAssertEqual(components.day, 28)
+    }
+
+    func testWordsThatOnlyStartLikeAUnitAreNotDates() {
+        for text in [
+            "заняли 1 место", "5 мест", "2 части", "5 секций", "2 секрета", "5 недостатков", "2 дна", "5 хвостов", "2 месседжа", "за часть",
+            "keep in mind", "in section", "in secret", "2 minors", "3 minivans", "3 weekends", "2 daycares",
+            "en minoría", "3 Sektionen", "4 Tagebuch", "5 Kunden",
+        ] {
+            XCTAssertTrue(matched(text).isEmpty, text)
+        }
+    }
+
+    func testInflectedUnitsAreStillDetected() {
+        for text in [
+            "через 5 секунд", "через минутку", "через 5 минуточек", "через часок", "10 мин", "3 часа", "через часик", "через 5 дней", "10 дн", "через неделю", "3 нед",
+            "через 2 месяца", "5 месяцев", "через 5 хвилин", "через 3 дні", "через 2 тижні", "через 5 місяців",
+            "праз 5 хвілін", "праз 3 дзён", "праз 2 тыдні", "in 5 secs", "in 10 min", "in 2 hrs", "in 3 days", "in 2 weeks", "in a month",
+            "in 5 Minuten", "nach 2 Wochen", "in 3 Monaten", "dans 2 heures", "dans 3 jours", "dans 2 mois", "en 5 minutos", "en 3 días",
+            "5 daqiqa", "3 soat", "2 kun", "2 hafta",
+        ] {
+            XCTAssertEqual(matched(text), [text])
+        }
+    }
+
     func testHugeMonthCountsLeadFarIntoTheFuture() {
         for count in ["1000000000000000000", "99999999999999999999", String(repeating: "9", count: 400)] {
             for text in ["in \(count) months", "\(count) months"] {

@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import Colors; import LoomCore; import LoomUI
 import XCTest
 import Postbox
 import TelegramCore
@@ -11,11 +11,11 @@ private let installTestThemeOnce: Void = {
     _ = NSApplication.shared
     let image = NSImage(size: NSSize(width: 24, height: 24))
     image.lockFocus()
-    NSColor.black.setFill()
+    PlatformColor.black.nsColor.setFill()
     NSRect(x: 2, y: 2, width: 20, height: 20).fill()
     image.unlockFocus()
     TelegramThemeHooks.install(TelegramThemeHooks(
-        image: { _ in image },
+        image: { _ in LoomImage(image) },
         icons: { generateIcons(from: $0, bubbled: $1) },
         setDefaultTheme: { _ in },
         liteMode: { .standart },
@@ -25,8 +25,8 @@ private let installTestThemeOnce: Void = {
 }()
 
 final class ChatHistoryEntrySortTests: XCTestCase {
+    override class func setUp() { ChatHistoryModelHooks.install(.placeholder) }
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(41))
-
     private func entry(_ value: Int32, timestamp: Int32, kind: Int) -> ChatHistoryEntry {
         let index = MessageIndex(id: MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: value), timestamp: timestamp)
         switch kind {
@@ -42,9 +42,9 @@ final class ChatHistoryEntrySortTests: XCTestCase {
 
     func testSyntaxKeyIncludesContentAndEveryThemeField() {
         let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
-        let font = NSFont.systemFont(ofSize: 13)
-        let differentFont = NSFont.systemFont(ofSize: 14)
-        func key(code: String = "x", dark: Bool = false, color: NSColor = .black, text: NSFont? = nil, italic: NSFont? = nil, medium: NSFont? = nil) -> CodeSyntaxKey {
+        let font = LoomFont.systemFont(ofSize: 13)
+        let differentFont = LoomFont.systemFont(ofSize: 14)
+        func key(code: String = "x", dark: Bool = false, color: PlatformColor = .black, text: LoomFont? = nil, italic: LoomFont? = nil, medium: LoomFont? = nil) -> CodeSyntaxKey {
             let theme = CodeSyntaxThemeKey(dark: dark, textColor: color, textFont: text ?? font, italicFont: italic ?? font, mediumFont: medium ?? font)
             return CodeSyntaxKey(messageId: id, range: NSRange(location: 0, length: 1), language: "swift", code: code, theme: theme)
         }

@@ -1,7 +1,7 @@
 import Cocoa
 import Strings
 import Metal
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 
 public final class InteractiveDiamondView: NSObject {
@@ -11,6 +11,14 @@ public final class InteractiveDiamondView: NSObject {
         case blue = 0
         case white = 1
         case cool = 2
+
+        fileprivate var styleAppearance: DiamondStyle.Appearance {
+            switch self {
+            case .blue: return .blue
+            case .white: return .white
+            case .cool: return .cool
+            }
+        }
     }
 
     public enum ExpansionStyle {
@@ -220,7 +228,7 @@ public final class InteractiveDiamondView: NSObject {
         return area.contains(local)
     }
 
-    private func mouseDown(with event: NSEvent) {
+    private func mouseDown(with event: PlatformInputEvent) {
         guard let window = self.slot.view.window, !self.isTracking else { return }
         self.isTracking = true
         var previous = self.slot.view.convert(event.locationInWindow, from: nil)
@@ -449,9 +457,9 @@ public final class InteractiveDiamondView: NSObject {
         self.applyExpansion()
     }
 
-    public func setTint(_ color: NSColor?, amount: CGFloat) {
+    public func setTint(_ color: PlatformColor?, amount: CGFloat) {
         var style = self.diamondLayer.diamondStyle
-        if let color, amount > 0.001, let converted = color.usingColorSpace(self.slot.view.window?.colorSpace ?? .sRGB) {
+        if let color, amount > 0.001, let converted = color.nsColor.usingColorSpace(self.slot.view.window?.colorSpace ?? .sRGB) {
             style.tint = SIMD4(Float(converted.redComponent), Float(converted.greenComponent), Float(converted.blueComponent), Float(min(1.0, amount)))
         } else {
             style.tint = .zero
@@ -467,7 +475,7 @@ public final class InteractiveDiamondView: NSObject {
         var style = self.diamondLayer.diamondStyle
         let startsCompletion = completion && !style.backgroundStars
         style.animationMode = .continuous
-        style.appearance = appearance
+        style.appearance = appearance.styleAppearance
         style.widthPoints = Float(width)
         style.rotationSpeed = rotationSpeed
         style.swayScale = 2.4
@@ -569,7 +577,7 @@ public final class InteractiveDiamondView: NSObject {
         self.diamondLayer.highlightBoost = isInteractive ? 0.4 : 0.0
         style.mainSparkleOnRotation = isInteractive
         style.widthPoints = Float(diamondWidth * (wallet ? self.walletScale : 1.0))
-        style.appearance = appearance
+        style.appearance = appearance.styleAppearance
         style.widthCompensation = !wallet
         style.dragGrow = wallet ? 2.6 : (downward ? 3.0 : 1.0)
         style.growShift = downward && expandedCenter == nil ? 12.0 : 0.0

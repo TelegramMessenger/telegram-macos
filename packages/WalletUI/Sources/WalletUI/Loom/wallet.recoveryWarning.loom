@@ -6,7 +6,9 @@ meta width = 360
 meta modalBackground = "card"
 meta analytics = "wallet.recovery_phrase.warning"
 meta returnKey = "primary"
+requires account
 
+import walletTheme
 import ui
 
 on primary() { ui.done(true) }

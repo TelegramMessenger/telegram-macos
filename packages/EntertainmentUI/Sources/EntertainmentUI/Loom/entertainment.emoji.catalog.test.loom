@@ -1,445 +1,213 @@
-test "collapsed premium packs reserve a reveal cell without discarding fetched media" {
-    handle("layout", args: [[
-        ["packId": "1", "count": 40, "loaded": 5, "hasTitle": true, "hasPremium": true, "isInstalled": true],
-        ["packId": "2", "count": 40, "loaded": 37, "hasTitle": true, "hasPremium": true, "isInstalled": true],
-        ["packId": "3", "count": 40, "loaded": 5, "hasTitle": true, "hasPremium": true, "isInstalled": true, "revealed": true]
-    ], 350, false, "emoji", false, false])
-    expect(layouts[0] == ["count": 40, "materialized": 24, "height": 139, "prefix": 23])
-    expect(layouts[1] == ["count": 40, "materialized": 37, "height": 139, "prefix": 23])
-    expect(layouts[2] == ["count": 40, "materialized": 40, "height": 207, "prefix": nil])
-}
-
-test "placeholder and fetch budgets respect popup width, titleless packs, and large packs" {
-    handle("layout", args: [[
-        ["packId": "4", "count": 44, "loaded": 0, "hasTitle": true, "hasPremium": false, "isInstalled": false],
-        ["packId": "5", "count": 1010, "loaded": 0, "hasTitle": false, "hasPremium": false, "isInstalled": false]
-    ], 335, false, "emoji", false, false])
-    expect(layouts[0] == ["count": 44, "materialized": 21, "height": 139, "prefix": 20])
-    expect(layouts[1] == ["count": 1010, "materialized": 21, "height": 102, "prefix": nil])
-    handle("layout", args: [[["packId": "4", "count": 44, "loaded": 0, "hasTitle": true, "hasPremium": false, "isInstalled": false]], 335, true, "reactions", false, false])
-    expect(layouts[0] == ["count": 44, "materialized": 24, "height": 139, "prefix": 23])
-}
-
-test "premium access, channel reactions and group packs preserve their exceptions" {
-    handle("layout", args: [[["packId": "6", "count": 30, "loaded": 0, "hasTitle": true, "hasPremium": true, "isInstalled": true]], 350, false, "emoji", true, false])
-    expect(layouts[0] == ["count": 30, "materialized": 30, "height": 163, "prefix": nil])
-    handle("layout", args: [[["packId": "6", "count": 30, "loaded": 0, "hasTitle": true, "hasPremium": true, "isInstalled": true]], 350, false, "emoji", false, true])
-    expect(layouts[0] == ["count": 30, "materialized": 30, "height": 163, "prefix": nil])
-    handle("layout", args: [[["packId": "7", "count": 30, "loaded": 0, "hasTitle": true, "hasPremium": true, "isInstalled": true, "groupEmojiPack": true]], 350, false, "emoji", false, false])
-    expect(layouts[0] == ["count": 30, "materialized": 30, "height": 163, "prefix": nil])
-    handle("layout", args: [[["packId": "8", "count": 30, "loaded": 0, "hasTitle": true, "hasPremium": true, "isInstalled": false]], 350, false, "channelReactions", false, false])
-    expect(layouts[0] == ["count": 30, "materialized": 24, "height": 129, "prefix": 23])
-}
-
-test "built-in emoji preserve their inset as animated columns change with popup width" {
-    handle("layout", args: [[], 335, false, "emoji", false, false])
-    expect(columns == ["unicode": 7, "animated": 7] && count(layouts) == 0)
-    handle("layout", args: [[], 335, true, "reactions", false, false])
-    expect(columns == ["unicode": 7, "animated": 8])
-    handle("layout", args: [[], 440, false, "emoji", false, false])
-    expect(columns == ["unicode": 10, "animated": 10])
-}
-
-test "a reveal cell appears only when the third row cannot contain the whole pack" {
-    handle("layout", args: [[
-        ["packId": "9", "count": 24, "loaded": 0, "hasTitle": false, "isInstalled": false],
-        ["packId": "10", "count": 25, "loaded": 0, "hasTitle": false, "isInstalled": false]
-    ], 350, false, "emoji", false, false])
-    expect(layouts[0] == ["count": 24, "materialized": 24, "height": 102, "prefix": nil])
-    expect(layouts[1] == ["count": 25, "materialized": 24, "height": 102, "prefix": 23])
-}
-
 test "reaction buckets preserve available sticker identity and unfiltered recent order" {
-    handle("reactions", args: [
-    [["kind": "builtin", "id": "👍"], ["kind": "custom", "id": "42", "namespace": "1", "index": 0, "fileId": "1:42"]],
-    [["kind": "custom", "id": "42", "namespace": "2", "index": 1, "fileId": "2:42"], ["kind": "builtin", "id": "🙂"], ["kind": "builtin", "id": "🦊"], ["kind": "builtin", "id": "👍"]],
-    [["kind": "builtin", "id": "🦊", "index": 2, "fileId": "1:2", "enabled": false], ["kind": "builtin", "id": "👍", "index": 3, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🙂", "index": 4, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🔥", "index": 5, "fileId": "1:5", "enabled": true]],
-    "reactions",
-    false,
-    false
-])
-    expect(count(reactionPlan.popular) == 1 && reactionPlan.popular[0].index == 3)
-    expect(count(reactionPlan.recent) == 3 && reactionPlan.recent[0].index == 1 && reactionPlan.recent[1].index == 0 && reactionPlan.recent[2].index == 5)
-    expect(reactionPlan.clearable && reactionPlan.recentTab)
-    handle("reactions", args: [
-    [["kind": "builtin", "id": "👍"], ["kind": "custom", "id": "42", "namespace": "1", "index": 0, "fileId": "1:42"]],
-    [["kind": "custom", "id": "42", "namespace": "2", "index": 1, "fileId": "2:42"], ["kind": "builtin", "id": "🙂"], ["kind": "builtin", "id": "🦊"], ["kind": "builtin", "id": "👍"]],
-    [["kind": "builtin", "id": "🦊", "index": 2, "fileId": "1:2", "enabled": false], ["kind": "builtin", "id": "👍", "index": 3, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🙂", "index": 4, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🔥", "index": 5, "fileId": "1:5", "enabled": true]],
-    "premiumReaction",
-    false,
-    false
-])
-    expect(count(reactionPlan.recent) == 2 && reactionPlan.recent[0].index == 1 && reactionPlan.recent[1].index == 5)
-    handle("reactions", args: [
-    [["kind": "builtin", "id": "👍"], ["kind": "custom", "id": "42", "namespace": "1", "index": 0, "fileId": "1:42"]],
-    [["kind": "custom", "id": "42", "namespace": "2", "index": 1, "fileId": "2:42"], ["kind": "builtin", "id": "🙂"], ["kind": "builtin", "id": "🦊"], ["kind": "builtin", "id": "👍"]],
-    [["kind": "builtin", "id": "🦊", "index": 2, "fileId": "1:2", "enabled": false], ["kind": "builtin", "id": "👍", "index": 3, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🙂", "index": 4, "fileId": "1:3", "enabled": true], ["kind": "builtin", "id": "🔥", "index": 5, "fileId": "1:5", "enabled": true]],
-    "defaultTags",
-    false,
-    false
-])
-    expect(count(reactionPlan.popular) == 2 && reactionPlan.popular[0].index == 3 && reactionPlan.popular[1].index == 0 && count(reactionPlan.recent) == 2 && reactionPlan.recent[0].index == 1 && reactionPlan.recent[1].index == 5)
+    expect(reactionPlan([["kind": "builtin", "id": "👍"], ["kind": "custom", "id": "42", "item": ["id": "1_42"]]],
+    [["kind": "custom", "id": "43", "item": ["id": "2_43"]], ["kind": "builtin", "id": "🙂"], ["kind": "builtin", "id": "🦊"], ["kind": "builtin", "id": "👍"]], [
+        ["kind": "builtin", "id": "🦊", "enabled": false, "item": ["id": "1_2", "stickerText": "🦊"]],
+        ["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]],
+        ["kind": "builtin", "id": "🙂", "enabled": true, "item": ["id": "1_4", "stickerText": "🙂"]],
+        ["kind": "builtin", "id": "🔥", "enabled": true, "item": ["id": "1_5", "stickerText": "🔥"]]
+    ], "reactions", false, false) == [
+        "popular": [["id": "1_3", "stickerText": "👍"]],
+        "recent": [["id": "2_43"], ["id": "1_4", "stickerText": "🙂"], ["id": "1_42"], ["id": "1_5", "stickerText": "🔥"]],
+        "clearable": true
+    ])
+    expect(reactionPlan([["kind": "builtin", "id": "👍"], ["kind": "custom", "id": "42", "item": ["id": "1_42"]]],
+    [["kind": "custom", "id": "43", "item": ["id": "2_43"]], ["kind": "builtin", "id": "🙂"], ["kind": "builtin", "id": "🦊"], ["kind": "builtin", "id": "👍"]], [
+        ["kind": "builtin", "id": "🦊", "enabled": false, "item": ["id": "1_2", "stickerText": "🦊"]],
+        ["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]],
+        ["kind": "builtin", "id": "🙂", "enabled": true, "item": ["id": "1_4", "stickerText": "🙂"]],
+        ["kind": "builtin", "id": "🔥", "enabled": true, "item": ["id": "1_5", "stickerText": "🔥"]]
+    ], "defaultTags", false, false) == [
+        "popular": [["id": "1_3", "stickerText": "👍"], ["id": "1_42"]],
+        "recent": [["id": "2_43"], ["id": "1_4", "stickerText": "🙂"], ["id": "1_5", "stickerText": "🔥"]],
+        "clearable": true
+    ])
+}
+
+test "an entitlement change moves custom reactions into the popular row" {
+    expect(count(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", false, false).popular) == 1)
+    expect(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", false, false).popular[0].id == "1_3")
+    expect(count(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", true, false).popular) == 2)
+    expect(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", true, false).popular[0].id == "1_42")
+    expect(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", true, false).popular[1].id == "1_3")
+    expect(count(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", false, true).popular) == 2)
+    expect(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", false, true).popular[0].id == "1_42")
+    expect(reactionPlan([["kind": "custom", "id": "42", "item": ["id": "1_42"]], ["kind": "builtin", "id": "👍"]], [], [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "1_3", "stickerText": "👍"]]], "reactions", false, true).popular[1].id == "1_3")
 }
 
 test "unavailable top reactions still occupy slots before the popular limit" {
-    handle("reactions", args: [
-    [["kind": "builtin", "id": "0"], ["kind": "builtin", "id": "1"], ["kind": "builtin", "id": "2"], ["kind": "builtin", "id": "3"], ["kind": "builtin", "id": "4"], ["kind": "builtin", "id": "5"], ["kind": "builtin", "id": "6"], ["kind": "builtin", "id": "7"], ["kind": "builtin", "id": "8"], ["kind": "builtin", "id": "9"], ["kind": "builtin", "id": "10"], ["kind": "builtin", "id": "11"], ["kind": "builtin", "id": "12"], ["kind": "builtin", "id": "13"], ["kind": "builtin", "id": "14"], ["kind": "builtin", "id": "15"], ["kind": "builtin", "id": "16"]],
-    [],
-    [["kind": "builtin", "id": "16", "index": 0, "fileId": "1:42", "enabled": true]],
-    "reactions",
-    false,
-    false
-])
-    expect(count(reactionPlan.popular) == 0 && count(reactionPlan.recent) == 1 && reactionPlan.recent[0].index == 0)
+    expect(count(reactionPlan([["kind": "builtin", "id": "0"], ["kind": "builtin", "id": "1"], ["kind": "builtin", "id": "2"], ["kind": "builtin", "id": "3"], ["kind": "builtin", "id": "4"], ["kind": "builtin", "id": "5"], ["kind": "builtin", "id": "6"], ["kind": "builtin", "id": "7"], ["kind": "builtin", "id": "8"], ["kind": "builtin", "id": "9"], ["kind": "builtin", "id": "10"], ["kind": "builtin", "id": "11"], ["kind": "builtin", "id": "12"], ["kind": "builtin", "id": "13"], ["kind": "builtin", "id": "14"], ["kind": "builtin", "id": "15"], ["kind": "builtin", "id": "16"]], [], [["kind": "builtin", "id": "16", "enabled": true, "item": ["id": "1_42", "stickerText": "16"]]], "reactions", false, false).popular) == 0)
+    expect(count(reactionPlan([["kind": "builtin", "id": "0"], ["kind": "builtin", "id": "1"], ["kind": "builtin", "id": "2"], ["kind": "builtin", "id": "3"], ["kind": "builtin", "id": "4"], ["kind": "builtin", "id": "5"], ["kind": "builtin", "id": "6"], ["kind": "builtin", "id": "7"], ["kind": "builtin", "id": "8"], ["kind": "builtin", "id": "9"], ["kind": "builtin", "id": "10"], ["kind": "builtin", "id": "11"], ["kind": "builtin", "id": "12"], ["kind": "builtin", "id": "13"], ["kind": "builtin", "id": "14"], ["kind": "builtin", "id": "15"], ["kind": "builtin", "id": "16"]], [], [["kind": "builtin", "id": "16", "enabled": true, "item": ["id": "1_42", "stickerText": "16"]]], "reactions", false, false).recent) == 1)
+    expect(reactionPlan([["kind": "builtin", "id": "0"], ["kind": "builtin", "id": "1"], ["kind": "builtin", "id": "2"], ["kind": "builtin", "id": "3"], ["kind": "builtin", "id": "4"], ["kind": "builtin", "id": "5"], ["kind": "builtin", "id": "6"], ["kind": "builtin", "id": "7"], ["kind": "builtin", "id": "8"], ["kind": "builtin", "id": "9"], ["kind": "builtin", "id": "10"], ["kind": "builtin", "id": "11"], ["kind": "builtin", "id": "12"], ["kind": "builtin", "id": "13"], ["kind": "builtin", "id": "14"], ["kind": "builtin", "id": "15"], ["kind": "builtin", "id": "16"]], [], [["kind": "builtin", "id": "16", "enabled": true, "item": ["id": "1_42", "stickerText": "16"]]], "reactions", false, false).recent[0].id == "1_42")
+    expect(!reactionPlan([["kind": "builtin", "id": "0"], ["kind": "builtin", "id": "1"], ["kind": "builtin", "id": "2"], ["kind": "builtin", "id": "3"], ["kind": "builtin", "id": "4"], ["kind": "builtin", "id": "5"], ["kind": "builtin", "id": "6"], ["kind": "builtin", "id": "7"], ["kind": "builtin", "id": "8"], ["kind": "builtin", "id": "9"], ["kind": "builtin", "id": "10"], ["kind": "builtin", "id": "11"], ["kind": "builtin", "id": "12"], ["kind": "builtin", "id": "13"], ["kind": "builtin", "id": "14"], ["kind": "builtin", "id": "15"], ["kind": "builtin", "id": "16"]], [], [["kind": "builtin", "id": "16", "enabled": true, "item": ["id": "1_42", "stickerText": "16"]]], "reactions", false, false).clearable)
 }
 
-test "recent entries retain their duplicates and an ineligible top custom reaction still contributes recent tab visibility" {
-    handle("reactions", args: [
-    [],
-    [["kind": "custom", "id": "42", "namespace": "1", "index": 2, "fileId": "1:42"], ["kind": "custom", "id": "42", "namespace": "1", "index": 2, "fileId": "1:42"]],
-    [],
-    "reactions",
-    false,
-    false
-])
-    expect(count(reactionPlan.recent) == 2 && reactionPlan.recent[0].index == 2 && reactionPlan.recent[1].index == 2)
-    handle("reactions", args: [
-    [["kind": "custom", "id": "42", "namespace": "1", "index": 2, "fileId": "1:42"]],
-    [],
-    [],
-    "reactions",
-    false,
-    false
-])
-    expect(count(reactionPlan.recent) == 0 && reactionPlan.recentTab)
+test "a missing reaction catalog yields empty buckets" {
+    expect(reactionPlan([["kind": "builtin", "id": "👍"]], [], nil, "reactions", true, false) == ["popular": [], "recent": [], "clearable": false])
+    expect(reactionSections(reactionPlan([["kind": "builtin", "id": "👍"]], [], nil, "reactions", true, false)) == [])
 }
 
-test "status sections place shortcut defaults before eligible recent and featured emoji" {
-    handle("statuses", args: [
-    [["index": 0, "fileId": "0"], ["index": 1, "fileId": "1"], ["index": 2, "fileId": "2"], ["index": 3, "fileId": "3"], ["index": 4, "fileId": "4"], ["index": 5, "fileId": "5"], ["index": 6, "fileId": "6"], ["index": 7, "fileId": "7"], ["index": 8, "fileId": "8"]],
-    [["index": 9, "fileId": "9", "fromDefaultPack": true], ["index": 10, "fileId": "3"], ["index": 11, "fileId": "11"]],
-    [["index": 12, "fileId": "11"], ["index": 13, "fileId": "13", "fromDefaultPack": true]],
-    "status"
-])
-    expect(statusPlan.indexes == [0, 1, 2, 3, 4, 5, 6, 10, 11, 13])
-    expect(statusPlan.slots == [-1, 0, 1, 2, 3, 4, 5, 6, 10, 11, 13])
-    expect(statusPlan.recentTab && statusPlan.clearIcon == "Icon_Premium_StickerPack")
-    handle("statuses", args: [[], [], [], "backgroundIcon"])
-    expect(statusPlan.indexes == [] && !statusPlan.recentTab && statusPlan.clearIcon == "Icon_NoPeerIcon")
-    handle("statuses", args: [
-    [["index": 0, "fileId": "0"], ["index": 1, "fileId": "1"], ["index": 2, "fileId": "2"], ["index": 3, "fileId": "3"], ["index": 4, "fileId": "4"], ["index": 5, "fileId": "5"], ["index": 6, "fileId": "6"], ["index": 7, "fileId": "7"], ["index": 8, "fileId": "8"]],
-    [["index": 9, "fileId": "9", "fromDefaultPack": true], ["index": 10, "fileId": "3"], ["index": 11, "fileId": "11"]],
-    [["index": 12, "fileId": "11"], ["index": 13, "fileId": "13", "fromDefaultPack": true]],
-    "premiumStatus"
-])
-    expect(statusPlan.indexes == [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13])
+test "status items place shortcut defaults before eligible recent and featured emoji" {
+    expect(statusItems(clearStatus("status"),
+        [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"]],
+        [["fromDefaultPack": true, "item": ["id": "1_9"]], ["fromDefaultPack": false, "item": ["id": "1_3"]], ["fromDefaultPack": false, "item": ["id": "1_11"]]],
+        [["id": "1_11"], ["id": "1_13"]]) == [
+        ["id": "0_0", "isBundle": true, "clear": true, "media": "emojiesClear:Icon_Premium_StickerPack"],
+        ["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_3"], ["id": "1_11"], ["id": "1_13"]
+    ])
+    expect(statusItems(clearStatus("backgroundIcon"), [], [], []) == [["id": "0_0", "isBundle": true, "clear": true, "media": "emojiesClear:Icon_NoPeerIcon"]])
 }
 
-test "normal and story recents gate premium emoji while avatar recents stay non-clearable" {
-    handle("animatedRecents", args: [[["index": 0, "premium": true], ["index": 1, "premium": false]], nil, [], "emoji", false])
-    expect(recentAnimationPlan == ["items": [1], "topicIcon": false, "clearable": true])
-    handle("animatedRecents", args: [[["index": 0, "premium": true], ["index": 1, "premium": false]], nil, [], "stories", true])
-    expect(recentAnimationPlan == ["items": [0, 1], "topicIcon": false, "clearable": true])
-    handle("animatedRecents", args: [[["index": 0, "premium": true], ["index": 1, "premium": false]], nil, [], "selectAvatar", true])
-    expect(recentAnimationPlan == ["items": [0, 1], "topicIcon": false, "clearable": false])
+test "recents gate premium emoji and only their own modes show them" {
+    expect(count(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "emoji", false)) == 1)
+    expect(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "emoji", false)[0].id == "1_1")
+    expect(count(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "stories", true)) == 2)
+    expect(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "stories", true)[0].id == "1_0")
+    expect(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "stories", true)[1].id == "1_1")
+    expect(recentAnimated([["id": "1_0", "isPremium": true], ["id": "1_1", "isPremium": false]], nil, [], nil, "status", true) == [])
 }
 
 test "channel reactions use enabled activation stickers and stars with a missing catalog fallback" {
-    handle("animatedRecents", args: [[["index": 0, "premium": false]], [
-        ["index": 1, "enabled": false, "stars": false],
-        ["index": 2, "enabled": true, "stars": false],
-        ["index": 3, "enabled": false, "stars": true]
-    ], [], "channelReactions", false])
-    expect(recentAnimationPlan == ["items": [2, 3], "topicIcon": false, "clearable": false])
-    handle("animatedRecents", args: [[["index": 0, "premium": false]], nil, [], "channelReactions", false])
-    expect(recentAnimationPlan.items == [0])
-    handle("animatedRecents", args: [[["index": 0, "premium": false]], [], [], "channelReactions", false])
-    expect(recentAnimationPlan.items == [])
+    expect(count(recentAnimated([["id": "1_0", "isPremium": false]], [ ["kind": "builtin", "enabled": false, "item": ["id": "1_1"]], ["kind": "builtin", "enabled": true, "item": ["id": "1_2"]], ["kind": "stars", "enabled": false, "item": ["id": "1_3"]] ], [], nil, "channelReactions", false)) == 2)
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], [ ["kind": "builtin", "enabled": false, "item": ["id": "1_1"]], ["kind": "builtin", "enabled": true, "item": ["id": "1_2"]], ["kind": "stars", "enabled": false, "item": ["id": "1_3"]] ], [], nil, "channelReactions", false)[0].id == "1_2")
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], [ ["kind": "builtin", "enabled": false, "item": ["id": "1_1"]], ["kind": "builtin", "enabled": true, "item": ["id": "1_2"]], ["kind": "stars", "enabled": false, "item": ["id": "1_3"]] ], [], nil, "channelReactions", false)[1].id == "1_3")
+    expect(count(recentAnimated([["id": "1_0", "isPremium": false]], nil, [], nil, "channelReactions", false)) == 1)
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], nil, [], nil, "channelReactions", false)[0].id == "1_0")
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], [], [], nil, "channelReactions", false) == [])
 }
 
-test "forum topic groups retain the default icon and put suggested icons after recents" {
-    handle("animatedRecents", args: [[["index": 0, "premium": false]], nil, [["index": 1], ["index": 2]], "forumTopic", false])
-    expect(recentAnimationPlan == ["items": [0, 1, 2], "topicIcon": true, "clearable": false])
-    handle("animatedRecents", args: [[["index": 0, "premium": false]], nil, [["index": 1], ["index": 2]], "status", false])
-    expect(recentAnimationPlan == ["items": [], "topicIcon": false, "clearable": false])
+test "forum topics keep the default icon first and suggested icons after recents" {
+    expect(count(recentAnimated([["id": "1_0", "isPremium": false]], nil, [["id": "1_1"]], ["id": "topic"], "forumTopic", false)) == 3)
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], nil, [["id": "1_1"]], ["id": "topic"], "forumTopic", false)[0].id == "topic")
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], nil, [["id": "1_1"]], ["id": "topic"], "forumTopic", false)[1].id == "1_0")
+    expect(recentAnimated([["id": "1_0", "isPremium": false]], nil, [["id": "1_1"]], ["id": "topic"], "forumTopic", false)[2].id == "1_1")
 }
 
-test "Unicode catalog sorts groups and preserves displayed glyphs and visible index keys" {
-    handle("unicodeGrid", args: [[
-        ["id": 6, "glyphs": [["allowed": true, "source": "🎈"]]],
-        ["id": 1, "glyphs": [["allowed": false, "source": "😀"], ["allowed": true, "source": "👍"]]],
-        ["id": 4, "glyphs": [["allowed": false, "source": "🏆"]]],
-        ["id": 0, "glyphs": [["allowed": true, "source": "😎"]]]
-    ], [["allowed": true, "source": "👍🏻"]], [["base": "👍", "modifier": "🏾"]], 7, "emoji", true])
-    expect(count(unicodeRows) == 6 && unicodeRows[0].row.id == "seg_0" && unicodeRows[1].row.id == "seg_block_0_0")
-    expect(unicodeRows[1].tab == "recent" && unicodeRows[1].row.items[0].source == "👍🏻" && unicodeRows[1].row.items[0].unmodified == "👍")
-    expect(unicodeRows[2].row.id == "seg_1" && unicodeRows[3].row.items[0].id == "s1_0_👍🏾")
-    expect(unicodeRows[3].row.items[0].source == "👍" && unicodeRows[3].row.items[0].unmodified == "👍")
-    expect(unicodeRows[4].row.id == "seg_6" && unicodeRows[5].segment == 6 && unicodeRows[5].height == 34)
-}
-
-test "Unicode recent headers need an animated tray and built-in categories are hidden in status pickers" {
-    handle("unicodeGrid", args: [[], [["allowed": true, "source": "👍🏻"]], [], 7, "stories", false])
-    expect(count(unicodeRows) == 1 && unicodeRows[0].row.kind == "unicodeBlock")
-    handle("unicodeGrid", args: [[], [["allowed": true, "source": "👍🏻"]], [], 7, "status", true])
-    expect(unicodeRows == [])
-    handle("unicodeGrid", args: [[], [["allowed": false, "source": "👍🏻"]], [], 7, "emoji", true])
-    expect(unicodeRows == [])
+test "Unicode catalog sorts groups and keeps one stable key per glyph" {
+    expect(count(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)) == 6)
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[0].id == "seg_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1].id == "seg_block_0_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[2].id == "seg_1")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[3].id == "seg_block_1_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[4].id == "seg_6")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[5].id == "seg_block_6_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1].items[0] == ["id": "s0_0_👍🏻", "emoji": "👍🏻", "unmodified": "👍", "source": "👍🏻"])
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[3].items[0] == ["id": "s1_0_👍🏾", "emoji": "👍🏾", "unmodified": "👍", "source": "👍"])
+    expect(count(unicodeSections([], ["👍🏻"], nil, false)) == 1)
+    expect(unicodeSections([], ["👍🏻"], nil, false)[0].kind == "unicodeBlock")
+    expect(unicodeSections([], [], nil, true) == [])
 }
 
 test "Unicode dyes use the first stored modifier for a base, including an empty one" {
-    handle("unicodeGrid", args: [[["id": 1, "glyphs": [["allowed": true, "source": "👍"], ["allowed": true, "source": "🧑‍💻"]]]], [], [
-        ["base": "👍", "modifier": "🏿"],
-        ["base": "🧑‍💻", "modifier": ""],
-        ["base": "👍", "modifier": "🏻"],
-        ["base": "🧑‍💻", "modifier": "🏽"]
-    ], 7, "emoji", false])
-    expect(unicodeRows[1].row.items[0].emoji == "👍🏿" && unicodeRows[1].row.items[1].emoji == "🧑‍💻")
+    expect(count(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items) == 4)
+    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[0].emoji == "👍🏿")
+    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[1].emoji == "🧑‍💻")
+    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[2].emoji == "✌️")
+    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[3].emoji == "❤️")
 }
 
-test "recent glyphs keep the stored tone while category glyphs prefer valid native dyed variants" {
-    handle("unicodeGrid", args: [[["id": 1, "glyphs": [
-        ["allowed": true, "source": "✌"],
-        ["allowed": true, "source": "🧑‍💻"],
-        ["allowed": true, "source": "❤"]
-    ]]], [
-        ["allowed": true, "source": "✌"],
-        ["allowed": true, "source": "🧑🏻‍💻"]
-    ], [["base": "🧑‍💻", "modifier": "🏿"], ["base": "❤", "modifier": "🏿"]], 7, "emoji", false])
-    expect(unicodeRows[0].row.items == [
-        ["id": "s0_0_✌", "emoji": "✌", "unmodified": "✌", "source": "✌"],
-        ["id": "s0_1_🧑🏻‍💻", "emoji": "🧑🏻‍💻", "unmodified": "🧑‍💻", "source": "🧑🏻‍💻"]
-    ])
-    expect(unicodeRows[2].row.items == [
-        ["id": "s1_0_✌️", "emoji": "✌️", "unmodified": "✌", "source": "✌"],
-        ["id": "s1_1_🧑🏿‍💻", "emoji": "🧑🏿‍💻", "unmodified": "🧑‍💻", "source": "🧑‍💻"],
-        ["id": "s1_2_❤️", "emoji": "❤️", "unmodified": "❤", "source": "❤"]
-    ])
+test "browse keeps the group pack, then installed packs, then featured packs that are not installed" {
+    expect(count(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")) == 3)
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[0].id == "4")
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[1].id == "5")
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[2].id == "6")
+    expect(count(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")) == 3)
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[0].pack.kind == "group")
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[1].pack.kind == "installed")
+    expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[2].pack.kind == "featured")
 }
 
-test "pack search keeps the first info and first media per pack in result order" {
-    handle("searchPacks", args: [[
-        ["index": 0, "pack": 6, "installed": false, "local": false],
-        ["index": 1, "pack": 2, "installed": false, "local": true],
-        ["index": 2, "pack": 6, "installed": true, "local": false],
-        ["index": 3, "pack": 9, "installed": true, "local": true]
-    ], [
-        ["index": 0, "pack": 2, "media": "1:42"],
-        ["index": 1, "pack": 6, "media": "1:42"],
-        ["index": 2, "pack": 6, "media": "1:42"],
-        ["index": 3, "pack": 6, "media": "2:42"],
-        ["index": 4, "pack": 12, "media": "1:43"]
-    ]])
-    expect(matchingPacks == [
-        ["index": 0, "installed": false, "items": [1, 3]],
-        ["index": 1, "installed": true, "items": [0]]
-    ])
+test "a duplicate page and a pack install never repeat a pack key" {
+    expect(count(browsePacks([["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji")) == 1)
+    expect(browsePacks([["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji")[0].id == "5")
+    expect(count(packSections(browsePacks([["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji"))) == 1)
+    expect(packSections(browsePacks([["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji"))[0].id == "set_5")
+    expect(packSections(browsePacks([["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji"))[0].isInstalled)
+    expect(!packSections(browsePacks([["id": "5", "kind": "featured", "items": [["id": "1_2"]]]], 0, "emoji"))[0].isInstalled)
 }
 
-test "windowed browse prioritizes group and installed packs before dropping empty entries" {
-    handle("windowPacks", args: [[
-        ["index": 0, "pack": "1:2", "skeletonCount": 10, "sliceCount": 0, "loaded": 0, "skeletonPremium": false, "slicePremium": false, "installed": true],
-        ["index": 1, "pack": "1:3", "skeletonCount": 20, "sliceCount": 4, "loaded": 6, "skeletonPremium": true, "slicePremium": false, "installed": true]
-    ], [
-        ["index": 2, "pack": "1:2", "skeletonCount": 12, "loaded": 0, "skeletonPremium": true, "installed": false],
-        ["index": 3, "pack": "1:4", "skeletonCount": 21, "loaded": 0, "skeletonPremium": true, "installed": false],
-        ["index": 4, "pack": "2:2", "skeletonCount": 30, "loaded": 0, "skeletonPremium": true, "installed": false]
-    ], "1:4"])
-    expect(windowPackRows == [
-        ["index": -1],
-        ["index": 1, "count": 4, "loaded": 4, "hasPremium": false, "installed": true],
-        ["index": 4, "count": 30, "loaded": 0, "hasPremium": true, "installed": false]
-    ])
+test "browse preview budgets preserve loaded media and stop at the budget" {
+    expect(count(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")) == 2)
+    expect(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[0].id == "5")
+    expect(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[1].id == "6")
+    expect(count(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")) == 2)
+    expect(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[0].total == 4)
+    expect(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[1].total == 2)
+    expect(count(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[0].items) == 1)
+    expect(browsePacks([ ["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []], ["id": "6", "kind": "installed", "count": 7, "hasCover": true, "items": [["id": "1_6"], ["id": "1_7"]]], ["id": "7", "kind": "installed", "count": 9, "hasCover": true, "first": ["id": "1_8"], "items": []] ], 5, "reactions")[0].items[0].id == "1_5")
+    expect(count(browsePacks([["id": "5", "kind": "installed", "count": 4, "hasCover": true, "first": ["id": "1_5"], "items": []]], nil, "emoji")) == 0)
 }
 
-test "browse preview budgets preserve existing media and let featured packs replace empty installed groups" {
-    handle("browsePacks", args: [[
-        ["index": 0, "pack": "1:4", "loaded": 8, "count": 8, "previewItem": true],
-        ["index": 1, "pack": "1:5", "loaded": 0, "count": 4, "previewItem": true],
-        ["index": 2, "pack": "1:6", "loaded": 2, "count": 7, "previewItem": true],
-        ["index": 3, "pack": "1:7", "loaded": 0, "count": 9, "previewItem": true]
-    ], [
-        ["index": 0, "pack": "1:5", "items": [["index": 0, "template": true]]],
-        ["index": 1, "pack": "1:7", "items": [["index": 0, "template": false], ["index": 1, "template": true]]],
-        ["index": 2, "pack": "2:7", "items": [["index": 0, "template": false]]]
-    ], "1:4", 5, "backgroundIcon"])
-    expect(browsePackRows == [
-        ["kind": "group"],
-        ["kind": "installed", "index": 1, "count": 4, "previewItem": true],
-        ["kind": "installed", "index": 2, "count": 2, "previewItem": false],
-        ["kind": "featured", "index": 1, "items": [1]]
-    ])
+test "background icons list only template featured emoji" {
+    expect(count(browsePacks([["id": "7", "kind": "featured", "items": [["id": "1_1", "isTemplate": false], ["id": "1_2", "isTemplate": true]]]], 0, "backgroundIcon")[0].items) == 1)
+    expect(browsePacks([["id": "7", "kind": "featured", "items": [["id": "1_1", "isTemplate": false], ["id": "1_2", "isTemplate": true]]]], 0, "backgroundIcon")[0].items[0].id == "1_2")
+    expect(count(browsePacks([["id": "7", "kind": "featured", "items": [["id": "1_1", "isTemplate": false], ["id": "1_2", "isTemplate": true]]]], 0, "emoji")[0].items) == 2)
 }
 
-test "normal browse keeps all featured tiles and does not borrow unloaded thumbnail entries" {
-    handle("browsePacks", args: [[["index": 0, "pack": "1:2", "loaded": 0, "count": 7, "previewItem": true]], [
-        ["index": 0, "pack": "1:2", "items": [["index": 0, "template": true], ["index": 1, "template": false]]]
-    ], nil, 0, "emoji"])
-    expect(browsePackRows == [["kind": "featured", "index": 0, "items": [0, 1]]])
+test "pack sections keep the first gap absent and skip the gap of an untitled pack" {
+    expect(count(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))) == 4)
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[0].id == "set_9223372036854775807")
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[1].id == "set_-9223372036854775808")
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[2].id == "gap_3")
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[3].id == "set_3")
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[1].hasPremium)
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[2].height == 10)
+    expect(packSections(browsePacks([ ["id": "9223372036854775807", "kind": "installed", "title": "Winter", "hasPremium": false, "items": [["id": "1_1"]]], ["id": "-9223372036854775808", "kind": "installed", "title": "", "hasPremium": true, "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "title": "Third", "items": [["id": "1_3"]]] ], 0, "emoji"))[3].packId == "3")
 }
 
-test "pack tab artwork prefers thumbnail data then thumbnail ids then the first available item" {
-    handle("describePackTabs", args: [[
-        ["id": "1", "title": "First", "installed": true, "emojiPack": true, "knownPremium": false, "itemPremium": true, "thumbnail": true, "thumbnailFile": true, "packTop": true],
-        ["id": "2", "title": "Second", "installed": false, "emojiPack": false, "itemPremium": true, "thumbnailFile": true, "packTop": true],
-        ["id": "3", "title": "Third", "installed": false, "emojiPack": true, "itemPremium": false, "packTop": true, "firstItem": true],
-        ["id": "4", "title": "Fourth", "installed": true, "emojiPack": true, "itemPremium": false, "firstItem": true],
-        ["id": "5", "title": "Fifth", "installed": true, "emojiPack": true, "itemPremium": false]
-    ], "emoji", nil])
-    expect(packTabPlan.tabs[0].tab.tint == "text" && !packTabPlan.topic)
-    expect(packTabPlan.tabs[0].source == "thumbnail" && !packTabPlan.tabs[0].tab.hasPremium && !packTabPlan.tabs[0].tab.archive)
-    expect(packTabPlan.tabs[1].source == "fileId" && packTabPlan.tabs[1].tab.hasPremium && packTabPlan.tabs[1].tab.archive)
-    expect(packTabPlan.tabs[2].source == "packTop" && packTabPlan.tabs[3].source == "firstItem" && packTabPlan.tabs[4].source == "")
-    handle("describePackTabs", args: [[["id": "6", "title": "Sixth", "installed": true, "emojiPack": true, "itemPremium": false]], "backgroundIcon", "#FF336699"])
-    expect(packTabPlan.tabs[0].tab.tint == "#FF336699" && packTabPlan.topic)
-    handle("describePackTabs", args: [[["id": "7", "title": "Seventh", "installed": true, "emojiPack": true, "itemPremium": false]], "forumTopic", nil])
-    expect(packTabPlan.tabs[0].tab.tint == "accent" && packTabPlan.topic)
+test "pack tab artwork prefers a cover, thumbnail data, thumbnail ids, then the first item" {
+    expect(count(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)) == 4)
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[0].media == "emojiesTab:thumb:1:0")
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[1].media == "emojiesTab:fid:22:0")
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[2].media == "emojiesTab:top:3:0")
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[3].media == "sticker:4")
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[0].tint == "text")
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[0].isInstalled)
+    expect(!packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[0].archive)
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[1].hasPremium)
+    expect(packTabs(browsePacks([ ["id": "1", "kind": "installed", "title": "First", "emojiPack": true, "thumbnail": true, "thumbnailFile": "11", "items": [["id": "1_1"]]], ["id": "2", "kind": "featured", "title": "Second", "emojiPack": false, "hasPremium": true, "thumbnailFile": "22", "items": [["id": "1_2"]]], ["id": "3", "kind": "featured", "emojiPack": true, "items": [["id": "1_3"]]], ["id": "4", "kind": "featured", "cover": "sticker:4", "items": [["id": "1_4"]]] ], 0, "emoji"), "emoji", nil)[1].archive)
+    expect(packTabs([packEntry(["id": "7", "kind": "installed", "thumbnail": true, "items": []], [], 0)], "forumTopic", nil)[0].media == "emojiesTab:thumb:7:1")
+    expect(packTabs([packEntry(["id": "7", "kind": "installed", "thumbnail": true, "items": []], [], 0)], "forumTopic", nil)[0].tint == "accent")
+    expect(packTabs([packEntry(["id": "7", "kind": "installed", "items": []], [], 0)], "backgroundIcon", "#FF336699")[0].tint == "#FF336699")
 }
 
-test "pack sections keep the first gap absent and use catalog positions across batches" {
-    handle("layout", args: [[
-        ["packId": "9223372036854775807", "count": 42, "loaded": 2, "title": "Winter", "knownPremium": false, "itemPremium": true, "isInstalled": false],
-        ["packId": "-9223372036854775808", "loaded": 3, "title": "", "itemPremium": true, "isInstalled": true],
-        ["packId": "3", "count": 0, "loaded": 0, "title": "Empty", "isInstalled": true]
-    ], 350, false, "emoji", false, false, 0])
-    expect(layouts[0].gap == nil && layouts[0].section.id == "pack_9223372036854775807")
-    expect(!layouts[0].section.hasPremium && layouts[0].section.materialized == 24 && layouts[0].section.totalCount == 42)
-    expect(layouts[1].gap == nil && layouts[1].section.id == "pack_-9223372036854775808")
-    expect(layouts[1].section.hasPremium && layouts[1].section.materialized == 3 && layouts[1].section.totalCount == 3)
-    expect(layouts[2].gap == ["id": "gap_3", "kind": "spacer", "height": 10] && layouts[2].section.materialized == 0)
-
-    handle("layout", args: [[["packId": "128", "count": 1010, "loaded": 0, "title": "Far", "isInstalled": false]], 350, false, "emoji", false, false, 128])
-    expect(layouts[0].section.id == "pack_128" && layouts[0].gap.id == "gap_128" && layouts[0].prefix == nil)
+test "category tabs keep provider order, known artwork and animated fallbacks" {
+    expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[0] == ["id": "9007199254740993", "title": "Love", "icon": "theme:msg_emoji_heart:grayIcon", "media": ""])
+    expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[1] == ["id": "-8", "title": "Animé", "icon": "", "media": "emojiesCat:-8"])
+    expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[2].icon == "theme:msg_emoji_work:grayIcon")
+    expect(categoryTabs([]) == [])
+    expect(segmentTabs([["id": 8], ["id": 2]]) == [ ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"], ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"] ])
+    expect(recentTabIcon() == "theme:Icon_EmojiTabRecent")
 }
 
-test "search replaces the section catalog while tab cover and installed move order stay stable" {
-    handle("describePackTabs", args: [[
-        ["id": "featured", "title": "First", "installed": false, "thumbnail": true],
-        ["id": "group", "title": "", "installed": true, "firstItem": true],
-        ["id": "first", "title": "Middle", "installed": false, "thumbnailFile": true],
-        ["id": "last", "title": "End", "installed": true, "packTop": true]
-    ], "stories", nil, true])
-    expect(packTabPlan.sections == "search" && packTabPlan.installedOrder == [1, 3])
-    expect(packTabPlan.tabs[0].tab.id == "featured" && packTabPlan.tabs[1].tab.id == "group")
-    expect(packTabPlan.tabs[2].source == "fileId" && packTabPlan.tabs[3].source == "packTop")
-
-    handle("describePackTabs", args: [[], "stories", nil, false])
-    expect(packTabPlan.sections == "browse" && count(packTabPlan.installedOrder) == 0 && count(packTabPlan.tabs) == 0)
+test "tab tints follow glass, night and the custom tint" {
+    expect(pickerTints("emoji", true, false, nil) == ["icon": "text", "activeIcon": "text", "media": "text", "recent": "text@0.8", "recentActive": "text"])
+    expect(pickerTints("status", false, true, nil) == ["icon": "", "activeIcon": "text", "media": "grayIcon@0.8", "recent": "grayIcon@0.8", "recentActive": "grayIcon*0.85"])
+    expect(pickerTints("status", false, false, nil).media == "text")
+    expect(pickerTints("emoji", false, false, "#FF3366FF").recentActive == "#FF3366FF")
+    expect(pickerTints("emoji", false, false, "#FF3366FF").recent == "#ff3366cc")
+    expect(pickerTints("emoji", false, false, "#FF3366FF").media == "grayIcon@0.8")
 }
 
-test "category chrome preserves provider order and the last native group for duplicate identifiers" {
-    handle("describeCategoryChrome", args: [[
-        ["id": "9007199254740993", "title": "Love"],
-        ["id": "-9223372036854775808", "title": "Animé"],
-        ["id": "9007199254740993", "title": "🧑🏽‍💻"]
-    ], [8, 2], ["mode": "emoji", "glass": true, "dark": false, "revision": "-5", "custom": nil]])
-    expect(categoryChrome == [
-        "categories": [
-            ["id": "9007199254740993", "title": "Love", "icon": "theme:msg_emoji_heart:grayIcon", "media": ""],
-            ["id": "-9223372036854775808", "title": "Animé", "icon": "", "media": "emojiesCat:-9223372036854775808"],
-            ["id": "9007199254740993", "title": "🧑🏽‍💻", "icon": "", "media": "emojiesCat:9007199254740993"]
-        ],
-        "segments": [
-            ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"],
-            ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"]
-        ],
-        "recentTabIcon": "theme:Icon_EmojiTabRecent",
-        "tints": ["icon": "text", "activeIcon": "text", "media": "text", "recent": "text@0.8", "recentActive": "text"],
-        "lookupIndexes": [2, 1]
-    ])
+test "reaction sections add a clearable header only above a recent block" {
+    expect(count(reactionSections(["popular": [["id": "1_1"]], "recent": [["id": "1_2"]], "clearable": true])) == 3)
+    expect(reactionSections(["popular": [["id": "1_1"]], "recent": [["id": "1_2"]], "clearable": true])[0].id == "reactions_popular")
+    expect(reactionSections(["popular": [["id": "1_1"]], "recent": [["id": "1_2"]], "clearable": true])[1].id == "reactions_recent_header")
+    expect(reactionSections(["popular": [["id": "1_1"]], "recent": [["id": "1_2"]], "clearable": true])[2].id == "reactions_recent")
+    expect(reactionSections(["popular": [["id": "1_1"]], "recent": [["id": "1_2"]], "clearable": true])[1].clearable)
+    expect(count(reactionSections(["popular": [["id": "1_1"]], "recent": [], "clearable": true])) == 1)
+    expect(reactionSections(["popular": [["id": "1_1"]], "recent": [], "clearable": true])[0].id == "reactions_popular")
 }
 
-test "animated category tint falls back in night and opaque chrome" {
-    handle("describeCategoryChrome", args: [[["id": "11", "title": "✨"]], [], [
-        "mode": "status", "glass": false, "dark": true, "revision": "9007199254740993", "custom": nil
-    ]])
-    expect(categoryChrome.categories[0].media == "emojiesCat:11")
-    expect(categoryChrome.recentTabIcon == "theme:Icon_EmojiTabRecent")
-    expect(categoryChrome.tints == ["icon": "", "activeIcon": "text", "media": "grayIcon@0.8", "recent": "grayIcon@0.8", "recentActive": "grayIcon*0.85"])
-    handle("describeCategoryChrome", args: [[["id": "11", "title": "✨"]], [1], [
-        "mode": "emoji", "glass": false, "dark": false, "revision": "0", "custom": "#FF3366FF"
-    ]])
-    expect(categoryChrome.categories[0].media == "emojiesCat:11")
-    expect(categoryChrome.segments[0].activeIcon == "theme:Icon_EmojiTabSmiles:grayIcon")
-    expect(categoryChrome.tints.media == "grayIcon@0.8" && categoryChrome.tints.icon == "")
-    expect(categoryChrome.tints.recentActive == "#FF3366FF" && categoryChrome.tints.recent == "#ff3366cc")
-}
-
-test "empty categories and glyph segments retain recent tab artwork" {
-    handle("describeCategoryChrome", args: [[], [], [
-        "mode": "status", "glass": false, "dark": false, "revision": "8", "custom": nil
-    ]])
-    expect(categoryChrome.categories == [] && categoryChrome.segments == [] && categoryChrome.lookupIndexes == [])
-    expect(categoryChrome.recentTabIcon == "theme:Icon_EmojiTabRecent")
-    expect(categoryChrome.tints.recentActive == "text" && categoryChrome.tints.media == "text")
-}
-
-test "category artwork follows the category title, as the native table did" {
-    expect(categoryIcon("Love") == "theme:msg_emoji_heart:grayIcon")
-    expect(categoryIcon("Work / On Call") == "theme:msg_emoji_work:grayIcon")
-    expect(categoryIcon("Travel & Vacation") == "theme:msg_emoji_vacation:grayIcon")
-    expect(categoryIcon("Premium") == "theme:msg_emoji_premium:grayIcon")
-    expect(categoryIcon("🙂") == "")
-    handle("describeCategoryChrome", args: [[["id": "1", "title": "Hi"], ["id": "2", "title": "Cats"]], [0, 5], ["mode": "emoji", "glass": false, "dark": false, "custom": nil]])
-    expect(categoryChrome.categories[0].icon == "theme:msg_emoji_hi2:grayIcon" && categoryChrome.categories[0].media == "")
-    expect(categoryChrome.categories[1].icon == "" && categoryChrome.categories[1].media == "emojiesCat:2")
-    expect(categoryChrome.segments[0].icon == "theme:Icon_EmojiTabRecent:grayIcon:0.8" && categoryChrome.segments[1].activeIcon == "theme:Icon_EmojiTabCar:grayIcon")
-}
-
-test "reaction composition keeps popular first and adds a clearable sticky header only for a recent block" {
-    handle("prepareComposition", args: ["reactions", false, true, false])
-    expect(compositionSources.reactions && compositionSources.recents && !compositionSources.status)
-    handle("composePickerRows", args: [["popular": 9, "recentReactions": 8, "recents": 0], 8, ["reactionClearable": true]])
-    expect(count(compositionRows) == 5)
-    expect(compositionRows[0].row.id == "reactions_popular" && compositionRows[0].height == 68 && compositionRows[0].media == "popular")
-    expect(compositionRows[1].row == ["id": "reactions_recent_header", "kind": "stickyHeader", "clearable": true])
-    expect(compositionRows[1].height == 30 && compositionRows[1].tab == "recent" && compositionRows[1].segment == 0)
-    expect(compositionRows[2].row.id == "reactions_recent" && compositionRows[2].height == 34)
-    expect(compositionRows[3].group == "unicode" && compositionRows[4].group == "packs")
-    handle("composePickerRows", args: [["popular": 0, "recentReactions": 0, "recents": 0], 8, ["reactionClearable": true]])
-    expect(compositionRows == [["group": "unicode"], ["group": "packs"]])
-}
-
-test "status banners and collapsed geometry keep the full materialized count and follow the revealed row" {
-    handle("prepareComposition", args: ["status", false, true, false])
-    handle("composePickerRows", args: [["status": 41, "recents": 0], 8, ["timestamp": 1000, "expirationDate": nil, "revealed": [:]]])
-    expect(count(compositionRows) == 4)
-    expect(compositionRows[0].row == ["id": "status_banner", "kind": "statusBanner", "expirationDate": nil, "timestamp": 1000])
-    expect(compositionRows[0].height == 36)
-    expect(compositionRows[1].row.isStatusCap && compositionRows[1].row.totalCount == 41 && compositionRows[1].height == 170)
-    handle("composePickerRows", args: [["status": 41, "recents": 0], 8, ["timestamp": 1000, "expirationDate": 1100, "revealed": ["status_recent": true]]])
-    expect(compositionRows[0].row.expirationDate == 1100 && compositionRows[1].height == 204)
-    handle("prepareComposition", args: ["backgroundIcon", false, true, false])
-    handle("composePickerRows", args: [["status": 41], 8, [:]])
-    expect(compositionRows[0].row.id == "status_recent_block" && !compositionRows[0].row.isStatusCap && compositionRows[0].height == 204)
-}
-
-test "search wins over browse while valid collectibles remain visible before the main catalog arrives" {
-    handle("prepareComposition", args: ["emoji", true, true, true])
-    handle("composePickerRows", args: [["recents": 10, "gifts": 9], 8, ["animatedClearable": true]])
-    expect(compositionRows == [["group": "search"], ["group": "packs"]])
-    handle("prepareComposition", args: ["emoji", false, false, true])
-    handle("composePickerRows", args: [["gifts": 9], 8, [:]])
-    expect(count(compositionRows) == 4)
-    expect(compositionRows[0].row == ["id": "collectibles_gap_top", "kind": "spacer", "height": 10])
-    expect(compositionRows[1].row.id == "collectibles" && compositionRows[1].row.isCollectibles && compositionRows[1].height == 96)
-    expect(compositionRows[2].row.id == "collectibles_gap_bottom" && compositionRows[3].group == "packs")
-    handle("composePickerRows", args: [["gifts": 0], 8, [:]])
-    expect(compositionRows == [["group": "packs"]])
-}
-
-test "ordinary animated recents precede Unicode and valid gifts precede the existing pack group" {
-    handle("prepareComposition", args: ["stories", false, true, true])
-    handle("composePickerRows", args: [["recents": 22, "gifts": 1], 7, ["animatedClearable": true]])
-    expect(count(compositionRows) == 6)
-    expect(compositionRows[0].row.id == "recent_animated" && compositionRows[0].row.isRecent && compositionRows[0].height == 136)
-    expect(compositionRows[1].group == "unicode" && compositionRows[2].row.id == "collectibles_gap_top")
-    expect(compositionRows[3].media == "gifts" && compositionRows[3].height == 62 && compositionRows[5].group == "packs")
-}
-
-test "the picker surface is narrower in a popup and clear over glass" {
-    handle("describePickerSurface", args: ["", false])
-    expect(pickerSurface == ["width": 350, "popoverBackground": ""])
-    handle("describePickerSurface", args: ["menu", true])
-    expect(pickerSurface == ["width": 320, "popoverBackground": "clear"])
+test "status, recent and gift sections carry their own facts" {
+    expect(statusSections([["id": "0_0"]], true, 1100, 1000)[0] == ["id": "status_banner", "kind": "statusBanner", "expirationDate": 1100, "timestamp": 1000])
+    expect(statusSections([["id": "0_0"]], true, 1100, 1000)[1].isStatusCap)
+    expect(count(statusSections([["id": "0_0"]], false, nil, 0)) == 1)
+    expect(statusSections([["id": "0_0"]], false, nil, 0)[0].id == "status_recent_block")
+    expect(recentSections([["id": "1_1"]], true)[0].isRecent)
+    expect(recentSections([], true) == [])
+    expect(count(giftSections([["id": "1_1"]])) == 3)
+    expect(giftSections([["id": "1_1"]])[0].id == "collectibles_gap_top")
+    expect(giftSections([["id": "1_1"]])[1].id == "collectibles")
+    expect(giftSections([["id": "1_1"]])[2].id == "collectibles_gap_bottom")
+    expect(giftSections([]) == [])
 }

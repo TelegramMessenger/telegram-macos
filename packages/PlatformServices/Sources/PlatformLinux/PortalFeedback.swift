@@ -102,6 +102,10 @@ public final class LinuxFeedback: PlatformCursor, PlatformHaptics, PlatformSound
         self.maxSoundDataBytes = max(0, maxSoundDataBytes)
     }
 
+    deinit {
+        if hideDepth > 0 { cursorHost.setCursorVisible(true) }
+    }
+
     public var currentCursor: LinuxCursorName? {
         lock.lock()
         defer { lock.unlock() }
@@ -198,8 +202,14 @@ public final class LinuxFeedback: PlatformCursor, PlatformHaptics, PlatformSound
         soundHost.bell()
     }
 
+    private static func isLocalSoundFile(_ url: URL) -> Bool {
+        url.isFileURL && ["", "localhost"].contains(url.host?.lowercased() ?? "")
+            && url.user == nil && url.password == nil && url.port == nil
+            && url.path.hasPrefix("/") && !url.path.contains("\0") && !url.absoluteString.contains("%00")
+    }
+
     public func playSystemSound(contentsOf url: URL) -> Bool {
-        guard url.isFileURL, !url.path.contains("\0"), !url.absoluteString.contains("%00") else { return false }
+        guard Self.isLocalSoundFile(url) else { return false }
         return soundHost.playSystemSound(fileURL: url)
     }
 
@@ -209,7 +219,7 @@ public final class LinuxFeedback: PlatformCursor, PlatformHaptics, PlatformSound
     }
 
     public func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? {
-        guard url.isFileURL, !url.path.contains("\0"), !url.absoluteString.contains("%00") else { return nil }
+        guard Self.isLocalSoundFile(url) else { return nil }
         return soundHost.makeSound(fileURL: url, byReference: byReference).map(LinuxSound.init)
     }
 

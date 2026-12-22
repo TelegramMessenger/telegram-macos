@@ -6,6 +6,7 @@ import XCTest
 final class LinuxAccessibilityTests: XCTestCase {
     private final class Source: LinuxAccessibilitySource {
         var state: LinuxAccessibilityState
+        var beforeObserving: (() -> Void)?
         private var handlers: [() -> Void] = []
         var announcements: [String] = []
         var cancelled = 0
@@ -19,6 +20,7 @@ final class LinuxAccessibilityTests: XCTestCase {
         }
 
         func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            beforeObserving?()
             handlers.append(handler)
             return PlatformBlockObservation { [weak self] in
                 self?.cancelled += 1
@@ -32,6 +34,18 @@ final class LinuxAccessibilityTests: XCTestCase {
         func emitChange() {
             handlers.forEach { $0() }
         }
+    }
+
+    func testReadsChangesMadeWhileInstallingSourceObserver() {
+        let source = Source()
+        source.beforeObserving = { [weak source] in
+            source?.state = LinuxAccessibilityState(reduceMotion: true, screenReaderEnabled: true)
+        }
+        let accessibility = LinuxAccessibility(source: source)
+        XCTAssertTrue(accessibility.reduceMotion)
+        XCTAssertTrue(accessibility.voiceOverEnabled)
+        accessibility.announce("Ready")
+        XCTAssertEqual(source.announcements, ["Ready"])
     }
 
     func testNotifiesDisplayAndAssistiveChannelsIndependently() {
@@ -92,6 +106,31 @@ final class LinuxAccessibilityTests: XCTestCase {
         accessibility.announce("  hi\0there!  ")
         accessibility.announce("12345🦋")
         XCTAssertEqual(source.announcements, ["hither", "12345"])
+    }
+
+    func testCancellingObserverCanReleaseAnotherObservation() {
+        let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
+        let observation = accessibility.observeAssistiveTechnology { [other = accessibility.observeDisplayOptions({})] in
+            other.cancel()
+        }
+        let cancelled = expectation(description: "nested observation cancelled")
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(accessibility) {
+            wait(for: [cancelled], timeout: 2)
+        }
+    }
+
+    func testRemovesNullsBeforeTrimmingAndLimitingAnnouncements() {
+        let source = Source(LinuxAccessibilityState(screenReaderEnabled: true))
+        let accessibility = LinuxAccessibility(source: source, maxAnnouncementUTF16Units: 4)
+        accessibility.announce("\0 \n \0")
+        accessibility.announce("\0   test  \0")
+        accessibility.announce("ok \0")
+        accessibility.announce("abcx\0\u{301}")
+        XCTAssertEqual(source.announcements, ["test", "ok", "abc"])
     }
 
     func testReadingOrderPrependsHeader() {

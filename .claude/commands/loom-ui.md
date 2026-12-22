@@ -1,0 +1,13 @@
+---
+description: Fix or redesign a Loom screen live
+argument-hint: "<screen and change>"
+---
+# Fix or redesign a Loom screen
+
+$ARGUMENTS
+
+1. Read [AGENTS.md](../../AGENTS.md), [design guidelines](../../docs/loom/design/guidelines.md) and [snippets](../../docs/loom/design/snippets.md). Run `tools/loom/loom docs design` and `tools/tgdocs/tgdocs how "fix a UI bug in a Loom screen"`.
+2. Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](../../docs/loom/tools/dev-inspector.md). Run `tools/tgdev/tgdev screens` and `tools/tgdev/tgdev windows`. Find the source with `tools/tgdocs/tgdocs where "<screen id>"`.
+3. Edit the checkout document live. Compose skin contracts and semantic roles. For skin edits select the skin and keep `python3 -B skins/pack.py skins/<skin> --watch` running. For new English keys run `python3 -B tools/l10n gen`.
+4. Inspect `tools/tgdev/tgdev tree --window <id>` and capture `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Check day and night against the design checklist. Skip builds, relaunches, tests and `loom check` for markup alone.
+5. Follow [START_HERE §5](../../docs/START_HERE.md#5-creating-a-new-screen) for missing contracts, Swift changes and pre-commit checks. For Desktop fixes include the [comparison screenshots](../../skins/tdesktop/README.md) in the pull request. Never commit generated skin archives or bytecode.

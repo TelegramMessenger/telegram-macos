@@ -32,6 +32,7 @@ let package = Package(
         .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentTextCore", dependencies: ["DocumentRecords"]),
+        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentMessages",
             "DocumentNative",
@@ -40,10 +41,11 @@ let package = Package(
             .product(name: "ContentDigest", package: "BoundedInflate")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
-        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentTextCore", "DocumentNative", "Svg", "SwiftMath", "OCR", "TGPassportMRZ", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("PDFKit"), .linkedFramework("Vision"), .linkedFramework("CoreVideo"), .linkedFramework("Security"), .linkedFramework("Contacts"), .linkedFramework("Accelerate")]),
+        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "Svg", "SwiftMath", "OCR", "TGPassportMRZ", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("PDFKit"), .linkedFramework("Vision"), .linkedFramework("CoreVideo"), .linkedFramework("Security"), .linkedFramework("Contacts"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
+        .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate")]),
     ],
     cxxLanguageStandard: .cxx20

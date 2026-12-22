@@ -61,7 +61,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     }
 
     deinit {
-        observation?.cancel()
+        remove()
     }
 
     public var isAvailable: Bool {
@@ -156,23 +156,17 @@ public final class LinuxStatusItem: PlatformStatusItem {
 
     private func handle(_ event: StatusNotifierEvent) {
         switch event {
-        case .activated:
+        case .activated, .secondaryActivated:
             lock.lock()
-            let active = !removed
+            let handler = registered == nil ? nil : (event == .activated ? onActivate : onSecondaryActivate)
             lock.unlock()
-            if active { onActivate?() }
-        case .secondaryActivated:
-            lock.lock()
-            let active = !removed
-            lock.unlock()
-            if active { onSecondaryActivate?() }
+            handler?()
         case let .menuItem(id):
             lock.lock()
-            let item = removed ? nil : findItem(id, in: menu)
+            let item = registered == nil ? nil : findItem(id, in: menu)
+            let handler = item?.isEnabled == true && item?.isSeparator == false ? onMenuAction : nil
             lock.unlock()
-            if let item = item, item.isEnabled, !item.isSeparator {
-                onMenuAction?(id)
-            }
+            handler?(id)
         case .watcherAvailable:
             registerCurrent()
         case .watcherLost:
@@ -186,7 +180,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     private func findItem(_ id: String, in items: [PlatformStatusMenuItem]) -> PlatformStatusMenuItem? {
         for item in items {
             if item.id == id { return item }
-            if let nested = findItem(id, in: item.children) { return nested }
+            if item.isEnabled, let nested = findItem(id, in: item.children) { return nested }
         }
         return nil
     }

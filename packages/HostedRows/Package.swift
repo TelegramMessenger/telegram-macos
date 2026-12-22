@@ -11,7 +11,7 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -20,7 +20,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/HostedRows",
             exclude: ["Loom"],
@@ -32,7 +32,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
     ]
 )

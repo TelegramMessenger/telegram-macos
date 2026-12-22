@@ -79,8 +79,8 @@ final class HiddenChatsCoordinator {
         }))
     }
 
-    private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: NSView) {
-        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.window else {
+    private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: PlatformHost) {
+        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.hostWindow as? Window else {
             return
         }
         let hidden = HiddenChatsContext.context(for: account)
@@ -180,10 +180,9 @@ final class HiddenChatsCoordinator {
         var leaveTransition: HiddenSpaceRevealTransition?
         if animated, let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             let context = appContext.context
-            if let searchView = context.bindings.mainViewController?.chatList.pane.searchView.searchView {
-                let origin: NSView = searchView.window === context.window ? searchView : (context.window.contentView ?? searchView)
-                leaveTransition = HiddenSpaceRevealTransition(context: context, window: context.window, origin: origin)
-            }
+            let searchView = context.bindings.mainViewController?.chatList.pane.searchView.searchView
+            let origin: NSView? = searchView?.window === context.window ? searchView : (context.window.contentView ?? searchView)
+            leaveTransition = origin.flatMap { HiddenSpaceRevealTransition(context: context, window: context.window, origin: $0) }
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()

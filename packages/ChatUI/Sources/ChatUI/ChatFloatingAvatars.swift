@@ -1,19 +1,18 @@
 import InputDataUI
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices
+import FoundationUtils
 import Postbox
 import TelegramUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
 
-final class ChatFloatingAvatarNode: LoomHostedLayer {
+final class ChatFloatingAvatarNode: LoomHostedArtwork {
     static var size: NSSize {
         let side = ChatHistoryMetrics.current.avatarSize
         return NSMakeSize(side, side)
     }
 
-    let layer: CALayer = SimpleLayer()
     let source = "floating-avatar:" + UUID().uuidString
     weak var surface: ChatFloatingAvatarSurface?
     weak var item: (any ChatFloatingAvatarRow)?
@@ -25,6 +24,7 @@ final class ChatFloatingAvatarNode: LoomHostedLayer {
     private var shownFilter = theme.contentFilter
 
     init() {
+        super.init(playsMedia: false)
         layer.anchorPoint = .zero
         layer.edgeAntialiasingMask = []
         layer.bounds = ChatFloatingAvatarNode.size.bounds
@@ -34,7 +34,7 @@ final class ChatFloatingAvatarNode: LoomHostedLayer {
         layer.addSublayer(avatar.layer)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         avatar.updateScale(scale)
         if layer.bounds.size != size {
             layer.bounds = size.bounds
@@ -94,7 +94,7 @@ final class ChatFloatingAvatar {
     private let loom: ChatLoomAvatar?
     let node: ChatFloatingAvatarNode?
 
-    var view: NSView? {
+    var view: LoomView? {
         loom?.view
     }
 
@@ -162,7 +162,7 @@ final class ChatFloatingAvatar {
         }
     }
 
-    var storyControl: NSView? {
+    var storyControl: PlatformHost? {
         loom?.storyControl
     }
 }

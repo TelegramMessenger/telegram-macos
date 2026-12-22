@@ -5,6 +5,9 @@ The reference behind [cheatsheet.md](cheatsheet.md) and [START_HERE §5](../../S
 ## 0. Before you start (2 min)
 
 ```
+cd ../loom-ui-refactoring && tools/sync.sh && tools/next.py --role=screens   # pick the first free task
+tools/claim.sh S-123 <your-agent-name>     # "taken" on a released claim: edit claims/S-123.md yourself (owner "… (taken over from …)", status in-progress, a dated note), commit --only, push
+cd ../telegrammacos
 tools/loom/loom docs reference | less    # every view, property, function, component, colour, font and image
 tools/loom/loom docs libraries | less    # every library function with access and kind
 ```
@@ -144,6 +147,7 @@ Shape source records so `ui.menu` can use them directly (`title`, `id`). A row's
 
 ```
 tools/loom/compile-screens.sh                                        # compiles every Loom folder into $TMPDIR/loom-screens to check them
+../loom-ui-refactoring/tools/testcache.sh "$PWD" --compile-screens   # cached screen compile check
 swift run --package-path packages/LoomTelegramCLI loomc-telegram <file>.loom --prelude-telegram   # check just yours, in 2 s
 ```
 
@@ -188,7 +192,7 @@ Prove the logic without the app. Copy `FrozenAccountFlowTests.swift` or `NumberS
 - stub every capability with `implementAction` / `implementSource` that records calls;
 - tap rows by `style.id`, run `handle("primary")`, assert the call list and the final state.
 
-Run `tools/tgtest <Name>FlowTests`.
+`../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter <Name>FlowTests` runs in seconds (never bare `swift test --package-path packages/Loom`).
 
 ## 5. Parity and leaks (15 min, mostly build time)
 
@@ -198,6 +202,8 @@ The in-app parity lab needs a legacy side, so it applies only where legacy code 
 - **Sources in the lab:** the lab has no account, but sources that need none (stores, services) still run and overwrite the `state:` you pass. Stub them per screen: `let stubs = LoomTelegramLibraries.registry(); stubs.implementSource("x.y") { _, _, u in u(value); return {} }; screen.libraries = stubs` before the view loads.
 - **Exact pixels for small rounded shapes:** a `Rect().cornerRadius(2)` is rounded by Core Animation and differs from a legacy CG-drawn bar by up to 31/255 at each corner. Register the legacy image instead (`named["icon.x"]` in `telegramLoomContext`) and use `Image("icon.x")`.
 - **Check the result numerically:** `diff.txt` lists regions; for "where and how much", decode both PNGs and print a delta map of a small window (a 30-line Python PNG reader is enough; the system Python has no PIL).
+- **Commit it at once.** Commit the scene in its own small commit and push it straight away (`git commit --only … -- packages/AppLabs/Sources/AppLabs/LoomParityLab.swift`, then `../loom-ui-refactoring/tools/push-worktree.sh <sha>`). Uncommitted lab hunks block everyone's `../loom-ui-refactoring/tools/sync.sh`.
+- **Build** under `../loom-ui-refactoring/tools/buildlock.sh` with `MACOSX_DEPLOYMENT_TARGET=12.0 -skipPackagePluginValidation`, then run:
   ```
   TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> TG_LOOM_LAB_SCENE=<scene> <DerivedData>/Build/Products/Debug/Telegram.app/Contents/MacOS/Telegram
   TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> TG_LOOM_LAB_SCENE=leaks …      # must print "no leaks"
@@ -209,6 +215,7 @@ The in-app parity lab needs a legacy side, so it applies only where legacy code 
 
 The performance gate needs Release numbers against legacy, and the app is never built in Release. `tools/screen-lab` is a package lab built with `swift build -c release`, like component-lab. It links InputDataUI, SharedCore, feature packages and Loom, so it hosts both the legacy and Loom controllers without building the app.
 - **Which lab.** screen-lab is the full lab (~185 modules: TelegramCore, Postbox, TGUIKit, ChatUI, ChatListUI, StarsUI…; about 22 min cold at 4 jobs). Use it for the legacy-vs-Loom gate and for scenes that need a real host. Engine work (layout, lists, scrolling, live resize, text) is measured in `tools/loom-bench`, which links only packages/Loom (first build ~2 min, then seconds): `tools/loom-bench/build.sh && tools/loom-bench/.build/out/Products/Release/loom-bench <scene> --runs 5`, `--scroll`, `--resize`, `--listbench`. Its scenes run unchanged inside screen-lab (`screen-lab --engine <args>`) and give the same instruction counts, so a loom-bench number stands for the engine part of the screen-lab one.
+- **Work in a warm slot.** `tools/wt-warm.sh ../tm-<you>` leases one of the machine's persistent worktrees, whose screen-lab, loom-bench and component-lab `.build` dirs `tools/cache-refresh.sh` keeps built at a recent origin/loom; your first build compiles only what changed. Copying a `.build` into a fresh worktree doesn't work (absolute paths: it rebuilds everything). Release the slot with `tools/wt-warm.sh --release ../tm-<you>` after landing.
 - **Never rebuild the base.** `tools/wt-warm.sh --bin screen-lab` prints the stored base binary for your merge-base; run it with `SCREENLAB_REPO=<its bin/<sha>/src>` so it reads the base sources. Alternate base and new runs as in START_HERE section 8.
 - **Scene:** add `tools/screen-lab/Sources/ScreenLab/Scenes/<Screen>.swift` and list it in `Scenes.all` (`Scene.swift`). Follow an existing scene such as `ChannelEventLog.swift` or `SavedRows.swift`:
   - `legacy(variant)`: return a `ScreenSide` hosting the legacy controller/view and its update closure.
@@ -299,6 +306,24 @@ Button behaviour: `hoverColor`, `pressColor`, `hoverImage`/`pressImage` on the b
 
 ## 6. Finish (2 min)
 
+After `push-patch.sh` your changes are on origin but still uncommitted in the shared checkout; `done.sh` would cherry-pick them again and fail. Record the claim by hand then: status `done`, `commits:`, `parity:`, `finished:`, commit `--only` the claim and push.
+
+```
+python3 ../loom-ui-refactoring/tools/lint-hosts.py <your host .swift>   # must print "hosts ok"; done.sh runs it too and refuses otherwise
+git commit --only -m "<Screen> is a Loom screen: …" -- <your paths>
+cd ../loom-ui-refactoring && tools/done.sh S-123 "<sha>[,<sha>]" "parity 0 px day; leaks none"
+```
+
+## Traps that cost agents hours
+
+- **Shared checkout:** other sessions have uncommitted files there. Never use `--autostash`, `reset --hard` or plain `git commit`. Move the branch only through `../loom-ui-refactoring/tools/sync.sh`.
+- **Files that also hold someone else's edits** (`LoomParityLab.swift`, `LoomView.swift`, `Renderer.swift`, …): `git commit --only` would commit their hunks too.
+  1. Make a patch: `git diff -- <files> > mine.patch`.
+  2. Delete the hunks that aren't yours.
+  3. Push it with `../loom-ui-refactoring/tools/push-patch.sh mine.patch "<message>"`. It commits on origin/loom in a temp worktree and changes nothing in the shared checkout.
+- **`LoomParityLab.swift`** is the busiest file. Keep your scene in one block and commit it early.
+- **Builds:** Debug only, always under `../loom-ui-refactoring/tools/buildlock.sh`. Never run your build on the user's profile while their Debug Telegram is running.
+- **Compiling:** in app code, only through `LoomCompilation`. LoomUI never imports LoomCompiler.
 - **Binary format:** `.loomb` files are build products generated by `LoomScreensPlugin` (never committed); after a format change, run `tools/loom/compile-screens.sh` (or `testcache.sh --compile-screens`) and `BundledDepthTests`/`BundledScreensTests` to check that every screen compiles and decodes.
 - **Never re-create or delete files to "fix" the shared tree** after a sync: tell the main session. Restoring only some files leaves it half-synced and breaks everyone's build.
 - **Card ends:** a card that ends in a `.general` row is 1 pt taller than its rows (`Card()` trailing 1); one that ends in a `.custom` row (preview, meter, picker) is not: use `Card(trailing: 0)` there.

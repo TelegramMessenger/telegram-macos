@@ -1,5 +1,5 @@
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
 import Postbox
@@ -29,8 +29,8 @@ func bundledStatusDocument(_ name: String) -> Document? {
     return try? Document(data: data, limits: .bundled)
 }
 
-func loomHexColor(_ color: NSColor) -> String {
-    guard let rgb = color.usingColorSpace(.sRGB) else { return "#000000FF" }
+func loomHexColor(_ color: PlatformColor) -> String {
+    let rgb = color.sRGB
     func byte(_ value: CGFloat) -> Int { Int((max(0, min(1, value)) * 255).rounded()) }
     return String(format: "#%02X%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent), byte(rgb.alphaComponent))
 }
@@ -60,10 +60,10 @@ public final class StarsEffectLayer {
     public convenience init(color: CGColor, size: CGSize, frame: CGRect) {
         self.init()
         layer.frame = frame
-        update(color: NSColor(cgColor: color) ?? .white, size: size)
+        update(color: PlatformColor(color), size: size)
     }
 
-    public func update(color: NSColor, size: CGSize) {
+    public func update(color: PlatformColor, size: CGSize) {
         guard let host else { return }
         host.theme = InlineStickerLayerHooks.shared.loomTheme()
         host.size = size
@@ -106,9 +106,7 @@ public final class PremiumStatusLayer: NSObject {
     var presentation: PremiumStatusPresentation?
     var onUpdate: (() -> Void)?
 
-    public weak var visibilityView: NSView? {
-        didSet { sticker?.superview = visibilityView }
-    }
+    public weak var visibilityView: PlatformHost? { didSet { sticker?.superview = visibilityView } }
 
     public override init() {
         host = Self.document.map { LoomLayerHost(document: $0, theme: InlineStickerLayerHooks.shared.loomTheme(), trust: .app, startsSources: false, rendersInitially: false) }
@@ -129,14 +127,14 @@ public final class PremiumStatusLayer: NSObject {
 
     public var size: CGSize { layer.bounds.size }
 
-    public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: NSColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
+    public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
         lite = isLite
         presentation = PremiumStatusPresentation.forPeer(peer, left: left)
         if let host {
             source = (account, inlinePacksContext)
             var giftColor = ""
             if let status = peer.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, _, _, _) = status.content {
-                giftColor = loomHexColor(theme.contentFilter.apply(NSColor(UInt32(innerColor))))
+                giftColor = loomHexColor(theme.contentFilter.apply(PlatformColor(UInt32(innerColor))))
             }
             let sourceKey = "\(ObjectIdentifier(account).hashValue):\(inlinePacksContext.map { ObjectIdentifier($0).hashValue } ?? 0)"
             let next: Value = .record(LoomRecord([
@@ -174,7 +172,7 @@ public final class PremiumStatusLayer: NSObject {
         guard parts.count == 5, parts[0] == "statusEmoji", let fileId = Int64(parts[1]), let width = Double(parts[3]), let height = Double(parts[4]),
               let source, let host else { return nil }
         let loops = parts[2] == "1"
-        let tint = NSColor(cgColor: host.theme.color(element.style.tint, default: "accent")) ?? theme.colors.accent
+        let tint = PlatformColor(host.theme.color(element.style.tint, default: "accent"))
         let previous = sticker?.fileId == fileId ? sticker : nil
         let current = InlineStickerItemLayer(account: source.account, inlinePacksContext: source.inlinePacksContext,
                                              emoji: .init(fileId: fileId, file: previous?.file, emoji: ""), size: NSSize(width: width, height: height),
@@ -233,7 +231,7 @@ public final class PremiumStatusLayer: NSObject {
         updatePlayback()
     }
 
-    public static func layer(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: NSColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
+    public static func layer(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: PlatformColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
         guard PremiumStatusControl.hasControl(peer, left: left) else {
             return nil
         }

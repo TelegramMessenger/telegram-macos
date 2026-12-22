@@ -1,7 +1,7 @@
 import Cocoa
 import LoomUI
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit
 
 public extension LoomScreenHost {
@@ -145,10 +145,10 @@ public final class LoomPopoverHandle: NSObject {
         let (radius, clips, background) = (layer?.cornerRadius ?? 0, layer?.masksToBounds ?? false, layer?.backgroundColor)
         layer?.cornerRadius = corner; layer?.masksToBounds = true
         let tinted = background == nil || background?.alpha == 0
-        if tinted { layer?.backgroundColor = controller.popoverBackgroundColor.cgColor }
+        if tinted { layer?.backgroundColor = controller.popoverBackgroundColor }
         themeBinding = LoomChromeTheme { [weak controller, weak layer] theme in
             controller?.updateLocalizationAndTheme(theme: theme)
-            if tinted { layer?.backgroundColor = controller?.popoverBackgroundColor.cgColor }
+            if tinted { layer?.backgroundColor = controller?.popoverBackgroundColor }
         }
         let shadow = LoomMenuShadowLayer(radius: 4, opacity: 0.3)
         self.shadow = shadow
@@ -201,11 +201,11 @@ public final class LoomPopoverHandle: NSObject {
 
     private func installHandlers(_ window: Window, isStatic: Bool) {
         window.set(escape: { [weak self] _ in if self?.controller?.escapeKeyAction() == .rejected { self?.close() }; return .invoked }, with: self, priority: .modal)
-        window.set(responder: { [weak self] in self?.controller?.firstResponder() }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
-        for event in [NSEvent.EventType.leftMouseDown, .leftMouseUp, .scrollWheel] {
+        window.set(responder: { [weak self] in self?.controller?.firstResponder() as? NSResponder }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
+        for event in [PlatformEventKind.mouseDown, .mouseUp, .scroll] {
             window.set(mouseHandler: { [weak self] _ in
                 guard let self else { return .invokeNext }
-                if !self.containsPointer() { self.close() } else if event == .leftMouseDown { return .rejected }
+                if !self.containsPointer() { self.close() } else if event == .mouseDown { return .rejected }
                 return .invokeNext
             }, with: self, for: event, priority: .high)
         }

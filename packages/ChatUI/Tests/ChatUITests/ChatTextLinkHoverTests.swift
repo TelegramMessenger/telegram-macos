@@ -18,7 +18,7 @@ final class ChatTextLinkHoverTests: XCTestCase {
     }
 
     private func makeLabel() -> TelegramTextLayout {
-        let string = NSMutableAttributedString(string: "First link Next link", attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
+        let string = NSMutableAttributedString(string: "First link Next link", attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
         string.addAttribute(.link, value: "first", range: NSRange(location: 0, length: 10))
         string.addAttribute(.link, value: "next", range: NSRange(location: 11, length: 9))
         let interactions = TextViewInteractions()
@@ -35,13 +35,13 @@ final class ChatTextLinkHoverTests: XCTestCase {
         wait(for: [passed], timeout: seconds + 3)
     }
 
-    private func move(_ hover: ChatTextLinkHover, over part: String, in label: TelegramTextLayout, view: NSView, isCurrent: @escaping () -> Bool = { true }) {
+    private func move(_ hover: ChatTextLinkHover, over part: String, in label: TelegramTextLayout, view: LoomView, isCurrent: @escaping () -> Bool = { true }) {
         let range = part == "first" ? NSRange(location: 0, length: 10) : NSRange(location: 11, length: 9)
         hover.begin(link: part, range: range, in: label, over: view, isCurrent: isCurrent)
     }
 
     func testThePreviewStartsOnceAndEndsWhenThePointerLeavesTheLink() {
-        let hover = ChatTextLinkHover(), label = makeLabel(), view = View(frame: .zero)
+        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(nodes: [.init(kind: .spacer)]), frame: .zero)
         move(hover, over: "first", in: label, view: view)
         wait(1.2)
         XCTAssertEqual(started, ["first"])
@@ -61,7 +61,7 @@ final class ChatTextLinkHoverTests: XCTestCase {
     }
 
     func testALeftOrReplacedLinkNeverOpensItsPreview() {
-        let hover = ChatTextLinkHover(), label = makeLabel(), view = View(frame: .zero)
+        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(nodes: [.init(kind: .spacer)]), frame: .zero)
         move(hover, over: "first", in: label, view: view)
         hover.cancel()
         var isShown = true

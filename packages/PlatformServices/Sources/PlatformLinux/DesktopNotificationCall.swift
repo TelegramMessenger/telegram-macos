@@ -35,28 +35,32 @@ public struct DesktopNotificationCall: Equatable {
     public let hints: [String: Hint]
 
     public init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, capabilities: DesktopNotificationCapabilities) {
+        func busText(_ value: String) -> String {
+            value.replacingOccurrences(of: "\0", with: "\u{FFFD}")
+        }
         var actions: [String] = []
         var hints: [String: Hint] = ["category": .string("im.received")]
         if capabilities.actions {
             actions += [DesktopNotificationAction.open.rawValue, ""]
             if let title = request.dismissButtonTitle {
-                actions += [DesktopNotificationAction.dismiss.rawValue, title]
+                actions += [DesktopNotificationAction.dismiss.rawValue, busText(title)]
             }
             if let reply = reply, capabilities.inlineReply {
-                actions += [DesktopNotificationAction.reply.rawValue, reply.title]
-                hints["x-kde-reply-placeholder-text"] = .string(reply.placeholder)
-                hints["x-kde-reply-submit-button-text"] = .string(reply.buttonTitle)
+                actions += [DesktopNotificationAction.reply.rawValue, busText(reply.title)]
+                hints["x-kde-reply-placeholder-text"] = .string(busText(reply.placeholder))
+                hints["x-kde-reply-submit-button-text"] = .string(busText(reply.buttonTitle))
             }
         }
         if capabilities.sound {
             if let sound = request.soundName {
-                hints[sound.hasPrefix("/") ? "sound-file" : "sound-name"] = .string(sound.hasPrefix("/") ? sound : "message-new-instant")
+                let isFile = sound.hasPrefix("/") && !sound.contains("\0")
+                hints[isFile ? "sound-file" : "sound-name"] = .string(isFile ? sound : "message-new-instant")
             } else {
                 hints["suppress-sound"] = .flag(true)
             }
         }
-        let text = [request.subtitle ?? "", request.body].filter { !$0.isEmpty }.joined(separator: "\n")
-        summary = request.title
+        let text = busText([request.subtitle ?? "", request.body].filter { !$0.isEmpty }.joined(separator: "\n"))
+        summary = busText(request.title)
         body = !capabilities.body ? "" : (capabilities.bodyMarkup ? Self.escaped(text) : text)
         self.actions = actions
         self.hints = hints

@@ -1,4 +1,4 @@
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors; import PlatformServices
 import AVKit
 import SwiftSignalKit
 import MediaPlayerCore
@@ -77,7 +77,7 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
         control.view.frame = NSMakeRect(0, 0, newRect.width, newRect.height)
         contentView?.addSubview(control.view)
 
-        let cursorEvents: [NSEvent.EventType] = [.mouseMoved, .mouseEntered]
+        let cursorEvents: [PlatformEventKind] = [.mouseMoved, .mouseEntered]
         for event in cursorEvents {
             __window.set(mouseHandler: { _ in
                 Platform.current.cursor.set(.arrow)
@@ -97,19 +97,19 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
                 }
             }
             return .invoked
-        }, with: self, for: .leftMouseDown, priority: .low)
+        }, with: self, for: .mouseDown, priority: .low)
 
         __window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             self?.findAndMoveToCorner()
             return .rejected
-        }, with: self, for: .leftMouseUp, priority: .low)
+        }, with: self, for: .mouseUp, priority: .low)
 
         self.level = .modalPanel
         self.isMovableByWindowBackground = true
 
         let trackedEvents: NSEvent.EventTypeMask = [.mouseMoved, .mouseEntered, .mouseExited, .leftMouseDown, .leftMouseUp]
-        let forwardEvent: (NSEvent) -> Void = { [weak self] event in
-            self?.__window.sendEvent(event)
+        let forwardEvent: (PlatformInputEvent) -> Void = { [weak self] event in
+            (event as? NSEvent).map { self?.__window.sendEvent($0) }
         }
         eventLocalMonitor = Platform.current.input.monitorLocal(matching: trackedEvents, handler: { event in
             forwardEvent(event)

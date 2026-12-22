@@ -2,18 +2,18 @@ import Cocoa
 import CoreText
 import FoundationUtils
 import InputDataUI
-import LoomAppKit; import Colors; import ColorEquality; import InAppSettings
+import PlatformServices; import Colors; import InAppSettings
 import TGModernGrowingTextView
 import TelegramTheme
 import LoomCore
 import LoomUI
 
 private final class LoomSecureFieldCell: NSSecureTextFieldCell {
-    var caretColor: NSColor = .textColor
+    var caretColor: PlatformColor = .text
 
     override func setUpFieldEditorAttributes(_ text: NSText) -> NSText {
         let editor = super.setUpFieldEditorAttributes(text)
-        (editor as? NSTextView)?.insertionPointColor = caretColor
+        (editor as? NSTextView)?.insertionPointColor = caretColor.nsColor
         return editor
     }
 }
@@ -121,7 +121,7 @@ private enum LoomInputSuffix {
     private static let previewRuntime = LoomRuntime(document: document, trust: .app)
 
     static func label(_ text: String) -> LoomCoreTextBackend.Label {
-        LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.grayText)
+        LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.grayText.cgColor)
     }
 
     static func shape(_ text: String) -> LoomHostTextLayout? {
@@ -221,8 +221,8 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     static let linkColorToken = "fieldLink"
 
     private var paletteKey: (ink: CGColor, text: CGColor?, card: CGColor?)?
-    private var fieldCaretColor: NSColor?
-    private var fieldLinkColor: NSColor?
+    private var fieldCaretColor: PlatformColor?
+    private var fieldLinkColor: PlatformColor?
     private var fieldStyle = LoomInputFieldStyle()
     private var applying = false
     private var isSecret = false
@@ -238,8 +238,10 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         secure ? secureField : textView?.inputView
     }
 
-    public convenience init(_ _: Element, changed: @escaping (Value) -> Void) {
-        self.init(usesHostedSuffix: false, changed: changed)
+    private static func hostsSuffix(_ element: Element) -> Bool { element.style.id == "bot_username" }
+
+    public convenience init(_ element: Element, changed: @escaping (Value) -> Void) {
+        self.init(usesHostedSuffix: Self.hostsSuffix(element), changed: changed)
     }
 
     private init(usesHostedSuffix: Bool, changed: @escaping (Value) -> Void) {
@@ -259,57 +261,33 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         }
     }
 
-    public static func hostingSuffixText(in base: LoomUIEnvironment, fieldID: String) -> LoomUIEnvironment {
-        base.derived {
-            var context = base.refreshTheme()
-            let make = context.makeNativeControl
-            let preview = context.previewNativeControl
-            let theme = context.theme
-            func matches(_ element: Element) -> Bool {
-                if case .record = element.style.rich { return false }
-                return element.kind == .textField && element.style.id == fieldID
-            }
-            context.makeNativeControl = { element, changed in
-                if matches(element) { return LoomInputControl(usesHostedSuffix: true, changed: changed) }
-                return make?(element, changed)
-            }
-            context.previewNativeControl = { element, size, scale in
-                if matches(element) {
-                    return self.preview(element, size: size, scale: scale, theme: theme, usesHostedSuffix: true)
-                }
-                return preview?(element, size, scale)
-            }
-            return context
-        }
-    }
-
     public static func measure(_ element: Element, maxWidth: CGFloat) -> CGSize? {
         guard maxWidth.isFinite else { return nil }
         let width = maxWidth + 2
         let font = fieldStyle(element.style, theme: nil).font
         if element.style.secure {
-            let bullet = LoomTypesetter.Text("•", font: NSFont.normal((font?.pointSize ?? 15.0) + 3.22))
+            let bullet = LoomTypesetter.Text("•", font: LoomFont.normal((font?.pointSize ?? 15.0) + 3.22))
             let height = LoomInputFieldPolicy.measuredHeight(bullet.containerSize(width: width).height, secure: true)
             return CGSize(width: maxWidth, height: height)
         }
-        let textFont = font ?? NSFont.normal(.text)
+        let textFont = font ?? LoomFont.normal(.text)
         let measured = textHeight(element.style.prefix + element.style.text, width: width, font: textFont)
         let height = LoomInputFieldPolicy.measuredHeight(measured, secure: false, lineCap: lineCap(element.style, font: textFont))
         return CGSize(width: maxWidth, height: height)
     }
 
-    static func lineCap(_ style: ElementStyle, font: NSFont) -> CGFloat? {
+    static func lineCap(_ style: ElementStyle, font: LoomFont) -> CGFloat? {
         guard style.lineLimit >= 2, !style.secure else { return nil }
         return max(16, ceil(metrics(font).line * CGFloat(style.lineLimit)))
     }
 
     private final class LineMetrics {
-        let font: NSFont
+        let font: LoomFont
         let empty: CGFloat
         let line: CGFloat
         let advances: [CGFloat]
 
-        init(font: NSFont) {
+        init(font: LoomFont) {
             self.font = font
             empty = LoomTypesetter.Text("", font: font).containerSize(width: 10000).height
             line = LoomTypesetter.Text("A", font: font).containerSize(width: 10000).height
@@ -342,7 +320,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     private static let kerningSlack: CGFloat = 2
     private static let kerningSlackPerCharacter: CGFloat = 0.5
 
-    private static func metrics(_ font: NSFont) -> LineMetrics {
+    private static func metrics(_ font: LoomFont) -> LineMetrics {
         if Thread.isMainThread, let metrics = lineMetrics, metrics.font == font { return metrics }
         let metrics = LineMetrics(font: font)
         if Thread.isMainThread { lineMetrics = metrics }
@@ -352,7 +330,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     private struct MeasuredText {
         let text: String
         let width: CGFloat
-        let font: NSFont
+        let font: LoomFont
         let height: CGFloat
         let lastLine: String?
     }
@@ -360,7 +338,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     private static var measuredTexts: [MeasuredText] = []
     private static let measuredTextsLimit = 16
 
-    static func textHeight(_ text: String, width: CGFloat, font: NSFont) -> CGFloat {
+    static func textHeight(_ text: String, width: CGFloat, font: LoomFont) -> CGFloat {
         let metrics = metrics(font)
         if text.isEmpty { return metrics.empty }
         if metrics.fitsOneLine(text, width: width) { return metrics.line }
@@ -386,7 +364,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         return measured.height
     }
 
-    private static func appendedHeight(_ text: String, width: CGFloat, font: NSFont, metrics: LineMetrics) -> CGFloat? {
+    private static func appendedHeight(_ text: String, width: CGFloat, font: LoomFont, metrics: LineMetrics) -> CGFloat? {
         let utf8 = text.utf8
         guard let base = measuredTexts.first(where: { $0.lastLine != nil && $0.width == width && $0.font == font && $0.text.utf8.count < utf8.count && utf8.starts(with: $0.text.utf8) }), let lastLine = base.lastLine else { return nil }
         let line = lastLine + String(decoding: utf8.dropFirst(base.text.utf8.count), as: UTF8.self)
@@ -410,7 +388,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         return (layout.size.height, lastLine)
     }
 
-    private static func fontWeight(_ name: String?) -> NSFont.Weight {
+    private static func fontWeight(_ name: String?) -> LoomFontWeight {
         switch name {
         case "light": return .light
         case "medium": return .medium
@@ -423,7 +401,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     static func fieldStyle(_ style: ElementStyle, theme loomTheme: LoomTheme?) -> LoomInputFieldStyle {
         var result = LoomInputFieldStyle()
         if style.fontSet, let size = style.font.size {
-            result.font = NSFont.systemFont(ofSize: size, weight: fontWeight(style.font.weight))
+            result.font = LoomFont.systemFont(ofSize: size, weight: fontWeight(style.font.weight))
         }
         switch style.textAlign {
         case .center: result.alignment = .center
@@ -431,7 +409,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         default: result.alignment = .natural
         }
         if let background = style.background, let loomTheme {
-            result.background = NSColor(cgColor: loomTheme.color(background, default: "card"))
+            result.background = PlatformColor(loomTheme.color(background, default: "card"))
         }
         return result
     }
@@ -470,16 +448,11 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
 
     static func hasColorGlyphs(_ string: String) -> Bool {
         guard string.unicodeScalars.contains(where: { $0.value > 0xFF && $0.properties.isEmoji }) else { return false }
-        let line = LoomCoreTextBackend.line(string, font: .normal(.text))
-        guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { return false }
-        return runs.contains { run in
-            guard let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] else { return false }
-            return CTFontGetSymbolicTraits(font as! CTFont).contains(.traitColorGlyphs)
-        }
+        return LoomCoreTextBackend.line(string, font: .normal(.text)).runs.contains { ($0.attributes[.font] as? NSFont).map { ($0 as LoomFont).hasColorGlyphs } == true }
     }
 
     public static func preview(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) -> LoomNativePreview? {
-        preview(element, size: size, scale: scale, theme: loomTheme, usesHostedSuffix: false)
+        preview(element, size: size, scale: scale, theme: loomTheme, usesHostedSuffix: hostsSuffix(element))
     }
 
     private static func preview(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme, usesHostedSuffix: Bool) -> LoomNativePreview? {
@@ -496,8 +469,8 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
         defer { NSGraphicsContext.current = previous }
         let colors = theme.colors
-        let ink = NSColor(cgColor: loomTheme.color(element.effectiveForeground, default: "text")) ?? colors.text
-        let placeholderColor = loomTheme.colors[placeholderColorToken].flatMap { NSColor(cgColor: $0) } ?? colors.grayText
+        let ink = PlatformColor(loomTheme.color(element.effectiveForeground, default: "text"))
+        let placeholderColor = loomTheme.colors[placeholderColorToken].map { PlatformColor($0) } ?? colors.grayText
         let bounds = CGRect(origin: .zero, size: frame.size)
         let custom = fieldStyle(style, theme: loomTheme)
         if style.secure {
@@ -506,9 +479,9 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
             field.font = custom.font ?? .normal(13)
             field.alignment = custom.alignment
             field.drawsBackground = custom.drawsBackground
-            field.backgroundColor = custom.background ?? colors.background
-            field.textColor = ink
-            LoomCoreTextBackend.Label(style.placeholder, font: custom.font ?? NSFont.light(.text), color: placeholderColor, alignment: custom.alignment).applyPlaceholder(to: field)
+            field.backgroundColor = (custom.background ?? colors.background).nsColor
+            field.textColor = ink.nsColor
+            LoomCoreTextBackend.Label(style.placeholder, font: custom.font ?? LoomFont.light(.text), color: placeholderColor.cgColor, alignment: custom.alignment).applyPlaceholder(to: field)
             field.stringValue = style.text
             field.cell?.draw(withFrame: bounds, in: field)
             field.stringValue = ""
@@ -516,7 +489,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldSmoothFonts(false)
             ctx.setAllowsFontSmoothing(false)
-            let label = LoomCoreTextBackend.Label(shown, font: custom.font ?? NSFont.normal(.text), color: ink, alignment: custom.alignment)
+            let label = LoomCoreTextBackend.Label(shown, font: custom.font ?? LoomFont.normal(.text), color: ink.cgColor, alignment: custom.alignment)
             let paragraph = LoomTextKitParagraph(label, width: bounds.width, padding: 5)
             let origin = LoomInputFieldPolicy.textOrigin(height: bounds.height, inkHeight: paragraph.size.height)
             paragraph.draw(in: ctx, at: origin)
@@ -531,7 +504,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
             ctx.setShouldSmoothFonts(false)
             ctx.setAllowsFontSmoothing(false)
             let field = placeholderField
-            let string = LoomCoreTextBackend.Label(style.placeholder, font: custom.font ?? NSFont.normal(.text), color: placeholderColor)
+            let string = LoomCoreTextBackend.Label(style.placeholder, font: custom.font ?? LoomFont.normal(.text), color: placeholderColor.cgColor)
             string.apply(to: field)
             let rect = LoomInputFieldPolicy.placeholder(width: bounds.width, text: string.size,
                                                          height: bounds.height, alignment: custom.alignment)
@@ -558,14 +531,14 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         container.setAccessibilitySubrole(secret ? .secureTextField : nil)
         if !secret { value = style.text }
         let ink = loomTheme.color(element.effectiveForeground, default: "text")
-        let inkColor = NSColor(cgColor: ink) ?? theme.colors.text
+        let inkColor = PlatformColor(ink)
         let key = (ink: ink, text: loomTheme.colorOrNil(.token("text")), card: loomTheme.colorOrNil(.token("card")))
-        let caret = (style.caretColor.flatMap { loomTheme.colorOrNil($0) } ?? loomTheme.colors[Self.caretColorToken]).flatMap { NSColor(cgColor: $0) }
-        let link = loomTheme.colors[Self.linkColorToken].flatMap { NSColor(cgColor: $0) }
+        let caret = (style.caretColor.flatMap { loomTheme.colorOrNil($0) } ?? loomTheme.colors[Self.caretColorToken]).map { PlatformColor($0) }
+        let link = loomTheme.colors[Self.linkColorToken].map { PlatformColor($0) }
         let editingColorsChanged = fieldCaretColor != caret || fieldLinkColor != link
         fieldCaretColor = caret
         fieldLinkColor = link
-        let cap = LoomInputControl.lineCap(style, font: LoomInputControl.fieldStyle(style, theme: nil).font ?? NSFont.normal(.text))
+        let cap = LoomInputControl.lineCap(style, font: LoomInputControl.fieldStyle(style, theme: nil).font ?? LoomFont.normal(.text))
         let editorChanged = style.secure != secure || (textView == nil && secureField == nil) || (cap == nil) != (lineCap == nil)
         let previousFocus = editorChanged ? focusedSelection() : nil
         defer {
@@ -680,11 +653,11 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         editor.setSelectedRange(NSRange(location: start, length: min(selection.length, length - start)))
     }
 
-    private var placeholderColor: NSColor {
-        fieldPlaceholderColor.flatMap { NSColor(cgColor: $0) } ?? theme.colors.grayText
+    private var placeholderColor: PlatformColor {
+        fieldPlaceholderColor.map { PlatformColor($0) } ?? theme.colors.grayText
     }
 
-    private func install(textColor: NSColor) {
+    private func install(textColor: PlatformColor) {
         if secure {
             textView?.removeFromSuperview()
             textView = nil
@@ -717,47 +690,47 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         }
     }
 
-    private func applyTextColor(_ textColor: NSColor) {
+    private func applyTextColor(_ textColor: PlatformColor) {
         let wasApplying = applying
         applying = true
         defer { applying = wasApplying }
         if let textView = textView {
-            textView.textColor = textColor
-            textView.cursorColor = fieldCaretColor ?? theme.colors.indicatorColor
+            textView.textColor = textColor.nsColor
+            textView.cursorColor = (fieldCaretColor ?? theme.colors.indicatorColor).nsColor
         }
         if let field = secureField {
-            field.textColor = textColor
+            field.textColor = textColor.nsColor
         }
     }
 
-    private func applyColors(textColor: NSColor) {
+    private func applyColors(textColor: PlatformColor) {
         let colors = theme.colors
         let wasApplying = applying
         applying = true
         defer { applying = wasApplying }
         if let textView = textView {
             textView.textFont = fieldStyle.font ?? .normal(.text)
-            textView.textColor = textColor
-            textView.cursorColor = fieldCaretColor ?? colors.indicatorColor
-            textView.linkColor = fieldLinkColor ?? colors.accent
-            textView.setBackgroundColor(fieldStyle.background ?? colors.background)
+            textView.textColor = textColor.nsColor
+            textView.cursorColor = (fieldCaretColor ?? colors.indicatorColor).nsColor
+            textView.linkColor = (fieldLinkColor ?? colors.accent).nsColor
+            textView.setBackgroundColor((fieldStyle.background ?? colors.background).nsColor)
             textView.inputView.alignment = fieldStyle.alignment
         }
         if let field = secureField {
             field.font = fieldStyle.font ?? .normal(13)
             field.alignment = fieldStyle.alignment
             field.drawsBackground = fieldStyle.drawsBackground
-            field.backgroundColor = fieldStyle.background ?? colors.background
-            field.textColor = textColor
+            field.backgroundColor = (fieldStyle.background ?? colors.background).nsColor
+            field.textColor = textColor.nsColor
             let caretColor = fieldCaretColor ?? colors.indicatorColor
             (field.cell as? LoomSecureFieldCell)?.caretColor = caretColor
-            (field.currentEditor() as? NSTextView)?.insertionPointColor = caretColor
+            (field.currentEditor() as? NSTextView)?.insertionPointColor = caretColor.nsColor
         }
     }
 
     private func applyPlaceholder(_ text: String) {
-        let font: NSFont = fieldStyle.font ?? (secure ? .light(.text) : .normal(.text))
-        let label = LoomCoreTextBackend.Label(text, font: font, color: placeholderColor, alignment: fieldStyle.alignment)
+        let font: LoomFont = fieldStyle.font ?? (secure ? .light(.text) : .normal(.text))
+        let label = LoomCoreTextBackend.Label(text, font: font, color: placeholderColor.cgColor, alignment: fieldStyle.alignment)
         if let field = secureField {
             label.applyPlaceholder(to: field)
             field.setAccessibilityLabel(text.isEmpty ? nil : text)
@@ -911,9 +884,9 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
 }
 
 struct LoomInputFieldStyle: Equatable {
-    var font: NSFont?
+    var font: LoomFont?
     var alignment: NSTextAlignment = .natural
-    var background: NSColor?
+    var background: PlatformColor?
 
     var drawsBackground: Bool {
         guard let background else { return true }

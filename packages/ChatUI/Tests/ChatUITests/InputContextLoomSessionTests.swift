@@ -106,7 +106,7 @@ final class InputContextLoomSessionTests: XCTestCase {
     }
 
     func testPlacementScrollAndPaginationAcrossSearchAndInline() {
-        let s1 = InputContextLoomMedia(chatInteraction: nil) { _ in }
+        let s1 = InputContextLoomMedia(chatInteraction: nil)
         let rows = makeRows(count: 6, height: 40, rendering: s1)
         s1.didScroll(y: 20, rect: scrollRect(offset: 20, documentHeight: 240))
         var notifications = 0
@@ -130,7 +130,7 @@ final class InputContextLoomSessionTests: XCTestCase {
         XCTAssertTrue(s1.prepare(makeRows(count: 20, height: 60, rendering: s1), result: nil, loadInlinePage: {}, inlinePage: false))
 
         for kind in ["searchMessages", "inline"] {
-            let session = InputContextLoomMedia(chatInteraction: nil) { _ in }
+            let session = InputContextLoomMedia(chatInteraction: nil)
             var calls: [String] = []
             let load = { calls.append("loadMore") }
             session.onScroll = { calls.append("didScroll") }
@@ -190,7 +190,7 @@ final class InputContextLoomSessionTests: XCTestCase {
         LockdownMode.defaults = defaults
         defer { defaults.removePersistentDomain(forName: suite); LockdownMode.defaults = .standard }
 
-        let session = InputContextLoomMedia(chatInteraction: nil, widgetHeights: cache.widgetHeights) { _ in }
+        let session = InputContextLoomMedia(chatInteraction: nil, widgetHeights: cache.widgetHeights)
         _ = session.prepare(.init(value: .list([]), kind: "inline", entries: ["7": .contextResult(col, w1, 7)], peers: [], widgetIds: ["7"]), result: nil)
         XCTAssertNotNil(session.widget(for: "7", result: w1))
         XCTAssertNil(session.widget(for: "8", result: w1))

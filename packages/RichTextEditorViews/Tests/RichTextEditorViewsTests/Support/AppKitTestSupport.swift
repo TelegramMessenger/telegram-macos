@@ -10,10 +10,10 @@ class AppKitTestCase: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         RichTextFormulaRenderer.render = { latex, fontSize, color in
-            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text) else {
+            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color.cgColor, mode: .text) else {
                 return nil
             }
-            return RichTextFormulaRenderResult(image: rendered.image, size: rendered.size, descent: rendered.descent)
+            return RichTextFormulaRenderResult(image: NSImage(size: rendered.size, flipped: false) { _ in NSGraphicsContext.current.map { rendered.display.draw($0.cgContext) } != nil }, size: rendered.size, descent: rendered.descent)
         }
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }

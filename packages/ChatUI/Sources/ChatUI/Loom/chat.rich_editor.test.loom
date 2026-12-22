@@ -48,7 +48,7 @@ test "premium badges keep the toolbar hit targets" {
 }
 
 test "locked send keeps its action and context menu" {
-    set(status: ["needsPremium": true, "contentHeight": 300], hasSendMenu: true)
+    set(status: ["needsPremium": true, "contentHeight": 300])
     tap("send", x: 8, y: 30)
     expectCall("messages.prepareDraft", args: ["sendReady"])
     menu("send")

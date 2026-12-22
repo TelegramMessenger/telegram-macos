@@ -1,0 +1,8 @@
+component NamePattern(image, color, x, y = 0, count = 8) {
+    let spots = [[176, 13, 38], [349, 36, 58], [132, 64, 46], [241, 64, 54], [68, 121, 44], [178, 122, 47], [315, 122, 47], [51, 45, 58]]
+    for spot in slice(spots, 0, count) key spot[0] {
+        let size = spot[2] / 3
+        Image(image).tint(color).frame(width: size, height: size)
+            .offset(x: x - spot[0] / 3 - size / 2, y: y + spot[1] / 3 - size / 2).opacity(0.3 * (1 - spot[0] / 400))
+    }
+}

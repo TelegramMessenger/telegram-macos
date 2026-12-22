@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import LoomUI
 
 public protocol HostedRowPreviewItem: AnyObject {

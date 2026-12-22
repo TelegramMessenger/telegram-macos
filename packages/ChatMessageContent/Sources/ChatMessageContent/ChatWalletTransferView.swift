@@ -118,7 +118,7 @@ public final class ChatWalletTransferSurface {
     }
     private let screen: LoomEmbeddedScreen
     private let registry: LoomHostText
-    private let card: Card
+    private let card: LoomHostedControl, cardView: any ChatWalletCardView
     private var badge = BadgeState() {
         didSet { if badge != oldValue { view.runtime.set("badge", badge.value) } }
     }
@@ -132,23 +132,9 @@ public final class ChatWalletTransferSurface {
 
     public var view: LoomView { screen.view }
     public var openTransfer: ((Bool) -> Void)?
-    private var window: NSWindow? { view.window }
+    private var window: PlatformWindow? { view.hostWindow }
     private var layer: CALayer? { view.layer }
     private var frame: CGRect { view.frame }
-    private var cardView: any ChatWalletCardView { card.cardView }
-
-    private final class Card: LoomNativeControl {
-        let cardView: any ChatWalletCardView = ChatHistoryUIHooks.shared.walletHooks.makeCardView(
-            CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)
-        )
-
-        var view: NSView { cardView.slot.view }
-        var followsAncestorOpacity: Bool { true }
-        var followsAncestorMotion: Bool { true }
-        var followsAncestorTransforms: Bool { true }
-
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-    }
 
     private var walletContext: (any ChatWalletContext)?
     private let walletStateDisposable = MetaDisposable()
@@ -165,7 +151,8 @@ public final class ChatWalletTransferSurface {
     private var arrivalDidGlint = false
 
     public init?(frame: CGRect) {
-        let card = Card()
+        guard let slot = LoomNativeSlots.slot("wallet.card", CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)), let owner = slot.owner as? any ChatWalletCardView else { return nil }
+        let card = LoomHostedControl(slot.view, opacity: true, motion: true, transforms: true)
         let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.wallet.transfer.presentation", bundle: .module),
@@ -174,7 +161,7 @@ public final class ChatWalletTransferSurface {
             }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
             hostTextRegistry: registry
         ) else { return nil }
-        self.card = card
+        (self.card, cardView) = (card, owner)
         self.registry = registry
         self.screen = screen
         view.onWindowChange = { [weak self] change in
@@ -393,10 +380,10 @@ public final class ChatWalletTransferSurface {
         }
     }
 
-    func transferDiamondTarget(in view: NSView) -> (center: NSPoint, width: CGFloat)? {
-        guard let window, view.window === window, card.view.window === window, let target = cardView.transferDiamondTarget() else { return nil }
-        let left = view.convert(target.left, from: nil), right = view.convert(target.right, from: nil)
-        return (view.convert(target.center, from: nil), hypot(right.x - left.x, right.y - left.y))
+    func transferDiamondTarget(in view: PlatformHost) -> (center: NSPoint, width: CGFloat)? {
+        guard let window, view.hostWindow === window, card.view.window === window, let target = cardView.transferDiamondTarget() else { return nil }
+        let left = view.point(target.left, fromHost: nil), right = view.point(target.right, fromHost: nil)
+        return (view.point(target.center, fromHost: nil), hypot(right.x - left.x, right.y - left.y))
     }
 
     func acceptTransferDiamond(_ diamond: InteractiveDiamondView) {
@@ -454,7 +441,7 @@ public final class ChatWalletTransferSurface {
             prepareIncomingTransferAnimation(rise: rise)
         case let .playing(startTime, rise):
             prepareIncomingTransferAnimation(rise: rise)
-            updateIncomingTransferAnimation(startTime: startTime, rise: rise, at: CACurrentMediaTime())
+            updateIncomingTransferAnimation(startTime: startTime, rise: rise, at: ProcessInfo.processInfo.systemUptime)
         case .finished:
             finishIncomingTransferAnimation()
         case nil:
@@ -471,15 +458,14 @@ public final class ChatWalletTransferSurface {
             return
         }
         isPreparedForArrival = true
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        view.superview?.layer?.masksToBounds = false
-        view.superview?.layer?.zPosition = 1
-        stopCardMotion()
-        cardView.prepareIncomingTransferAnimation()
-        badge.arrival = -1
-        layer?.opacity = rise ? 0 : 1
-        CATransaction.commit()
+        withoutLayerActions {
+            view.superview?.layer?.masksToBounds = false
+            view.superview?.layer?.zPosition = 1
+            stopCardMotion()
+            cardView.prepareIncomingTransferAnimation()
+            badge.arrival = -1
+            layer?.opacity = rise ? 0 : 1
+        }
     }
 
     @discardableResult
@@ -491,25 +477,22 @@ public final class ChatWalletTransferSurface {
             cancelIncomingTransferAnimation()
             return nil
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer {
-            CATransaction.commit()
+        return withoutLayerActions {
+            prepareIncomingTransferAnimation(rise: rise)
+            let finish = cardView.updateIncomingTransferAnimation(startTime: startTime, at: timestamp)
+            let motion = ChatWalletTransferArrivalMotion.card(time: max(0, timestamp - startTime), finish: finish, rise: rise, height: frame.height)
+            layer?.opacity = Float(motion.opacity)
+            let center = NSMakePoint(frame.width / 2, frame.height / 2)
+            layer?.transform = Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale)
+            if finish >= 0, badge.arrival <= 0 {
+                badge.arrival = timestamp - finish
+            }
+            if finish >= ChatWalletTransferArrivalMotion.glintDelay && !arrivalDidGlint {
+                arrivalDidGlint = true
+                badge.glint += 1
+            }
+            return finish
         }
-        prepareIncomingTransferAnimation(rise: rise)
-        let finish = cardView.updateIncomingTransferAnimation(startTime: startTime, at: timestamp)
-        let motion = ChatWalletTransferArrivalMotion.card(time: max(0, timestamp - startTime), finish: finish, rise: rise, height: frame.height)
-        layer?.opacity = Float(motion.opacity)
-        let center = NSMakePoint(frame.width / 2, frame.height / 2)
-        layer?.transform = Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale)
-        if finish >= 0, badge.arrival <= 0 {
-            badge.arrival = timestamp - finish
-        }
-        if finish >= ChatWalletTransferArrivalMotion.glintDelay && !arrivalDidGlint {
-            arrivalDidGlint = true
-            badge.glint += 1
-        }
-        return finish
     }
 
     private func cancelIncomingTransferAnimation() {
@@ -526,19 +509,18 @@ public final class ChatWalletTransferSurface {
         }
         isPreparedForArrival = false
         arrivalDidGlint = false
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        cardView.finishIncomingTransferAnimation()
-        layer?.opacity = 1
-        layer?.transform = CATransform3DIdentity
-        view.superview?.layer?.masksToBounds = true
-        view.superview?.layer?.zPosition = 0
-        var next = badge
-        next.arrival = 0
-        next.glint = 0
-        badge = next
-        updateShimmer(animated: false)
-        CATransaction.commit()
+        withoutLayerActions {
+            cardView.finishIncomingTransferAnimation()
+            layer?.opacity = 1
+            layer?.transform = CATransform3DIdentity
+            view.superview?.layer?.masksToBounds = true
+            view.superview?.layer?.zPosition = 0
+            var next = badge
+            next.arrival = 0
+            next.glint = 0
+            badge = next
+            updateShimmer(animated: false)
+        }
     }
 
     private func updateShimmer(animated: Bool) {

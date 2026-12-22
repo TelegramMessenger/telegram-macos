@@ -224,14 +224,14 @@ private final class RemoteAnimationsUploadJob {
             self.write("emoji ordering \(ordering.version) is invalid: \(error)")
             return .mismatch
         }
-        guard let keyPath = ProcessInfo.processInfo.environment["EMOJI_SIGNING_KEY_FILE"] else { return .incomplete }
-        guard let text = try? String(contentsOfFile: keyPath, encoding: .utf8), let privateKey = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            self.write("cannot read signing key")
+        let keyURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".credentials/macostgs-emoji-ed25519.key")
+        guard let text = try? String(contentsOf: keyURL, encoding: .utf8), let privateKey = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            self.write("cannot read \(keyURL.path)")
             return .incomplete
         }
         let data = ordering.payload
         guard let signature = emojiHooks.sign(data, privateKey), emojiHooks.verify(data, signature) else {
-            self.write("the signing key does not match the public key built into the app")
+            self.write("the key in \(keyURL.path) does not match the public key built into the app")
             return .mismatch
         }
         let fileName = "emoji-ordering-\(ordering.version).json"

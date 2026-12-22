@@ -1,5 +1,6 @@
 import XCTest
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 
 final class PaletteJSONFormatTests: XCTestCase {
@@ -7,8 +8,8 @@ final class PaletteJSONFormatTests: XCTestCase {
         return try PaletteFile(json: Data(text.utf8))
     }
 
-    private func components(_ color: NSColor?) -> [Double]? {
-        guard let color = color?.usingColorSpaceName(.deviceRGB) else {
+    private func components(_ color: PlatformColor?) -> [Double]? {
+        guard let color = color else {
             return nil
         }
         return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { Double($0) }
@@ -34,16 +35,16 @@ final class PaletteJSONFormatTests: XCTestCase {
         XCTAssertFalse(palette.isNative)
         XCTAssertEqual(palette.copyright, "Telegram")
         XCTAssertEqual(palette.wallpaper, nightAccentPalette.wallpaper)
-        XCTAssertEqual(palette.accent.argb, NSColor(rgb: 0xff8800).argb)
-        XCTAssertEqual(palette.background.argb, NSColor(rgb: 0x101010).argb)
-        XCTAssertEqual(palette.bubbleBackground_outgoing.map(\.argb), [NSColor(rgb: 0xff8800).argb, NSColor(rgb: 0xaa3300).argb])
+        XCTAssertEqual(palette.accent.argb, PlatformColor(rgb: 0xff8800).argb)
+        XCTAssertEqual(palette.background.argb, PlatformColor(rgb: 0x101010).argb)
+        XCTAssertEqual(palette.bubbleBackground_outgoing.map(\.argb), [PlatformColor(rgb: 0xff8800).argb, PlatformColor(rgb: 0xaa3300).argb])
         XCTAssertEqual(palette.peerAvatarRedTop.argb, nightAccentPalette.peerAvatarRedTop.argb)
         XCTAssertEqual(palette.chatDateText.argb, nightAccentPalette.chatDateText.argb)
     }
 
     func testWithoutASourceTheParentPaletteFillsTheMissingColors() throws {
         let palette = try file(##"{"name": "Plain", "parent": "day", "colors": {"text": "#123456"}}"##).palette()
-        XCTAssertEqual(palette.text.argb, NSColor(rgb: 0x123456).argb)
+        XCTAssertEqual(palette.text.argb, PlatformColor(rgb: 0x123456).argb)
         XCTAssertEqual(palette.grayText.argb, whitePalette.grayText.argb)
         XCTAssertEqual(palette.bubbleBackground_outgoing.map(\.argb), whitePalette.bubbleBackground_outgoing.map(\.argb))
         XCTAssertEqual(palette.wallpaper, whitePalette.wallpaper)
@@ -52,30 +53,30 @@ final class PaletteJSONFormatTests: XCTestCase {
 
     func testASkinGoesThroughTheSameReadabilityRulesAsAnImportedPalette() throws {
         let palette = try file(##"{"name": "Low contrast", "parent": "day", "colors": {"background": "#ffffff", "text": "#fefefe", "badge": "#ff0000:0.1"}}"##).palette()
-        XCTAssertNotEqual(palette.text.argb, NSColor(rgb: 0xfefefe).argb)
+        XCTAssertNotEqual(palette.text.argb, PlatformColor(rgb: 0xfefefe).argb)
         XCTAssertEqual(palette.badge.alphaComponent, 0.6, accuracy: 0.0001)
     }
 
     func testTheLegacyKeyNamesOfImportedPalettesStillWork() throws {
         let palette = try file(##"{"name": "Old", "colors": {"blueIcon": "#00ff00", "accentIconBubble_incoming": "#0000ff", "blueIconBubble_incoming": "#ff0000"}}"##).palette()
-        XCTAssertEqual(palette.accentIcon.argb, NSColor(rgb: 0x00ff00).argb)
-        XCTAssertEqual(palette.accentIconBubble_incoming.argb, NSColor(rgb: 0x0000ff).argb)
+        XCTAssertEqual(palette.accentIcon.argb, PlatformColor(rgb: 0x00ff00).argb)
+        XCTAssertEqual(palette.accentIconBubble_incoming.argb, PlatformColor(rgb: 0x0000ff).argb)
     }
 
     func testAccentListEntriesAreColorsOrAccentsWithMessageColors() throws {
         let skin = try file(##"{"name": "Accents", "accentList": ["#112233", {"accent": "#445566", "messages": ["#778899", "#aabbcc"]}]}"##)
-        XCTAssertEqual(skin.accentList.map(\.accent.argb), [NSColor(rgb: 0x112233).argb, NSColor(rgb: 0x445566).argb])
+        XCTAssertEqual(skin.accentList.map(\.accent.argb), [PlatformColor(rgb: 0x112233).argb, PlatformColor(rgb: 0x445566).argb])
         XCTAssertNil(skin.accentList[0].messages)
-        XCTAssertEqual(skin.accentList[1].messages?.map(\.argb), [NSColor(rgb: 0x778899).argb, NSColor(rgb: 0xaabbcc).argb])
+        XCTAssertEqual(skin.accentList[1].messages?.map(\.argb), [PlatformColor(rgb: 0x778899).argb, PlatformColor(rgb: 0xaabbcc).argb])
     }
 
     func testTheColorGrammar() {
-        XCTAssertEqual(components(PaletteFile.color("#3366CC")), components(NSColor(rgb: 0x3366cc)))
-        XCTAssertEqual(components(PaletteFile.color("#3366cc")), components(NSColor(rgb: 0x3366cc)))
-        XCTAssertEqual(components(PaletteFile.color("#3366cc:0.25")), components(NSColor(0x3366cc, 0.25)))
-        XCTAssertEqual(components(PaletteFile.color("#3366cc:1")), components(NSColor(0x3366cc, 1)))
-        XCTAssertEqual(components(PaletteFile.color("darker(#3366cc, 0.1)")), components(NSColor(rgb: 0x3366cc).darker(amount: 0.1)))
-        XCTAssertEqual(components(PaletteFile.color("darker(#3366cc:0.5,0.2)")), components(NSColor(0x3366cc, 0.5).darker(amount: 0.2)))
+        XCTAssertEqual(components(PaletteFile.color("#3366CC")), components(PlatformColor(rgb: 0x3366cc)))
+        XCTAssertEqual(components(PaletteFile.color("#3366cc")), components(PlatformColor(rgb: 0x3366cc)))
+        XCTAssertEqual(components(PaletteFile.color("#3366cc:0.25")), components(PlatformColor(0x3366cc, 0.25)))
+        XCTAssertEqual(components(PaletteFile.color("#3366cc:1")), components(PlatformColor(0x3366cc, 1)))
+        XCTAssertEqual(components(PaletteFile.color("darker(#3366cc, 0.1)")), components(PlatformColor(rgb: 0x3366cc).darker(amount: 0.1)))
+        XCTAssertEqual(components(PaletteFile.color("darker(#3366cc:0.5,0.2)")), components(PlatformColor(0x3366cc, 0.5).darker(amount: 0.2)))
         for invalid in ["", "#", "3366cc", "#3366c", "#3366ccd", "#3366cg", "#3366cc:", "#3366cc:1.5", "#3366cc:-0.1", "#3366cc:x", "#3366cc;0.5",
                         "darker(#3366cc)", "darker(#33, 0.1)", "darker(#3366cc, x)", "lighter(#3366cc, 0.1)", "red"] {
             XCTAssertNil(PaletteFile.color(invalid), invalid)

@@ -1,8 +1,8 @@
 import LoomUI
 import ChatCore
-import Cocoa
+import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramCore
 import TelegramMedia
 import Postbox
@@ -42,7 +42,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
     public private(set) var image: Media?
     public private(set) var sticker: TelegramMediaFile?
     public private(set) var premiumRequired: Bool = false
-    private(set) var managedBotColors: (top: NSColor, bottom: NSColor)?
+    private(set) var managedBotColors: (top: PlatformColor, bottom: PlatformColor)?
     public private(set) var standImage: (CGImage, CGFloat)? = nil
     public private(set) var linkText: TelegramTextLayout?
     public private(set) var introInfo: TelegramTextLayout?
@@ -147,7 +147,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
     public static func compactText(chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme) -> LoomCoreTextBackend.Label? {
         let content = makeInitialContent(chatInteraction: chatInteraction, theme: presentation)
         guard content.compact, content.segments.contains(where: { !$0.text.isEmpty }) else { return nil }
-        return LoomCoreTextBackend.Label(spans: content.segments.map { .init($0.text, font: $0.font, color: $0.color) }, color: nil)
+        return LoomCoreTextBackend.Label(spans: content.segments.map { .init($0.text, font: $0.font, color: $0.color?.cgColor) }, color: nil)
     }
 
     public static func paidMessages(chatInteraction: ChatInteraction) -> (peer: Peer, stars: Int64)? {
@@ -224,7 +224,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
             segments: segments,
             centersOnlyFirstLine: plan?["firstLineOnly"] != .bool(false),
             standImage: icon.map { (standImage($0, theme: theme), Metrics.standImageSmall) },
-            linkText: plan?["link"]?.asString.map { TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .medium(.text), color: theme.colors.text)) },
+            linkText: plan?["link"]?.asString.map { TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .medium(.text), color: theme.colors.text.cgColor)) },
             compact: plan?["compact"]?.isTruthy == true,
             observe: plan?["observe"]?.isTruthy == true
         )
@@ -234,7 +234,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         (plan?["parts"]?.asList ?? []).compactMap { part -> ChatTextSpans.Segment? in
             guard case let .record(part) = part, let text = part["text"]?.asString, !text.isEmpty else { return nil }
             let strong = part["strong"]?.isTruthy == true
-            let regular: NSFont = strong ? .medium(.text) : .normal(.text)
+            let regular: LoomFont = strong ? .medium(.text) : .normal(.text)
             switch part["style"]?.asString {
             case "gap": return .init(text, font: regular)
             case "body": return .init(text, color: theme.colors.text, font: regular)
@@ -249,7 +249,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         }
     }
 
-    static func label(_ spans: ChatTextSpans, alignment: NSTextAlignment, alwaysStaticItems: Bool = false, centersOnlyFirstLine: Bool = false) -> ChatResizableLabel {
+    static func label(_ spans: ChatTextSpans, alignment: LoomTextAlignment, alwaysStaticItems: Bool = false, centersOnlyFirstLine: Bool = false) -> ChatResizableLabel {
         let paragraph = spans.paragraph
         return ChatResizableLabel(paragraph.spans, interactions: LinkHooks.shared.globalLinkExecutor(), alwaysStaticItems: alwaysStaticItems) { width in
             paragraph.layout(width: width, alignment: alignment, centersOnlyFirstLine: centersOnlyFirstLine)
@@ -339,7 +339,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
             default:
                 break
             }
-            let alignment: NSTextAlignment = plan["left"]?.isTruthy == true ? .left : .center
+            let alignment: LoomTextAlignment = plan["left"]?.isTruthy == true ? .leading : .center
             self.text = Self.label(spans, alignment: alignment)
         }
         chatHistory?.updateEmptyLayout(transition: .immediate)

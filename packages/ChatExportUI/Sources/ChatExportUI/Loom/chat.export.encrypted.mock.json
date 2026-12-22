@@ -2,33 +2,25 @@
   "scenarios": {
     "copied": {
       "state": {
-        "data": {
-          "ready": true,
-          "copied": true,
-          "secret": "x7Kd-29Qa-mP4e-Lw8Z",
-          "viewerName": "Telegram Export Viewer",
-          "dataFolderName": "ChatExport_2026-12-15"
-        }
+        "secret": "x7Kd-29Qa-mP4e-Lw8Z",
+        "viewerName": "Telegram Export Viewer",
+        "dataFolderName": "ChatExport_2026-12-15",
+        "saved": true
       }
     },
     "loading": {
       "state": {
-        "data": {
-          "ready": false,
-          "copied": false,
-          "viewerName": "",
-          "dataFolderName": ""
-        }
+        "viewerName": "",
+        "dataFolderName": "",
+        "saved": false,
+        "secret": null
       }
     }
   },
   "state": {
-    "data": {
-      "ready": true,
-      "copied": false,
-      "secret": "x7Kd-29Qa-mP4e-Lw8Z",
-      "viewerName": "Telegram Export Viewer",
-      "dataFolderName": "ChatExport_2026-12-15"
-    }
+    "secret": "x7Kd-29Qa-mP4e-Lw8Z",
+    "viewerName": "Telegram Export Viewer",
+    "dataFolderName": "ChatExport_2026-12-15",
+    "saved": false
   }
 }

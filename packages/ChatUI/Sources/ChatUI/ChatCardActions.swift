@@ -9,7 +9,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 import TelegramHelpers
 import Postbox
 

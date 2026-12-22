@@ -2,6 +2,7 @@ meta analytics = "gifts.transfer.confirmation"
 meta returnKey = "done"
 meta priority = "medium"
 meta ready = "peer"
+requires account
 
 import "./stars.gift.transfer.labels.loom"
 import "./stars.gift.transfer.attributes.loom"

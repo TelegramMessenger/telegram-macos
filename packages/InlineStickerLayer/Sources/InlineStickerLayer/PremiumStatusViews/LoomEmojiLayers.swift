@@ -1,3 +1,4 @@
+import Colors
 import Cocoa
 import TelegramCore
 import Postbox
@@ -6,6 +7,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputView
+import LoomAppKit
 import LoomCore
 import LoomUI
 import LottiePlayer
@@ -26,7 +28,7 @@ public final class LoomEmojiStatusLayer: LoomHostedLayer {
     private let selectedFromName: Bool
     private var resolvedPeer: Peer?
     private let isBig: Bool
-    private let color: NSColor?
+    private let color: PlatformColor?
     private let playTwice: Bool
     private let autoupdate: Bool
     private var resolved = false
@@ -38,23 +40,23 @@ public final class LoomEmojiStatusLayer: LoomHostedLayer {
         let parts = name.dropFirst(prefix.count).split(separator: ":")
         guard let raw = parts.first.flatMap({ Int64($0) }) else { return nil }
         let fromName = parts.contains("selected")
-        let tint: NSColor? = parts.first(where: { $0.hasPrefix("tint=") }).flatMap { spec in
+        let tint: PlatformColor? = parts.first(where: { $0.hasPrefix("tint=") }).flatMap { spec in
             switch spec.dropFirst(5) {
             case "accent": return theme.colors.accent
             case "white": return .white
             case let value:
                 guard case let .rgba(rgba)? = ColorRef(.string(String(value))) else { return nil }
-                return NSColor(cgColor: LoomTheme.rgb(rgba >> 8, CGFloat(rgba & 255) / 255))
+                return PlatformColor(LoomTheme.rgb(rgba >> 8, CGFloat(rgba & 255) / 255))
             }
         }
         return LoomEmojiStatusLayer(PeerId(raw), left: parts.contains("left"), selected: fromName || element.style.value != 0, selectedFromName: fromName, avatars: avatars, context: context, isBig: parts.contains("big"), color: tint, autoupdate: !parts.contains("static"))
     }
 
-    public convenience init(peer: Peer, account: Account, context: any AccountContextProtocol, isBig: Bool, selected: Bool, color: NSColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
+    public convenience init(peer: Peer, account: Account, context: any AccountContextProtocol, isBig: Bool, selected: Bool, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
         self.init(peer.id, left: false, selected: selected, selectedFromName: selected, avatars: nil, context: context, account: account, initialPeer: peer, isBig: isBig, color: color, playTwice: playTwice, autoupdate: autoupdate)
     }
 
-    private init(_ peerId: PeerId, left: Bool, selected: Bool, selectedFromName: Bool, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol, account: Account? = nil, initialPeer: Peer? = nil, isBig: Bool = false, color: NSColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
+    private init(_ peerId: PeerId, left: Bool, selected: Bool, selectedFromName: Bool, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol, account: Account? = nil, initialPeer: Peer? = nil, isBig: Bool = false, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
         (self.peerId, self.left, self.selected, self.selectedFromName, self.avatars, self.context) = (peerId, left, selected, selectedFromName, avatars, context)
         (self.account, self.initialPeer, self.isBig, self.color, self.playTwice, self.autoupdate) = (account, initialPeer, isBig, color, playTwice, autoupdate)
         content.addSublayer(status.layer)
@@ -89,42 +91,36 @@ public final class LoomEmojiStatusLayer: LoomHostedLayer {
 
     private func set(_ peer: Peer) {
         resolvedPeer = peer
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         let contextAccount = context.account
         let account = self.account ?? contextAccount
         let inlinePacksContext = account.id == contextAccount.id ? context.inlinePacksContext : nil
-        _ = PremiumStatusLayer.layer(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, isSelected: selected, isBig: isBig, playTwice: playTwice, color: color, cached: status, animated: false, autoupdate: autoupdate)
-        CATransaction.commit()
+        withoutLayerActions {
+            _ = PremiumStatusLayer.layer(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, isSelected: selected, isBig: isBig, playTwice: playTwice, color: color, cached: status, animated: false, autoupdate: autoupdate)
+        }
     }
 
     public func hosted(in view: NSView?) { status.visibilityView = view }
     public func setPlayable(_ playable: Bool) { status.setPlayable(playable) }
 }
 
-public final class LoomAnimatedEmoji: LoomInlineMedia, LoomHostedLayer {
+public final class LoomAnimatedEmoji: LoomHostedArtwork {
     private let sticker: InlineStickerItemLayer
     private let canPlay: () -> Bool
 
-    public var layer: CALayer { sticker }
-
-    public var playsMedia: Bool { true }
-
-    public init(_ sticker: InlineStickerItemLayer, respectsLiteMode: Bool = true) {
-        self.sticker = sticker
-        self.canPlay = { !respectsLiteMode || !TelegramUtilsHooks.shared.isLite(.emoji) }
+    public init(_ sticker: InlineStickerItemLayer, canPlay: @escaping () -> Bool) {
+        (self.sticker, self.canPlay) = (sticker, canPlay)
+        super.init(sticker)
         sticker.isPlayable = false
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    public convenience init(_ sticker: InlineStickerItemLayer, respectsLiteMode: Bool = true) {
+        self.init(sticker) { !respectsLiteMode || !TelegramUtilsHooks.shared.isLite(.emoji) }
+    }
 
-    private init(emoji: TextInputTextCustomEmojiAttribute, size: CGSize, tint: CGColor, context: any AccountContextProtocol,
-                 policy: LottiePlayPolicy, canPlay: @escaping () -> Bool) {
-        let color = NSColor(cgColor: tint) ?? theme.colors.text
-        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                         emoji: emoji, size: size, playPolicy: policy, textColor: color)
-        self.canPlay = canPlay
-        sticker.isPlayable = false
+    private convenience init(emoji: TextInputTextCustomEmojiAttribute, size: CGSize, tint: CGColor, context: any AccountContextProtocol,
+                             policy: LottiePlayPolicy, canPlay: @escaping () -> Bool) {
+        self.init(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size,
+                                         playPolicy: policy, textColor: PlatformColor(tint)), canPlay: canPlay)
     }
 
     public static func make(_ id: String, size: CGSize, tint: CGColor, context: any AccountContextProtocol, animated: Bool = true) -> LoomAnimatedEmoji? {
@@ -134,7 +130,7 @@ public final class LoomAnimatedEmoji: LoomInlineMedia, LoomHostedLayer {
     }
 
     public static func still(fileId: Int64, file: TelegramMediaFile?, size: CGSize, tint: CGColor, context: any AccountContextProtocol) -> LoomAnimatedEmoji {
-        let color = NSColor(cgColor: tint) ?? theme.colors.text
+        let color = PlatformColor(tint)
         if let file, file.fileId.id == fileId {
             return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), textColor: color), respectsLiteMode: false)
         }
@@ -148,13 +144,8 @@ public final class LoomAnimatedEmoji: LoomInlineMedia, LoomHostedLayer {
         }
     }
 
-    public func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable && canPlay()
-    }
-
-    public func hosted(in view: NSView?) {
-        sticker.superview = view
-    }
+    public override func playbackChanged() { sticker.isPlayable = isPlayable && canPlay() }
+    public override func hostChanged() { sticker.superview = host }
 }
 
 public final class LoomStickerEffectLayer: LoomHostedLayer {

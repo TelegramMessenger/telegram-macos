@@ -78,13 +78,27 @@ struct PushToTalkHold {
 
 struct PushToTalkCoordinator {
     private var activeSources: Set<Int> = []
+    private var sharesSpace = false
 
     var isActive: Bool {
         !activeSources.isEmpty
     }
 
-    mutating func reset() {
+    mutating func reset(sharesSpace: Bool = false) {
         activeSources.removeAll()
+        self.sharesSpace = sharesSpace
+    }
+
+    mutating func shouldToggle(_ change: PushToTalkHold.Change, from source: Int) -> Bool {
+        switch change {
+        case .began:
+            activeSources.insert(source)
+            return false
+        case let .ended(_, isCancelled):
+            guard activeSources.remove(source) != nil, !isCancelled else { return false }
+            if sharesSpace { activeSources.removeAll() }
+            return true
+        }
     }
 
     mutating func apply(_ change: PushToTalkHold.Change, from source: Int) -> PushToTalkHold.Change? {

@@ -163,6 +163,41 @@ final class CallCaptionsEngineTests: XCTestCase {
         }
     }
 
+    func testOpeningBufferFollowsTheFullPreroll() {
+        for limit in [0, 2] {
+            let provider = FakeProvider()
+            var configuration = CallCaptionsEngine.Configuration()
+            configuration.prerollSeconds = Double(limit) / 16_000
+            let engine = self.makeEngine(provider, configuration: configuration)
+            self.queue.sync {
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0, 0, 0]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0.5, -0.5, 0.25]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([-0.25]))
+                XCTAssertEqual(provider.streams.first?.samples, [Float](repeating: 0, count: limit) + [0.5, -0.5, 0.25, -0.25])
+            }
+        }
+    }
+
+    func testExpiredPrerollIsNotReplayedButRecentPrerollIsKept() {
+        let provider = FakeProvider()
+        var configuration = CallCaptionsEngine.Configuration()
+        configuration.idleCloseSeconds = 2
+        let engine = self.makeEngine(provider, configuration: configuration)
+        self.queue.sync {
+            let quiet = int16([0.001953125])
+            engine.push(speaker: 1, sampleRate: 16_000, int16: quiet)
+            self.time = 1
+            engine.push(speaker: 2, sampleRate: 16_000, int16: quiet)
+            self.time = 2
+            engine.tick()
+            XCTAssertTrue(provider.streams.isEmpty)
+            for speaker: UInt32 in [1, 2] {
+                engine.push(speaker: speaker, sampleRate: 16_000, int16: int16([0.25]))
+            }
+            XCTAssertEqual(provider.streams.map(\.samples), [[0.25], [0.001953125, 0.25]])
+        }
+    }
+
     func testStreamsAreCappedAndTheOldestQuietOneIsEvicted() {
         let provider = FakeProvider()
         let engine = self.makeEngine(provider)

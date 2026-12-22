@@ -2,6 +2,7 @@ title "AIAssistant.SidebarController.NewAgentTitle"
 meta presentation = "modal"
 meta closeButton = true
 meta width = 400
+requires account
 
 import ui
 

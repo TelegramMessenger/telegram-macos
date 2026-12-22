@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation
+import FoundationUtils; import Colors
 import ColorPalette
 
 public func importPalette(_ path: String) -> ColorPalette? {
@@ -18,8 +18,8 @@ public func importPalette(contents data: String) -> ColorPalette? {
     var copyright = "Telegram"
     var wallpaper: PaletteWallpaper?
     var parent = TelegramBuiltinTheme.dayClassic
-    var colors: [String: NSColor] = [:]
-    var outgoing: [NSColor] = []
+    var colors: [String: PlatformColor] = [:]
+    var outgoing: [PlatformColor] = []
 
     for line in data.components(separatedBy: "\n") where !line.isEmpty && !line.trimmed.hasPrefix("//") {
         let fields = line.components(separatedBy: "=")
@@ -29,7 +29,7 @@ public func importPalette(contents data: String) -> ColorPalette? {
 
         switch name {
         case "bubbleBackground_outgoing":
-            outgoing = value.components(separatedBy: ",").compactMap(NSColor.init(hexString:))
+            outgoing = value.components(separatedBy: ",").compactMap(PlatformColor.init(hexString:))
         case "name":
             paletteName = value
         case "isDark":
@@ -55,7 +55,7 @@ public func importPalette(contents data: String) -> ColorPalette? {
                 continue
             }
             if let hex = UInt32(String(components[0].trimmed.suffix(6)), radix: 16) {
-                colors[name] = NSColor(hex, CGFloat(alpha))
+                colors[name] = PlatformColor(hex, CGFloat(alpha))
             }
         }
     }

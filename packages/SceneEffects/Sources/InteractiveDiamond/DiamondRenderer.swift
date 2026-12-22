@@ -306,7 +306,7 @@ final class DiamondRenderer: ComputeState {
         let mainSparkle: DiamondSparkleAnimation.MainPlacement
         if style.mainSparkleOnRotation {
             sparkle = motion.rotationSparkle.state
-            mainSparkle = DiamondSparkleAnimation.mainPlacement(model: model, rotationTriggered: true)
+            mainSparkle = DiamondSparkleAnimation.mainPlacement(xAxis: model.columns.0, zAxis: model.columns.2, rotationTriggered: true)
         } else {
             sparkle = DiamondSparkleAnimation.state(time: animationTime, appearance: style.appearance)
             let lookAhead: Float = 1 / 120
@@ -315,7 +315,7 @@ final class DiamondRenderer: ComputeState {
                             reduceMotion: reduceMotion, mode: style.animationMode, time: time + lookAhead, appearance: style.appearance)
             let yawDelta = atan2(sin(nextMotion.yaw - motion.yaw), cos(nextMotion.yaw - motion.yaw))
             let angularSpeed = simd_length(SIMD2(yawDelta, nextMotion.pitch - motion.pitch)) / lookAhead
-            mainSparkle = DiamondSparkleAnimation.mainPlacement(model: model, angularSpeed: angularSpeed)
+            mainSparkle = DiamondSparkleAnimation.mainPlacement(xAxis: model.columns.0, zAxis: model.columns.2, angularSpeed: angularSpeed)
         }
         let light = DiamondLightAnimation.state(time: animationTime)
         let flashes = style.appearance == .white && style.animationMode == .reference && style.sparkles && !reduceMotion

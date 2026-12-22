@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import HostedRows
 import LoomAppKit
 import SwiftSignalKit
@@ -39,7 +39,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         self.communityRow = rows.lazy.compactMap { $0 as? CommunityInfoRowItem }.first
         self.locationIndex = rows.firstIndex { $0 is PeerInfoLocationRowItem }
         self.context = context
-        super.init(initialSize, height: 0, stableId: stableId, viewType: .singleItem, inset: NSEdgeInsets())
+        super.init(initialSize, height: 0, stableId: stableId, viewType: .singleItem, inset: PlatformEdgeInsets())
         initialized = true
         PeerInfoCardAppearance.applyCardLayout(to: self)
         if measuredWidth == nil {
@@ -118,7 +118,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return infoRows.map(\.displayedValue.segments) + [verification].compactMap { $0 }
     }
 
-    var personalChannelEmoji: (items: [InlineStickerItem], color: NSColor) {
+    var personalChannelEmoji: (items: [InlineStickerItem], color: PlatformColor) {
         (personalChannelRow?.previewEmoji ?? [], Self.personalChannelPreviewColor(appearance))
     }
 
@@ -186,7 +186,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         nativeAccessibilityRow?.accessibilityLabel ?? super.accessibilityLabel
     }
 
-    override var accessibilityRole: NSAccessibility.Role? {
+    override var accessibilityRole: PlatformAccessibilityRole? {
         nativeAccessibilityRow?.accessibilityRole ?? super.accessibilityRole
     }
 
@@ -290,7 +290,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         linkTarget(value)?.value
     }
 
-    func link(_ value: String, control: NSView?) {
+    func link(_ value: String, control: PlatformHost?) {
         let value = pageLink(value)
         if value.hasPrefix("more:"), let index = Int(value.dropFirst(5)), rows.indices.contains(index), let row = rows[index] as? TextAndLabelItem {
             onExpand(row.stableId)
@@ -314,12 +314,13 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         }
     }
 
-    func button(_ index: Int, kind: String, control: NSView?) {
+    func button(_ index: Int, kind: String, control: PlatformHost?) {
         guard rows.indices.contains(index) else { return }
         let model = rows[index]
         if kind.hasPrefix("code:"), let block = Int(kind.dropFirst("code:".count)) {
-            (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.shared.globalLinkExecutor(), from: control)
-            (model as? TextAndLabelItem)?.copyCode(block, from: control)
+            guard let window = control?.hostWindow as? Window else { return }
+            (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.shared.globalLinkExecutor(), in: window)
+            (model as? TextAndLabelItem)?.copyCode(block, in: window)
             return
         }
         guard model.viewType != .textTopItem, model.viewType != .textBottomItem else { return }

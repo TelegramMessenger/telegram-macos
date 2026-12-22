@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import XCTest
 import LoomCore
@@ -14,8 +15,8 @@ final class DragMotionTests: XCTestCase {
         let markElement = try XCTUnwrap(view.element(id: "mark"))
         let avatar = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: avatarElement))
         let mark = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: markElement))
-        let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: avatar, decorations: [mark], ink: NSColor.black.cgColor))
-        XCTAssertEqual(presentation.draggingImage.size, NSSize(width: 66, height: 66))
+        let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: avatar, decorations: [mark], ink: PlatformColor.black.cgColor))
+        XCTAssertEqual(presentation.imageSize, NSSize(width: 66, height: 66))
         let layers = try [avatarElement, markElement].map { try XCTUnwrap($0.renderObject as? CALayer) }
         let opacity = layers.map(\.opacity)
         presentation.lift()

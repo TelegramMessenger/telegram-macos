@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 @_implementationOnly import SQLite3
 import DocumentNative
+import DocumentRecords
 
 private final class DocumentPoisonLedgerGeneration {
     private static let registryLock = NSLock()
@@ -34,7 +35,7 @@ private final class DocumentPoisonLedgerGeneration {
     }
 }
 
-private final class DocumentPoisonStore {
+private final class DocumentPoisonStore: DocumentFailurePolicy.Store {
     private let file: URL
     private let build: String
     private var database: OpaquePointer?
@@ -241,7 +242,7 @@ private final class DocumentPoisonStore {
         guard openIfNeeded(), let ledger else { return nil }
         let observed = ledger.current
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, "SELECT digest FROM poisoned ORDER BY rowid DESC LIMIT 4096", -1, &statement, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_prepare_v2(database, "SELECT digest FROM poisoned ORDER BY rowid DESC LIMIT \(DocumentFailurePolicy.maximumEntries)", -1, &statement, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(statement) }
         var result: [Data] = []
         var stepResult = sqlite3_step(statement)
@@ -259,15 +260,7 @@ private final class DocumentPoisonStore {
     }
 }
 
-struct DocumentFailurePolicy {
-    static let maximumEntries = 4096
-    private var store: DocumentPoisonStore?
-    private var poisoned = Set<Data>()
-    private var order: [Data] = []
-    private var volatilePoison = Set<Data>()
-    private var nextSlot = 0
-    private var completeGeneration: UInt64?
-
+extension DocumentFailurePolicy {
     static var defaultFile: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
@@ -276,75 +269,15 @@ struct DocumentFailurePolicy {
     }
 
     init(file: URL? = nil, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
+        self.init(store: file.map { DocumentPoisonStore(file: $0.appendingPathExtension("sqlite3"), build: build) })
         guard let file else { return }
-        store = DocumentPoisonStore(file: file.appendingPathExtension("sqlite3"), build: build)
-        if let loaded = store?.recentKeys() {
-            order = Array(loaded.keys.prefix(Self.maximumEntries).reversed())
-            poisoned = Set(order)
-            if loaded.keys.count < Self.maximumEntries {
-                completeGeneration = loaded.generation
-            }
-        }
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW)
         guard descriptor >= 0 else { return }
         defer { close(descriptor) }
         var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size >= 1, info.st_size <= 1 + Self.maximumEntries * 32, (info.st_size - 1) % 32 == 0 else { return }
+        guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), Self.acceptsLegacySize(Int64(info.st_size)) else { return }
         var bytes = [UInt8](repeating: 0, count: Int(info.st_size))
         let count = read(descriptor, &bytes, bytes.count)
-        guard count == bytes.count, bytes[0] <= 1 else { return }
-        for offset in stride(from: 1, to: bytes.count, by: 32) {
-            record(Data(bytes[offset ..< offset + 32]))
-        }
-        if volatilePoison.isEmpty { unlink(file.path) }
-    }
-
-    func contains(_ key: Data) -> Bool {
-        guard key.count == 32 else { return false }
-        if volatilePoison.contains(key) {
-            if store?.contains(key) == false { _ = store?.record(key) }
-            return true
-        }
-        if poisoned.contains(key) { return true }
-        guard let store else { return false }
-        if let completeGeneration, order.count < Self.maximumEntries, store.currentGeneration == completeGeneration {
-            return false
-        }
-        return store.contains(key) == true
-    }
-
-    var hasAnyPoison: Bool {
-        if !poisoned.isEmpty || !volatilePoison.isEmpty { return true }
-        guard let store else { return false }
-        return store.hasAnyPoison() != false
-    }
-
-    mutating func record(_ key: Data) {
-        guard key.count == 32 else { return }
-        let wasComplete = volatilePoison.isEmpty && completeGeneration != nil && order.count < Self.maximumEntries && store?.currentGeneration == completeGeneration
-        if let store {
-            let pendingKeys = volatilePoison.contains(key) ? [key] : Array(volatilePoison.prefix(8))
-            for pending in pendingKeys {
-                guard store.record(pending) else { break }
-                volatilePoison.remove(pending)
-            }
-        }
-        guard !poisoned.contains(key), !volatilePoison.contains(key), store?.contains(key) != true else { return }
-        let persisted = store?.record(key) == true
-        if !persisted { volatilePoison.insert(key) }
-        poisoned.insert(key)
-        if order.count == Self.maximumEntries {
-            poisoned.remove(order[nextSlot])
-            order[nextSlot] = key
-            nextSlot = (nextSlot + 1) % Self.maximumEntries
-            completeGeneration = nil
-        } else {
-            order.append(key)
-            if wasComplete, persisted, order.count < Self.maximumEntries {
-                completeGeneration = store?.currentGeneration
-            } else {
-                completeGeneration = nil
-            }
-        }
+        if count == bytes.count, importLegacy(bytes) { unlink(file.path) }
     }
 }

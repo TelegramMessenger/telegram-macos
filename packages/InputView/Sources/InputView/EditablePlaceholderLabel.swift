@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import LoomCore
 import LoomUI
 

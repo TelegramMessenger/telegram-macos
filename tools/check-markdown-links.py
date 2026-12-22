@@ -2,17 +2,19 @@ from collections.abc import Iterator
 import argparse
 from pathlib import Path
 import re
+import string
 import sys
 import unicodedata
 from urllib.parse import unquote
 
+ESCAPE_RE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
 LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
-HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
+HTML_ID_RE = re.compile(r"""(?<!\S)(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -284,14 +286,15 @@ def main() -> int:
 
     for md_file in files:
         for lineno, raw_target in iter_links(md_file):
-            if not raw_target or SCHEME_RE.match(raw_target) or raw_target.startswith("//"):
+            target = ESCAPE_RE.sub(r"\1", raw_target)
+            if not target or SCHEME_RE.match(target) or target.startswith("//"):
                 continue
             checked_links += 1
-            if "#" in raw_target:
-                path_part, anchor_part = raw_target.split("#", 1)
+            if "#" in target:
+                path_part, anchor_part = target.split("#", 1)
             else:
-                path_part, anchor_part = raw_target, ""
-            path_part = unquote(re.sub(r"\\([()\\])", r"\1", path_part.split("?", 1)[0]))
+                path_part, anchor_part = target, ""
+            path_part = unquote(path_part.split("?", 1)[0])
             anchor_part = unquote(anchor_part)
 
             if "\x00" in path_part:

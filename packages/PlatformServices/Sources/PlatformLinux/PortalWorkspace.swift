@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import PlatformServices
 
@@ -25,7 +24,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         }
         switch url.scheme?.lowercased() {
         case "http", "https": guard url.host?.isEmpty == false else { return false }
-        case "mailto", "tel": guard !url.path.isEmpty else { return false }
+        case "mailto", "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
         default: return false
         }
         return bus.openURI(url.absoluteString)
@@ -63,8 +62,8 @@ public final class PortalWorkspace: PlatformWorkspace {
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)

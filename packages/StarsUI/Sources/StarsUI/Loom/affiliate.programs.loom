@@ -1,7 +1,8 @@
 title "AffiliateSetup.TitleJoin"
-meta analytics = "affiliate.programs"
+meta analytics = onlyDemo ? "affiliate.programs.existing" : "affiliate.programs"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
+requires account
 
 import format
 import navigate

@@ -1,14 +1,14 @@
-import AppKit
+import Foundation
 
 public struct MTMathRenderedFormula {
-    public let image: MTImage
+    public let display: MTDisplay
     public let size: CGSize
     public let width: CGFloat
     public let ascent: CGFloat
     public let descent: CGFloat
 
-    public init(image: MTImage, size: CGSize, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
-        self.image = image
+    public init(display: MTDisplay, size: CGSize, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
+        self.display = display
         self.size = size
         self.width = width
         self.ascent = ascent
@@ -61,15 +61,6 @@ public enum MTMathRenderer {
         let size = CGSize(width: width, height: height)
         displayList.position = CGPoint(x: 0.0, y: displayList.descent)
 
-        let image = NSImage(size: size, flipped: false) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.saveGState()
-            displayList.draw(context)
-            context.restoreGState()
-            return true
-        }
-        return MTMathRenderedFormula(image: image, size: size, width: displayList.width, ascent: displayList.ascent, descent: displayList.descent)
+        return MTMathRenderedFormula(display: displayList, size: size, width: displayList.width, ascent: displayList.ascent, descent: displayList.descent)
     }
 }

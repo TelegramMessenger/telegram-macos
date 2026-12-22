@@ -74,12 +74,12 @@ class Registry:
         return result
 
     def resolve_param(self, name, spec, where, allow_common_types=False):
-        globals_ = self.section("params")
+        globals_ = {key: value or {} for key, value in self.section("params").items()}
         spec = dict(spec or {})
         declared_type = spec.get("type")
         if declared_type is None:
-            if name not in globals_:
-                self.error(where, f"param '{name}' has no type and no global definition in `params`")
+            if not globals_.get(name, {}).get("type"):
+                self.error(where, f"param '{name}' has no type here or in `params`")
                 return {"type": "unknown"}
             base = dict(globals_[name])
             base.update({k: v for k, v in spec.items() if k != "type"})
@@ -198,7 +198,8 @@ class Registry:
                 self.error(where, "menu has no items")
             self.check_values(items, where)
             for item in items:
-                self.check_words(item, f"{where} item '{item}'")
+                if isinstance(item, str):
+                    self.check_words(item, f"{where} item '{item}'")
             self.check_platforms(spec, where)
 
         outcomes = self.section("flow_outcomes")
@@ -221,7 +222,8 @@ class Registry:
                 self.error(where, "flow has no steps")
             self.check_values(steps, f"{where} steps")
             for step in steps:
-                self.check_words(step, f"{where} step '{step}'")
+                if isinstance(step, str):
+                    self.check_words(step, f"{where} step '{step}'")
             for param, pspec in (spec.get("params") or {}).items():
                 resolved = self.resolve_param(param, pspec, where)
                 if not SEGMENT.match(param):

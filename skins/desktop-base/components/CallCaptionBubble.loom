@@ -1,0 +1,21 @@
+component CallCaptionBubble(id, speaker, initial, own, image, text, tail, maxWidth, lines, compact, curve) {
+    HStack(alignment: .bottom, spacing: 8) {
+        ZStack {
+            if !own && image != "" {
+                Avatar(image: image, size: 26, shape: .circle)
+            } else {
+                Rect().frame(width: 26, height: 26).color(own ? "#1b65be" : "#6d7580").cornerRadius(13, curve: "continuous")
+                Text(initial).font(size: 12, weight: .semibold).color("#ffffff")
+            }
+        }.frame(width: 26, height: 26).accessibility(role: "none").id("captionAvatar_\(id)")
+        VStack(alignment: .leading, spacing: 4) {
+            if !compact {
+                Text(speaker).font(size: 12, weight: .medium).color(own ? "#aad6ff" : "#ffd88a").lineLimit(1)
+            }
+            Text(tail).font(size: 15, weight: .regular).color("#ffffff").lineLimit(lines).smoothFonts()
+                .accessibility(role: "staticTextValue", value: text).id("callCaptionText_\(id)")
+        }.padding(leading: 12, top: 7, trailing: 12, bottom: 8).frame(maxWidth: maxWidth)
+            .background("#1a1c22db").cornerRadius(16, curve: "continuous").border("#ffffff@0.12", 1)
+            .animation(curve)
+    }
+}

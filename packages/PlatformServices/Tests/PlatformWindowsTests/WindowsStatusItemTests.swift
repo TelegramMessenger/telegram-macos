@@ -11,6 +11,7 @@ final class WindowsStatusItemTests: XCTestCase {
         var removedIDs: [UInt32] = []
         var observers: [(WindowsTrayEvent) -> Void] = []
         var cancelledObservations = 0
+        var eventOnObserve: WindowsTrayEvent?
 
         func add(_ item: WindowsTrayIconDescriptor, reply: @escaping (Bool) -> Void) {
             additions.append(item)
@@ -27,6 +28,7 @@ final class WindowsStatusItemTests: XCTestCase {
 
         func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation {
             observers.append(handler)
+            if let event = eventOnObserve { handler(event) }
             return PlatformBlockObservation { [weak self] in
                 self?.cancelledObservations += 1
             }
@@ -53,6 +55,24 @@ final class WindowsStatusItemTests: XCTestCase {
             ),
             PlatformStatusMenuItem(id: "disabled", title: "Disabled", isEnabled: false),
         ]
+    }
+
+    func testDisabledSubmenuIgnoresChildActions() throws {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram", menu: sampleMenu())
+        transport.reply(at: 0, accepted: true)
+        var actions: [String] = []
+        item.onMenuAction = { actions.append($0) }
+        let child = PlatformStatusMenuItem(id: "mute_1h", title: "1 hour")
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", isEnabled: false, children: [child])])
+        let old = try XCTUnwrap(transport.additions.first?.commands.first { $0.itemID == "mute_1h" })
+        transport.send(.menuCommand(old.commandID))
+        XCTAssertEqual(transport.modifications.last?.commands, [])
+        transport.send(.menuItem("mute_1h"))
+        XCTAssertEqual(actions, [])
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", children: [child])])
+        transport.send(.menuItem("mute_1h"))
+        XCTAssertEqual(actions, ["mute_1h"])
     }
 
     func testRegistersAndDispatchesActivationAndMenuCommands() {
@@ -149,6 +169,42 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertEqual(actions, ["second"])
     }
 
+    func testTaskbarCreatedDuringObservationStartsOnlyOneRegistration() {
+        let transport = Transport()
+        transport.eventOnObserve = .taskbarCreated
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        XCTAssertEqual(transport.additions.count, 1)
+        item.setTooltip("ready")
+        transport.reply(at: 0, accepted: true)
+        XCTAssertTrue(item.isAvailable)
+        XCTAssertEqual(transport.modifications.map(\.tooltip), ["ready"])
+    }
+
+    func testShellLossDuringObservationWaitsForTheNextTaskbar() {
+        let transport = Transport()
+        transport.eventOnObserve = .shellLost
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        XCTAssertTrue(transport.additions.isEmpty)
+        item.setTooltip("waiting")
+        transport.send(.taskbarCreated)
+        XCTAssertEqual(transport.additions.map(\.tooltip), ["waiting"])
+        transport.reply(at: 0, accepted: true)
+        XCTAssertTrue(item.isAvailable)
+    }
+
+    func testOnlyTheFirstReplyResolvesEachRegistration() {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        transport.reply(at: 0, accepted: true)
+        transport.reply(at: 0, accepted: false)
+        XCTAssertTrue(item.isAvailable)
+        transport.send(.shellLost)
+        transport.send(.taskbarCreated)
+        transport.reply(at: 1, accepted: false)
+        transport.reply(at: 1, accepted: true)
+        XCTAssertFalse(item.isAvailable)
+    }
+
     func testTaskbarRestartReRegistersWithLatestPendingState() {
         let transport = Transport()
         let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram", icon: PlatformStatusIcon(name: "old"))
@@ -218,6 +274,43 @@ final class WindowsStatusItemTests: XCTestCase {
         rejectedTransport.reply(at: 0, accepted: false)
         XCTAssertFalse(rejected.isAvailable)
         XCTAssertTrue(rejectedTransport.modifications.isEmpty)
+    }
+
+    func testInputRequiresAnActiveRegistration() throws {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 9, title: "Telegram", menu: sampleMenu())
+        var actions: [String] = []
+        item.onActivate = { actions.append("primary") }
+        item.onSecondaryActivate = { actions.append("secondary") }
+        item.onMenuAction = { actions.append($0) }
+        let command = try XCTUnwrap(transport.additions.first?.commands.first)
+
+        func sendInput() {
+            transport.send(.activated)
+            transport.send(.secondaryActivated)
+            transport.send(.menuItem("open"))
+            transport.send(.menuCommand(command.commandID))
+        }
+
+        sendInput()
+        transport.reply(at: 0, accepted: true)
+        transport.send(.shellLost)
+        sendInput()
+        transport.send(.taskbarCreated)
+        sendInput()
+        XCTAssertTrue(actions.isEmpty)
+        transport.reply(at: 1, accepted: true)
+        withExtendedLifetime(item) { sendInput() }
+        XCTAssertEqual(actions, ["primary", "secondary", "open", "open"])
+    }
+
+    func testDeinitRemovesRegistrationOnce() {
+        let transport = Transport()
+        var item: WindowsStatusItem? = WindowsStatusItem(transport: transport, id: 9, title: "Telegram", menu: sampleMenu())
+        transport.reply(at: 0, accepted: true)
+        XCTAssertEqual(item?.isAvailable, true)
+        item = nil
+        XCTAssertEqual(transport.removedIDs, [9])
     }
 
     func testRepeatedRemovalIsIdempotentAndIgnoresLateEvents() {

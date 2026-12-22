@@ -14,6 +14,8 @@ private final class TestImagePasteboard: PlatformPasteboardReading {
     var filePaths: [String]? { values[.fileNames] as? [String] }
 }
 
+private extension CGImage { var pixelSize: CGSize { CGSize(width: width, height: height) } }
+
 final class LocalImageImportTests: ImageDecodeLiveTestCase {
     private func p3Image(_ type: String = "public.png", width: Int = 31, height: Int = 17, space: CFString = CGColorSpace.displayP3, frames: Int = 1) throws -> Data {
         try makeEncodedImage(type, width: width, height: height, space: try XCTUnwrap(CGColorSpace(name: space)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue, red: 0.8, green: 0.2, blue: 0.1, frames: frames)
@@ -29,13 +31,11 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         try withTempFile(extension: "pdf", data: data) { url in
             let pasteboard = TestImagePasteboard(); pasteboard.values[.pdf] = data
             let done = expectation(description: "pdf imports"); done.expectedFulfillmentCount = 3
-            let check: (NSImage?) -> Void = { image in
+            let check: (CGImage?) -> Void = { image in
                 XCTAssertTrue(Thread.isMainThread)
-                XCTAssertEqual(image?.size, NSSize(width: 80, height: 48))
-                XCTAssertFalse(image?.representations.contains { $0 is NSPDFImageRep } ?? true)
-                let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                XCTAssertEqual(pixels?.colorSpace?.name, CGColorSpace.extendedLinearSRGB)
-                if let pixels {
+                XCTAssertEqual(image?.pixelSize, NSSize(width: 80, height: 48))
+                XCTAssertEqual(image?.colorSpace?.name, CGColorSpace.extendedLinearSRGB)
+                if let pixels = image {
                     let bitmap = NSBitmapImageRep(cgImage: pixels)
                     XCTAssertEqual(bitmap.colorAt(x: 20, y: 24)?.alphaComponent ?? 0, 1, accuracy: 0.01)
                     XCTAssertEqual(bitmap.colorAt(x: 60, y: 24)?.alphaComponent ?? 1, 0, accuracy: 0.01)
@@ -127,8 +127,8 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
             var returned = false
             isolatedImage(contentsOf: url, client: client) { image in
                 XCTAssertTrue(Thread.isMainThread); XCTAssertTrue(returned)
-                XCTAssertEqual(image?.size, NSSize(width: 31, height: 17))
-                XCTAssertEqual(image?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.colorSpace?.name, CGColorSpace.displayP3)
+                XCTAssertEqual(image?.pixelSize, NSSize(width: 31, height: 17))
+                XCTAssertEqual(image?.colorSpace?.name, CGColorSpace.displayP3)
                 done.fulfill()
             }
             returned = true
@@ -137,7 +137,7 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
             let pbURL = TestImagePasteboard(); pbURL.values[.fileURL] = url.absoluteString
             XCTAssertTrue(isolatedImagePasteboardHasImage(pbURL))
             let urlDone = expectation(description: "url")
-            isolatedImage(pasteboard: pbURL, client: client) { XCTAssertEqual($0?.size, NSSize(width: 31, height: 17)); urlDone.fulfill() }
+            isolatedImage(pasteboard: pbURL, client: client) { XCTAssertEqual($0?.pixelSize, NSSize(width: 31, height: 17)); urlDone.fulfill() }
             wait(for: [urlDone], timeout: 5)
 
             let uncached = client.uncached()
@@ -178,13 +178,13 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         let mixedSnap = try XCTUnwrap(isolatedImagePasteboardData(mixed))
         XCTAssertEqual(mixedSnap.type, .png); XCTAssertEqual(mixedSnap.data, data)
         let mixedDone = expectation(description: "preferred raster")
-        isolatedImage(pasteboard: mixed, client: client) { XCTAssertEqual($0?.size, NSSize(width: 31, height: 17)); mixedDone.fulfill() }
+        isolatedImage(pasteboard: mixed, client: client) { XCTAssertEqual($0?.pixelSize, NSSize(width: 31, height: 17)); mixedDone.fulfill() }
         wait(for: [mixedDone], timeout: 5)
 
         let replace = TestImagePasteboard(); replace.values[.png] = data
         XCTAssertTrue(isolatedImagePasteboardHasImage(replace))
         let replaceDone = expectation(description: "paste")
-        isolatedImage(pasteboard: replace, client: client) { XCTAssertEqual($0?.size, NSSize(width: 31, height: 17)); replaceDone.fulfill() }
+        isolatedImage(pasteboard: replace, client: client) { XCTAssertEqual($0?.pixelSize, NSSize(width: 31, height: 17)); replaceDone.fulfill() }
         replace.values = [.string: "replacement"]
         wait(for: [replaceDone], timeout: 5)
 
@@ -199,9 +199,8 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
             let done = expectation(description: "48 megapixel import")
             isolatedImage(data: data, client: client) { image in
                 XCTAssertTrue(Thread.isMainThread)
-                let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                XCTAssertNotNil(pixels)
-                if let pixels {
+                XCTAssertNotNil(image)
+                if let pixels = image {
                     XCTAssertEqual(pixels.colorSpace?.name, colorSpaceName)
                     XCTAssertEqual(Double(pixels.width) / Double(pixels.height), 4.0 / 3.0, accuracy: 0.001)
                     XCTAssertLessThanOrEqual(pixels.bytesPerRow * pixels.height, ImageDecodeLimits.maximumOutputBytes)

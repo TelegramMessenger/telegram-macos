@@ -69,3 +69,17 @@ test "caption text menus copy only for the copy action" {
     handle("textMenuPick", args: ["copy"])
     expectEvent("captionCopy", count: 1)
 }
+
+test "the caption waits longer over the media, restarts on every move and fades unless the pointer is on it" {
+    handle("waitForIdle", args: [true])
+    advance(4900)
+    handle("waitForIdle", args: [false])
+    advance(1400)
+    expectEvent("captionRested", count: 0)
+    advance(110)
+    expectEvent("captionRested", count: 1)
+    handle("captionIdle", args: [true])
+    expectEvent("captionOpacity", args: [1])
+    handle("captionIdle", args: [false])
+    expectEvent("captionOpacity", args: [0])
+}

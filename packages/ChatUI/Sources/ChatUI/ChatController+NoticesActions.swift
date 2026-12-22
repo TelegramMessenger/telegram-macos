@@ -5,7 +5,7 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.removeAd = { [weak self] opaqueId in
-            self?.adMessages?.actions.removed(opaqueId)
+            self?.adActions?.removed(opaqueId)
         }
 
         chatInteraction.dismissPeerStatusOptions = { [weak self] in
@@ -16,7 +16,7 @@ extension ChatController {
         }
 
         chatInteraction.markAdAction = { [weak self] opaqueId, media in
-            self?.adMessages?.actions.opened(opaqueId, media)
+            self?.adActions?.opened(opaqueId, media)
         }
 
         chatInteraction.freezeAccountAlert = {
@@ -24,11 +24,11 @@ extension ChatController {
         }
 
         chatInteraction.markAdAsSeen = { [weak self] opaqueId in
-            self?.adMessages?.markAsSeen(opaqueId: opaqueId)
+            self?.adSeen(opaqueId)
         }
 
         chatInteraction.showToaster = { [weak self] text in
-            self?.genericView.showToaster(text: text, timeout: 3.0, animated: true)
+            self?.genericView.showToaster(text: text)
         }
 
         chatInteraction.showRestrictionToast = { [weak self] text in
@@ -37,7 +37,7 @@ extension ChatController {
         }
 
         chatInteraction.removeToaster = { [weak self] in
-            self?.genericView.removeToaster(animated: true)
+            self?.genericView.removeToaster()
         }
     }
 }

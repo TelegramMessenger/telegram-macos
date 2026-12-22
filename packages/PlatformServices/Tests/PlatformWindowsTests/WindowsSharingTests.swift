@@ -128,6 +128,22 @@ final class WindowsSharingTests: XCTestCase {
         XCTAssertEqual(sharing.pendingRequestCount, 0)
     }
 
+    func testTeardownCancelsPendingRequestsAndIgnoresLateReplies() {
+        let transport = Transport()
+        var sharing: WindowsSharing? = WindowsSharing(transport: transport)
+        var results: [Bool] = []
+        for item in ["first", "second"] {
+            sharing?.showPicker(items: [.text(item)], relativeTo: .zero, in: DummyWindow(), preferredEdge: .maxX) {
+                results.append($0)
+            }
+        }
+        transport.reply(at: 0, shared: true)
+        sharing = nil
+        XCTAssertEqual(results, [true, false])
+        transport.reply(at: 1, shared: true)
+        XCTAssertEqual(results, [true, false])
+    }
+
     func testCancelAndCancelAllCompleteOnceWithFalse() {
         let transport = Transport()
         let sharing = WindowsSharing(transport: transport)

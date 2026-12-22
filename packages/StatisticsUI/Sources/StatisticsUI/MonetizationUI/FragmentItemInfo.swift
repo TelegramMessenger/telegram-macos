@@ -1,3 +1,4 @@
+import Foundation
 import CurrencyFormat
 import LoomCore
 import SwiftSignalKit
@@ -6,8 +7,7 @@ import TelegramCore
 import TelegramUtils
 
 public enum FragmentItemInfoScreenSubject {
-    case phoneNumber(String)
-    case username(String)
+    case phoneNumber(String), username(String)
 }
 
 public struct FragmentItemInfoScreenInitialData: Equatable {
@@ -18,16 +18,16 @@ public struct FragmentItemInfoScreenInitialData: Equatable {
 
     public var screenState: [String: Value] {
         let info = collectibleItemInfo
+        let colors = info.backdrop.map { b in [b.centerColor, b.edgeColor, b.patternColor].map { Value.string(String(format: "#%06X", $0 & 0xffffff)) } }
         return [
             "peerId": .string(peer.map { String($0.id.toInt64()) } ?? ""),
             "item": .record([
                 "kind": .string(isPhone ? "phoneNumber" : "username"),
-                "subject": .string(subject),
+                "subject": .string(subject), "isViewer": true, "ownerAddress": info.ownerAddress.map(Value.string) ?? .null,
+                "usernameColors": colors.map(Value.list) ?? .null, "fiatAmount": .string(String(info.currencyAmount)),
                 "purchaseDate": .int(Int(info.purchaseDate)),
-                "cryptoAmount": .int(Int(info.cryptoCurrencyAmount)),
-                "cryptoCurrency": .string(info.cryptoCurrency),
-                "amount": .int(Int(info.currencyAmount)),
-                "currency": .string(info.currency),
+                "cryptoAmount": .int(Int(info.cryptoCurrencyAmount)), "cryptoCurrency": .string(info.cryptoCurrency),
+                "amount": .int(Int(info.currencyAmount)), "currency": .string(info.currency),
                 "url": .string(info.url),
             ]),
         ]

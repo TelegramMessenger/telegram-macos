@@ -9,6 +9,8 @@ meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "settings.appearance.theme_editor"
 meta ready = "data"
+meta host = "SettingsUI.AppearanceThemeDraft"
+requires account
 
 import account
 import ui

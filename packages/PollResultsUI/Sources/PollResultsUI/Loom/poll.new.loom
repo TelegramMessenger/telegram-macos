@@ -7,7 +7,8 @@ meta width = 340
 meta height = 300
 meta titleState = "titleKey"
 meta buttonState = "button"
-meta analytics = "chat.poll_create"
+meta analytics = existingOptions == nil ? "chat.poll_create" : "chat.poll_add_option"
+requires account
 
 import "./poll.text.loom"
 import account

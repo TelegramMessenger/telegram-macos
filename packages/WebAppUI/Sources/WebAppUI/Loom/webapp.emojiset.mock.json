@@ -4,13 +4,11 @@
   "scenarios": {
     "noAccount": {
       "state": {
-        "preview": {
-          "emojiFileId": "1",
-          "bot": {
-            "title": "Shop"
-          },
-          "account": null
-        }
+        "emojiFileId": "1",
+        "bot": {
+          "title": "Shop"
+        },
+        "owner": null
       }
     },
     "short": {
@@ -18,26 +16,20 @@
     },
     "loading": {
       "state": {
-        "preview": null
+        "emojiFileId": null,
+        "bot": null,
+        "owner": null
       }
     }
   },
   "state": {
-    "preview": {
-      "avatar": "peer:42",
-      "emojiFileId": "5368324170671202286",
-      "bot": {
-        "user": {
-          "firstName": "Emoji_Status",
-          "lastName": "*Bot*"
-        }
-      },
-      "account": {
-        "user": {
-          "firstName": "Anna",
-          "lastName": "Petrova_With_A_Long_Name"
-        }
-      }
+    "emojiFileId": "5368324170671202286",
+    "bot": {
+      "title": "Emoji_Status *Bot*"
+    },
+    "owner": {
+      "title": "Anna Petrova_With_A_Long_Name",
+      "avatar": "peer:42"
     }
   }
 }

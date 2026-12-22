@@ -40,6 +40,57 @@ test "An action without a total leaves the deadline below the poll type" {
     expect(state("output").deadline == [13.25, 132, 200.5, 16])
 }
 
+test "Anonymous and public results use the vote count for the view-votes label" {
+    handle("label", args: [["closed": true, "multiple": false, "selected": false, "botQuiz": false, "public": false, "count": 0]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": true, "multiple": false, "selected": true, "botQuiz": false, "public": false, "count": 12]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": true, "multiple": false, "selected": false, "botQuiz": false, "public": true, "count": 0]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": true, "multiple": false, "selected": false, "botQuiz": false, "public": true, "count": 1]])
+    expect(state("output") == "View Votes (1)")
+    handle("label", args: [["closed": true, "multiple": false, "selected": true, "botQuiz": false, "public": true, "count": 12]])
+    expect(state("output") == "View Votes (12)")
+    handle("label", args: [["closed": false, "multiple": false, "selected": true, "botQuiz": false, "public": true, "count": 0]])
+    expect(state("output") == "View Votes (0)")
+    handle("label", args: [["closed": false, "multiple": false, "selected": true, "botQuiz": false, "public": false, "count": 12]])
+    expect(state("output") == nil)
+}
+
+test "A bot quiz never offers a footer action" {
+    handle("label", args: [["closed": false, "multiple": false, "selected": false, "botQuiz": true, "public": true, "count": 4]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": true, "multiple": false, "selected": true, "botQuiz": true, "public": true, "count": 4]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": false, "multiple": true, "selected": false, "botQuiz": true, "public": false, "count": 0]])
+    expect(state("output") == nil)
+}
+
+test "A multiple-choice poll asks to vote until a selection exists" {
+    handle("label", args: [["closed": false, "multiple": true, "selected": false, "botQuiz": false, "public": false, "count": 0]])
+    expect(state("output") == "Vote")
+    handle("label", args: [["closed": false, "multiple": true, "selected": false, "botQuiz": false, "public": true, "count": 3]])
+    expect(state("output") == "Vote")
+    handle("label", args: [["closed": false, "multiple": true, "selected": true, "botQuiz": false, "public": false, "count": 3]])
+    expect(state("output") == nil)
+    handle("label", args: [["closed": false, "multiple": true, "selected": true, "botQuiz": false, "public": true, "count": 3]])
+    expect(state("output") == "View Votes (3)")
+}
+
+test "Absent actions reserve no footer space" {
+    handle("label", args: [["closed": false, "multiple": false, "selected": false, "botQuiz": false, "public": false, "count": 0]])
+    expect(state("output") == nil)
+    handle("place", args: [["x": 13.25, "y": 90, "width": 200.5, "inset": 13, "scale": 1, "spacing": 6,
+                   "optionsTop": 40, "optionsHeight": 90, "typeEnd": 40, "addHeight": 33, "deadlineHeight": 16], ["button": nil]])
+    expect(state("output").action == nil)
+    expect(state("output").actionTitle == nil)
+    handle("label", args: [["closed": false, "multiple": true, "selected": false, "botQuiz": false, "public": true, "count": 0]])
+    expect(state("output") == "Vote")
+    handle("place", args: [["x": 13.25, "y": 90, "width": 200.5, "inset": 13, "scale": 1, "spacing": 6,
+                   "optionsTop": 40, "optionsHeight": 90, "typeEnd": 40, "addHeight": 33, "deadlineHeight": 16], ["button": [85, 18], "action": [75, 14]]])
+    expect(state("output").action == [70.25, 225, 85, 18])
+}
+
 test "Countdowns keep the exact hour, day and expiry thresholds" {
     handle("read", args: [2005, 2000])
     expect(state("output").duration == "00:05")

@@ -15,6 +15,15 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         try makeEncodedImage(type, width: side, overlay: true)
     }
 
+    func testInProcessConnectionDecodesTheSamePixelsAsTheService() throws {
+        let png = try encoded(), inProcess = ImageDecodeClient { ImageDecodeInProcessConnection(ImageDecodeSession(sandboxed: true)) }
+        let direct = try XCTUnwrap(onBackground { inProcess.decodeSynchronously(png, options: ImageDecodeOptions())?.image })
+        XCTAssertEqual(try pixelRows(direct), try pixelRows(XCTUnwrap(remote(png)?.image)))
+        XCTAssertNil(onBackground { inProcess.decodeSynchronously(Data([1, 2, 3]), options: ImageDecodeOptions())?.image })
+        let refused = ImageDecodeClient { ImageDecodeInProcessConnection(ImageDecodeSession(sandboxed: false)) }
+        XCTAssertNil(onBackground { refused.decodeSynchronously(png, options: ImageDecodeOptions())?.image })
+    }
+
     private func gzip(_ data: Data) -> Data {
         var stream = z_stream()
         XCTAssertEqual(deflateInit2_(&stream, 6, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)

@@ -39,13 +39,6 @@ final class GiftCardTests: XCTestCase {
         return (rt, byId.merging(media) { a, _ in a })
     }
 
-    private func absolute(_ e: Element) -> CGRect {
-        var r = e.frame
-        var p = e.parent
-        while let x = p { r = r.offsetBy(dx: x.frame.minX, dy: x.frame.minY); p = x.parent }
-        return r
-    }
-
     func testCollectibleBackdropIsAnImageInsideTheCardOrFullForPatternOnly() throws {
         let name = "uniqueGiftBackdrop:1,2,3,0,,i,60.0,16.0,0"
         let pattern = "uniqueGiftBackdrop:1,2,3,0,,i,62.0,16.0,1"

@@ -82,12 +82,12 @@ enum AIFloatingTestTheme {
         _ = NSApplication.shared
         guard !(presentation is TelegramPresentationTheme) else { return }
         let image = NSImage(size: CGSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
+            PlatformColor.black.nsColor.setFill()
             rect.fill()
             return true
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image },
+            image: { _ in LoomImage(image) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { setDefaultTheme(for: $0) },
             liteMode: { .standart },

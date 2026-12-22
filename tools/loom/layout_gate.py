@@ -64,6 +64,14 @@ def compare_shot(screen, skin, name, issues, prior=None):
     return [f"{key}: {signature(issue)} {issue['detail']}" for issue in regressions(issues, allowed)]
 
 
+def is_module(binary, file):
+    if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
+        return False
+    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
+    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True)
+    return result.returncode != 0 and "no views" in result.stdout + result.stderr
+
+
 def render(binary, file, skin, root=ROOT):
     env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
     env.pop("LOOM_SKIN_SOURCE", None)
@@ -125,6 +133,9 @@ def main():
     status = 0
     with tempfile.TemporaryDirectory() as folder:
         for file in files:
+            if is_module(binary, file):
+                print(f"{file.stem}: module without views, nothing to render")
+                continue
             if args.budgets or args.budget_only:
                 status = max(status, budget(binary, file))
             if args.budget_only:

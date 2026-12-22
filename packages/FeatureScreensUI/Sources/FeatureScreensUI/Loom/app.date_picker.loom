@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.DateSelectorPage"
 meta presentation = "modal"
 meta closeButton = true
 meta width = 330
@@ -25,6 +27,7 @@ state peer = false from peers.peer(peerId)
 state online = nil
 state premium = false from account.isPremium()
 state started = false
+state suggestedDay = nil
 state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
 state moment = 0
@@ -37,6 +40,10 @@ func momentOf(start, t) {
     let m = app.dateMoment(guess)
     let moment = guess + interval(t) - interval(m) - (m.start > start ? 86400 : 0)
     return interval(app.dateMoment(moment)) == interval(t) ? moment : guess
+}
+func editedDay(t) {
+    let today = app.dateMoment(app.now()).start
+    return suggestedDay == nil ? day.start : (momentOf(today, t) > app.now() ? today : suggestedDay)
 }
 func pickerWidth() = mode == "date" ? 135 : 120
 func periods() = [nil, 86400, 604800, 1209600, 2592000, 7862400, 15724800, 31536000]
@@ -57,7 +64,9 @@ on change(name) {
     if name == "peer" && !started {
         started = true
         online = mode == "schedule" && peer != nil && !peer.isSelf && (peer.presence.status == "online" || peer.presence.status == "offline")
-        emit("applyDay", start ?? (app.now() + 3600))
+        let suggested = app.now() + 3600
+        suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
+        emit("applyDay", start ?? suggested)
     }
 }
 
@@ -79,10 +88,13 @@ on applyTime(ts) {
 
 on pick(t) {
     time = t
-    emit("applyTime", momentOf(day.start, t))
+    emit("applyTime", momentOf(editedDay(t), t))
 }
 
-on dayPicked(ts) { emit("applyDay", momentOf(app.dateMoment(ts).start, time)) }
+on dayPicked(ts) {
+    suggestedDay = nil
+    emit("applyDay", momentOf(app.dateMoment(ts).start, time))
+}
 
 on primary() {
     if app.dateMoment(day.start).today && app.now() > moment {

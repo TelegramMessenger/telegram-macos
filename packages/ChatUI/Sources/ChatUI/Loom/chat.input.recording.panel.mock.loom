@@ -1,0 +1,100 @@
+scenario "recording" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": true, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "Release outside of circle to cancel", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": false], "trim": ["on": false]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "locked" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": true, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "Click outside of circle to cancel", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": false], "trim": ["on": false]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3725.4, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "paused" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 0, "end": 10, "baseStart": 0, "baseEnd": 10, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": false, "text": "0:10", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "trimmed-start" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 4, "end": 10, "baseStart": 4, "baseEnd": 10, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": false, "text": "0:06", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]],
+        ["handle": ["name": "position", "args": [4]]]
+    ])
+}
+
+scenario "trimmed-end" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 0, "end": 5, "baseStart": 0, "baseEnd": 5, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": false, "text": "0:05", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "replaying" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 2, "end": 8, "baseStart": 2, "baseEnd": 8, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": true, "text": "0:03", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Pause"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]],
+        ["handle": ["name": "position", "args": [5]]]
+    ])
+}
+
+scenario "silent" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 0, "end": 10, "baseStart": 0, "baseEnd": 10, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": false, "peaks": []], "pill": ["playing": false, "text": "0:10", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "short" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 1.5, "start": 0, "end": 1.5, "baseStart": 0, "baseEnd": 1.5, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": false, "text": "0:02", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "busy" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": false, "scale": 2, "duration": 10, "start": 2, "end": 8, "baseStart": 2, "baseEnd": 8, "seekLabel": "Playback Position", "thumbs": [], "t": ["video": false, "wave": true, "peaks": [1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913, 0.304, 0.478, 0.739, 0.043, 0.826, 0.391, 0.391, 0.826, 0.043, 0.739, 0.478, 0.304, 0.913, 0.13, 0.652, 0.565, 0.217, 1.0, 0.217, 0.565, 0.652, 0.13, 0.913]], "pill": ["playing": false, "text": "0:06", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "video" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": true, "x": 53, "y": 3, "w": 290, "h": 34, "enabled": true, "scale": 2, "duration": 10, "start": 2, "end": 8, "baseStart": 2, "baseEnd": 8, "seekLabel": "Playback Position", "thumbs": [["name": "", "x": 0, "w": 29, "sep": 0.5], ["name": "", "x": 29, "w": 29, "sep": 0.5], ["name": "", "x": 58, "w": 29, "sep": 0.5], ["name": "", "x": 87, "w": 29, "sep": 0.5], ["name": "", "x": 116, "w": 29, "sep": 0.5], ["name": "", "x": 145, "w": 29, "sep": 0.5], ["name": "", "x": 174, "w": 29, "sep": 0.5], ["name": "", "x": 203, "w": 29, "sep": 0.5], ["name": "", "x": 232, "w": 29, "sep": 0.5], ["name": "", "x": 261, "w": 29, "sep": 0.5]], "t": ["video": true, "wave": false, "peaks": []], "pill": ["playing": false, "text": "0:05", "textWidth": 28, "textHeight": 16, "scale": 2, "label": "Play"]]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}
+
+scenario "dictating" {
+    width(400)
+    height(40)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 400, "h": 40, "m": 0, "mode": "plain", "bar": ["on": false, "x": 0, "y": 0, "w": 348, "s": ["w": 348, "desc": "", "barMinX": 0, "scale": 2, "statusWidth": 18, "descW": 220, "fade": 0]], "del": ["on": true, "x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iw": 24, "ih": 24, "scale": 2, "label": "Delete", "tip": "", "a0": 1, "s0": 1, "ad": 0.2, "ac": "easeOut", "appear": 0], "trim": ["on": false]]]]],
+        ["handle": ["name": "clock", "args": [["duration": 3.21, "running": false, "at": 0]]]]
+    ])
+}

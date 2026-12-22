@@ -1,6 +1,5 @@
 import XCTest
 import CryptoKit
-import CoreText
 @testable import TelegramHelpers
 
 final class EmojiDataTests: XCTestCase {
@@ -18,7 +17,7 @@ final class EmojiDataTests: XCTestCase {
     }()
 
     func testGlyphCheckerKeepsFontAndSequenceBoundariesAcrossChecks() {
-        let checker = GlyphChecker(font: CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil))
+        let checker = GlyphChecker()
         for _ in 0 ..< 2 {
             XCTAssertTrue(checker.isSingleGlyph("😀"))
             XCTAssertFalse(checker.isSingleGlyph("😀😀"))
@@ -31,10 +30,9 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testSharedGlyphComponentsDoNotChangeSequenceAcceptance() {
-        let font = CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil)
-        let checker = GlyphChecker(font: font)
+        let checker = GlyphChecker()
         let sequences = ["🫱🏻‍🫲🏿", "🫱🏻‍🫲🏽", "🫱🏽‍🫲🏿", "👩🏾‍🤝‍👨🏻", "🧑🏻‍🤝‍🧑🏿", "🫱🏻🫲🏿", "🫱🏻", "🫱🏻A", "😀😀", "😀"]
-        let expected = sequences.map { GlyphChecker(font: font).isSingleGlyph($0) }
+        let expected = sequences.map { GlyphChecker().isSingleGlyph($0) }
         for index in Array(sequences.indices) + sequences.indices.reversed() {
             XCTAssertEqual(checker.isSingleGlyph(sequences[index]), expected[index], sequences[index])
         }

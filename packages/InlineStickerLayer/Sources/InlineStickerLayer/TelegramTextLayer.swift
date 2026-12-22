@@ -1,4 +1,5 @@
-import CoreGraphics
+import Colors
+import Foundation
 import LoomCore
 import InputView
 import LoomUI
@@ -38,7 +39,7 @@ public final class TelegramTextLayer: LoomDocumentLayer {
             ["origin": .double(origins[mark.line].x), "baseline": .double(text.lines[mark.line].frame.minY),
              "strike": .bool(mark.kind == .strikethrough), "x": .double(mark.frame.minX),
              "width": .double(mark.frame.width), "height": .double(mark.frame.height),
-             "ink": mark.color.map { .string(loomHexColor($0)) } ?? .null]
+             "ink": mark.color.map { .string(loomHexColor(PlatformColor($0))) } ?? .null]
         }
         guard let layout = LoomHostTextLayout(lines: text.lines.map(\.line), origins: origins, size: textSize,
             lineHeight: text.shape.lineHeight, string: text.label.string, paletteIdentity: 0, supported: true,

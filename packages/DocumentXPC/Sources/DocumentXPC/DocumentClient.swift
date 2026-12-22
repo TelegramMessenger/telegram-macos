@@ -625,7 +625,7 @@ public final class DocumentClient {
         }
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return reject { completion(nil) } }
         return submit(.text(data, strictFormat), cost: data.count) { reply, _, _ in
-            guard let value = DocumentWire.decode(DocumentAttributedText.self, data: reply), value.isSanitized else { return (reply == nil, { completion(nil) }) }
+            guard let reply, case let .text(value)? = DocumentImportReply(reply, answering: .text(data, strictFormat)) else { return (reply == nil, { completion(nil) }) }
             return (true, { completion(value) })
         }
     }
@@ -634,8 +634,9 @@ public final class DocumentClient {
     public func importInlineMarkdown(data: Data, arriving: Bool = false, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil, completion: @escaping (DocumentInlineMarkdown?) -> Void) -> DocumentCancellation {
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return reject { completion(nil) } }
         guard lockdown?.isValid != false else { return reject { completion(nil) } }
-        return submit(.text(data, display ? (arriving ? .streamingMarkdown : .inlineMarkdown) : .outgoingMarkdown, lockdown), cost: data.count, waitForAdmission: true) { reply, _, _ in
-            guard let value = DocumentWire.decode(DocumentInlineMarkdown.self, data: reply), value.isValid else { return (reply == nil, { completion(nil) }) }
+        let format: DocumentTextFormat = display ? (arriving ? .streamingMarkdown : .inlineMarkdown) : .outgoingMarkdown
+        return submit(.text(data, format, lockdown), cost: data.count, waitForAdmission: true) { reply, _, _ in
+            guard let reply, case let .inlineMarkdown(value)? = DocumentImportReply(reply, answering: .text(data, format, lockdown)) else { return (reply == nil, { completion(nil) }) }
             return (true, { completion(value) })
         }
     }

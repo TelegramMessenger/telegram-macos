@@ -7,6 +7,7 @@ final class WindowsScreensTests: XCTestCase {
     private final class DisplaySource: WindowsDisplaySource {
         var monitors: [WindowsMonitor]
         private var handlers: [() -> Void] = []
+        var monitorsAtSubscription: [WindowsMonitor]?
         var cancelledObservations = 0
 
         init(_ monitors: [WindowsMonitor]) {
@@ -18,6 +19,7 @@ final class WindowsScreensTests: XCTestCase {
         }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            if let monitorsAtSubscription { monitors = monitorsAtSubscription }
             handlers.append(handler)
             return PlatformBlockObservation { [weak self] in
                 self?.cancelledObservations += 1
@@ -63,6 +65,15 @@ final class WindowsScreensTests: XCTestCase {
         let mostlySide = WindowsRect(left: 1520, top: 100, right: 2520, bottom: 700)
         XCTAssertEqual(screens.screen(for: mostlySide), screens.all[1])
         XCTAssertEqual(screens.frame(of: mostlySide), CGRect(x: 1720, y: 730, width: 500, height: 300))
+    }
+
+    func testInitialLayoutIncludesChangesBeforeObservationStarts() {
+        let primary = monitor("main", 0, 0, 1920, 1080, primary: true)
+        let source = DisplaySource([])
+        source.monitorsAtSubscription = [primary]
+        let screens = WindowsScreens(source: source)
+        XCTAssertEqual(screens.currentLayout(), WindowsDisplayLayout([primary]))
+        XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
     }
 
     func testNotifiesOnlyWhenLayoutChangesAndRespectsCancellation() {

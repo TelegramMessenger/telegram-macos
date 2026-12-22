@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
 import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -554,7 +554,7 @@ final class NewsFeedModel {
         }
         let previousShimmer = tableView.shimmer.flatMap { tableView.isVisible($0) ? (frame: tableView.rectOf(index: $0.index), fills: $0.fills) : nil }
         let hadContent = (tableView.count > 0 || tableView.isRestoring) && previousShimmer?.fills != true
-        let mergeStarted = CACurrentMediaTime()
+        let mergeStarted = ProcessInfo.processInfo.systemUptime
         let revealed = stage.flatMap { s in
             tab == s.tab && s.phase == .visible && stateValue.with({ $0.modeStage == s }) && appliesVisibleModes(transition, stage: s) ? s.anchor : nil
         }

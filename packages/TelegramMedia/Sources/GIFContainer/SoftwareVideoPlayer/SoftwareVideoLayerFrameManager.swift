@@ -1,6 +1,6 @@
 import LottiePlayer
 import Foundation
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramCore
 

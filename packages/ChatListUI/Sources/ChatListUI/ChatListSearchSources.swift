@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomCore
 import HiddenChats
 import ChatHistoryModel
@@ -493,7 +493,7 @@ struct ChatListSearchSources {
                 let rendered = RenderedPeer(peerId: view.peerId, peers: .init(view.peers), associatedMedia: view.media)
                 guard let peer = rendered.peer else { return nil }
                 b.record(peer, rendered: rendered)
-                let result = stringStatus(for: view, context: context, theme: PeerStatusStringTheme(titleFont: .medium(.title)))
+                let result = stringStatus(for: view, context: context)
                 let status = result.status
                 let color = status.isEmpty ? nil : result.statusColor
                 return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer, isSecret: view.peers[view.peerId] is TelegramSecretChat, unread: recent.1[view.peerId] ?? .none, storyStats: recent.2[view.peerId] ?? nil, status: status, statusColor: color.map(ChatListLoomRows.hex))

@@ -4,11 +4,10 @@ import LoomAppKit
 import TelegramCoreBackend
 
 func installInputDataUIHooks() {
-    installProgressModalLoom()
+    LoomAlertsBackend.installProgressModal()
     InputDataUIHooks.install(InputDataUIHooks(
         mainWindow: { mainWindow },
         loomEnvironment: { telegramLoomEnvironment($0) },
-        globalLinkExecutor: { globalLinkExecutor },
-        hostingInputSuffixText: LoomInputControl.hostingSuffixText
+        globalLinkExecutor: { globalLinkExecutor }
     ))
 }

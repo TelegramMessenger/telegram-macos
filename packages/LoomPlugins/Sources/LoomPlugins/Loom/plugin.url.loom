@@ -1,3 +1,4 @@
+requires account
 title "Plugins.Add"
 meta presentation = "modal"
 meta closeButton = true

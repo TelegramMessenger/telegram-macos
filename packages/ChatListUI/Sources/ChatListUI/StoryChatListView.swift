@@ -100,7 +100,7 @@ final class StoryListChatListRowItem {
     static func performStoryMenuAction(_ action: String, peer: EnginePeer, context: any AccountContextProtocol) {
         switch action {
         case "newStory":
-            AppActions.perform(.featureShowStoryCreator, context, (context.window, nil))
+            AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
         case "savedStories":
             AppActions.perform(.featurePushMyStories, context)
         case "archivedStories":

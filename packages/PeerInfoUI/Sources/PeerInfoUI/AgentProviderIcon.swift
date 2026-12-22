@@ -1,14 +1,20 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
 
-final class AgentIconDelivery {
+final class AgentIconDelivery: LoomBoundLibrary {
     weak var screen: LoomScreenController?
+    private var emoji: LoomImageSource?
     private var loaded: [String: Value] = [:]
     private var pending = false
 
-    func receiver(_ name: String, update: @escaping (CGImage?, Bool) -> Void) -> (CGImage?, Bool) -> Void {
+    init() {}
+    init?(_ arguments: LoomScreenArguments) { emoji = (arguments.context as? LoomUIContextProviding)?.loomImages }
+
+    func attach(_ screen: LoomScreenController) { self.screen = screen }
+
+    func receiver(_ name: String, update: @escaping (LoomPixelImage?, Bool) -> Void) -> (LoomPixelImage?, Bool) -> Void {
         set(name, visible: false)
         return { [weak self] image, animated in
             update(image, animated)
@@ -37,14 +43,14 @@ final class AgentIconDelivery {
         }
     }
 
-    func providerImages(emoji: LoomImageSource?) -> LoomImageSource {
+    func bind(_ screen: inout LoomScreenConfiguration) {
         let prefix = "agentProvider:"
-        return LoomChainedImageSource(.prefix(prefix), fallback: nil) { name, size, scale, _, update in
+        screen.images = LoomChainedImageSource(.prefix(prefix), fallback: nil) { name, size, scale, _, update in
             let fields = name.dropFirst(prefix.count).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             guard fields.count == 2 else { return nil }
             let receive = self.receiver(name, update: update)
             guard let fileId = Int64(fields[0]) else { receive(nil, false); return nil }
-            return emoji?.loadImage("emoji:\(fileId)", size: size, scale: scale) { image, _ in
+            return self.emoji?.loadImage("emoji:\(fileId)", size: size, scale: scale) { image, _ in
                 receive(image, false)
             }
         }

@@ -122,7 +122,7 @@ private func presentCallScreen(_ session: PCallSession, source: CallWindowSource
         openSettings: { [weak session] window in
             let presentation = TelegramThemeHooks.shared.darkAppearance()
             if let environment = InputDataUIHooks.shared.loomEnvironment(presentation) {
-                LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, native: ["presentation": presentation, "captionSession": session])
+                LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, state: ["modal": true], native: ["presentation": presentation, "captions": CallCaptionsControl(session: session)])
             }
         },
         upgradeToConference: { [weak session] window, title in

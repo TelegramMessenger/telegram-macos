@@ -1,4 +1,5 @@
 import AppAnalytics
+import InputDataUI
 import LockdownMode
 import LoomCore
 import Postbox
@@ -6,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public final class GroupMessageSelection {
+public final class GroupMessageSelection: LoomScreenLibrary {
     private let engine: TelegramEngine
     let channel: TelegramChannel
     let messageIds: [MessageId]

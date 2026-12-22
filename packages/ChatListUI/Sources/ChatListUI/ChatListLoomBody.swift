@@ -1,6 +1,6 @@
-import Cocoa
+import LoomAppKit
 import FoundationUtils
-import LoomAppKit; import ColorEquality; import Colors
+import PlatformServices; import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -24,12 +24,11 @@ public struct ChatListDropTarget {
     private final class Box { let resolve: (NSPoint) -> ChatListDropTarget?; init(_ resolve: @escaping (NSPoint) -> ChatListDropTarget?) { self.resolve = resolve } }
     private static let resolvers = NSMapTable<LoomView, AnyObject>.weakToStrongObjects()
     static func register(_ view: LoomView, _ resolve: @escaping (NSPoint) -> ChatListDropTarget?) { resolvers.setObject(Box(resolve), forKey: view) }
-    public static func resolve(in window: NSWindow, atWindowPoint point: NSPoint) -> ChatListDropTarget? {
-        guard let content = window.contentView, let frame = content.superview else { return nil }
-        var current = content.hitTest(frame.convert(point, from: nil))
+    public static func resolve(in window: PlatformWindow, atWindowPoint point: NSPoint) -> ChatListDropTarget? {
+        var current = window.host(at: point)
         while let view = current {
             if let loom = view as? LoomView, let box = resolvers.object(forKey: loom) as? Box, let target = box.resolve(point) { return target }
-            current = view.superview
+            current = view.parentHost
         }
         return nil
     }
@@ -66,10 +65,8 @@ final class ChatListLoomBody {
         let rowMenu = ChatListRowLoomMenu()
         var refreshTimer: Foundation.Timer?
         var refreshTime: Double?
-        var backingObserver: NSObjectProtocol?
-        var viewportObserver: NSObjectProtocol?
+        var windowWatch: PlatformWindowWatch?
         var skinObserver: NSObjectProtocol?
-        var liteObserver: NSObjectProtocol?
         var scrollObserver: Int?
         var pluginBadges: ChatListPluginBadges?
 
@@ -80,10 +77,7 @@ final class ChatListLoomBody {
 
         deinit {
             refreshTimer?.invalidate()
-            if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) }
-            if let viewportObserver { NotificationCenter.default.removeObserver(viewportObserver) }
             if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
-            if let liteObserver { NotificationCenter.default.removeObserver(liteObserver) }
             if let scrollObserver { screen.loomView?.removeScrollObserver(scrollObserver) }
         }
     }
@@ -202,15 +196,15 @@ final class ChatListLoomBody {
     private(set) var preload: [ChatHistoryPreloadItem] = []
     private var lastScrollY: CGFloat?
     private var preparationWindow: (height: CGFloat, nearTop: Bool)?
-    private var lastTopRequest: CFTimeInterval = 0
-    private var topRequestedAt: CFTimeInterval?
+    private var lastTopRequest: TimeInterval = 0
+    private var topRequestedAt: TimeInterval?
     static let loadDistance: CGFloat = 1200
 
     var onOpen: ((String) -> Void)?
-    var onMenu: ((String, NSEvent?) -> Void)?
+    var onMenu: ((String, PlatformInputEvent?) -> Void)?
     var onLoadMore: ((ScrollDirection) -> Void)?
     var onDrop: ((String, [String], String) -> Void)?
-    var onScrollEvent: ((NSEvent) -> Bool)?
+    var onScrollEvent: ((PlatformInputEvent) -> Bool)?
     var onScrolled: (() -> Void)?
     var onScrolledAway: ((Bool) -> Void)?
     var onLiveScrollEnd: (() -> Void)?
@@ -260,14 +254,12 @@ final class ChatListLoomBody {
         screenResources.skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.screen.set("tokens", LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
         }
-        screenResources.liteObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: context.window, queue: .main) { [weak self, weak context] _ in
-            guard let context else { return }
-            self?.screen.set("liteAnimations", .bool(context.isLite(.animations)))
+        screenResources.windowWatch = PlatformWindowWatch([.focus, .scale]) { [weak self, weak context] event in
+            guard let self, let context else { return }
+            if event == .scale { self.screen.set("smoothText", .bool(context.window.backingScaleFactor == 1)) }
+            else { self.screen.set("liteAnimations", .bool(context.isLite(.animations))) }
         }
-        screenResources.backingObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: context.window, queue: .main) { [weak self] notification in
-            guard let window = notification.object as? NSWindow else { return }
-            self?.screen.set("smoothText", .bool(window.backingScaleFactor == 1))
-        }
+        screenResources.windowWatch?.watch(context.window)
         let nativeEmoji = ChatListLoomBody.nativeEmoji
         if nativeEmoji {
             avatars.inlineEmoji = { id, size, tint in
@@ -306,7 +298,7 @@ final class ChatListLoomBody {
             case let .activate(key, target):
                 switch target {
                 case .open: self.onOpen?(key)
-                case .menu: self.onMenu?(key, self.screen.loomView?.menuEvent ?? Platform.current.input.nativeEvent)
+                case .menu: self.onMenu?(key, self.screen.loomView?.menuEvent ?? Platform.current.input.currentEvent)
                 case .miniApp: row(key)?.openWebApp()
                 case .community: row(key)?.openCommunityPreview()
                 case .preview:
@@ -353,15 +345,15 @@ final class ChatListLoomBody {
             case let ("dismissBanner", .custom(banner)): banner.dismiss()
             case let ("openBanner", .sharedFolderUpdated(updates)): actions.applySharedFolderUpdates(updates)
             case let ("openBanner", .birthdays(peers)):
-                let view = self.screen.loomView
-                let card = key + "-card"
+                let view = self.screen.loomView, card = key + "-card"
                 if peers.isEmpty {
-                    let save: (Date) -> Void = { [weak self] date in
-                        AppActions.perform(.featureUpdateAccountBirthday, context, date)
-                        self?.screen.handle("closeBirthday", [.int(0)])
+                    LoomScreens.open("calendar.picker", context: context, state: ["height": 330, "lowYear": 1900, "canBeNoYear": true], source: view.map { .element(card, in: $0) } ?? .automatic) { [weak self] result in
+                        guard let seconds = result.asDouble else { return }
+                        DispatchQueue.main.async { [weak self] in
+                            AppActions.perform(.featureUpdateAccountBirthday, context, Date(timeIntervalSince1970: seconds))
+                            self?.screen.handle("closeBirthday", [.int(0)])
+                        }
                     }
-                    let calendar = AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 330, save)) ?? nil
-                    LoomScreens.present(calendar, for: context.window, source: view.map { .element(card, in: $0) } ?? .automatic)
                 } else {
                     let anchor = view.map { view in { [weak view] in view?.interactionView(id: card) } }
                     AppActions.perform(.featureShowMultigift, context, (peers.map { $0.peer.id }, anchor))
@@ -375,12 +367,11 @@ final class ChatListLoomBody {
             if name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) { return ArchiveAvatarLayer(name: name) }
             if element.style.image.hasPrefix(TopicIconLayer.prefix) { return TopicIconLayer(context: context) }
             if nativeEmoji, element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context) }
-            if element.style.image == "chatlist-stack" { return StackLayer() }
             return nil
         }
         let accountMedia = (context as? LoomUIContextProviding)?.loomMedia
         screen.media = { element, changed in
-            if element.style.image.hasPrefix(ChatListLoomRows.archiveLottiePrefix) || element.style.image.hasPrefix(TopicIconLayer.prefix) || element.style.image == "chatlist-stack" { return nil }
+            if element.style.image.hasPrefix(ChatListLoomRows.archiveLottiePrefix) || element.style.image.hasPrefix(TopicIconLayer.prefix) { return nil }
             if nativeEmoji, element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) { return nil }
             return accountMedia?(element, changed)
         }
@@ -399,7 +390,7 @@ final class ChatListLoomBody {
         }
     }
 
-    var view: NSView { screen.view }
+    var view: PlatformHost { screen.view }
 
     static let deferredPreparationMinimum = 512
 
@@ -639,10 +630,10 @@ final class ChatListLoomBody {
         }
     }
 
-    private var focusPulseStart: CFTimeInterval?
+    private var focusPulseStart: TimeInterval?
 
     func pulseFocus(_ key: String) {
-        let start = CACurrentMediaTime()
+        let start = PlatformClock.now
         focusPulseStart = start
         screen.set("focusPulse", .record(["id": .string(key), "start": .double(start)]))
         screen.loomView?.pulseFocus(id: "chatlist-focus-pulse", since: start)
@@ -842,22 +833,22 @@ final class ChatListLoomBody {
         screen.set("viewportHeight", .double(Double(max(0, height))))
     }
 
-    private func scrollEvent(_ event: NSEvent) -> Bool {
-        if event.momentumPhase.contains(.began) || event.phase.contains(.began) {
+    private func scrollEvent(_ event: PlatformInputEvent) -> Bool {
+        if event.momentumScrollPhase == .began || event.scrollPhase == .began {
             liveEnd?.cancel()
             liveEnd = nil
         }
-        if event.phase.contains(.began), let list = scrollElement() {
+        if event.scrollPhase == .began, let list = scrollElement() {
             liveStart = list.scrollOffset.y
             liveMax = list.scrollOffset.y
         }
         let consumed = onScrollEvent?(event) ?? false
-        if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
+        if event.momentumScrollPhase == .ended || event.momentumScrollPhase == .cancelled {
             liveEnd?.cancel()
             liveEnd = nil
             liveStart = nil
             onLiveScrollEnd?()
-        } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+        } else if event.scrollPhase == .ended || event.scrollPhase == .cancelled {
             let work = DispatchWorkItem { [weak self] in
                 self?.liveEnd = nil
                 self?.liveStart = nil
@@ -886,8 +877,9 @@ final class ChatListLoomBody {
             }
         }
         setViewportHeight(loomView.bounds.height - screen.containerContentInsets.bottom)
-        loomView.postsFrameChangedNotifications = true
-        screenResources.viewportObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: loomView, queue: .main) { [weak self, weak loomView] _ in
+        let resized = loomView.onFrameSizeChange
+        loomView.onFrameSizeChange = { [weak self, weak loomView] previous, current in
+            resized?(previous, current)
             guard let self, let loomView else { return }
             self.setViewportHeight(loomView.bounds.height - self.screen.containerContentInsets.bottom)
             self.publishStateRows()
@@ -999,13 +991,13 @@ final class ChatListLoomBody {
 
     private func requestTopIfNeeded() {
         guard onLoadMore != nil else { return }
-        let now = CACurrentMediaTime()
+        let now = PlatformClock.now
         guard now - lastTopRequest >= 0.05 else { return }
         lastTopRequest = now
         loadMore(.top)
     }
 
-    var loadBlockedUntil: (() -> CFTimeInterval?)?
+    var loadBlockedUntil: (() -> TimeInterval?)?
     private var loadRetry: DispatchWorkItem?
 
     func cancelPendingLoadMore() {
@@ -1017,7 +1009,7 @@ final class ChatListLoomBody {
     func loadMore(_ direction: ScrollDirection) {
         guard onLoadMore != nil else { return }
         loadRetry?.cancel()
-        let now = CACurrentMediaTime()
+        let now = PlatformClock.now
         let remaining = (loadBlockedUntil?() ?? now) - now
         let renderDelay = screen.loomView?.hasPendingUpdate == true ? 1.0 / 120.0 : 0
         let delay = max(renderDelay, remaining > 0 ? remaining + 0.01 : 0)
@@ -1029,7 +1021,7 @@ final class ChatListLoomBody {
                 return
             }
             guard self.wantsMore(direction) else { return }
-            let now = CACurrentMediaTime()
+            let now = PlatformClock.now
             if let until = self.loadBlockedUntil?(), until > now {
                 self.loadMore(direction)
                 return
@@ -1064,7 +1056,7 @@ final class ChatListLoomBody {
 
     private func holdForTopPage(previous: String?, first: String?) -> LoomView.LoomScrollPosition? {
         guard let requested = topRequestedAt else { return nil }
-        guard CACurrentMediaTime() - requested < 2 else {
+        guard PlatformClock.now - requested < 2 else {
             topRequestedAt = nil
             return nil
         }
@@ -1143,27 +1135,27 @@ final class ChatListLoomBody {
         }
     }
 
-    private final class ArchiveAvatarLayer: LoomHostedLayer {
+    private final class ArchiveAvatarLayer: LoomHostedArtwork {
         private static let animationName = "archiveAvatar"
         private static let animationData = Bundle.main.url(forResource: animationName, withExtension: "json").flatMap { try? Data(contentsOf: $0) }
         private static let artSize = CGSize(width: 46, height: 46)
 
-        let layer = CALayer()
-        private let art = CALayer()
+        private let art = SimpleLayer()
         private let isVisibleArchive: Bool
         private var player: AnimationPlayerContext?
-        private var color: NSColor?
+        private var color: PlatformColor?
         private var backingScale: Int?
         private var animationRequested = false
         private var request = 0
 
         init(name: String) {
             isVisibleArchive = name.dropFirst(ChatListLoomRows.archiveLottiePrefix.count) == "1"
+            super.init(playsMedia: false)
             layer.masksToBounds = true
             layer.addSublayer(art)
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
+        override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme _: LoomTheme) {
             layer.cornerRadius = min(size.width, size.height) / 2
             art.frame = CGRect(x: ((size.width - Self.artSize.width) / 2).rounded(), y: ((size.height - Self.artSize.height) / 2).rounded(), width: Self.artSize.width, height: Self.artSize.height)
 
@@ -1183,41 +1175,34 @@ final class ChatListLoomBody {
             request += 1
             let generation = request
             let key = LottieAnimationEntryKey(key: .bundle(Self.animationName), size: Self.artSize, backingScale: backingScale)
-            let colors = [LottieColor(keyPath: "box2.box2.Fill 1", color: color.usingColorSpace(.deviceRGB) ?? color)]
+            let colors = [LottieColor(keyPath: "box2.box2.Fill 1", color: color.sRGB)]
             let policy: LottiePlayPolicy = play ? .toEnd(from: 1) : .framesCount(1)
             let animation = LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: policy, colors: colors, runOnQueue: .mainQueue())
             player = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
                 let image = frame.image
                 DispatchQueue.main.async {
                     guard let self, self.request == generation else { return }
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    self.art.contents = image
-                    CATransaction.commit()
+                    withoutLayerActions { self.art.contents = image }
                 }
             }, release: {}, updateState: { _ in })
         }
     }
 
-    final class TopicIconLayer: LoomHostedLayer {
+    final class TopicIconLayer: LoomHostedArtwork {
         static let prefix = "chatlist-topic:"
-        private let content = CALayer()
         private let context: any AccountContextProtocol
         private let isSidebarTag: Bool
-        private var isPlayable = false
+        private var plays = false
         private var icon: InlineStickerItemLayer?
         private var name = ""
         private var ink: CGColor?
-        private weak var host: NSView?
 
         init(context: any AccountContextProtocol, isSidebarTag: Bool = false) {
             self.context = context
             self.isSidebarTag = isSidebarTag
-            content.masksToBounds = false
+            super.init(playsMedia: isSidebarTag)
+            layer.masksToBounds = false
         }
-
-        var layer: CALayer { content }
-        var playsMedia: Bool { isSidebarTag }
 
         static func parse(_ name: String) -> (fileId: Int64, color: Int32, general: Bool, title: String)? {
             let rest = name.dropFirst(prefix.count)
@@ -1227,7 +1212,7 @@ final class ChatListLoomBody {
             return (fileId, color, parts[2] == "1", String(parts[3]))
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme loomTheme: LoomTheme) {
+        override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
             let name = element.style.image
             let side = isSidebarTag ? size : TopicIconLayer.renderSize(size)
             let ink = loomTheme.color(element.style.tint, default: "accent")
@@ -1239,68 +1224,32 @@ final class ChatListLoomBody {
                 guard let spec = TopicIconLayer.parse(name) else { return }
                 let next: InlineStickerItemLayer
                 if spec.fileId != 0 {
-                    next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: NSColor(cgColor: ink) ?? theme.colors.accent)
+                    next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: PlatformColor(ink))
                 } else {
                     next = InlineStickerItemLayer(account: context.account, file: ForumUI.makeIconFile(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
                 }
                 next.superview = host
-                next.isPlayable = isSidebarTag ? isPlayable : host != nil
-                content.addSublayer(next)
+                next.isPlayable = isSidebarTag ? plays : host != nil
+                layer.addSublayer(next)
                 icon = next
             }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            icon?.frame = CGRect(origin: .zero, size: size)
-            CATransaction.commit()
+            withoutLayerActions { icon?.frame = CGRect(origin: .zero, size: size) }
         }
 
         static func renderSize(_ slot: CGSize) -> NSSize {
             slot.width < 20 ? NSMakeSize(20, 20) : NSMakeSize(30, 30)
         }
 
-        func hosted(in view: NSView?) {
-            host = view
-            icon?.superview = view
-            if !isSidebarTag { icon?.isPlayable = view != nil }
+        override func hostChanged() {
+            icon?.superview = host
+            if !isSidebarTag { icon?.isPlayable = host != nil }
         }
 
-        func setPlayable(_ playable: Bool) {
-            isPlayable = playable && !TelegramUtilsHooks.shared.isLite(.emoji)
-            icon?.isPlayable = isPlayable
-        }
-    }
-
-    private final class StackLayer: LoomHostedLayer {
-        private let content = CALayer()
-        private let stack = CALayer()
-        private var palette: AnyObject?
-        private var renderedScale: CGFloat = 0
-
-        init() {
-            content.masksToBounds = false
-            stack.contentsGravity = .resize
-            content.addSublayer(stack)
-        }
-
-        var layer: CALayer { content }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            stack.contentsScale = scale
-            if palette !== theme.colors || renderedScale != scale {
-                palette = theme.colors
-                renderedScale = scale
-                stack.contents = TelegramVectorIcons.named("Icon_Community_AvatarStack")?.precomposed(scale: scale)
-            }
-            let card = ChatListLoomRows.communityStackCard
-            let width = card.width > 0 ? size.width / card.width : size.width
-            let height = card.height > 0 ? size.height / card.height : size.height
-            stack.frame = CGRect(x: size.width / 2 - width / 2, y: size.height / 2 - height / 2, width: width, height: height)
-            CATransaction.commit()
+        override func playbackChanged() {
+            plays = isPlayable && !TelegramUtilsHooks.shared.isLite(.emoji)
+            icon?.isPlayable = plays
         }
     }
-
 }
 
 extension ChatListLoomBody: StoryRevealBody {

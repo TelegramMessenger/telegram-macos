@@ -3,11 +3,10 @@ import InputDataUI
 import LoomCore
 import ChatCore
 import AppAnalytics
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import TelegramCore
 import Postbox
 import ChatModeTypes
-import AppKit
 import SwiftSignalKit
 import TelegramMedia
 import LocalAnimations
@@ -21,10 +20,10 @@ import TelegramUtils
 public final class ChatReactionsLayout {
     
     public struct Theme {
-        public let bgColor: NSColor
-        public let textColor: NSColor
-        public let selectedColor: NSColor
-        public let textSelectedColor: NSColor
+        public let bgColor: PlatformColor
+        public let textColor: PlatformColor
+        public let selectedColor: PlatformColor
+        public let textSelectedColor: PlatformColor
         public let reactionSize: NSSize
         public let avatarSize: NSSize
         public let insetOuter: CGFloat
@@ -32,28 +31,28 @@ public final class ChatReactionsLayout {
 
         public let overlay: Bool
 
-        func tagImage(_ template: NSImage) -> CGImage? {
-            template.precomposed(selectedColor, flipVertical: true)
+        func tagImage(_ template: LoomImage) -> CGImage? {
+            template.precomposed(selectedColor.cgColor, flipVertical: true)
         }
 
         public static func Current(theme: TelegramPresentationTheme, renderType: ChatItemRenderType, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, isStars: Bool) -> Theme {
             let colors = theme.colors
             let goldBackground = GOLD.withAlphaComponent(0.2)
             let inactiveText = isStars ? GOLD : (colors.isDark ? colors.text : colors.accent)
-            let background: NSColor
-            let text: NSColor
-            let selection: NSColor
-            let selectedText: NSColor
+            let background: PlatformColor
+            let text: PlatformColor
+            let selection: PlatformColor
+            let selectedText: PlatformColor
             if renderType == .bubble, isOutOfBounds {
                 selection = isStars ? GOLD : colors.accent
                 if hasWallpaper {
                     background = theme.blurServiceColor
                     text = theme.chatServiceItemTextColor
-                    selectedText = isStars ? NSColor(0xffffff) : selection.underTextColor
+                    selectedText = isStars ? PlatformColor(0xffffff) : selection.underTextColor
                 } else {
                     background = isStars ? goldBackground : colors.grayIcon.withAlphaComponent(0.3)
                     text = inactiveText
-                    selectedText = isStars ? NSColor(0xffffff) : colors.underSelectedColor
+                    selectedText = isStars ? PlatformColor(0xffffff) : colors.underSelectedColor
                 }
             } else if renderType == .bubble, !isStars, ChatHistoryMetrics.current.reactionFileTint > 0 {
                 let file = isIncoming ? colors.fileActivityBackgroundBubble_incoming : colors.fileActivityBackgroundBubble_outgoing
@@ -65,7 +64,7 @@ public final class ChatReactionsLayout {
                 text = theme.chat.bubble(false, true).grayText
                 background = text.withAlphaComponent(0.15)
                 selection = isStars ? GOLD : text
-                selectedText = isStars ? NSColor(0xffffff) : colors.blendedOutgoingColors
+                selectedText = isStars ? PlatformColor(0xffffff) : colors.blendedOutgoingColors
             } else {
                 background = isStars ? goldBackground : colors.accent.withAlphaComponent(0.15)
                 text = inactiveText
@@ -174,7 +173,7 @@ public final class ChatReactionsLayout {
             let title = savedMessageTags?.tags.first(where: { $0.reaction == value.value })?.title
                 ?? (peers.isEmpty && mode != .tag ? Int(value.count).prettyNumber : nil)
             self.text = value.value.isEmpty ? nil : title.map {
-                TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .normal(.text), color: value.isSelected ? presentation.textSelectedColor : presentation.textColor))
+                TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .normal(.text), color: (value.isSelected ? presentation.textSelectedColor : presentation.textColor).cgColor))
             }
         }
 
@@ -188,7 +187,6 @@ public final class ChatReactionsLayout {
         private var menu: LoomMenuHost?
         
         private var reactions: EngineMessageReactionListContext?
-        private let avatarDisposable = MetaDisposable()
         
         public func cancelMenu() {
             disposable.set(nil)
@@ -234,32 +232,20 @@ public final class ChatReactionsLayout {
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             canLoadMore = state.canLoadMore
-            let account = self.context.account
             let context = self.context
             let source = self.source
-            weak let weakSelf = self
             let message = self.message
             let reactionValue = self.value.value
-            let avatarDisposables = DisposableSet()
-            self.avatarDisposable.set(avatarDisposables)
-            let makeItem: (Peer, Int32?, String) -> ContextMenuItem = { peer, readTimestamp, title in
+            func makeItem(_ entry: EngineMessageReactionListContext.Item) -> ContextMenuItem {
+                let peer = entry.peer._asPeer()
                 let peerOrigin = origin.restricting(peerId: peer.id)
                 let presentation = peerOrigin.beginPresentation()
                 defer { presentation.end() }
-                let item = ChatCompactRowsHooks.shared.makeReactionPeerMenuItem(title, {
+                return ChatCompactRowsHooks.shared.makeReactionPeerMenuItem({ [weak self] in
                     let presentation = peerOrigin.beginPresentation()
                     defer { presentation.end() }
-                    weakSelf?.openInfo(peer.id)
-                }, peer, context, source, readTimestamp, message, reactionValue, peerOrigin)
-                
-                let signal:Signal<(CGImage?, Bool), NoError>
-                signal = peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: NSMakeSize(18 * System.backingScale, 18 * System.backingScale), font: .avatar(13), genCap: true, synchronousLoad: false) |> deliverOnMainQueue
-                avatarDisposables.add(peerOrigin.preservingPresentation(signal).start(next: { [weak item] image, _ in
-                    if let image = image {
-                        item?.image = NSImage(cgImage: image, size: NSMakeSize(18, 18))
-                    }
-                }))
-                return item
+                    self?.openInfo(peer.id)
+                }, peer, context, source, entry.timestamp, message, reactionValue, peerOrigin)
             }
             menu?.loadMore = { [weak self] in
                 guard let self, self.canLoadMore else { return }
@@ -270,26 +256,21 @@ public final class ChatReactionsLayout {
             
             let reference: StickerPackReference?
             if case let .custom(_, file) = source { reference = file?.emojiReference } else { reference = nil }
-            let data: Value = .record(["names": .list(state.items.map { .string($0.peer._asPeer().displayTitle) }), "pack": .bool(reference != nil)])
+            let data: Value = .record(["count": .int(state.items.count), "pack": .bool(reference != nil)])
             let items = LoomMenuHost.items("chat.reaction.menu", bundle: .module, data: data, handler: "people", custom: { fields in
-                let title = fields["title"]?.text ?? ""
-                if let index = fields["index"]?.asInt, state.items.indices.contains(index) {
-                    let entry = state.items[index]
-                    return [makeItem(entry.peer._asPeer(), entry.timestamp, title)]
-                }
-                guard fields["custom"]?.text == "pack", let reference else { return [] }
-                return [ChatCompactRowsHooks.shared.makeMessageContainsPacksMenuItem(title, {
-                    let presentation = origin.beginPresentation()
-                    defer { presentation.end() }
-                    ChatMediaUIHooks.shared.showStickerPack(context, message.id.peerId, [.emoji(reference)], analyticsContext: origin)
-                }, [reference], context)]
-            }, pick: { _ in })
+                guard let index = fields["index"]?.asInt, state.items.indices.contains(index) else { return [] }
+                return [makeItem(state.items[index])]
+            }, pick: { _ in
+                guard let reference else { return }
+                let presentation = origin.beginPresentation()
+                defer { presentation.end() }
+                ChatMediaUIHooks.shared.showStickerPack(context, message.id.peerId, [.emoji(reference)], analyticsContext: origin)
+            })
             menu?.items = items
         }
 
         deinit {
             disposable.dispose()
-            avatarDisposable.dispose()
         }
     }
     public let presentation: Theme

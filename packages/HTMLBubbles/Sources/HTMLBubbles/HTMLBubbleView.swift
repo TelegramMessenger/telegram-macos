@@ -2,7 +2,7 @@ import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import Localization
 
 protocol HTMLBubbleRendererOwner: AnyObject {

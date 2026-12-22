@@ -6,7 +6,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 final class NewsRowImages: LoomImageSource {
     static let prefix = "newsmedia:"
@@ -341,7 +341,7 @@ final class NewsRowImages: LoomImageSource {
         }
         load.generation += 1
         let generation = load.generation
-        let requestedAt = CACurrentMediaTime()
+        let requestedAt = ProcessInfo.processInfo.systemUptime
         var framed = false
         if video {
             Self.videoRequests += 1

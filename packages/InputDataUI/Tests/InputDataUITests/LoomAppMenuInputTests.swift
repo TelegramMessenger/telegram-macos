@@ -197,27 +197,25 @@ final class LoomAppMenuInputTests: XCTestCase {
         }
         XCTAssertNil(weakHost)
     }
-    func testMenuImageCacheRejectsNewImageWithReusedIdentity() throws {
-        func makeImage(_ color: NSColor, size: NSSize = NSSize(width: 18, height: 18)) -> NSImage {
+    func testMenuImageCacheFollowsTheItemImages() throws {
+        func makeImage(_ color: PlatformColor, size: NSSize = NSSize(width: 18, height: 18)) -> LoomImage {
             let image = NSImage(size: size, flipped: false) { rect in
-                color.setFill()
+                color.nsColor.setFill()
                 rect.fill()
                 return true
             }
             image.cacheMode = .never
-            return image
+            return LoomImage(image)
         }
-        let sharedId = ObjectIdentifier(NSObject())
-        let firstIcon = makeImage(.red)
-        let secondIcon = makeImage(.green)
-        let firstCheck = makeImage(.blue, size: NSSize(width: 16, height: 16))
-        let secondCheck = makeImage(.yellow, size: NSSize(width: 16, height: 16))
+        let firstIcon = makeImage(PlatformColor(0xff0000))
+        let secondIcon = makeImage(PlatformColor(0x00ff00))
+        let firstCheck = makeImage(PlatformColor(0x0000ff), size: NSSize(width: 16, height: 16))
+        let secondCheck = makeImage(PlatformColor(0xffff00), size: NSSize(width: 16, height: 16))
         let menu = LoomMenuHost()
         let item = ContextMenuItem("Item", handler: {}, image: firstIcon, state: .on)
         item.stateOnImage = firstCheck
         menu.items.append(item)
         let appMenu = LoomAppMenu(menu: menu)
-        appMenu.testImageIdentity = { _ in sharedId }
         let first = appMenu.entries(menu)
         let repeated = appMenu.entries(menu)
         item.image = secondIcon

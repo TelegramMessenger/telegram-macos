@@ -6,6 +6,8 @@ meta ready = "seeded"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+requires account
 
 import account
 import navigate

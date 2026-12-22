@@ -9,11 +9,12 @@ meta titleState = "headerTitle"
 meta modalBackgroundState = "bgColor"
 meta borderState = "monochrome"
 
+import app
 import ui
 
 state renaming = false
 state monochrome = false
-state dark = false
+state appearance = nil from app.theme()
 state headerTitle = ""
 state bgColor = "background"
 state name = ""
@@ -22,7 +23,16 @@ state saving = false
 
 on appear() {
     headerTitle = renaming ? "StoryMedia.Album.Update.Title" : "StoryMedia.Album.New.Title"
-    bgColor = monochrome ? (dark ? "surface" : "card") : "background"
+    emit("appearanceChanged")
+}
+
+on change(name) {
+    if name == "appearance" { emit("appearanceChanged") }
+}
+
+on appearanceChanged() {
+    monochrome = appearance.monochrome ?? false
+    bgColor = monochrome ? (appearance.dark ? "surface" : "card") : "background"
 }
 
 on submit(id) {

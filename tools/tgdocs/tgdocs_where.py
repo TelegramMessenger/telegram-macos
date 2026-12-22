@@ -1,21 +1,26 @@
 import marshal
 import os
 import re
+import select
 import subprocess
+import time
 
 from tgdocs_modules import LIBRARIES_PATH
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
 LINE_WIDTH = 200
+GREP_TIMEOUT_SECONDS = 20
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
+ESCAPE = re.compile(r"\\(.?)")
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PLURAL_FORM = re.compile(r"_(?:ZeroValueHolder|zero|one|two|few|many|other)$")
 SUBMODULE_SEARCH = (("packages/Loom", ["Sources", "Tests"]), ("tools/agent-harness", ["Sources", "App", "Tests"]),
                     ("submodules/telegram-ios", ["submodules/TelegramCore/Sources", "submodules/Postbox/Sources", "submodules/TelegramApi/Sources"]))
 
 
 def shorten(line):
-    line = line.rstrip("\n")
+    line = line.rstrip("\r\n")
     return line if len(line) <= LINE_WIDTH else line[: LINE_WIDTH - 1] + "…"
 
 
@@ -29,6 +34,43 @@ def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
     return process, limit, prefix
 
 
+def read_grep_lines(process, limit):
+    lines = []
+    buffer = b""
+    fd = process.stdout.fileno()
+    deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
+    while len(lines) <= limit:
+        while b"\n" in buffer and len(lines) <= limit:
+            raw, buffer = buffer.split(b"\n", 1)
+            lines.append(raw)
+        if len(lines) > limit:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        ready, _, _ = select.select([fd], [], [], remaining)
+        if not ready:
+            break
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            if buffer:
+                lines.append(buffer)
+            break
+        buffer += chunk
+    return lines
+
+
+def stop_grep(process):
+    if process.poll() is None:
+        process.kill()
+    process.stdout.close()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def collect(started):
     results = []
     for entry in started:
@@ -36,19 +78,12 @@ def collect(started):
             results.append(([], False))
             continue
         process, limit, prefix = entry
-        lines = []
-        more = False
         try:
-            for raw in process.stdout:
-                if len(lines) >= limit:
-                    more = True
-                    break
-                lines.append(prefix + shorten(raw.decode("utf-8", "replace")))
+            raw_lines = read_grep_lines(process, limit)
         finally:
-            if more:
-                process.kill()
-            process.stdout.close()
-            process.wait()
+            stop_grep(process)
+        more = len(raw_lines) > limit
+        lines = [prefix + shorten(raw.decode("utf-8", "replace")) for raw in raw_lines[:limit]]
         results.append((lines, more))
     return results
 
@@ -105,7 +140,7 @@ def accessor_usages(root, key):
         except OSError:
             continue
         index = int(number) - 1
-        member = re.search(r"static (?:var|func) (\w+)", source[index])
+        member = re.search(r"static (?:var|func) (\w+|`\w+`)", source[index])
         if not member:
             continue
         names = [member.group(1)]
@@ -184,7 +219,11 @@ def library_result(root, data, query):
         function = match[0]
         lines.append("%s:%d  %s.%s(%s) %s, access %s" % (LIBRARIES_PATH, function[5], library_name, function[0], function[1], function[2], function[3]))
         lines.append("    " + function[4][:300])
-        implementations, _ = grep(root, ["-F", '"%s.%s"' % (library_name, function_name)], ["*.swift"], limit=8)
+        qualified = "%s.%s" % (library_name, function_name)
+        typed_pattern = r"\.bind\." + re.escape(qualified) + r"([^[:alnum:]_]|$)"
+        typed, _ = grep(root, ["-E", typed_pattern], ["*.swift"], limit=8)
+        legacy, _ = grep(root, ["-F", '"%s"' % qualified], ["*.swift"], limit=8)
+        implementations = list(dict.fromkeys(typed + legacy))[:8]
         callers, more = grep(root, ["-F", "%s.%s(" % (library_name, function_name)], ["*.loom"], limit=10)
         sections = [{"title": "Loom library function %s.%s" % (library_name, function_name), "lines": lines}]
         if implementations:
@@ -226,15 +265,22 @@ def hook_result(root, data, query):
     return sections or None
 
 
+def key_patterns(key):
+    patterns = ["-e", '"%s"' % key]
+    if PLURAL_FORM.search(key):
+        patterns += ["-e", 'l10nPlural("%s"' % PLURAL_FORM.sub("", key)]
+    return patterns
+
+
 def key_result(root, key, value):
     sections = [{"title": "String key %s" % key, "lines": ['"%s" = "%s"  (%s)' % (key, shorten(value), STRINGS_PATH)]}]
-    loom, more = grep(root, ["-F", '"%s"' % key], ["*.loom"], limit=8)
+    loom, more = grep(root, ["-F"] + key_patterns(key), ["*.loom"], limit=8)
     if loom:
         sections.append({"title": "Used in .loom", "lines": loom + (["…"] if more else [])})
     accessor_lines = []
     for path, accessor in accessor_usages(root, key)[:6]:
         target_dir = os.path.dirname(path)
-        usages, more = grep(root, ["-F", "L.%s" % accessor], [target_dir], limit=5)
+        usages, more = grep(root, ["-F", "-w", "L.%s" % accessor], [target_dir], limit=5)
         accessor_lines.append("L.%s  (generated in %s)" % (accessor, path))
         accessor_lines.extend("    " + usage for usage in usages)
     if accessor_lines:
@@ -249,10 +295,15 @@ def key_result(root, key, value):
     return sections
 
 
+def visible_text(value):
+    return ESCAPE.sub(lambda match: "\n" if match[1] == "n" else match[1], value).lower().strip()
+
+
 def text_result(root, table, text):
-    lowered = text.lower().strip()
-    exact = [key for key, value in table.items() if value.lower() == lowered]
-    partial = [key for key, value in table.items() if lowered in value.lower() and key not in exact] if len(lowered) > 2 else []
+    lowered = visible_text(text)
+    visible = {key: visible_text(value) for key, value in table.items()}
+    exact = [key for key, value in visible.items() if value == lowered]
+    partial = [key for key, value in visible.items() if lowered in value and key not in exact] if len(lowered) > 2 else []
     keys = (sorted(exact) + sorted(partial, key=len))[:4]
     if not keys:
         return None
@@ -265,7 +316,8 @@ def text_result(root, table, text):
 
 
 def identifier_result(root, data, name):
-    declaration = re.compile(r"(?:^|[^\w.])(?:class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+%s\b" % re.escape(name))
+    escaped = re.escape(name)
+    declaration = re.compile(r"(?:^|[^\w.])(?:class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+(?:%s\b|`%s`)" % (escaped, escaped))
     mentions, _ = grep(root, ["-w", "-F", name], ["*.swift", "*.m", "*.h", "*.c", "*.mm"], limit=4000, submodules=True)
     lines = [line for line in mentions if declaration.search(line.split(":", 2)[-1])]
     more = len(lines) > 14
@@ -298,7 +350,11 @@ def path_result(root, data, query):
     full = os.path.join(root, path)
     if not os.path.exists(full):
         return None
-    module = owner(data, path)
+    try:
+        relative = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
+    except ValueError:
+        relative = ""
+    module = owner(data, relative.replace(os.sep, "/"))
     lines = ["%s%s" % (path, (":" + line) if line else "") + (("  (module %s; tgdocs module %s)" % (module, module)) if module else "")]
     if line and os.path.isfile(full):
         try:

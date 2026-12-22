@@ -1,4 +1,4 @@
-import XCTest
+import XCTest; import PlatformServices
 import AppKit
 import LoomCore
 import LoomUI
@@ -9,7 +9,7 @@ import LoomAppKit; import FoundationUtils; import Colors
 @testable import PeerInfoUI
 
 final class PeerInfoEditPeerRowsTests: XCTestCase {
-    private let inner = NSEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
+    private let inner = PlatformEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
 
     func testResetPhotoButtonKeepsItsLabelAndResetsOnce() {
         UITestBootstrap.install()

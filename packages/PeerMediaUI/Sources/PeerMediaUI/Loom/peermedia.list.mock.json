@@ -1,6 +1,25 @@
 {
   "width": 420, "height": 520,
   "scenarios": {
+    "searchPending": {"state": {"data": {"ready": true, "loading": true, "mode": "search", "kind": "file", "search": ["snow", true, true], "rows": []}}},
+    "noResults": {"state": {"data": {"ready": true, "loading": false, "mode": "search", "kind": "file", "search": ["snow", true, true], "rows": []}}},
+    "paging": {"width": 368, "height": 320, "state": {
+      "width": 368, "height": 320,
+      "mediaIndex": {
+        "report": {"messageId": 7, "month": 1795996800},
+        "budget": {"messageId": 9, "month": 1795996800},
+        "plan": {"messageId": 4, "month": 1793386800},
+        "notes": {"messageId": 5, "month": 1793386800}
+      },
+      "data": {"ready": true, "loading": true, "mode": "history", "kind": "file", "search": ["", false, false], "selecting": false, "plain": false,
+        "background": "card", "accent": "accent", "text": "text", "secondary": "text@0.75", "section": "text", "tinted": true, "border": "separator", "hairline": 1,
+        "dateBackground": "background", "thumbFill": "accent@0.2", "timeDifference": 0,
+        "rows": [
+          {"id": "plan", "kind": "file", "title": "Planning.pdf", "postedAt": 1792065600, "bytes": 2048, "status": "", "thumb": "icon.peerMediaDownloadFileStart"},
+          {"id": "report", "kind": "file", "title": "Quarterly report.pdf", "postedAt": 1795262400, "bytes": 528384, "status": "", "thumb": "icon.peerMediaDownloadFileStart"},
+          {"id": "notes", "kind": "file", "title": "Notes.txt", "postedAt": 1792065601, "bytes": 4096, "status": "", "thumb": "icon.peerMediaDownloadFileStart"},
+          {"id": "budget", "kind": "file", "title": "Budget.xlsx", "postedAt": 1795262400, "bytes": 32768, "status": "", "thumb": "icon.peerMediaDownloadFileStart"}
+        ]}}},
     "voice": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "voice", "search": ["", false, false], "selecting": true, "plain": false,
       "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
       "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2", "voiceInk": "white", "voiceBackground": "accent", "instantBackground": "#00000066",

@@ -95,7 +95,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(view.rect(of: el).size, thumb.arguments.boundingSize); XCTAssertNil(view.nativeView(for: el))
             return try XCTUnwrap(view.theme.images?(thumb.name))
         }
-        for (model, thumb, color) in [(replyModel as ChatAccessoryModel, try XCTUnwrap(replyModel.thumbnail(scale: scale)), NSColor.systemBlue), (replacement as ChatAccessoryModel, try XCTUnwrap(replacement.thumbnail(scale: scale)), NSColor.systemPurple), (storyModel as ChatAccessoryModel, try XCTUnwrap(storyModel.thumbnail(scale: scale)), NSColor.systemGreen)] {
+        for (model, thumb, color) in [(replyModel as ChatAccessoryModel, try XCTUnwrap(replyModel.thumbnail(scale: scale)), PlatformColor(.systemBlue)), (replacement as ChatAccessoryModel, try XCTUnwrap(replacement.thumbnail(scale: scale)), PlatformColor(.systemPurple)), (storyModel as ChatAccessoryModel, try XCTUnwrap(storyModel.thumbnail(scale: scale)), PlatformColor(.systemGreen))] {
             let cached = try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(color.cgColor); c.fill(CGRect(origin: .zero, size: s)) }))
             thumb.cache(TransformImageResult(cached, true), scale: scale)
             XCTAssertTrue(surface.update(model: model, frame: bounds))

@@ -46,8 +46,8 @@ final class RichTextPasteTests: XCTestCase {
     }
 
     func testMatchesTheAttributedPaste() {
-        let body = NSFont.systemFont(ofSize: 13)
-        let bold = NSFont.boldSystemFont(ofSize: 13)
+        let body = LoomFont.systemFont(ofSize: 13)
+        let bold = LoomFont.boldSystemFont(ofSize: 13)
         let italic = NSFontManager.shared.convert(body, toHaveTrait: .italicFontMask)
         let boldItalic = NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask)
         let mono = NSFont.userFixedPitchFont(ofSize: 13)!

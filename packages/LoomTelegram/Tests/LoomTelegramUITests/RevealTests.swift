@@ -6,15 +6,7 @@ import XCTest
 @testable import LoomTools
 @testable import LoomTelegram
 
-final class RevealTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class RevealTests: WindowTestCase {
     private func makeView(_ source: String, height: CGFloat = 300, native: Bool = false) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 400, height: height))

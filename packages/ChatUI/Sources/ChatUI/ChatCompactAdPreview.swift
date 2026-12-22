@@ -36,7 +36,7 @@ struct ChatCompactAdPreview {
         let wp = WPLayoutPresentation(text: chat.bubble(true, isBubbled).text,
                                       activity: chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: isBubbled),
                                       link: chat.bubble(true, isBubbled).link, selectText: chat.bubble(true, isBubbled).selectText,
-                                      ivIcon: chat.instantPageIcon(true, isBubbled, presentation: presentation), renderType: isBubbled ? .bubble : .list,
+                                      renderType: isBubbled ? .bubble : .list,
                                       pattern: chat.webPreviewPattern(message))
         let downloadSettings = entry.additionalData.automaticDownload.settings
         let entities = message.textEntities?.entities

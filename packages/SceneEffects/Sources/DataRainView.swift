@@ -18,7 +18,7 @@ public final class DataRainLayer: LoomHostedLayer {
     
     private var viewportDimensions = CGSize.zero
     
-    private var startTimestamp = CACurrentMediaTime()
+    private var startTimestamp = ProcessInfo.processInfo.systemUptime
     
     public init?() {
         let bundle = Bundle.main
@@ -122,7 +122,7 @@ public final class DataRainLayer: LoomHostedLayer {
         var resolution = simd_uint2(UInt32(viewportDimensions.width), UInt32(viewportDimensions.height))
         renderEncoder.setFragmentBytes(&resolution, length: MemoryLayout<simd_uint2>.size, index: 0)
         
-        var time = Float(CACurrentMediaTime() - self.startTimestamp) * 0.75
+        var time = Float(ProcessInfo.processInfo.systemUptime - self.startTimestamp) * 0.75
         renderEncoder.setFragmentBytes(&time, length: 4, index: 1)
         
         renderEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: 1)

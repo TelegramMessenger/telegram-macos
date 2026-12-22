@@ -3,6 +3,20 @@ import Testing
 @testable import SwiftMath
 
 struct FontMathTableTests {
+    @Test func concurrentLoadsShareOneBaseFont() async throws {
+        let manager = MTFontManager()
+        let fonts = await withTaskGroup(of: MTFont?.self) { group in
+            for _ in 0 ..< 12 {
+                group.addTask { manager.font(withName: "latinmodern-math", size: 20) }
+            }
+            var fonts: [MTFont?] = []
+            for await font in group { fonts.append(font) }
+            return fonts
+        }
+        let cached = try #require(manager.font(withName: "latinmodern-math", size: 20))
+        #expect(fonts.allSatisfy { $0 === cached })
+    }
+
     @Test func fontCopiesScaleMetricsAndAccentPositions() throws {
         let original = try #require(MTFontManager.manager.latinModernFont(withSize: 20))
         for size: CGFloat in [12, 20, 27.5] {

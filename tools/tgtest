@@ -48,9 +48,11 @@ def locate(names):
     found = {}
     missing = []
     for name in names:
-        targets = glob.glob(os.path.join(ROOT, "packages", "*", "Tests", name))
-        owners = [os.path.dirname(os.path.dirname(target)) for target in targets]
-        for package in [] if owners else test_packages():
+        owners = []
+        for package in test_packages():
+            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
+                owners.append(package)
+                continue
             for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
                 with open(path, encoding="utf-8", errors="replace") as handle:
                     if defines_tests(handle.read(), name):
@@ -102,16 +104,23 @@ def passes_alone(package, case_class, case_name, swift, retry_path):
     separator = "." if swift and "." not in case_class else "/"
     pattern = "^" + re.escape(case_class + separator + case_name)
     arguments = ["--skip-build", "--filter", pattern if swift else pattern + "$"]
-    if swift:
-        arguments.extend(["--xunit-output", retry_path + ".xml"])
+    if not swift:
+        arguments.extend(["--parallel", "--num-workers", "1"])
+    arguments.extend(["--xunit-output", retry_path + ".xml"])
+    report = retry_path + ("-swift-testing.xml" if swift else ".xml")
+    try:
+        os.remove(report)
+    except FileNotFoundError:
+        pass
     code, _ = run_swift_test(package, arguments, retry_path + ".log")
-    if code != 0:
-        return False
-    return not swift or (case_class, case_name, False) in cases(retry_path + "-swift-testing.xml", executed_only=True)
+    return code == 0 and (case_class, case_name, False) in cases(report, executed_only=True)
 
 
 def run_package(package, classes, workers, serial, retry, scratch):
-    name = os.path.relpath(package, ROOT)
+    try:
+        name = os.path.relpath(package, ROOT)
+    except ValueError:
+        name = package
     tag = re.sub(r"\W", "-", name)
     filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")
@@ -196,13 +205,22 @@ def main(arguments):
         argument = arguments[index]
         if argument == "--workers":
             index += 1
-            workers = int(arguments[index])
+            try:
+                workers = int(arguments[index]) if index < len(arguments) else 0
+            except ValueError:
+                workers = 0
+            if workers < 1:
+                print("tgtest: --workers requires a positive integer", file=sys.stderr)
+                return 2
         elif argument == "--serial":
             serial = True
         elif argument == "--no-retry":
             retry = False
         elif argument == "--package":
             index += 1
+            if index >= len(arguments) or not arguments[index] or arguments[index].startswith("-"):
+                print("tgtest: --package requires a path", file=sys.stderr)
+                return 2
             package = os.path.realpath(os.path.join(ROOT, arguments[index]) if not os.path.isabs(arguments[index]) else arguments[index])
         elif argument.startswith("-"):
             print("unknown option %s\n\n%s" % (argument, USAGE))

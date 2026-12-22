@@ -90,6 +90,8 @@ def read_catalog(path):
         except UnicodeDecodeError as error:
             raise CatalogError(f"{path}:{line}: unpaired UTF-16 surrogate in localization entry") from error
         annotations = dict((name, value.strip()) for name, value in ANNOTATION.findall(trivia.group()))
+        if key in result:
+            raise CatalogError(f"{path}:{line}: duplicate localization key {key!r} already defined on line {result[key].line}")
         result[key] = RawEntry(key, value, line, annotations)
         line += match.group().count("\n")
         offset = match.end()
@@ -171,8 +173,6 @@ def typed_name(raw):
 
 def make_entry(raw):
     types, issues = parameter_types(raw.value, compatibility_key=raw.key)
-    if raw.key == "ApplyLanguage.ChangeLanguageUnofficialText" and "% complete" in raw.value:
-        types += ("CChar",)
     if raw.key.endswith("_other") and "Int" not in types:
         types = ("Int",) + types
     params = raw.annotations.get("params")

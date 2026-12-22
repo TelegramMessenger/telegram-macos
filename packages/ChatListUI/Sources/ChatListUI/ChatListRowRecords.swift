@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import ColorEquality
+import Foundation
+import PlatformServices
 import ColorPalette
 import Postbox
 import TelegramCore
@@ -148,8 +148,8 @@ enum ChatListLoomRows {
 
     private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
-    static func rgba(_ color: NSColor) -> UInt32 {
-        let c = color.usingColorSpace(.sRGB) ?? color
+    static func rgba(_ color: PlatformColor) -> UInt32 {
+        let c = color.sRGB
         let r = UInt32(max(0, min(255, Int(round(c.redComponent * 255)))))
         let g = UInt32(max(0, min(255, Int(round(c.greenComponent * 255)))))
         let b = UInt32(max(0, min(255, Int(round(c.blueComponent * 255)))))
@@ -1087,7 +1087,6 @@ enum ChatListLoomRows {
 
     static let archiveLottiePrefix = "chatlist-archive:"
 
-    static let communityStackCard = CGRect(x: 40.0 / 240.0, y: 40.0 / 240.0, width: 158.0 / 240.0, height: 158.0 / 240.0)
 
     static func unreadBadge(_ counters: EnginePeerReadCounters?, mention: Bool, transfer: @autoclosure () -> Bool) -> String {
         let count: Value = counters.map { .int(Int($0.count)) } ?? .null
@@ -1139,7 +1138,7 @@ enum ChatListLoomRows {
         return readState?.isOutgoingMessageIndexRead(MessageIndex(message)) ?? false
     }
 
-    static func hex(_ color: NSColor) -> String {
+    static func hex(_ color: PlatformColor) -> String {
         let v = rgba(color)
         let d = hexDigits
         let r = Int((v >> 24) & 0xff), g = Int((v >> 16) & 0xff), b = Int((v >> 8) & 0xff), a = Int(v & 0xff)

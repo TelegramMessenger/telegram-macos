@@ -1,5 +1,6 @@
 import Accelerate
-import AppKit
+import Foundation
+import Colors
 import CoreGraphics
 
 public struct ContentFilter: Hashable, Codable {
@@ -58,11 +59,12 @@ public struct ContentFilter: Hashable, Codable {
     }
 
     public var flatMatrix: [Double]? { isIdentity ? nil : matrix.flatMap { $0 } }
-    public func apply(_ color: NSColor) -> NSColor {
-        guard !isIdentity, let rgb = color.usingColorSpace(.sRGB) else { return color }
-        let input = [Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent)]
+    public func apply(_ color: PlatformColor) -> PlatformColor {
+        guard !isIdentity else { return color }
+        let color = color.sRGB
+        let input = [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent)]
         let output = matrix.map { row in min(1, max(0, zip(row, input).reduce(0) { $0 + $1.0 * $1.1 })) }
-        return NSColor(srgbRed: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: rgb.alphaComponent)
+        return PlatformColor(red: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: color.alpha)
     }
     public func apply(rgb: UInt32) -> UInt32 {
         guard !isIdentity else { return rgb }

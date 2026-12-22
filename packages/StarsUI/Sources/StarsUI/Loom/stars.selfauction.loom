@@ -6,6 +6,7 @@ meta buttonState = "button"
 meta returnKey = "primary"
 meta analytics = "gifts.auction.self_bid"
 meta ready = "preview"
+requires account, giftId
 
 import account
 import gifts
@@ -13,7 +14,7 @@ import navigate
 import time
 import ui
 import "telegram:giftcard"
-import "./stars.timer.loom"
+import "telegram:timer"
 
 state giftId = 0
 state title = ""

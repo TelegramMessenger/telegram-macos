@@ -13,7 +13,6 @@ extension ChatLoomDrawnService {
         case let item as ChatHistoryDateSeparator: return item.presentation
         case let item as ChatLoomHistoryTopicItem: return item.presentation
         case let item as ChatHistoryMessageRow: return item.presentation
-        case let item as ChatCompactEventLogServiceItem: return item.presentation
         default: return nil
         }
     }
@@ -113,7 +112,6 @@ extension ChatLoomDrawnService {
     static func handles(_ item: HostedRowItem) -> Bool {
         item is ChatHistoryDateSeparator || item is ChatLoomHistoryHeaderItem || item is ChatLoomUnreadRowItem
             || item is ChatLoomHistoryTopicItem || item is ChatHistoryServiceRow || item is ChatLoomHistoryUserInfoItem
-            || item is ChatCompactEventLogServiceItem
     }
 
     static func candidate(_ row: HostedRowItem?, owner: ChatLoomDrawnRows?, width: ChatLoomHistoryList.DrawnWidth?,
@@ -145,8 +143,6 @@ extension ChatLoomDrawnService {
             return topic(item, width: width, height: height, hidden: hidden)
         case let item as ChatHistoryServiceRow:
             return service(item, width: width)
-        case let item as ChatCompactEventLogServiceItem:
-            return item.drawn(width: width)
         case let item as ChatHistoryContentFallbackItem:
             return item.drawn()
         default:
@@ -157,9 +153,6 @@ extension ChatLoomDrawnService {
     @discardableResult
     static func perform(_ region: Region, item: HostedRowItem, local: CGPoint? = nil) -> Bool {
         switch (region, item) {
-        case let (.text, item as ChatCompactEventLogServiceItem):
-            guard let local else { return false }
-            return item.openLink(at: local)
         case let (.commonGroups, item as ChatLoomHistoryUserInfoItem):
             item.openCommonGroups()
         case let (.topic, item as ChatLoomHistoryTopicItem):
@@ -167,8 +160,6 @@ extension ChatLoomDrawnService {
             interaction.updateChatLocationThread(type.threadId)
         case let (.datePill, item as ChatHistoryDateSeparator):
             item.activateDate()
-        case let (.logAvatar, item as ChatCompactEventLogServiceItem):
-            item.openAuthor()
         case let (.updateApp, item as ChatCompactUnsupportedItem):
             item.updateApp()
         default:

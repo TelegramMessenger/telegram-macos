@@ -3,6 +3,7 @@ meta analytics = "settings.privacy.passcode"
 meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+requires account
 
 import passcodeSettings
 import ui

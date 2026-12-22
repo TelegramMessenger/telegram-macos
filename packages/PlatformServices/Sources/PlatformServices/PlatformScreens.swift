@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public struct PlatformEdgeInsets: Equatable {
     public var top: CGFloat
@@ -8,10 +7,7 @@ public struct PlatformEdgeInsets: Equatable {
     public var right: CGFloat
 
     public init(top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0) {
-        self.top = top
-        self.left = left
-        self.bottom = bottom
-        self.right = right
+        (self.top, self.left, self.bottom, self.right) = (top, left, bottom, right)
     }
 
     public static let zero = PlatformEdgeInsets()
@@ -25,22 +21,14 @@ public struct PlatformScreen: Equatable {
     public let safeAreaInsets: PlatformEdgeInsets
     public let maximumFramesPerSecond: Int
     public let maximumPotentialExtendedDynamicRangeColorComponentValue: CGFloat
-    public let colorSpace: CGColorSpace?
+    public let colorSpace: PlatformColorSpace?
 
     public init(displayID: UInt32?, frame: CGRect, visibleFrame: CGRect, backingScaleFactor: CGFloat, safeAreaInsets: PlatformEdgeInsets = .zero,
-                maximumFramesPerSecond: Int = 60, maximumPotentialExtendedDynamicRangeColorComponentValue: CGFloat = 1, colorSpace: CGColorSpace? = nil) {
-        self.displayID = displayID
-        self.frame = frame
-        self.visibleFrame = visibleFrame
-        self.backingScaleFactor = backingScaleFactor
-        self.safeAreaInsets = safeAreaInsets
-        self.maximumFramesPerSecond = maximumFramesPerSecond
-        self.maximumPotentialExtendedDynamicRangeColorComponentValue = maximumPotentialExtendedDynamicRangeColorComponentValue
+                maximumFramesPerSecond: Int = 60, maximumPotentialExtendedDynamicRangeColorComponentValue: CGFloat = 1, colorSpace: PlatformColorSpace? = nil) {
+        (self.displayID, self.frame, self.visibleFrame) = (displayID, frame, visibleFrame)
+        (self.backingScaleFactor, self.safeAreaInsets) = (backingScaleFactor, safeAreaInsets)
+        (self.maximumFramesPerSecond, self.maximumPotentialExtendedDynamicRangeColorComponentValue) = (maximumFramesPerSecond, maximumPotentialExtendedDynamicRangeColorComponentValue)
         self.colorSpace = colorSpace
-    }
-
-    public var hasNotch: Bool {
-        return safeAreaInsets.top > 0
     }
 }
 
@@ -48,12 +36,14 @@ public protocol PlatformScreens: AnyObject {
     var main: PlatformScreen? { get }
     var all: [PlatformScreen] { get }
     func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation
+    var captureAvailable: Bool { get }
+    func requestCaptureAccess() -> Bool
 }
 
 public extension PlatformScreens {
-    var primary: PlatformScreen? {
-        return all.first
-    }
+    var captureAvailable: Bool { false }
+    func requestCaptureAccess() -> Bool { false }
+    var primary: PlatformScreen? { all.first }
 
     func screen(containing point: CGPoint) -> PlatformScreen? {
         return all.first(where: { $0.frame.contains(point) })

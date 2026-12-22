@@ -40,10 +40,11 @@ public final class WindowsAccessibility: PlatformAccessibility {
         self.assistive = assistive
         self.maxAnnouncementUTF16Units = max(0, maxAnnouncementUTF16Units)
         self.deliver = deliver
-        self.state = assistive.currentAssistiveState()
+        self.state = WindowsAssistiveState()
         self.sourceObservation = assistive.observeChanges { [weak self] in
             self?.refresh()
         }
+        self.refresh()
     }
 
     deinit {
@@ -122,12 +123,11 @@ public final class WindowsAccessibility: PlatformAccessibility {
 
     public static func sanitizeAnnouncement(_ text: String, maxUTF16Units: Int = defaultMaxAnnouncementUTF16Units) -> String {
         guard maxUTF16Units > 0 else { return "" }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = text.filter { $0 != "\0" }.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         var result = ""
         var used = 0
         for character in trimmed {
-            if character == "\0" { continue }
             let count = character.utf16.count
             if used + count > maxUTF16Units { break }
             result.append(character)
@@ -137,9 +137,7 @@ public final class WindowsAccessibility: PlatformAccessibility {
     }
 
     private func removeObserver(id: UInt64) {
-        lock.lock()
-        observers.removeValue(forKey: id)
-        lock.unlock()
+        _ = lock.withLock { observers.removeValue(forKey: id) }
     }
 
     private func notify(_ id: UInt64) {

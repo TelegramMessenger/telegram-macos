@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramContext
@@ -18,7 +17,7 @@ func makePeerSearchTabs(context: any AccountContextProtocol, section: LoomSectio
     return LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module), environment: environment, account: context,
                               frame: frame, state: ["hostsResults": .bool(true)], media: { [results = section.view] element, _ in
         guard element.style.image == "chatlist.search.results" else { return nil }
-        return ChatListHeaderSlot(results, followsAncestorMotion: true)
+        return LoomHostedControl(results, opacity: true, motion: true)
     }, layers: { element in
         guard element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) else { return nil }
         return ChatListLoomBody.TopicIconLayer(context: context)

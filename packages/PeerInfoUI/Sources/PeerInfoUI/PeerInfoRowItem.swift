@@ -1,9 +1,10 @@
+import PlatformServices
 import Cocoa
 import Postbox
 import HostedRows
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 
@@ -18,7 +19,7 @@ enum PeerInfoInteractedType: Equatable {
     case switchable(Bool)
     case context(String)
     case loading
-    case badge(String, NSColor)
+    case badge(String, PlatformColor)
 }
 
 enum PeerInfoRowPosition: String {
@@ -27,7 +28,7 @@ enum PeerInfoRowPosition: String {
 
 enum PeerInfoViewType: Equatable {
     case legacy
-    case modern(position: PeerInfoRowPosition, insets: NSEdgeInsets)
+    case modern(position: PeerInfoRowPosition, insets: PlatformEdgeInsets)
 
     static let positions: [String: PeerInfoViewType] = [
         "legacy": .legacy, "heading": .textTopItem, "footer": .textBottomItem, "single": .singleItem,
@@ -35,32 +36,32 @@ enum PeerInfoViewType: Equatable {
     ]
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.card?.position == rhs.card?.position && NSEdgeInsetsEqual(lhs.innerInset, rhs.innerInset)
+        lhs.card?.position == rhs.card?.position && lhs.innerInset == rhs.innerInset
     }
 
-    private var card: (position: PeerInfoRowPosition, insets: NSEdgeInsets)? {
+    private var card: (position: PeerInfoRowPosition, insets: PlatformEdgeInsets)? {
         guard case let .modern(position, insets) = self else { return nil }
         return (position, insets)
     }
 
-    var innerInset: NSEdgeInsets { card?.insets ?? NSEdgeInsetsMake(0, 0, 0, 0) }
-    var rowBackground: NSColor { self == .legacy ? theme.colors.background : .clear }
+    var innerInset: PlatformEdgeInsets { card?.insets ?? PlatformEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
+    var rowBackground: PlatformColor { self == .legacy ? theme.colors.background : .clear }
     var documentPosition: Value { .string(self == .legacy ? "legacy" : position.rawValue) }
     var position: PeerInfoRowPosition { card?.position ?? .single }
 
-    func withUpdatedInsets(_ insets: NSEdgeInsets) -> PeerInfoViewType {
+    func withUpdatedInsets(_ insets: PlatformEdgeInsets) -> PeerInfoViewType {
         guard let card else { return self }
         return .modern(position: card.position, insets: insets)
     }
 
-    private static let itemInsets = NSEdgeInsetsMake(12, 14, 12, 14)
+    private static let itemInsets = PlatformEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
     static let firstItem: PeerInfoViewType = .modern(position: .first, insets: itemInsets)
     static let innerItem: PeerInfoViewType = .modern(position: .inner, insets: itemInsets)
     static let lastItem: PeerInfoViewType = .modern(position: .last, insets: itemInsets)
     static let singleItem: PeerInfoViewType = .modern(position: .single, insets: itemInsets)
-    static let textTopItem: PeerInfoViewType = .modern(position: .single, insets: NSEdgeInsetsMake(0, 14, 5, 0))
-    static let textBottomItem: PeerInfoViewType = .modern(position: .single, insets: NSEdgeInsetsMake(5, 14, 0, 0))
-    static let separator: PeerInfoViewType = .modern(position: .single, insets: NSEdgeInsetsMake(0, 0, 0, 0))
+    static let textTopItem: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 0, left: 14, bottom: 5, right: 0))
+    static let textBottomItem: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 5, left: 14, bottom: 0, right: 0))
+    static let separator: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 0, left: 0, bottom: 0, right: 0))
 }
 
 struct PeerInfoCardLayout: Equatable {
@@ -75,25 +76,25 @@ struct PeerInfoCardLayout: Equatable {
 
 struct PeerInfoRowTheme: Equatable {
     let cardLayout: PeerInfoCardLayout?
-    let backgroundColor: NSColor
-    let grayForeground: NSColor
-    let highlightColor: NSColor
-    let borderColor: NSColor
-    let accentColor: NSColor
-    let secondaryColor: NSColor
-    let textColor: NSColor
-    let grayTextColor: NSColor
-    let redColor: NSColor
-    let indicatorColor: NSColor
-    let unselectedImage: CGImage
-    let selectedImage: CGImage
+    let backgroundColor: PlatformColor
+    let grayForeground: PlatformColor
+    let highlightColor: PlatformColor
+    let borderColor: PlatformColor
+    let accentColor: PlatformColor
+    let secondaryColor: PlatformColor
+    let textColor: PlatformColor
+    let grayTextColor: PlatformColor
+    let redColor: PlatformColor
+    let indicatorColor: PlatformColor
+    let unselectedImage: LoomPixelImage
+    let selectedImage: LoomPixelImage
 
-    func documentColor(_ color: KeyPath<PeerInfoRowTheme, NSColor>) -> String {
+    func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let value = self[keyPath: color]
         return "\(value.hexString)@\(value.alphaComponent)"
     }
 
-    func documentHex(_ color: KeyPath<PeerInfoRowTheme, NSColor>) -> String {
+    func documentHex(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let argb = self[keyPath: color].argb
         return String(format: "#%08x", (argb << 8) | (argb >> 24))
     }
@@ -113,18 +114,18 @@ struct PeerInfoRowTheme: Equatable {
                      selectedImage: theme.icons[.chatToggleSelected])
     }
 
-    init(backgroundColor: NSColor = theme.colors.background,
-         grayForeground: NSColor = theme.colors.grayForeground,
-         highlightColor: NSColor = theme.colors.grayHighlight,
-         borderColor: NSColor = theme.colors.border,
-         accentColor: NSColor = theme.colors.accent,
-         secondaryColor: NSColor = theme.colors.grayText,
-         textColor: NSColor = theme.colors.text,
-         grayTextColor: NSColor = theme.colors.grayText,
-         redColor: NSColor = theme.colors.redUI,
-         indicatorColor: NSColor = theme.colors.indicatorColor,
-         unselectedImage: CGImage = theme.icons[.chatToggleUnselected],
-         selectedImage: CGImage = theme.icons[.chatToggleSelected],
+    init(backgroundColor: PlatformColor = theme.colors.background,
+         grayForeground: PlatformColor = theme.colors.grayForeground,
+         highlightColor: PlatformColor = theme.colors.grayHighlight,
+         borderColor: PlatformColor = theme.colors.border,
+         accentColor: PlatformColor = theme.colors.accent,
+         secondaryColor: PlatformColor = theme.colors.grayText,
+         textColor: PlatformColor = theme.colors.text,
+         grayTextColor: PlatformColor = theme.colors.grayText,
+         redColor: PlatformColor = theme.colors.redUI,
+         indicatorColor: PlatformColor = theme.colors.indicatorColor,
+         unselectedImage: LoomPixelImage = theme.icons[.chatToggleUnselected],
+         selectedImage: LoomPixelImage = theme.icons[.chatToggleSelected],
          cardLayout: PeerInfoCardLayout? = nil) {
         self.cardLayout = cardLayout
         self.backgroundColor = backgroundColor
@@ -151,19 +152,19 @@ class PeerInfoRowItem: HostedRowItem {
         return _height
     }
 
-    var inset: NSEdgeInsets { outerInset }
-    private let outerInset: NSEdgeInsets
+    var inset: PlatformEdgeInsets { outerInset }
+    private let outerInset: PlatformEdgeInsets
     let action: () -> Void
     let type: PeerInfoInteractedType
     let viewType: PeerInfoViewType
     let customTheme: PeerInfoRowTheme?
     private(set) var cardLayout: PeerInfoCardLayout?
 
-    override var backdorColor: NSColor {
+    override var backdorColor: PlatformColor {
         return customTheme?.backgroundColor ?? super.backdorColor
     }
 
-    init(_ initialSize: NSSize, height: CGFloat = 40.0, stableId: AnyHashable = arc4random(), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: NSEdgeInsets = NSEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: NSSize, height: CGFloat = 40.0, stableId: AnyHashable = arc4random(), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
         self.type = type
         _height = height
         self.outerInset = inset
@@ -210,7 +211,7 @@ class PeerInfoRowItem: HostedRowItem {
 }
 
 class PeerInfoButtonRowItem: PeerInfoRowItem {
-    override var accessibilityRole: NSAccessibility.Role? { .button }
+    override var accessibilityRole: PlatformAccessibilityRole? { .button }
 
     override var accessibilityIncludesChildren: Bool { false }
 
@@ -224,8 +225,8 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     let avatarPeer: Peer?
     let provider: LoomRecord?
     let name: String
-    let nameColor: NSColor
-    let icon: CGImage?
+    let nameColor: PlatformColor
+    let icon: LoomPixelImage?
     var inviteMember: (() -> Void)?
     let disabledAction: (() -> Void)?
     let boostLevelBadge: Int?
@@ -233,7 +234,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
 
     var leadingIconSize: NSSize? { provider == nil ? icon?.systemSize : NSSize(width: 30, height: 30) }
 
-    init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: CGImage? = nil, nameColor: NSColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
+    init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
         self.avatarPeer = avatarPeer
         self.provider = provider
         self.boostLevelBadge = boostLevelBadge
@@ -278,7 +279,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
         }
     }
 
-    override var accessibilityRole: NSAccessibility.Role? {
+    override var accessibilityRole: PlatformAccessibilityRole? {
         switch type {
         case .switchable:
             return .checkBox
@@ -291,9 +292,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
         }
     }
 
-    override var accessibilityIsEnabled: Bool {
-        return enabled
-    }
+    override var accessibilityIsEnabled: Bool { enabled }
 
     override var accessibilityIncludesChildren: Bool {
         return false

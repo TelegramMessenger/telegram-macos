@@ -5,7 +5,7 @@ import LoomCore
 import LoomDeveloperBridge
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
+import PlatformServices
 
 protocol LoomDeveloperToolsHost: AnyObject {
     var context: AnyObject? { get }

@@ -1,0 +1,42 @@
+scenario "default" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["id": "7", "name": "Alexandra Constantinopolitan", "now": 1781553600, "time": 1781510700, "locale": "en_GB", "zone": "UTC", "reacted": true]]]]])
+}
+scenario "moderation" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["id": "7", "name": "Ann", "now": 1781553600, "time": 1781510700, "locale": "en_GB", "zone": "UTC", "moderate": true]]]]])
+}
+scenario "forum" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["id": "3", "name": "Forum", "forward": ["pending": true]]]]]])
+}
+scenario "locked" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["id": "2", "name": "Ann", "locked": true, "forward": [:]]]]]])
+}
+scenario "saved" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["id": "1", "name": "Me", "look": "peerLook:saved", "forward": [:]]]]]])
+}
+scenario "sender" {
+    width(260)
+    actions([["handle": ["name": "sender", "args": [["name": "Ann"]]]]])
+}
+scenario "moderation open" {
+    width(260)
+    actions([])
+    state(items: [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "open"],
+        ["title": "Delete All Reactions", "icon": "menu_delete", "destructive": true, "id": "delete"],
+        ["separator": true],
+        ["title": "today at 08:05", "icon": "menu_reactions", "tail": false, "enabled": false]
+    ])
+}
+scenario "topics open" {
+    width(260)
+    actions([])
+    state(items: [
+        ["title": "General", "full": true, "id": ["thread": 1], "spans": [["text": "General", "weight": "medium", "color": "text"]], "drawable": ["avatar": ""]],
+        ["title": "Release notes", "full": true, "id": ["thread": 2], "spans": [["text": "Release notes", "weight": "medium", "color": "text"]], "drawable": ["avatar": ""]]
+    ])
+}

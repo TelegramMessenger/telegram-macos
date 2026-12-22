@@ -1,3 +1,4 @@
+import WebKit
 import Foundation
 import Strings
 import LockdownMode
@@ -8,7 +9,6 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
-import WebKit
 
 public protocol BrowserPage {
     var findWebView: WKWebView? { get }

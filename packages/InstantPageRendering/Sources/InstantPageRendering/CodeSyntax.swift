@@ -1,15 +1,15 @@
-import Cocoa
+import LoomCore; import Foundation; import Colors
 import CodeHighlightXPC
 
 public final class SyntaxterTheme {
     public let dark: Bool
-    public let textColor: NSColor
-    public let textFont: NSFont
-    public let italicFont: NSFont
-    public let mediumFont: NSFont
-    private let colors: [String: NSColor]
+    public let textColor: PlatformColor
+    public let textFont: LoomFont
+    public let italicFont: LoomFont
+    public let mediumFont: LoomFont
+    private let colors: [String: PlatformColor]
 
-    public init(dark: Bool, textColor: NSColor, textFont: NSFont, italicFont: NSFont, mediumFont: NSFont, themeKeys: [String: NSColor]) {
+    public init(dark: Bool, textColor: PlatformColor, textFont: LoomFont, italicFont: LoomFont, mediumFont: LoomFont, themeKeys: [String: PlatformColor]) {
         self.dark = dark
         self.textColor = textColor
         self.textFont = textFont
@@ -18,7 +18,7 @@ public final class SyntaxterTheme {
         self.colors = themeKeys
     }
 
-    func color(for kind: CodeHighlightTokenKind) -> NSColor? {
+    func color(for kind: CodeHighlightTokenKind) -> PlatformColor? {
         if let color = colors[kind.themeKey] {
             return color
         }
@@ -142,7 +142,7 @@ public final class CodeSyntax {
 
     static func highlight(code: String, spans: [CodeHighlightSpan], theme: SyntaxterTheme) -> Highlight {
         guard spans.count <= CodeHighlightLimits.maximumSpans else { return (code, []) }
-        var colors: [(range: NSRange, color: NSColor)] = []
+        var colors: [(range: NSRange, color: PlatformColor)] = []
         let length = code.utf16.count
         var previousEnd = 0
         for span in spans {
@@ -161,10 +161,10 @@ public final class CodeSyntax {
         return (code, colors)
     }
 
-    public typealias Highlight = (string: String, spans: [(range: NSRange, color: NSColor)])
+    public typealias Highlight = (string: String, spans: [(range: NSRange, color: PlatformColor)])
 
     @discardableResult
-    public static func apply(_ highlight: Highlight, to text: String, offset: Int, _ paint: (NSRange, NSColor) -> Void) -> Bool {
+    public static func apply(_ highlight: Highlight, to text: String, offset: Int, _ paint: (NSRange, PlatformColor) -> Void) -> Bool {
         let length = highlight.string.utf16.count
         let source = text as NSString
         guard offset >= 0, offset <= source.length, length <= source.length - offset,

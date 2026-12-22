@@ -5,7 +5,7 @@ import TelegramUtils
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import LoomAppKit
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -78,7 +78,7 @@ private extension Message {
     }
 }
 
-public final class DownloadResources: MessagePermissionSource {
+public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary {
     public let permissionContext: any AccountContextProtocol
     public var permissionMode: ChatMode { .history }
     public var permissionCachedData: CachedPeerData? { nil }
@@ -88,10 +88,19 @@ public final class DownloadResources: MessagePermissionSource {
     private var fetches: [String: Disposable] = [:]
     private var interaction: InteractionContentViewProtocol?
 
-    init(_ context: any AccountContextProtocol, _ query: Signal<String, NoError>, _ images: LoomMediaImages) {
-        permissionContext = context
-        self.query = query
-        self.images = images
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let query: Signal<String, NoError> = arguments.native("search") else { return nil }
+        (permissionContext, self.query) = (context, query)
+        images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] value in
+            guard let screen, let args = value.asList, args.count == 2 else { return }
+            self?.present(args[0].text, id: args[1].text, screen: screen)
+        }
     }
 
     deinit {

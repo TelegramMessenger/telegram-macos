@@ -41,7 +41,7 @@ let package = Package(
             .linkedLibrary("sharpyuv"),
         ]),
         .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", "ImageDecodeWebPNative"]),
-        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
+        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeCore",
             "ImageDecodeTransport",
@@ -49,7 +49,7 @@ let package = Package(
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
-            .product(name: "SvgCore", package: "Svg"),
+            .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
             .linkedFramework("ImageIO"),

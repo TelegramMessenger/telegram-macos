@@ -176,3 +176,12 @@ test "a third action remains distinct from dismissal" {
     tap("secondary")
     expectCall("ui.done", args: [["action": "third"]])
 }
+
+test "only username confirmations reduce the title to avatar gap" {
+    set(data: [...data, "ready": true, "title": "Reassign username?", "headerId": "ask.username"])
+    handle("appear")
+    expect(modalHeader && titleInset == 36)
+    set(data: [...data, "headerId": "ask.avatars"])
+    handle("appear")
+    expect(modalHeader && titleInset == nil)
+}

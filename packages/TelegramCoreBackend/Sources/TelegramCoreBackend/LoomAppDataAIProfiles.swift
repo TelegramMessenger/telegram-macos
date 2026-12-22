@@ -234,8 +234,9 @@ private final class LoomAIAgentProfileState {
         switch requestAction.fields {
         case .aiAgentProfileMessage: p.close(); p.agentAction("openAgent", agent, nil, [], nil, call)
         case .aiAgentProfileEdit:
-            let saved: (LocalAgentCustomAgent) -> Void = { [weak self] in self?.applyAgent($0, call: call) }
-            _ = p.openNav("ai.agent.edit", [:], ["agent": agent, "saved": saved], nil)
+            _ = p.openNav("ai.agent.edit", ["agentId": .int(agent.id), "name": .string(agent.name), "instructions": .string(agent.instructions), "initial": LoomAppDataAIAssistant.avatarValue(agent.avatar), "choices": .list(LocalAgentAvatar.animals.map(Value.string))], [:]) { [weak self] in
+                if let agent = LoomAppDataAIAssistant.agentFrom($0) { self?.applyAgent(agent, call: call) }
+            }
         case .aiAgentProfileOpenRoutine(let inputKey):
             guard let current = routines.first(where: { aiRoutineKey($0) == inputKey }) else { return true }
             _ = p.openNav("ai.routine", [:], ["routine": current, "titles": titles]) { [weak self] value in
@@ -271,7 +272,7 @@ private final class LoomAIAgentProfileState {
             p.agentAction("toggleChatList", agent, nil, [], nil, call)
             chatList = p.store.conversation(agent: agentId)?.chatList == true; send()
         case .aiAgentProfileOpenGroup(let id):
-            if let g = groups.first(where: { $0.id == id }) { _ = p.openNav("ai.group.profile", [:], ["group": g], nil) }
+            if let g = groups.first(where: { $0.id == id }) { _ = p.openNav("ai.group.profile", ["id": .int(g.id)], ["group": g], nil) }
         case .aiAgentProfileDelete(let inputEvent):
             let ev = inputEvent, id = agentId
             actionsDisposable.add((service.perform { $0.removeAgent(id: id) } |> deliverOnMainQueue).start(next: { [weak self] removed in

@@ -25,6 +25,27 @@ class SkinBranchPathsTests(unittest.TestCase):
             self.assertIn("Host.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
             self.assertNotIn("Generated.swift", result.stdout)
 
+    def test_wrapped_host_access_reports_one_line_per_branch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = root / "tools/lint-skin-branches"
+            tool.parent.mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "Host.swift").write_text(
+                "let hidden = LoomSkinHost\n    .tabBarHidden\n"
+                "let header = LoomSkinHost.chat?\n    .header\n"
+                "let chrome = LoomSkinHost.chrome(\n    screen: screen)\n"
+                "let tokens = LoomSkinHost.chat?\n    .tokens\n"
+                "let other = OtherLoomSkinHost.tabBarHidden\n"
+            )
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Host.swift: 3 skin branch(es)", result.stdout)
+            self.assertIn("Host.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
+            self.assertIn("Host.swift:3: LoomSkinHost.chat?.header", result.stdout)
+            self.assertIn("Host.swift:5: LoomSkinHost.chrome(screen:", result.stdout)
+
     def test_locale_encoding_does_not_hide_skin_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

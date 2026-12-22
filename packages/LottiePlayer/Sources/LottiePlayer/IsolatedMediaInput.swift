@@ -1,9 +1,7 @@
 import Foundation
 import Darwin
 import CommonCrypto
-import CoreMedia
-import CoreVideo
-import CoreImage
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -356,11 +354,11 @@ func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Boo
     MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
 }
 
-public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CGImage? {
+public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
     MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
 }
 
-private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<CGImage?, NoError> {
+private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {
     guard maximumSize.width.isFinite, maximumSize.height.isFinite,
           maximumSize.width > 0, maximumSize.height > 0,
           maximumSize.width <= 2048, maximumSize.height <= 2048 else { return .single(nil) }
@@ -375,7 +373,7 @@ private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<
                 return
             }
             var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.16)
-            func deliver(_ image: CGImage?) {
+            func deliver(_ image: LoomPixelImage?) {
                 subscriber.putNext(image)
                 subscriber.putCompletion()
             }
@@ -421,7 +419,7 @@ private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<
     }
 }
 
-public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool = false, identity: String? = nil, sourceSize: ((CGSize) -> Void)? = nil) -> Signal<CGImage?, NoError> {
+public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool = false, identity: String? = nil, sourceSize: ((CGSize) -> Void)? = nil) -> Signal<LoomPixelImage?, NoError> {
     guard maximumSize.width.isFinite, maximumSize.height.isFinite,
           maximumSize.width > 0, maximumSize.height > 0,
           maximumSize.width <= 2048, maximumSize.height <= 2048 else { return .single(nil) }

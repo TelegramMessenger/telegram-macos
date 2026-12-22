@@ -1,8 +1,7 @@
 #if canImport(CoreGraphics)
 import CoreGraphics
-#else
-import Foundation
 #endif
+import Foundation
 
 package enum HistoryPointer {
     case down, drag, up, pressure

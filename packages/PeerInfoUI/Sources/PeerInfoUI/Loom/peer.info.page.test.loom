@@ -898,7 +898,7 @@ test "The raw header facts derive the block, media frames, corners, avatar, topi
         "block": ["width": 481.5, "height": 300, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": false, "compact": false, "card": nil],
         "media": ["scale": 2, "profile": true, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "dimension": 120, "expanded": nil, "story": true],
         "corners": ["compact": false, "topLeading": true, "topTrailing": true, "bottomLeading": false, "bottomTrailing": false, "radius": 10,
-                    "unique": "peerHeader:uniqueBackground:1", "patternSource": nil, "patternHosted": false, "expanded": false, "border": true,
+                    "unique": ["center": "#5b9bd5", "edge": "#2f5f94", "ink": "#12345a", "glyph": "uniqueGiftGlyph:7"], "patternSource": nil, "patternHosted": false, "expanded": false, "border": true,
                     "innerLeft": 14, "innerRight": 14, "move": false],
         "identity": ["canPin": true, "pinHost": false, "topic": false, "editing": false, "innerTop": 12],
         "topicColors": ["#112233ff", "#445566ff"],
@@ -909,7 +909,7 @@ test "The raw header facts derive the block, media frames, corners, avatar, topi
     expect(state("headerGeometry").block == [8, 8, 465.5, 292])
     expect(state("headerGeometry").frames.avatar == [172.5, 20, 120, 120] && state("headerGeometry").frames.avatar == state("headerGeometry").frames.collapsed && state("headerGeometry").frames.video == [3, 3, 114, 114] && state("headerGeometry").frames.background[1] == -8)
     expect(state("headerCorners").x == 8 && state("headerCorners").height == 292 && state("headerCorners").topLeading && !state("headerCorners").all)
-    expect(state("headerCorners").uniqueFrame == [0, -110, 465.5, 402] && state("headerCorners").border == [14, 14])
+    expect(state("headerCorners").uniqueFrame == [0, -110, 465.5, 402] && state("headerCorners").uniqueCenter == 190 && state("headerCorners").photo == 120 && state("headerCorners").border == [14, 14])
     expect(state("headerAvatar").x == 180.5 && state("headerAvatar").y == 28 && state("headerAvatar").w == 120 && state("headerAvatar").frame == [3, 3, 114, 114])
     expect(state("headerAvatar").edit && state("headerAvatar").photo.radius == 40 && state("headerAvatar").photo.size == 120)
     expect(state("topicBackdrop") == ["x": 8, "y": 0, "w": 465.5, "h": 300, "colors": ["#112233ff", "#445566ff"]])
@@ -1474,4 +1474,30 @@ test "Manage positions the name field, emoji button and optional description bes
 test "Manage samples use the channel title and a locked switch without a level badge" {
     expect(manageActionLayout(["editor": "color", "sampleName": "Demo", "swatches": [["main": "accent"]], "boostLevel": 1, "name": "Appearance", "layoutWidth": 364, "height": 42]).sample.text == "Demo")
     expect(manageActionLayout(["editor": "autotranslate", "toggle": ["on": false, "enabled": false], "boostLevel": 3, "name": "Translate", "layoutWidth": 364, "height": 42]).locked)
+}
+
+test "the balance label lifts and returns unless motion is reduced" {
+    handle("balanceSlot", args: [true])
+    expect(state("balanceLifted"))
+    handle("balanceSlot", args: [false])
+    expect(!state("balanceLifted"))
+    set(reduceMotion: true)
+    handle("balanceSlot", args: [true])
+    expect(!state("balanceLifted"))
+}
+
+test "The gift pattern gathers into the avatar as the page scrolls" {
+    expect(count(giftPatternMarks(120, 0)) == 30 && giftPatternMarks(120, 0)[7][2] == 20)
+    expect(fixed(giftPatternMarks(120, 0)[0][1], 3) == "-82.000" && fixed(giftPatternMarks(120, 0)[0][3], 4) == "1.0000")
+    expect(fixed(giftPatternMarks(120, 0)[12][1], 3) == "-138.000" && fixed(giftPatternMarks(120, 0)[12][3], 4) == "1.0000")
+    expect(fixed(giftPatternMarks(120, 0)[24][1], 3) == "-194.000" && fixed(giftPatternMarks(120, 0)[24][3], 4) == "1.0000")
+    expect(fixed(giftPatternMarks(120, 0.25)[0][1], 3) == "-75.655" && fixed(giftPatternMarks(120, 0.25)[0][3], 4) == "0.8977")
+    expect(fixed(giftPatternMarks(120, 0.25)[12][1], 3) == "-138.000" && fixed(giftPatternMarks(120, 0.25)[12][3], 4) == "1.0000")
+    expect(fixed(giftPatternMarks(120, 0.25)[24][1], 3) == "-194.000" && fixed(giftPatternMarks(120, 0.25)[24][3], 4) == "1.0000")
+    expect(fixed(giftPatternMarks(120, 0.4)[0][1], 3) == "-22.488" && fixed(giftPatternMarks(120, 0.4)[0][3], 4) == "0.0401")
+    expect(fixed(giftPatternMarks(120, 0.4)[12][1], 3) == "-108.346" && fixed(giftPatternMarks(120, 0.4)[12][3], 4) == "0.7487")
+    expect(fixed(giftPatternMarks(120, 0.4)[24][1], 3) == "-186.579" && fixed(giftPatternMarks(120, 0.4)[24][3], 4) == "0.9574")
+    expect(fixed(giftPatternMarks(120, 1)[0][1], 3) == "-20.000" && fixed(giftPatternMarks(120, 1)[0][3], 4) == "0.0000")
+    expect(fixed(giftPatternMarks(120, 1)[12][1], 3) == "-20.000" && fixed(giftPatternMarks(120, 1)[12][3], 4) == "0.0000")
+    expect(fixed(giftPatternMarks(120, 1)[24][1], 3) == "-20.000" && fixed(giftPatternMarks(120, 1)[24][3], 4) == "0.0000")
 }

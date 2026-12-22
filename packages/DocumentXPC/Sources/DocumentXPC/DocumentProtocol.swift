@@ -33,14 +33,6 @@ import DocumentMessages
     func progress(_ request: Int64, fraction: Double)
 }
 
-public enum DocumentTextFormat: Int32, Codable {
-    case rtf = 1, rtfd, html, markdown
-    case sanitizedRTF, sanitizedRTFD, sanitizedHTML, sanitizedMarkdown
-    case inlineMarkdown, streamingMarkdown
-    case preparedMarkdown
-    case outgoingMarkdown
-}
-
 public struct DocumentWarmupParts: OptionSet {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
@@ -126,6 +118,7 @@ public enum DocumentWire {
         if #available(macOS 12.0, *), let value = value as? DocumentMarkdownText { return DocumentMarkdownWire.encode(value) }
         if #available(macOS 12.0, *), let value = value as? DocumentPreparedMarkdown { return DocumentPreparedMarkdownWire.encode(value) }
         if let value = value as? DocumentContact { return DocumentContactWire.encode(value) }
+        if let value = value as? DocumentInlineMarkdown { return DocumentInlineMarkdownWire.encode(value) }
         return DocumentRecordWire.encode(value)
     }
 
@@ -140,6 +133,7 @@ public enum DocumentWire {
         if #available(macOS 12.0, *), type == DocumentMarkdownText.self { return DocumentMarkdownWire.decode(data) as? T }
         if #available(macOS 12.0, *), type == DocumentPreparedMarkdown.self { return DocumentPreparedMarkdownWire.decode(data) as? T }
         if type == DocumentContact.self { return DocumentContactWire.decode(data) as? T }
+        if type == DocumentInlineMarkdown.self { return DocumentInlineMarkdownWire.decode(data) as? T }
         return DocumentRecordWire.decode(type, data: data)
     }
 }

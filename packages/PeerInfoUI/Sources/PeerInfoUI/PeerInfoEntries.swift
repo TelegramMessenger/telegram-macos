@@ -237,11 +237,13 @@ enum PeerInfoSharedRows {
         item.previews = media.previews
         item.openDirectory = { [weak arguments, weak item] id in
             guard let arguments, let profile = item?.controller as? PeerMediaLoomProfileBlock<Context>,
-                  let raw = Int32(exactly: id), let page = profile.library.directoryPage(raw) else { return }
-            if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
-                page.set("sidePanel", .bool(true))
-                pane.push(page)
-            } else { arguments.pushViewController(page) }
+                  let raw = Int32(exactly: id) else { return }
+            profile.library.openDirectory(raw) { page in
+                if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
+                    page.set("sidePanel", .bool(true))
+                    pane.push(page)
+                } else { arguments.pushViewController(page) }
+            }
         }
         return item
     }

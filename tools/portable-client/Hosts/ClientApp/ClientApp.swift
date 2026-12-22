@@ -1,0 +1,192 @@
+import CLoomHost
+import ClientSession
+import Foundation
+import LoomCore
+import LoomTelegramAPI
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+final class ClientApp {
+    static let version = "12.0"
+
+    let strings: Environment
+    let session: ClientSession
+    var sample: Bool { options.sample }
+    private let options: ClientOptions
+    private let folder: URL
+    private var window: Screen?
+    private var screens: [String: Screen] = [:]
+    private var auth: ClientAuth?
+    private var wanted: String?
+    private var main: ClientMain?
+    private(set) var proxies: ClientProxies?
+    private var dialogs: [(ClientDialog, (String) -> Void)] = []
+    private var levels: [[Value]] = []
+    private var picked: ((Value) -> Void)?
+    private let state = MetaDisposable()
+
+    init(_ options: ClientOptions) throws {
+        self.options = options
+        folder = try options.documents ?? Self.find()
+        strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
+        session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
+        let window = try screen("client.window", libraries: { _ in })
+        window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
+        window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
+        window.settled = { [weak self] in
+            if let self, let field = self.wanted, self.window?.focus(on: field) == true { self.wanted = nil }
+            return false
+        }
+        self.window = window
+    }
+
+    private static func find() throws -> URL {
+        var base = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() ?? URL(fileURLWithPath: ".")
+        while base.pathComponents.count > 1 {
+            let folder = base.appendingPathComponent("app/fixtures")
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent("client.window.loom").path) { return folder }
+            base.deleteLastPathComponent()
+        }
+        throw Failure("no app folder beside the executable; pass --documents")
+    }
+
+    func settings(_ id: String) throws -> Options {
+        var made = try Options([folder.appendingPathComponent(id + ".loom").path] + options.rest)
+        made.mock = nil
+        if made.size == nil { made.size = CGSize(width: 900, height: 640) }
+        return made
+    }
+
+    func screen(_ id: String, background: String? = nil, state: [String: Value] = [:], backend: @escaping (LoomAppDataScope) -> (any LoomAppDataBackend)? = { _ in nil }, libraries: @escaping (LoomLibraries) -> Void) throws -> Screen {
+        var settings = try settings(id)
+        Log.verbose = settings.verbose
+        settings.background = background
+        let library = ClientLibraries(self, backend: backend, extend: libraries)
+        let made = try Screen(settings, state: state, host: library)
+        library.screen = made
+        made.opened = { if $0.hasPrefix("https://") { loom_host_open_url($0) } }
+        return made
+    }
+
+    func start() {
+        state.set((session.state.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
+        session.start()
+    }
+
+    func run() throws -> Bool {
+        guard let window else { return false }
+        return try Desktop.run(window, settings("client.window"))
+    }
+
+    private func apply(_ state: ClientSession.State) {
+        do {
+            switch state {
+            case .loading:
+                window?.show(["stage": "loading"])
+            case let .signIn(account) where options.sample:
+                window?.show(["stage": "loading"])
+                let _ = ClientSample.adopt(account, session, samples: folder.deletingLastPathComponent().appendingPathComponent("assets/sample")).start()
+            case let .signIn(account):
+                main = nil
+                if auth?.account.id != account.id {
+                    proxies?.close()
+                    proxies = ClientProxies(self, network: account.network)
+                    let made = try ClientAuth(self, account: account)
+                    auth = made
+                    screens = ["auth": made.root]
+                }
+                window?.show(["stage": "auth", "chat": .null])
+            case let .ready(account):
+                auth = nil
+                guard main?.account.id != account.id else { return }
+                proxies?.close()
+                screens = [:]
+                proxies = ClientProxies(self, network: account.network)
+                main = try ClientMain(self, account: account)
+            }
+        } catch {
+            Log.warn("\(error)")
+            window?.show(["stage": "loading", "notice": .string("\(error)")])
+        }
+        loom_host_redraw()
+    }
+
+    func visit(_ url: String) { loom_host_open_url(url) }
+
+    func logout() {
+        guard let main else { return }
+        let _ = logoutFromAccount(id: main.account.id, accountManager: session.manager, alreadyLoggedOutRemotely: false).start()
+    }
+
+    func place(_ screen: Screen?, _ name: String) {
+        screens[name] = screen
+        loom_host_redraw()
+    }
+
+    func show(_ values: [String: Value]) { window?.show(values) }
+
+    func focus(_ field: String) {
+        wanted = field
+        loom_host_redraw()
+    }
+
+    private func handle(_ name: String, _ arguments: [Value]) -> Bool {
+        switch name {
+        case "answered":
+            guard !dialogs.isEmpty else { return true }
+            let done = dialogs.removeFirst().1
+            present()
+            done(arguments.first?.asString ?? "")
+        case "menuPick": pick(arguments.first?.asInt ?? -1)
+        case "menuClosed": pick(nil)
+        default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
+        }
+        return true
+    }
+
+    func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void) {
+        dialogs.append((dialog, done))
+        if dialogs.count == 1 { present() }
+    }
+
+    private func present() {
+        guard let dialog = dialogs.first?.0 else {
+            window?.show(["dialog": .null])
+            return
+        }
+        let cancel = dialog.single ? "" : dialog.cancel.isEmpty ? dialog.third.isEmpty ? strings.localized("Alert.Cancel") : "" : dialog.cancel
+        window?.show(["dialog": [
+            "title": .string(dialog.title), "text": .string(dialog.text), "ok": .string(dialog.ok.isEmpty ? strings.localized("Alert.OK") : dialog.ok),
+            "cancel": .string(cancel), "third": .string(dialog.third), "destructive": .bool(dialog.destructive),
+        ]])
+    }
+
+    func choose(_ items: [Value], _ done: @escaping (Value) -> Void) {
+        guard !items.isEmpty else { return }
+        picked = done
+        levels = [items]
+        let point = window?.pressedAt ?? .zero
+        window?.show(["menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
+        unfold()
+    }
+
+    private func unfold() { window?.show(["menu": levels.last.map { .list(ClientMenus.shown($0, back: levels.count > 1 ? strings.localized("Navigation.back") : nil)) } ?? .null]) }
+
+    private func pick(_ index: Int?) {
+        let lead = levels.count > 1 ? 2 : 0
+        if let index, index < lead {
+            levels.removeLast()
+            return unfold()
+        }
+        let item = index.flatMap { index in levels.last.flatMap { $0.indices.contains(index - lead) ? $0[index - lead] : nil } }
+        if let inner = item?.fields?["items"]?.asList {
+            levels.append(inner)
+            return unfold()
+        }
+        let done = picked
+        (picked, levels) = (nil, [])
+        unfold()
+        if let index, let item { done?(item.fields?["id"] ?? .int(index - lead)) }
+    }
+}

@@ -4,9 +4,11 @@ meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta returnKey = "ignoreReturn"
+meta presentation = modal ? "modal" : "push"
 
 import app
 
+state modal = false
 state update = ["status": "checking", "error": "", "downloadedBytes": 0, "totalBytes": 0, "version": "", "text": ""] from app.update()
 
 func byteSize(value, unit, forceDecimal) {

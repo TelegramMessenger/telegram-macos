@@ -25,13 +25,6 @@ let cellHeight = 34
 let gap = 3
 let starsGlowPalette = ["reactionStarsGlowCore": "FFAC04", "reactionStarsGlowHalo": "FFCA35"]
 let starsGlowStops = ["reactionStarsGlowCore@0.28", "reactionStarsGlowHalo@0.14", "reactionStarsGlowHalo@0"]
-let starsEmitterRecipe = [
-    "birthRate": 20, "lifetime": 1.5, "velocity": 10, "velocityRange": 3,
-    "scale": 0.1, "scaleRange": 0.08, "alphaRange": 0.1, "direction": 0, "emissionRange": 360,
-    "contentsScale": 1, "layerBirthRate": 1, "shape": "circle", "mode": "surface",
-    "mass": 3, "massRange": 2, "color": "FFBE27", "colorStops": [0, 1, 1, 0],
-    "width": 0.7, "height": 0.7, "x": 0.5, "y": 0.5
-]
 func stride() = cellWidth + gap
 let moreInset = 7
 func moreSize() = cellHeight + 6 - 2 * moreInset
@@ -66,7 +59,6 @@ func playerStyle(item) {
     return [
         "frame": compact ? [3, 3, w, h] : centered(w, h),
         "lottie": hasLottie(item),
-        "effect": item.stars ? ["frame": [0, 0, w, h], "recipe": starsEmitterRecipe] : nil,
         "glow": item.stars && !item.selected ? [-4, -4, cellWidth + 8, cellHeight + 8] : nil,
         "selection": item.selected ? centered(30, 30) : nil,
         "radius": item.custom ? 4 : 0,

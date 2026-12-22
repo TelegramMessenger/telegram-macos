@@ -41,7 +41,7 @@ struct StoryMorphEndpoint {
         if let provider = view as? LoomMorphCornerProviding {
             cornerRadius = provider.morphCornerRadius * scale
         } else if let snapshot = snapshot {
-            cornerRadius = StoryMorphImageShape.cornerRadius(of: snapshot, displaySize: rect.size) ?? min(rect.width, rect.height) / 2
+            cornerRadius = StoryMorphImageShape.cornerRadius(of: PlatformImage(snapshot), displaySize: rect.size) ?? min(rect.width, rect.height) / 2
         } else {
             cornerRadius = (view.layer?.cornerRadius ?? 0) * scale
         }
@@ -110,11 +110,10 @@ final class StoryMorphHold {
         } else {
             StoryMorphHold.entries[self.key] = Entry(view: view, count: 1, alpha: view.alphaValue)
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        LoomHostMotion.stop(on: view.layer)
-        view.alphaValue = 0
-        CATransaction.commit()
+        withoutLayerActions {
+            view.layer?.stopLoomMotion()
+            view.alphaValue = 0
+        }
     }
 
     private func takeLastEntry() -> Entry? {
@@ -138,10 +137,7 @@ final class StoryMorphHold {
         guard let entry = self.takeLastEntry(), let view = self.view else {
             return
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        view.alphaValue = entry.alpha
-        CATransaction.commit()
+        withoutLayerActions { view.alphaValue = entry.alpha }
         if fadesIn, entry.alpha > 0 {
             storyMorphMotion.play("holdRelease", [.double(ContainerLayout.metric("handoffFade"))], [.play("hold.release", on: view.layer)])
         }
@@ -258,7 +254,7 @@ final class StoryMorphTransition {
         let landing = StoryMorphTransition.active.values.first { $0.phase == .closing && $0.hold?.view === source.view && !$0.isStartPending }
         transition.run(prepare: { [weak landing] in
             if let landing = landing, landing.phase == .closing, !landing.isStartPending, let landingPlan = landing.timeline?.plan {
-                let t = max(0, CACurrentMediaTime() - landing.startTime)
+                let t = max(0, ProcessInfo.processInfo.systemUptime - landing.startTime)
                 let state = landingPlan.state(at: t)
                 let velocity = landingPlan.velocity(at: t)
                 let current = landing.fades.values(openness: state.openness)
@@ -312,7 +308,7 @@ final class StoryMorphTransition {
         self.beginClose(to: control, completion: completion, start: {
             previousFaded?.layer?.removeAnimation(forKey: "storyMorph.opacity")
             if let openPlan = openPlan {
-                let t = max(0, CACurrentMediaTime() - openStart)
+                let t = max(0, ProcessInfo.processInfo.systemUptime - openStart)
                 let state = openPlan.state(at: t)
                 return (state, openPlan.velocity(at: t), openFades.values(openness: state.openness))
             }
@@ -361,19 +357,18 @@ final class StoryMorphTransition {
     }
 
     private func adopt(rest: CGRect) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.host.addSubview(self.bubble)
-        self.bubble.frame = rest
-        self.bubble.addSubview(self.content)
-        self.content.frame = CGRect(origin: .zero, size: self.contentSize)
-        self.content.alphaValue = 1
-        self.bubble.addSubview(self.snapshotHost)
-        self.snapshotHost.frame = CGRect(origin: .zero, size: rest.size)
-        self.snapshotHost.layer?.addSublayer(self.snapshotLayer)
-        self.snapshotLayer.frame = CGRect(origin: .zero, size: rest.size)
-        self.snapshotLayer.opacity = 0
-        CATransaction.commit()
+        withoutLayerActions {
+            self.host.addSubview(self.bubble)
+            self.bubble.frame = rest
+            self.bubble.addSubview(self.content)
+            self.content.frame = CGRect(origin: .zero, size: self.contentSize)
+            self.content.alphaValue = 1
+            self.bubble.addSubview(self.snapshotHost)
+            self.snapshotHost.frame = CGRect(origin: .zero, size: rest.size)
+            self.snapshotHost.layer?.addSublayer(self.snapshotLayer)
+            self.snapshotLayer.frame = CGRect(origin: .zero, size: rest.size)
+            self.snapshotLayer.opacity = 0
+        }
     }
 
     private func attach(endpoint: StoryMorphEndpoint) {
@@ -389,7 +384,7 @@ final class StoryMorphTransition {
         StoryMorphTransition.active[ObjectIdentifier(self)] = self
         self.generation += 1
         let generation = self.generation
-        self.startTime = CACurrentMediaTime()
+        self.startTime = ProcessInfo.processInfo.systemUptime
         self.cancelPendingStart()
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1_999_999, { [weak self] _, _ in
             guard let self = self else {
@@ -423,17 +418,16 @@ final class StoryMorphTransition {
             self.complete(generation: generation)
             return
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.bubble.frame = last.geometry.bubble
-        self.snapshotHost.frame = CGRect(origin: .zero, size: last.geometry.bubble.size)
-        self.bubble.layer?.cornerRadius = last.geometry.cornerRadius
-        self.snapshotLayer.frame = last.geometry.snapshotFrame
-        self.snapshotLayer.opacity = Float(last.fades.snapshot)
-        if self.phase == .opening {
-            self.bubble.layer?.opacity = Float(last.fades.bubble)
+        withoutLayerActions {
+            self.bubble.frame = last.geometry.bubble
+            self.snapshotHost.frame = CGRect(origin: .zero, size: last.geometry.bubble.size)
+            self.bubble.layer?.cornerRadius = last.geometry.cornerRadius
+            self.snapshotLayer.frame = last.geometry.snapshotFrame
+            self.snapshotLayer.opacity = Float(last.fades.snapshot)
+            if self.phase == .opening {
+                self.bubble.layer?.opacity = Float(last.fades.bubble)
+            }
         }
-        CATransaction.commit()
 
         guard plan.duration > 0, timeline.samples.count > 1 else {
             self.complete(generation: generation)
@@ -463,31 +457,30 @@ final class StoryMorphTransition {
             let p = layer?.anchorPoint ?? .zero
             return [.double(p.x), .double(p.y)]
         }
-        self.startTime = CACurrentMediaTime()
+        self.startTime = ProcessInfo.processInfo.systemUptime
         let motion = storyViewerMotion("playback", timeline.frames, .list(timeline.keyTimes.map { .double($0.doubleValue) }),
             .double(duration), .double(self.startTime), .bool(self.phase == .closing), anchor(self.bubble.layer), anchor(self.content.layer),
             .double(self.fadedView.map { StoryMorphHold.originalAlpha(of: $0) } ?? 1))
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        func play(_ name: String, on layer: CALayer?, completion: (() -> Void)? = nil) {
-            guard let layer, let track = motion[name] else { return }
-            LoomHostedKeyframes.run(track, on: layer, key: "storyMorph", completion: completion)
-        }
-        play("bubble", on: self.bubble.layer) { [weak self] in self?.complete(generation: generation) }
-        play("content", on: self.content.layer)
-        play("snapshot", on: self.snapshotLayer)
-        play("source", on: self.fadedView?.layer)
-        self.chromeTrack = motion["chrome"] ?? .null
-        self.animatedChrome = []
-        self.syncChrome(self.content.subviews)
-        let viewLayers = self.content.subviews.compactMap { $0.layer }
-        self.syncChrome(layers: (self.content.layer?.sublayers ?? []).filter { layer in !viewLayers.contains { $0 === layer } })
+        withoutLayerActions {
+            func play(_ name: String, on layer: CALayer?, completion: (() -> Void)? = nil) {
+                guard let layer, let track = motion[name] else { return }
+                LoomHostedKeyframes.run(track, on: layer, key: "storyMorph", completion: completion)
+            }
+            play("bubble", on: self.bubble.layer) { [weak self] in self?.complete(generation: generation) }
+            play("content", on: self.content.layer)
+            play("snapshot", on: self.snapshotLayer)
+            play("source", on: self.fadedView?.layer)
+            self.chromeTrack = motion["chrome"] ?? .null
+            self.animatedChrome = []
+            self.syncChrome(self.content.subviews)
+            let viewLayers = self.content.subviews.compactMap { $0.layer }
+            self.syncChrome(layers: (self.content.layer?.sublayers ?? []).filter { layer in !viewLayers.contains { $0 === layer } })
 
-        #if DEBUG
-        StoryMorphTransition.debugDidRun?(self)
-        #endif
-        CATransaction.commit()
+            #if DEBUG
+            StoryMorphTransition.debugDidRun?(self)
+            #endif
+        }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.3, execute: { [weak self] in
             self?.complete(generation: generation)
@@ -529,19 +522,18 @@ final class StoryMorphTransition {
         }
         self.generation += 1
         self.cancelPendingStart()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.removeAnimations()
-        self.phase = self.phase == .opening ? .open : .closed
-        if let restore = self.restore {
-            self.restore = nil
-            restore()
+        withoutLayerActions {
+            self.removeAnimations()
+            self.phase = self.phase == .opening ? .open : .closed
+            if let restore = self.restore {
+                self.restore = nil
+                restore()
+            }
+            self.host.removeFromSuperview()
+            self.hold?.release(fadesIn: self.phase == .open)
+            self.hold = nil
+            self.fadedView = nil
         }
-        self.host.removeFromSuperview()
-        self.hold?.release(fadesIn: self.phase == .open)
-        self.hold = nil
-        self.fadedView = nil
-        CATransaction.commit()
         let completion = self.completion
         self.completion = nil
         completion?()

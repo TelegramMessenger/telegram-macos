@@ -47,7 +47,7 @@ final class Dock {
             return (pendingIcon?.path, generation)
         }
         guard let path else { return }
-        let image = MediaBoxContent.read(path: path).flatMap { NSImage(isolatedData: $0) }
+        let image = MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0) }.map { NSImage(cgImage: $0, size: .zero) }
         DispatchQueue.main.async {
             guard currentGeneration == generation else { return }
             requestLock.withLock { pendingIcon = nil }

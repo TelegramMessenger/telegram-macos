@@ -1,3 +1,4 @@
+requires account
 meta analytics = "report.reason"
 meta returnKey = "primary"
 meta priority = "medium"
@@ -5,26 +6,27 @@ meta priority = "medium"
 import navigate
 import ui
 
-state page = nil
+state options = nil
+state commentOptional = false
 state heading = ""
 state info = nil
 state choice = nil
 state comment = ""
 state finished = false
 
-on choose(option) {
+on choose(index) {
     if choice == nil && !finished {
-        choice = option
+        choice = index
         var response = nil
-        try { response = await ui.request(["choose", option]) } catch _ {}
+        try { response = await ui.request(["choose", index]) } catch _ {}
         choice = nil
         if response != nil && response.received {
-            let nextPage = response.page
-            if nextPage == nil {
+            if response.kind == nil {
                 finished = true
                 ui.done()
-            } else if nextPage.kind == "list" || nextPage.kind == "comment" {
-                try { await ui.request(["openPage", nextPage]) } catch _ {}
+            } else if response.kind == "list" || response.kind == "comment" {
+                let analytics = response.kind == "comment" ? "report.details" : "report.option"
+                try { await ui.request(["openPage", analytics]) } catch _ {}
             }
         }
     }
@@ -33,12 +35,12 @@ on choose(option) {
 on link(url) { navigate.link(url) }
 
 on primary() {
-    if page.kind == "comment" && !finished {
-        if utf16(comment) > 128 || (!page.optional && isEmpty(comment)) {
+    if options == nil && !finished {
+        if utf16(comment) > 128 || (!commentOptional && isEmpty(comment)) {
             ui.shake("comment")
         } else {
             finished = true
-            ui.done(["id": page.id, "text": comment])
+            ui.done(comment)
         }
     }
 }
@@ -52,20 +54,20 @@ component PlainHeader(text) {
 on button(id) { emit("primary") }
 
 InfoColumn(bottom: 20, blocks: [
-    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
-    ["kind": "section", "gap": sectionGap, "hidden": page.kind != "comment", "section": ["rows": [
+    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": options != nil],
+    ["kind": "section", "gap": sectionGap, "hidden": options != nil, "section": ["rows": [
         ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true]]]],
-    ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": page.kind != "comment"],
-    ["kind": "section", "gap": 10, "hidden": page.kind == "comment", "section": ["id": "options"]]
+    ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": options != nil],
+    ["kind": "section", "gap": 10, "hidden": options == nil, "section": ["id": "options"]]
 ]) {
     slot section(s) {
         PlainHeader(text: upper(heading))
-        if count(page.options) > 0 {
+        if count(options) > 0 {
             Card {
-                for option, i in page.options key i {
-                    Row(id: "option.\(i)") { RowTitle(text: option.text).lineLimit(1); Spacer(); RowNext() }
-                        .onTap { emit("choose", option) }
-                    if i + 1 < count(page.options) { RowSeparator() }
+                for option, i in options key i {
+                    Row(id: "option.\(i)") { RowTitle(text: option).lineLimit(1); Spacer(); RowNext() }
+                        .onTap { emit("choose", i) }
+                    if i + 1 < count(options) { RowSeparator() }
                 }
             }
         }

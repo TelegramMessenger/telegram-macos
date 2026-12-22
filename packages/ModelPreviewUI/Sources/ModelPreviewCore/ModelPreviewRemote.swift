@@ -2,18 +2,6 @@ import Foundation
 import LoomPayloadTransport
 import Darwin
 
-public enum ModelPreviewRemoteError: Error, Equatable {
-    case unavailable
-    case unreadable
-    case connection
-    case timeout
-    case service(String)
-    case invalidPayload
-    case busy
-    case quarantined
-    case cancelled
-}
-
 public final class ModelPreviewRemote {
     public static let shared = ModelPreviewRemote()
 

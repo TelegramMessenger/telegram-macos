@@ -7,6 +7,8 @@ meta width = 280
 meta modalWidthState = "modalWidth"
 meta modalBackgroundState = "sheetFill"
 meta borderState = "bordered"
+meta avatarFont = 10
+requires account
 
 import text
 import time

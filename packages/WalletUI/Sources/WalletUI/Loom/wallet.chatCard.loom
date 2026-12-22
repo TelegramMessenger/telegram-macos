@@ -1,5 +1,7 @@
+import motion
 import "./wallet.gram-format.loom"
 import "./wallet.chatCard.text.loom"
+import "./wallet.card.diamond.loom"
 
 state diamondWidth = 38
 state size = [216, 148]
@@ -9,12 +11,15 @@ state decimal = "."
 state incoming = false
 state name = ""
 state address = ""
-state reduceMotion = false
+state reduceMotion = false from motion.reduced()
 state diamond = true
 state glyphs = true
 state awaiting = false
 state covered = false
 state sending = false
+state completes = false
+state diamondSpins = [0, 0]
+state diamondPushes = [0, 0]
 state diamondGeneration = 0
 state pending = false
 state turn = 0
@@ -45,6 +50,16 @@ func width() = size[0]
 func height() = size[1]
 
 func sign() = incoming ? "+" : "−"
+on party(isIncoming, partyName, partyAddress) {
+    incoming = isIncoming
+    name = partyName
+    address = partyAddress
+}
+on resize(width, height, backingScale) {
+    size = [width, height]
+    scale = backingScale
+}
+on cover(isCovered) { covered = isCovered }
 on amount(nanograms, decimalSeparator, groupingSeparator) {
     formatted = gramAmount(nanograms, decimalSeparator, groupingSeparator, 3)
     decimal = decimalSeparator
@@ -157,10 +172,9 @@ func stopMotion() {
     turnMotion = nil
 }
 
-on motion(rotation, time, energy, hasEnergy) {
-    if reduceMotion || awaiting { stopMotion() } else { motionStep(rotation, time, energy, hasEnergy) }
+on diamondMotion(rotation, time, energy) {
+    if rotation == nil || reduceMotion || awaiting { stopMotion() } else { motionStep(rotation, time, energy ?? 0, energy != nil) }
 }
-on motionStopped() { stopMotion() }
 on expanded(isExpanded) {
     if isExpanded {
         if turnAnimation != nil { turnAnimation = ["duration": 0.22, "turns": 0, "start": nil] }
@@ -169,12 +183,14 @@ on expanded(isExpanded) {
 }
 on transferState(isSending, isPending, animateCompletion) {
     sending = isSending
+    completes = animateCompletion
     pending = isPending
     turnAnimation = isSending ? nil : ["duration": animateCompletion ? 1.8 : 0.22, "turns": animateCompletion ? 2 : 0, "start": nil]
 }
 on resetTransfer() {
     stopMotion()
     sending = false
+    completes = false
     pending = false
     turn = 0
     awaiting = false
@@ -192,7 +208,7 @@ on awaitFlight(value, animated) {
 on replaceDiamond() {
     diamondGeneration = diamondGeneration + 1
 }
-on diamondArrived() { emit("spinDiamond", 4.5, 0.7) }
+on diamondArrived() { diamondSpins = cardDiamondKick(diamondSpins, 4.5) }
 on setShimmer(visible, repeating, animated) {
     if arrival < 0 {
         if visible {
@@ -201,7 +217,7 @@ on setShimmer(visible, repeating, animated) {
                 shimmerRun += 1
                 shimmerEnd.cancel()
                 if !repeating {
-                    after(0.18) { if shimmer == "once" { emit("pushDiamond", 1.5) } }
+                    after(0.18) { if shimmer == "once" { diamondPushes = cardDiamondKick(diamondPushes, 1.5) } }
                     shimmerEnd = after(0.15 + shimmerDuration) { if shimmer == "once" { shimmer = "none"; hiding = false; emit("shimmerEnded") } }
                 }
             }
@@ -336,7 +352,7 @@ component Arrival(m) {
     }.frame(width: width(), height: height(), alignment: .topLeading).id("arrival")
 }
 
-func diamondState() = ["side": iconSide(), "width": diamondWidth, "rendering": !awaiting && !covered, "interactive": !sending && !awaiting]
+func diamondState() = cardDiamondState(["side": iconSide(), "width": diamondWidth, "appearance": "cool", "rendering": !awaiting && !covered, "interactive": !sending && !awaiting, "spin": diamondSpins, "push": diamondPushes, "sending": sending && !awaiting, "completes": completes && !awaiting])
 
 component Card(m) {
 WalletCardFrame(width: width(), height: height(), radius: 20) {
@@ -351,8 +367,12 @@ WalletCardFrame(width: width(), height: height(), radius: 20) {
     }
     ZStack(alignment: .topLeading) {
         for generation in [diamondGeneration] key generation {
-            Media("wallet.chatCard.diamond", state: diamondState()).frame(width: iconSide(), height: iconSide()).snapshotSource(["amount"], padding: 2)
-                .opacity(awaiting ? 0 : 1).id("diamond-\(generation)")
+            if diamond {
+                CardDiamond(state: diamondState(), width: iconSide(), height: iconSide(), behind: ["amount"])
+                    .opacity(awaiting ? 0 : 1).id("diamond-\(generation)")
+            } else {
+                Media("walletGramDiamond", state: ["loops": sending]).frame(width: iconSide(), height: iconSide()).accessibility(role: "none").id("gram_animation")
+            }
         }
     }.offset(x: px((width() - iconSide()) / 2), y: diamond ? 3 : 14).id("chat_diamond")
 }

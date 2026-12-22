@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import InlineStickerLayer
 import LoomTelegram
@@ -15,7 +15,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 
 final class ChatHeaderPanelContentImages: LoomImageSource {
     let named = ChatHeaderClusterImages()
@@ -63,7 +63,7 @@ final class ChatHeaderPanelContentImages: LoomImageSource {
     func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
         if let make = inline[id] { return make(size, tint) }
         if let emoji = emojis[id], let context {
-            return ChatHeaderPanelsHooks.shared.makeAccessoryEmoji(emoji, size, NSColor(cgColor: tint) ?? theme.colors.text, context)
+            return ChatHeaderPanelsHooks.shared.makeAccessoryEmoji(emoji, size, PlatformColor(tint), context)
         }
         return media.inlineMedia(id, size: size, tint: tint)
     }

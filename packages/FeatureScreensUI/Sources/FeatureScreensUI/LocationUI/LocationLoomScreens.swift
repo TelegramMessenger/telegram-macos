@@ -28,24 +28,15 @@ enum LocationAppActions {
     }
 }
 
-public enum LocationLoomScreens {
-    public static func register() {
-        LoomScreenRegistry.registerScreen("location.picker", bundle: .module, requiresAccount: true, make: picker)
-        LoomScreenRegistry.registerScreen("location.preview", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let venue = arguments.state["venue"], let coordinate = CLLocationCoordinate2D(loomValue: venue) else { return nil }
-            return LoomScreenConfiguration(media: { element, changed in
-                guard element.style.image.hasPrefix("venue-preview:") else { return nil }
-                return LocationMapView(pin: coordinate, changed: changed)
-            })
-        }
-        LoomScreenRegistry.registerScreen("location.livepreview", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context else { return nil }
-            let peer = arguments.native("peer", as: (any Peer).self)
-            let account = context.account
-            return LoomScreenConfiguration(media: { element, changed in
-                guard element.style.image.hasPrefix(LiveLocationMap.prefix) else { return nil }
-                return LiveLocationMap(account: account, peer: peer, recenter: { changed(.bool(true)) })
-            })
+final class LiveLocationPage: LoomBoundLibrary {
+    private let account: Account, peer: (any Peer)?
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (account, peer) = (context.account, arguments.native("peer"))
+    }
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.media = { [account, peer] element, changed in
+            element.style.image.hasPrefix(LiveLocationMap.prefix) ? LiveLocationMap(account: account, peer: peer, recenter: { changed(.bool(true)) }) : nil
         }
     }
 }

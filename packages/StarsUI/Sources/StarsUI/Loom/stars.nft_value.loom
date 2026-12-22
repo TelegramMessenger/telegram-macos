@@ -4,7 +4,9 @@ meta modalWidthState = "detailWidth"
 meta measureOutsideScrollState = "detailWidth"
 meta analytics = "gifts.value"
 meta ready = "data"
+requires account
 
+import giftValue
 import dates from "telegram:dates"
 import format
 import navigate

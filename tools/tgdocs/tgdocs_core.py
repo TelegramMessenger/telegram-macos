@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 12
+INDEX_VERSION = 15
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -48,8 +48,8 @@ ROOT = find_root()
 CACHE_DIR = os.path.join(ROOT, ".build", "tgdocs")
 
 
-def rel(path):
-    return os.path.relpath(path, ROOT)
+def rel(path, base=None):
+    return os.path.relpath(path, base or ROOT).replace(os.sep, "/")
 
 
 def read_text(path):
@@ -191,6 +191,16 @@ def github_slug(heading):
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 
 
+def next_fence(line, fence):
+    stripped = line.lstrip()
+    if fence:
+        if stripped.startswith(fence) and not stripped.rstrip().strip(fence[0]):
+            return ""
+        return fence
+    marker = re.match(r"`{3,}|~{3,}", stripped)
+    return marker.group() if marker else ""
+
+
 def page_split_with_lines(text, limit=PAGE_BYTES):
     if len(text.encode("utf-8")) <= limit:
         return [(text, 0)]
@@ -198,7 +208,7 @@ def page_split_with_lines(text, limit=PAGE_BYTES):
     current = []
     size = 0
     current_line = None
-    fence = False
+    fence = ""
     paragraph = []
     paragraph_line = 0
     psize = 0
@@ -245,15 +255,14 @@ def page_split_with_lines(text, limit=PAGE_BYTES):
         else:
             if paragraph:
                 if current_line is None and not current:
-                    current_line = paragraph_line + leading_blank(paragraph)
+                    current_line = paragraph_line
                 current.extend(paragraph)
                 size += psize
         paragraph = []
         psize = 0
 
     for line_number, line in enumerate(text.split("\n")):
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         if not paragraph:
             paragraph_line = line_number
         paragraph.append(line)
@@ -271,15 +280,13 @@ def page_split(text, limit=PAGE_BYTES):
 
 def markdown_sections(text, base_id, path, kind, prior, topic=None):
     lines = text.split("\n")
-    fence = False
+    fence = ""
     doc_title = topic
     blocks = []
     current = {"heading": "", "level": 1, "line": 1, "lines": [], "trail": []}
     trail = {}
     for number, line in enumerate(lines, 1):
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         if not fence:
             match = HEADING_RE.match(line)
             if match:
@@ -311,11 +318,11 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
         if block["heading"] and len(body.strip()) <= len(block["heading"]) + 6:
             continue
         if block["heading"]:
-            slug = github_slug(block["heading"]) or "section"
-            count = used.get(slug, 0)
-            used[slug] = count + 1
-            if count:
-                slug = "%s-%d" % (slug, count)
+            base_slug = slug = github_slug(block["heading"]) or "section"
+            while slug in used:
+                used[base_slug] += 1
+                slug = "%s-%d" % (base_slug, used[base_slug])
+            used[slug] = 0
             section_id = base_id + "/" + slug
             crumbs = [doc_title] + [re.sub(r"`", "", t) for t in block["trail"]] + [re.sub(r"`", "", block["heading"])]
             title = " › ".join(crumbs)
@@ -339,14 +346,18 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
     return out
 
 
-def doc_sources():
+def doc_sources(watch_dirs=None):
     sources = []
+    if watch_dirs is None:
+        watch_dirs = set()
 
     def add_tree(base, prefix, kind, prior, exclude=()):
         top = os.path.join(ROOT, base)
+        watch_dirs.add(base)
         if not os.path.isdir(top):
             return
         for directory, dirs, files in os.walk(top):
+            watch_dirs.add(rel(directory))
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("screenshots", "img", "fixtures", "generated"))
             for name in sorted(files):
                 if not name.endswith(".md"):
@@ -355,7 +366,9 @@ def doc_sources():
                 path = rel(full)
                 if path in exclude:
                     continue
-                inner = os.path.relpath(full, top)[:-3]
+                inner = rel(full, top)[:-3]
+                if base == "packages/Loom/docs" and inner == "README":
+                    inner = "docs/README"
                 sources.append((path, prefix + inner, kind, prior))
 
     for name, prior in (("AGENTS.md", 1.0), ("INSTALL.md", 0.8), ("CONTRIBUTING.md", 0.75), ("XCODE27.md", 0.8)):
@@ -380,6 +393,7 @@ def doc_sources():
             sources.append((rel(readme), "packages/%s/README" % name, "readme", 1.0))
     tools = os.path.join(ROOT, "tools")
     for directory, dirs, files in os.walk(tools):
+        watch_dirs.add(rel(directory))
         depth = os.path.relpath(directory, tools).count(os.sep)
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("agent-harness", "Sources", "Fixtures", "fixtures", "node_modules") and depth < 2)
         if "README.md" in files:
@@ -396,10 +410,7 @@ def doc_sources():
 def watched_dirs():
     dirs = ["docs", "packages", "tools", "packages/Loom/Sources/LoomCompiler/Docs", "packages/Loom/docs",
             "tools/agent-harness/docs", "Telegram-Mac", "Telegram-Mac/packages-integration/hooks"]
-    for directory, subdirs, _ in os.walk(os.path.join(ROOT, "docs")):
-        subdirs[:] = [d for d in subdirs if not d.startswith(".")]
-        dirs.append(rel(directory))
-    return sorted(set(dirs))
+    return set(dirs)
 
 
 def section_terms(section):
@@ -536,7 +547,8 @@ def build_index():
     import tgdocs_modules as tm
     sections = []
     files = []
-    for path, base_id, kind, prior in doc_sources():
+    dirs = watched_dirs()
+    for path, base_id, kind, prior in doc_sources(dirs):
         text = read_text(os.path.join(ROOT, path))
         if text is None:
             continue
@@ -561,7 +573,7 @@ def build_index():
     data = {
         "version": INDEX_VERSION,
         "root": ROOT,
-        "signature": signature(files, watched_dirs()) + modules["signature"],
+        "signature": signature(files, sorted(dirs)) + modules["signature"],
         "sections": [pack_section(s) for s in sections],
         "postings": postings,
         "lengths": lengths,
@@ -661,11 +673,11 @@ def excerpt(text, terms, width=170):
     best = ""
     best_score = -1
     wanted = set(term for term, _ in terms)
-    fence = False
+    fence = ""
     for line in text.split("\n"):
         stripped = line.strip()
-        if stripped.startswith("```"):
-            fence = not fence
+        fence = next_fence(line, fence)
+        if stripped.startswith(("```", "~~~")):
             continue
         if not stripped or stripped.startswith("#") or set(stripped) <= set("|-: "):
             continue
@@ -756,6 +768,7 @@ def command_search(args, as_json, kinds=None, label="search"):
 
 
 def resolve_show(index, target):
+    target = target.replace(os.sep, "/")
     if index.section(target) is not None:
         return index.section(target)
     lowered = target.lower().rstrip("/")
@@ -768,7 +781,11 @@ def resolve_show(index, target):
         paths = show_path_candidates(target_path)
         best = None
         for number, section in enumerate(index.sections):
-            if section[2] in paths and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
+            if section[2] not in paths or section[3] > line:
+                continue
+            if section[3] == line:
+                return number
+            if best is None or section[3] >= index.sections[best][3]:
                 best = number
         if best is not None:
             return best
@@ -801,7 +818,7 @@ def command_show(args, as_json):
     page = 1
     if len(args) > 1:
         try:
-            page = int(args[1]) if args[1].isdecimal() else 0
+            page = int(args[1]) if args[1].isdecimal() and len(args[1]) <= 6 else 0
         except ValueError:
             page = 0
         if page < 1:

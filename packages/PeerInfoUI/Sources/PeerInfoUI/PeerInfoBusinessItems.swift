@@ -1,8 +1,8 @@
-import AppKit
+import Foundation
 import TelegramCore
 import Postbox
 import HostedRows
-import LoomAppKit
+import PlatformServices
 import TelegramMediaResources
 import TelegramContext
 import TelegramUtils
@@ -11,7 +11,7 @@ import TelegramMediaImages
 import LoomCore
 import LoomUI
 
-private let businessCardInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+private let businessCardInsets = PlatformEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
 
 private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Date, deviceZone: TimeZone,
                                        displayLocalTimezone: Bool, revealed: Bool) -> LoomRecord {
@@ -115,7 +115,7 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
         guard blockWidth != measuredWidth || ink != appearance else { return }
         measuredWidth = blockWidth
         appearance = ink
-        func color(_ value: NSColor) -> Value { .string(PeerInfoLoomRowsItem.hex(value)) }
+        func color(_ value: PlatformColor) -> Value { .string(PeerInfoLoomRowsItem.hex(value)) }
         layout = PeerInfoStructure.record("layout", [
             "schedule": .record(schedule), "width": .double(blockWidth), "leading": .double(PeerInfoCardAppearance.valueLeading), "trailing": .double(PeerInfoCardAppearance.valueTrailing), "revealed": .bool(revealed),
             "arrow": .double(theme.icons[.general_chevron_down].systemSize.width), "label": color(ink?.label ?? theme.colors.grayText), "text": color(ink == nil ? theme.colors.text : .white),

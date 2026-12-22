@@ -1,7 +1,5 @@
-import PlatformMac
-import Carbon
+import PlatformMac; import PlatformServices
 import Cocoa
-import HotKey
 import SwiftSignalKit
 import LoomAppKit
 import LoomUI
@@ -18,7 +16,7 @@ private extension NSEvent {
         case .Command: return modifierFlags.contains(.command)
         case .CapsLock: return modifierFlags.contains(.capsLock)
         case .Function: return modifierFlags.contains(.function)
-        case nil where Int(keyCode) == kVK_RightCommand: return modifierFlags.contains(.command)
+        case nil where keyCode == 0x36: return modifierFlags.contains(.command)
         default: return true
         }
     }
@@ -118,20 +116,12 @@ final class GlobalKeyboardEventTap {
 }
 
 final class KeyboardGlobalHandler {
-    private static func checkPermission(prompt: Bool) -> Bool {
-        if #available(macOS 10.15, *) {
-            return PermissionsManager.checkInputMonitoring(withPrompt: prompt)
-        }
-        return PermissionsManager.checkAccessibility(withPrompt: prompt)
-    }
-
     static func hasPermission(askPermission: Bool = true) -> Bool {
-        let result = checkPermission(prompt: false)
-        if !result && askPermission { requestPermission() }
+        let input = Platform.current.input
+        let result = input.hasMonitoringPermission
+        if !result && askPermission { input.requestMonitoringPermission() }
         return result
     }
-
-    static func requestPermission() { _ = checkPermission(prompt: true) }
 
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []
@@ -184,7 +174,7 @@ final class KeyboardGlobalHandler {
             let resign = Platform.current.application.notification(.didResignActive)
             observers.append(center.addObserver(forName: resign, object: nil, queue: .main) { _ in interrupt() })
             if case let .local(window) = mode, let window = window.window {
-                observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { _ in interrupt() })
+                observers.append(center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: .main) { _ in interrupt() })
             }
         }
     }
@@ -199,7 +189,7 @@ final class KeyboardGlobalHandler {
     func process(_ event: NSEvent) {
         guard let input = event.pushToTalkInput else { return }
         if case let .local(window) = mode {
-            let isTyping = window.window?.hasEditableTextResponder == true
+            let isTyping = (window.window as? NSWindow)?.hasEditableTextResponder == true
             apply(input, acceptsPresses: !isTyping && window.window?.windowNumber == event.windowNumber)
         } else {
             apply(input)
@@ -262,14 +252,14 @@ final class PushToTalk {
             if let change = coordinator.apply(change, from: source.rawValue) {
                 process(change)
             }
-        } else if case .ended(_, isCancelled: false) = change {
+        } else if coordinator.shouldToggle(change, from: source.rawValue) {
             update(.toggle)
         }
     }
 
     private func updateSettings(_ settings: VoiceCallSettings) {
         stopSpeaking()
-        coordinator.reset()
+        coordinator.reset(sharesSpace: settings.pushToTalk?.keyCodes.contains(KeyboardKey.Space.rawValue) == true)
         configure(monitor, mode: settings.mode, event: settings.pushToTalk, source: .binding)
         configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent, source: .space)
     }

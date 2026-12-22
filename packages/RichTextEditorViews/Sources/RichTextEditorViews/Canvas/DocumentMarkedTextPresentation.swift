@@ -1,5 +1,5 @@
-import CoreGraphics
 import Foundation
+import LoomCore
 import LoomUI
 
 @available(macOS 12, *)
@@ -8,7 +8,7 @@ final class DocumentMarkedTextPresentation {
 
     private let ink = LoomContextInk(document: document)
 
-    func paint(size: CGSize, segments: [CGRect], viewport: CGRect, color: CGColor) -> LoomContextPaint? {
+    func paint(size: CGSize, segments: [CGRect], viewport: CGRect, color: LoomColor) -> LoomContextPaint? {
         guard !segments.isEmpty else { return nil }
         ink.prepare(state: [
             "dirty": .record([

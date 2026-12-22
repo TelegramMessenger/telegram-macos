@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation
+import PlatformServices; import FoundationUtils; import Colors
 import TelegramTheme
 import AppAnalytics
 import LoomCore
@@ -18,7 +18,7 @@ public enum LoomScreens {
         screen.account = account
         stickers.forEach { screen.stickerFiles.register($0) }
         screen.aboveNativesInScrolls = aboveNativesInScrolls
-        screen.titleText = title
+        if let title { screen.titleText = title }
         screen.onResult = onResult
         screen.onClose = onClose
         #if DEBUG
@@ -71,7 +71,7 @@ public enum LoomScreens {
             screen.hostModal?.close()
         }, drawBorder: meta["buttonBorder"]?.isTruthy == true, height: buttonHeight, inset: buttonInset, alignCancelLeft: cancel != nil && meta["cancelAlign"]?.asString == "leading", singleButton: cancel == nil, footerView: footer, extraAction: { [weak screen] in
             screen?.handle("extraAction", directInput: Platform.current.input.nativeEvent?.type == .leftMouseUp)
-        }, customTheme: buttonTheme ?? { presentation.map { .init(presentation: $0) } ?? .init() })
+        }, customTheme: buttonTheme ?? (meta["footerListBackground"] == "card" ? { .init(listBackground: (presentation ?? theme).colors.background) } : nil) ?? { presentation.map { .init(presentation: $0) } ?? .init() })
         if cancel != nil, meta["cancelStyle"]?.asString == "destructive" { interactions.updateFooter { $0.cancelDestructive = true } }
         if cancel != nil, meta["buttonLayout"]?.asString == "glass" {
             interactions.glassButtons = true

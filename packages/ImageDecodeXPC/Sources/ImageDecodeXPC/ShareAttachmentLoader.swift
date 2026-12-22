@@ -1,5 +1,5 @@
-import AppKit
 import CoreServices
+import Foundation
 import ImageIO
 
 public enum ShareLoadedAttachment: Equatable {
@@ -64,6 +64,9 @@ public enum ShareImagePreparation {
         options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
         guard let source = remoteImageSourceCreateWithData(data as CFData, nil, client: client),
               let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.83])
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, kUTTypeJPEG, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.83] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

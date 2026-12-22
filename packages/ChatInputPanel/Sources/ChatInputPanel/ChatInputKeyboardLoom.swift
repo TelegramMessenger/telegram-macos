@@ -1,8 +1,8 @@
+import Foundation; import LoomAppKit
 import ChatCore
-import Cocoa
 import TelegramCore
 import Postbox
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import TelegramTheme
 import Strings
@@ -43,9 +43,9 @@ extension ChatInputPartScreen {
         let colors = theme.colors
         let globalColors = chatInputResolvedTheme(nil).colors
         typealias StyleColor = ReplyMarkupButton.Style.Color
-        func ink(_ token: String, _ color: NSColor, _ global: NSColor) -> Value {
-            ["token": .string(token), "hex": color.loomHex(in: .deviceRGB, uppercase: false).map(Value.string) ?? .null,
-             "global": global.loomHex(in: .deviceRGB, uppercase: false).map(Value.string) ?? .null]
+        func ink(_ token: String, _ color: PlatformColor, _ global: PlatformColor) -> Value {
+            ["token": .string(token), "hex": .string(color.loomSRGBHex(uppercase: false)),
+             "global": .string(global.loomSRGBHex(uppercase: false))]
         }
         var icons: [String: Value] = [:]
         let prefix = hasActionAssets ? "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(theme).hashValue)):" : ""

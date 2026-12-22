@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import LoomAppKit
 import TelegramTheme
 import InputDataUI
 import LoomCore
@@ -108,9 +107,8 @@ final class ChatInputSelectionProvider: ChatInputMorphPanel {
     }
 
     private func syncGlass() {
-        let tint = chatTheme.colors.background.withAlphaComponent(0.4)
         inCATransaction {
-            screen.handle("glass", [["on": true, "hidden": .bool(morphGlassHidden), "tint": ChatInputRootGlassLoomHost.tintValue(tint),
+            screen.handle("glass", [["on": true, "hidden": .bool(morphGlassHidden), "tint": ChatInputRootGlassLoomHost.tint(chatTheme),
                                      "appearance": .string(ChatInputRootGlassLoomHost.appearance(chatTheme))]])
         }
     }

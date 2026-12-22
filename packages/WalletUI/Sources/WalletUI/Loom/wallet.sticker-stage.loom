@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import time
+import motion
 import "./wallet.sticker.rules.loom"
 
 state faces = []
@@ -20,6 +21,7 @@ state flights = []
 state carried = []
 state mounted = []
 state artInset = nil
+state reduceMotion = false from motion.reduced()
 state clock = 0 from time.frame(0, nil, grip != nil || count(flights) > 0, true)
 
 let peelSpan = 0.3
@@ -50,10 +52,12 @@ func length2(dx, dy) = sqrt(dx * dx + dy * dy)
 
 func mixPose(a, b, t) = [...a, "x": mixN(a.x, b.x, t), "y": mixN(a.y, b.y, t), "side": mixN(a.side, b.side, t), "angle": mixN(a.angle, b.angle, t), "opacity": mixN(a.opacity, b.opacity, t)]
 
-func contactOf(f) = f.thrown ? 0.5 : 0.18
-func travelOf(f) = f.peelFirst ? 0.5 : (f.fast ? 0.32 : 0.44)
-func leadOf(f) = f.peelFirst ? 0.225 : 0
-func durationOf(f) = f.kind == "stick" ? contactOf(f) + settleSpan + handoffOverlap : (f.kind == "back" ? leadOf(f) + travelOf(f) + homeLay : 0.25)
+func calm(f) = f.reduced == true
+func contactOf(f) = f.thrown && !calm(f) ? 0.5 : 0.18
+func settleOf(f) = calm(f) ? 0 : settleSpan
+func travelOf(f) = calm(f) ? 0.18 : f.peelFirst ? 0.5 : (f.fast ? 0.32 : 0.44)
+func leadOf(f) = f.peelFirst && !calm(f) ? 0.225 : 0
+func durationOf(f) = f.kind == "stick" ? contactOf(f) + settleOf(f) + handoffOverlap : (f.kind == "back" ? leadOf(f) + travelOf(f) + (calm(f) ? 0 : homeLay) : 0.25)
 func elapsedOf(f, clock) = max(0, clock - f.start)
 
 func turned(from, to) = [...to, "angle": from.angle + atan2(sin(to.angle - from.angle), cos(to.angle - from.angle))]
@@ -106,9 +110,12 @@ func vanishPose(f, t, elapsed) {
     return [...mixPose(f.from, t, u), "opacity": 1 - u]
 }
 
+func calmPose(f, t, elapsed) = f.kind == "vanish" ? [...plainPose, ...f.from, "opacity": 1 - min(1, elapsed / durationOf(f))]
+    : [...plainPose, ...t, "border": f.kind == "stick" ? 1 : 0, "opacity": ease(elapsed / contactOf(f))]
+
 func flightPose(f, elapsed) {
     let t = targetOf(f)
-    return f.kind == "stick" ? stickPose(f, t, elapsed) : (f.kind == "back" ? backPose(f, t, elapsed) : vanishPose(f, t, elapsed))
+    return calm(f) ? calmPose(f, t, elapsed) : f.kind == "stick" ? stickPose(f, t, elapsed) : (f.kind == "back" ? backPose(f, t, elapsed) : vanishPose(f, t, elapsed))
 }
 
 func clipOf(f, card) = f.kind == "stick" && card != nil ? [card[0], card[1], card[2], card[3], 20 * card[2] / 336] : nil
@@ -144,7 +151,7 @@ func holding(h, clock) {
 func stepOf(f, clock) {
     let elapsed = elapsedOf(f, clock)
     let stick = f.kind == "stick"
-    return ["id": f.id, "done": elapsed >= durationOf(f), "contact": stick && !f.contacted && elapsed >= contactOf(f), "handoff": stick && !f.handedOff && elapsed >= contactOf(f) + settleSpan, "returnAt": f.kind == "back" ? f.start + leadOf(f) + travelOf(f) : nil]
+    return ["id": f.id, "done": elapsed >= durationOf(f), "contact": stick && !f.contacted && elapsed >= contactOf(f), "handoff": stick && !f.handedOff && elapsed >= contactOf(f) + settleOf(f), "returnAt": f.kind == "back" ? f.start + leadOf(f) + travelOf(f) : nil]
 }
 
 func mountedAt(mounts, id, now) = first(mounts, m => m.id == id) != nil ? first(mounts, m => m.id == id).at : now
@@ -182,7 +189,7 @@ on frame(now, places, card, area) {
     let mounts = map(shown, id => ["id": id, "at": mountedAt(mounted, id, now)])
     mounted = mounts
     faces = map(live, f => faceOf(f.id, flightPose(f, elapsedOf(f, now)), clipOf(f, card), now - mountedAt(mounts, f.id, now) < captureSpan)) + (gripped != nil ? [faceOf(hold.id, gripped.pose, nil, now - mountedAt(mounts, hold.id, now) < captureSpan)] : [])
-    setFlights(map(live, f => [...f, "contacted": f.contacted || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f)), "handedOff": f.handedOff || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f) + settleSpan)]))
+    setFlights(map(live, f => [...f, "contacted": f.contacted || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f)), "handedOff": f.handedOff || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f) + settleOf(f))]))
     for step in steps {
         if step.contact { emit("contact", step.id) }
         if step.handoff { emit("handoff", step.id) }
@@ -201,7 +208,7 @@ func flightKind(kind, to) = to == nil && kind == "back" ? "vanish" : kind
 
 func flown(flight) {
     let picked = ["thrown": false, "peelFirst": false, "fast": false, ...causeOf(flight.cause)]
-    return ["contacted": false, "handedOff": false, ...flight, ...picked, "kind": flightKind(picked.kind, flight.to), "from": posed(flight.from), "to": posed(flight.to ?? flight.from)]
+    return ["contacted": false, "handedOff": false, "reduced": reduceMotion, ...flight, ...picked, "kind": flightKind(picked.kind, flight.to), "from": posed(flight.from), "to": posed(flight.to ?? flight.from)]
 }
 
 on fly(flight) { setFlights(filter(flights, f => f.id != flight.id) + [flown(flight)]) }
@@ -247,7 +254,7 @@ on release(now, card, width, takesStickers) {
         trashShown = false
         trashHot = false
         if hot {
-            setFlights(filter(flights, f => f.id != g.id) + [["id": g.id, "kind": "vanish", "start": now, "from": pose, "to": [...plainPose, "x": trashAnchor[0], "y": trashAnchor[1], "side": pose.side * 0.25, "angle": pose.angle + 0.5], "thrown": false, "peelFirst": false, "fast": false, "contacted": false, "handedOff": false]])
+            setFlights(filter(flights, f => f.id != g.id) + [["id": g.id, "kind": "vanish", "start": now, "from": pose, "to": [...plainPose, "x": trashAnchor[0], "y": trashAnchor[1], "side": pose.side * 0.25, "angle": pose.angle + 0.5], "thrown": false, "peelFirst": false, "fast": false, "contacted": false, "handedOff": false, "reduced": reduceMotion]])
             emit("trashed", g.id)
         } else if near || tossed {
             emit("placed", ["id": g.id, "pose": pose, "fromCard": g.fromCard, "tossed": tossed, "cause": tossed ? "tossed" : "dropped", "x": tossed ? point[0] : clamp(point[0], 0, size[0]), "y": tossed ? point[1] : clamp(point[1], 0, size[1]), "scale": gripScale(g), "angle": wrapped(pose.angle)])

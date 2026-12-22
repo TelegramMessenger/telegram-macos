@@ -177,6 +177,23 @@ final class DesktopSessionEventsTests: XCTestCase {
         XCTAssertEqual(bus.handlers.count, 1)
     }
 
+    func testProviderOwnsItsBusUntilTeardown() {
+        weak var source: FakeSessionBus?
+        var owner: DesktopSessionEvents?
+        do {
+            let bus = FakeSessionBus()
+            source = bus
+            owner = DesktopSessionEvents(bus: bus, deliver: { $0() })
+        }
+        var calls = 0
+        let observation = owner?.observe(.willSleep) { calls += 1 }
+        withExtendedLifetime(owner) { source?.emit(.sleeping(true)) }
+        XCTAssertEqual(calls, 1)
+        owner = nil
+        XCTAssertNil(source)
+        withExtendedLifetime(observation) {}
+    }
+
     private func send(_ signals: DesktopSessionSignal...) {
         signals.forEach { bus.emit($0) }
     }

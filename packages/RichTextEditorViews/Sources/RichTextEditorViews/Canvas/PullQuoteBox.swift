@@ -140,6 +140,6 @@ extension PullQuoteBox: CanvasBlock {
     }
 
     private var authorPlaceholder: LoomCoreTextBackend.Label {
-        LoomCoreTextBackend.Label(quoteAuthorPlaceholderText, font: authorFont, color: .placeholderTextColor, alignment: .center)
+        placeholderLabel(quoteAuthorPlaceholderText, font: authorFont, alignment: .center)
     }
 }

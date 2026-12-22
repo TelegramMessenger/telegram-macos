@@ -1,7 +1,9 @@
-component ChatScreenBadge(b, height, x) {
-    HStack(spacing: 0) {
-        HStack(spacing: 0) {
-            TintedLabel(text: b.badge.text, font: 11, ink: "accentText", weight: "bold").lineLimit(1).padding(h: 4)
-        }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(.accent).cornerRadius(height / 2, curve: "drawn")
-    }.margin(leading: x - 12, top: -12)
+component ChatScreenBadge(count) {
+    if count > 0 {
+        ZStack(alignment: .top) {
+            HStack(spacing: 0) {
+                TintedLabel(text: formatCompactNumber(count), font: 11, ink: "accentText", weight: "bold").lineLimit(1).padding(h: 4)
+            }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "drawn")
+        }.frame(width: 40).margin(top: -12)
+    }
 }

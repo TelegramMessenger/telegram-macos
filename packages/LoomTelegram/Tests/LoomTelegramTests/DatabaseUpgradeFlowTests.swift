@@ -37,13 +37,6 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
         return (runtime, sink)
     }
 
-    private func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
-        var found: Element?
-        func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
-        visit(runtime.root)
-        return found
-    }
-
     override func tearDown() {
         LoomStandardLibrary.reduceMotionOverride = nil
         LoomActionTimers.scheduleFactory = nil

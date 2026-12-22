@@ -1,0 +1,137 @@
+import Foundation
+import LoomCore
+import Postbox
+import TelegramCore
+
+struct ClientRun {
+    static let object = "\u{fffc}"
+
+    static func side(_ size: CGFloat) -> Double { Double((size * 1.25).rounded(.up)) }
+
+    var text: String
+    var size: CGFloat = 13
+    var weight = "regular"
+    var italic = false
+    var mono = false
+    var underline = false
+    var strike = false
+    var spoiler = false
+    var link = ""
+    var image = ""
+    var color: String
+
+    func span(_ screen: Screen) -> Span {
+        var font = FontSpec(size: size, weight: weight)
+        font.monospaced = mono
+        guard image.isEmpty else { return Span(text: Self.object, face: screen.face(font), attachment: Self.side(size)) }
+        return Span(text: text, face: screen.face(font), flags: (italic ? 1 : 0) | (underline ? 2 : 0) | (strike ? 4 : 0))
+    }
+
+    func value(_ text: String) -> Value {
+        var fields: [String: Value] = ["text": .string(text), "size": .double(Double(size)), "weight": .string(weight), "color": .string(color)]
+        for (name, on) in [("italic", italic), ("mono", mono), ("underline", underline), ("strike", strike), ("spoiler", spoiler)] where on { fields[name] = true }
+        if !link.isEmpty { fields["link"] = .string(link) }
+        if !image.isEmpty { fields["image"] = .string(image) }
+        return .record(LoomRecord(fields))
+    }
+}
+
+struct ClientParagraph {
+    enum Kind: Equatable { case plain, quote, code }
+
+    var kind = Kind.plain
+    var runs: [ClientRun] = []
+
+    static func read(_ text: String, _ entities: [MessageTextEntity], side: String) -> [ClientParagraph] {
+        let source = text as NSString, all = 0 ..< source.length
+        let marks = entities.compactMap { entity -> (range: Range<Int>, type: MessageTextEntityType)? in
+            let range = entity.range.clamped(to: all)
+            return range.isEmpty ? nil : (range, entity.type)
+        }
+        let cuts = Set(marks.flatMap { [$0.range.lowerBound, $0.range.upperBound] } + [0, source.length]).sorted()
+        var result: [ClientParagraph] = [], owner: Int?
+        for (start, end) in zip(cuts, cuts.dropFirst()) {
+            var run = ClientRun(text: source.substring(with: NSRange(location: start, length: end - start)), color: "palette.textBubble_" + side), kind = Kind.plain, block: Int?
+            for (index, mark) in marks.enumerated() where mark.range.contains(start) {
+                switch mark.type {
+                case .BlockQuote: (kind, block) = (.quote, index)
+                case .Pre: (kind, block, run.mono) = (.code, index, true)
+                default: run.apply(mark.type, side: side, whole: source.substring(with: NSRange(location: mark.range.lowerBound, length: mark.range.count)))
+                }
+            }
+            if result.isEmpty || owner != block {
+                if !result.isEmpty { result[result.count - 1].trimEnd() }
+                if !result.isEmpty, run.text.hasPrefix("\n") { run.text.removeFirst() }
+                result.append(ClientParagraph(kind: kind))
+                owner = block
+            }
+            if !run.text.isEmpty { result[result.count - 1].runs.append(run) }
+        }
+        return result.filter { !$0.runs.isEmpty }
+    }
+
+    private mutating func trimEnd() {
+        guard let last = runs.indices.last, runs[last].text.hasSuffix("\n") else { return }
+        runs[last].text.removeLast()
+        if runs[last].text.isEmpty { runs.removeLast() }
+    }
+
+    func measure(_ screen: Screen, _ width: CGFloat) -> TextBlock { screen.text(runs.map { $0.span(screen) }, width: Double(width)) }
+
+    func spans(_ block: TextBlock) -> Value {
+        let starts = Set((0 ..< block.lines).dropFirst().map(block.start))
+        var offset = 0, last: UInt8 = 0, lines: [[UInt8]] = []
+        for run in runs {
+            var line: [UInt8] = []
+            for byte in (run.image.isEmpty ? run.text : ClientRun.object).utf8 {
+                if starts.contains(offset), last != 10 {
+                    if line.isEmpty, !run.image.isEmpty, !lines.isEmpty { lines[lines.count - 1].append(10) } else { line.append(10) }
+                }
+                line.append(byte)
+                last = byte
+                offset += 1
+            }
+            lines.append(line)
+        }
+        return .list(zip(runs, lines).map { $0.value(String(decoding: $1, as: UTF8.self)) })
+    }
+}
+
+extension ClientRun {
+    mutating func apply(_ type: MessageTextEntityType, side: String, whole: String) {
+        switch type {
+        case .Bold: weight = "semibold"
+        case .Italic: italic = true
+        case .Underline: underline = true
+        case .Strikethrough: strike = true
+        case .Spoiler: spoiler = true
+        case .Code:
+            mono = true
+            color = "palette.monospacedCodeBubble_" + side
+        case .Url: link = whole.contains("://") ? whole : "https://" + whole
+        case let .TextUrl(url): link = ClientLink.masked + url
+        case .Email: link = "mailto:" + whole
+        case .Mention: link = ClientLink.name + whole.dropFirst()
+        case let .TextMention(peerId): link = ClientLink.peer + String(peerId.toInt64())
+        case .Hashtag: link = ClientLink.search + whole
+        case let .CustomEmoji(_, id): image = ClientMedia.emoji + String(id)
+        case .BotCommand: link = ClientLink.command + whole
+        default: break
+        }
+        if !link.isEmpty { color = "palette.linkBubble_" + side }
+    }
+}
+
+enum ClientLink {
+    static let masked = "masked:"
+    static let name = "name:"
+    static let peer = "peer:"
+    static let search = "search:"
+    static let command = "command:"
+
+    static func username(_ link: String) -> String? {
+        guard let url = URL(string: link), let host = url.host?.lowercased(), ["t.me", "telegram.me"].contains(host), url.pathComponents.count == 2 else { return nil }
+        let name = url.pathComponents[1]
+        return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } && name.count > 3 ? name : nil
+    }
+}

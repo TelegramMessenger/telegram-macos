@@ -1,6 +1,3 @@
-#if canImport(Accelerate)
-import Accelerate
-#endif
 import Foundation
 
 public struct CaptionResampler {
@@ -8,7 +5,9 @@ public struct CaptionResampler {
 
     public let inputRate: Int
     private let factor: Int
-    private let filter: [Float]
+    private let halfFilter: [SIMD4<Float>]
+    private let centerWeight: Float
+    private var tapCount: Int { halfFilter.count * 8 + 1 }
     private var pending: [Float] = []
     private var phase = 0
 
@@ -19,14 +18,19 @@ public struct CaptionResampler {
         self.inputRate = inputRate
         self.factor = inputRate % Self.outputRate == 0 ? inputRate / Self.outputRate : 0
         if inputRate <= CaptionResampler.outputRate {
-            self.filter = [1]
+            self.halfFilter = []
+            self.centerWeight = 1
         } else {
-            let stride = (inputRate + Self.outputRate - 1) / Self.outputRate
-            self.filter = CaptionResampler.lowPass(cutoff: 7_200 / Double(inputRate), taps: 16 * stride + 1)
+            let radius = 8 * ((inputRate + Self.outputRate - 1) / Self.outputRate)
+            let filter = CaptionResampler.lowPass(cutoff: 7_200 / Double(inputRate), taps: 2 * radius + 1)
+            self.centerWeight = filter[radius]
+            self.halfFilter = stride(from: 0, to: radius, by: 4).map { i in
+                SIMD4(filter[i], filter[i + 1], filter[i + 2], filter[i + 3])
+            }
         }
     }
 
-    static func lowPass(cutoff: Double, taps: Int) -> [Float] {
+    private static func lowPass(cutoff: Double, taps: Int) -> [Float] {
         let middle = Double(taps - 1) / 2
         var result = [Float](repeating: 0, count: taps)
         var sum: Double = 0
@@ -74,30 +78,25 @@ public struct CaptionResampler {
             return samples
         }
         self.pending.append(contentsOf: samples)
-        let taps = self.filter.count
+        let taps = self.tapCount
         if self.factor > 1 {
             guard self.pending.count >= taps else {
                 return []
             }
             let count = (self.pending.count - taps) / self.factor + 1
             var output = [Float](repeating: 0, count: count)
-            #if canImport(Accelerate)
-            vDSP_desamp(self.pending, vDSP_Stride(self.factor), self.filter, &output, vDSP_Length(count), vDSP_Length(taps))
-            #else
             for index in output.indices {
-                output[index] = Self.scalarDot(self.pending, from: index * self.factor, self.filter)
+                output[index] = filtered(at: index * self.factor)
             }
-            #endif
             self.pending.removeFirst(count * self.factor)
             return output
         }
         var output: [Float] = []
         output.reserveCapacity(samples.count * Self.outputRate / self.inputRate + 2)
-        var window: [Float] = []
         var base = 0
         while base + taps < self.pending.count {
-            let first = CaptionResampler.dot(self.pending, from: base, self.filter, window: &window)
-            let second = CaptionResampler.dot(self.pending, from: base + 1, self.filter, window: &window)
+            let first = filtered(at: base)
+            let second = filtered(at: base + 1)
             let fraction = Float(self.phase) / Float(Self.outputRate)
             output.append(first + (second - first) * fraction)
             self.phase += self.inputRate
@@ -108,49 +107,26 @@ public struct CaptionResampler {
         return output
     }
 
-    static func dot(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
-        precondition(start >= 0 && start + filter.count <= signal.count)
-        #if canImport(Accelerate)
-        if #available(macOS 10.15, *) {
-            return vDSP.dot(signal[start ..< start + filter.count], filter)
+    private func filtered(at start: Int) -> Float {
+        if halfFilter.isEmpty { return pending[start] }
+        var front = start
+        var back = start + tapCount - 1
+        var lanes = SIMD4<Float>.zero
+        for weight in halfFilter {
+            let left = SIMD4(pending[front], pending[front + 1], pending[front + 2], pending[front + 3])
+            let right = SIMD4(pending[back], pending[back - 1], pending[back - 2], pending[back - 3])
+            lanes += (left + right) * weight
+            front += 4
+            back -= 4
         }
-        return CaptionResampler.dotThroughWindow(signal, from: start, filter, window: &window)
-        #else
-        return scalarDot(signal, from: start, filter)
-        #endif
+        return lanes.sum() + pending[front] * centerWeight
     }
-
-    #if canImport(Accelerate)
-    static func dotThroughWindow(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
-        precondition(start >= 0 && start + filter.count <= signal.count)
-        if window.count != filter.count {
-            window = [Float](repeating: 0, count: filter.count)
-        }
-        window.replaceSubrange(0 ..< filter.count, with: signal[start ..< start + filter.count])
-        var result: Float = 0
-        vDSP_dotpr(window, 1, filter, 1, &result, vDSP_Length(filter.count))
-        return result
-    }
-    #else
-    private static func scalarDot(_ signal: [Float], from start: Int, _ filter: [Float]) -> Float {
-        var result: Float = 0
-        for index in filter.indices {
-            result += signal[start + index] * filter[index]
-        }
-        return result
-    }
-    #endif
 
     public static func rms(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else {
             return 0
         }
-        #if canImport(Accelerate)
-        var result: Float = 0
-        vDSP_rmsqv(samples, 1, &result, vDSP_Length(samples.count))
-        return result
-        #else
-        return (scalarDot(samples, from: 0, samples) / Float(samples.count)).squareRoot()
-        #endif
+        let energy = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        return Float((energy / Double(samples.count)).squareRoot())
     }
 }

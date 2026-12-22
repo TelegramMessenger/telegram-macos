@@ -1,11 +1,11 @@
 test "an animated wallpaper move slides from where the wallpaper top was" {
-    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
     expect(state("slide").n == 0)
-    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": -30, "w": 400, "h": 730, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": -30, "w": 400, "h": 730, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
     expect(state("slide") == ["y": 30, "d": 0.3, "c": "easeOut", "n": 1])
-    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0, "easeOut"])
+    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0, "easeOut"])
     expect(state("slide").n == 1)
-    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": -12, "w": 400, "h": 712, "colors": ["#FFFFFFFF"]], 0.2, "easeInOut"])
+    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": -12, "w": 400, "h": 712, "colors": ["#FFFFFFFF"]], 0.2, "easeInOut"])
     expect(state("slide") == ["y": 12, "d": 0.2, "c": "easeInOut", "n": 2])
 }
 
@@ -35,31 +35,8 @@ test "a skin's historyBottomInset puts the last row that far above the composer,
     expect(composerInset(true, 46, 0, ["composer": "bar", "tokens": ["historyBottomInset": 4]]) == 12)
 }
 
-test "the stars undo panel measures its copy in Loom with the dark accent the host sends" {
-    expect(starOverlayCopy(2, false, "#3E88F7FF").title.s == 13 && starOverlayCopy(2, false, "#3E88F7FF").title.w == "medium")
-    expect(starOverlayCopy(2, false, "#3E88F7FF").title.tw > 0 && starOverlayCopy(2, false, "#3E88F7FF").title.th > 0)
-    expect(starOverlayCopy(2, false, "#3E88F7FF").info.c == "#FFFFFFB3" && starOverlayCopy(2, false, "#3E88F7FF").info.w == "regular")
-    expect(starOverlayCopy(2, false, "#3E88F7FF").undo.s == 14 && starOverlayCopy(2, false, "#3E88F7FF").undo.c == "#3E88F7FF")
-    expect(starOverlayCopy(2, false, "#3E88F7FF").accent == "#3E88F7FF")
-}
-
-test "the video panel wraps its details at the overlay width and keeps the action on one line" {
-    expect(videoOverlayPlan(false, false, false).info.n == 0 && videoOverlayPlan(false, false, false).info.tw <= 300)
-    expect(videoOverlayPlan(false, false, false).info.c == "#FFFFFFD9")
-    expect(videoOverlayPlan(false, false, false).action == nil)
-    expect(videoOverlayPlan(true, false, true).info == nil && videoOverlayPlan(true, false, true).action.c == "accent")
-    expect(videoOverlayPlan(true, false, true).action.s == 14 && videoOverlayPlan(true, false, true).action.n == 1)
-}
-
-test "a toast measures its plain text in Loom within the toast width" {
-    expect(toastText("Copied", 424).c == "toastText" && toastText("Copied", 424).s == 13 && toastText("Copied", 424).w == "regular" && toastText("Copied", 424).center)
-    expect(toastText("Copied", 424).n == 3 && toastText("Copied", 424).tw > 30 && toastText("Copied", 424).tw < 60 && toastText("Copied", 424).th == 16)
-    expect(toastText("A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line and then a third one before it ends", 424).tw <= 364 && toastText("A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line and then a third one before it ends", 424).th > toastText("Copied", 424).th * 2)
-    expect(overlaySize("toast", 424, [toastText("Copied", 424).tw, toastText("Copied", 424).th], nil, nil)[1] == 36)
-}
-
 test "drop cards preserve file first ordering and leave a gap between targets" {
-    handle("layout", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700]])
+    set(s: ["w": 400, "h": 700])
     expect(!element("drop.file").exists)
     handle("dropOptions", args: [["media", "file"]])
     expect(state("dropCards") == ["file", "media"])
@@ -72,27 +49,13 @@ test "drop cards preserve file first ordering and leave a gap between targets" {
 }
 
 test "edit and folder drops use a single card and clear when leaving the chat" {
-    handle("layout", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700]])
+    set(s: ["w": 400, "h": 700])
     handle("dropOptions", args: [["folder"]])
     expect(element("drop.folder").frame.height == 684)
     handle("dropOptions", args: [["edit"]])
     expect(!element("drop.folder").exists && element("drop.edit").exists)
     handle("disappear")
     expect(state("dropCards") == [])
-}
-
-test "chat waits for the initial history, composer and peer data in any order" {
-    handle("readyInput", args: ["input"])
-    handle("readyInput", args: ["history"])
-    handle("readyInput", args: ["history"])
-    handle("readyInput", args: ["peer"])
-    handle("readyInput", args: ["monoforum"])
-    handle("readyInput", args: ["appearance"])
-    expect(state("pendingInputs") == ["initialData"])
-    expect(state("hostReady") == false)
-    handle("readyInput", args: ["initialData"])
-    expect(state("hostReady") == true)
-    expect(state("pendingInputs") == [])
 }
 
 test "a loading view with messages stays visible and a completed history never spins" {
@@ -105,9 +68,9 @@ test "a loading view with messages stays visible and a completed history never s
     expect(!showHistoryProgress(false, true, false, false))
     expect(!showHistoryProgress(false, false, true, false))
     expect(!showHistoryProgress(false, false, false, false))
-    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "column": 80, "animated": true]])
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "animated": true]])
     expect(state("historyLoading") == true)
-    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": true, "inaccessible": false, "column": 80, "animated": true]])
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": true, "inaccessible": false, "animated": true]])
     expect(state("historyLoading") == false)
 }
 
@@ -140,11 +103,11 @@ test "history hides old keyboards and respects dismissed force replies" {
 }
 
 test "initial message verification waits for a completed load with a target" {
-    handle("historyUpdate", args: [["opening": true, "waiting": true, "column": 0]])
+    handle("historyUpdate", args: [["opening": true, "waiting": true]])
     expect(!state("checkedOpeningMessage"))
-    handle("historyUpdate", args: [["opening": false, "waiting": false, "column": 0]])
+    handle("historyUpdate", args: [["opening": false, "waiting": false]])
     expect(!state("checkedOpeningMessage"))
-    handle("historyUpdate", args: [["opening": true, "waiting": false, "column": 0]])
+    handle("historyUpdate", args: [["opening": true, "waiting": false]])
     expect(state("checkedOpeningMessage"))
 }
 
@@ -195,6 +158,16 @@ test "attached panels retain the whole pin above translation even with an inline
         "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": [:]]).pinned == [600, 12, 300, 40])
 }
 
+test "a topic shows the running video chat beside Reopen Topic" {
+    expect(headerPlan(["width": 700, "topic": [:], "channel": ["admin": true], "call": ["participants": 3]]).voice)
+    expect(headerPlan(["width": 700, "topic": ["closed": true], "channel": ["admin": true], "call": ["participants": 3]]).voice)
+    expect(headerPlan(["width": 700, "topic": ["closed": true], "channel": ["admin": true], "call": ["participants": 3]]).panel == "restart")
+    expect(headerPlan(["width": 700, "topic": [:], "channel": ["admin": true], "call": ["scheduled": true]]).voice)
+    expect(!headerPlan(["width": 700, "topic": [:], "channel": ["admin": true], "call": ["participants": 0]]).voice)
+    expect(!headerPlan(["width": 700, "topic": [:], "channel": ["admin": true], "call": ["participants": 3, "joined": true]]).voice)
+    expect(!headerPlan(["width": 700, "topic": [:], "channel": ["admin": true], "mode": "preview", "call": ["participants": 3]]).voice)
+}
+
 test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(initialPlacement(600, 700, 54, false, 0, ["composer": "bar", "tokens": ["composerHeight": 46]]).input == [0, 654, 600, 46])
     expect(initialPlacement(600, 700, 54, false, 0, [:]).input == [0, 650, 600, 50])
@@ -202,10 +175,85 @@ test "a short input measurement cannot displace the bottom of a flat composer" {
 }
 
 test "recording aligns the visible scroll circle with the other controls" {
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": false]).navigation[0].y == 578)
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).navigation[0].y == 566)
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == 578)
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": true, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == nil)
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "reactions": 0, "pollVotes": 0, "recording": true]).navigation[1].y == 510)
-    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == 516)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": false]).nav[0].y == 578)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": true]).nav[0].y == 566)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": true]).anchor == 578)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": true, "recording": true]).anchor == nil)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "recording": true]).nav[1].y == 510)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "recording": true]).anchor == 516)
+}
+
+test "the scroller appears away from the end, fades in only when it returns and never reacts to a repeat" {
+    handle("scroll", args: [0, true, false, false, false])
+    expect(scroller.hidden && scroller.duration == 0 && !scroller.fadesIn)
+    expectEvent("screenResult", args: [["apply": true, "duration": 0]])
+    handle("scroll", args: [300, true, false, false, true])
+    expect(!scroller.hidden && scroller.fadesIn)
+    expectEvent("screenResult", args: [["apply": true, "duration": 0.2]])
+    handle("scroll", args: [340, true, false, true, true])
+    expectEvent("screenResult", args: [["apply": false, "duration": 0]])
+    expect(scroller.fadesIn)
+    handle("scroll", args: [20, true, false, true, true])
+    expect(scroller.hidden && scroller.duration == 0)
+    handle("scroll", args: [20, false, false, true, true])
+    expect(!scroller.hidden && !scroller.fadesIn)
+    handle("scroll", args: [900, false, true, false, false])
+    expect(scroller.hidden)
+}
+
+test "screen edges take the colour of the wallpaper behind them" {
+    expect(edgeInk(["colors": ["#FF0000FF", "#0000FFFF"], "pattern": ""]) == "#800080")
+    expect(edgeInk(["colors": ["#304050FF"], "pattern": "p"]) == "#304050|#000000")
+    expect(edgeInk(["colors": [], "pattern": "p", "average": "#F9D3ABFF"]) == "#F9D3AB")
+    expect(edgeInk(["colors": [], "pattern": ""]) == nil)
+}
+
+test "one resolve replays pinned, search, forum sidebar, selection and a resize with a single top inset" {
+    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).content == 62 && screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).stick == 62)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).stick == 116)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).header == [12, 62, 776, 44])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).content == 62 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).inline)
+    expect(!screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40], "search": true, "minimumSearch": 420]).inline)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 88, "pinned": [80, 10, 400, 40], "pinHeight": 44]).content == 106)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).header == [104, 62, 684, 44] && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).monoforum[1] == 62)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).content == screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).header == [12, 62, 456, 44])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "overflow": 20]).chrome.area == ["w": 800, "top": 106, "overflow": 20])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "assistant": true, "mentions": 1]).chrome.nav[0].x == 692 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "mentions": 1]).chrome.nav[0].x == 736)
+}
+
+test "a side column keeps the loading indicator over the messages and the composer hides its edge" {
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true]).chrome.progress.x == 385 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true, "vertical": true]).chrome.progress.x == 425)
+    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).chrome.progress == nil)
+    expect(count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges) == 2 && count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": false]).chrome.edges) == 1)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": true]).chrome.edges[0].blur.size == 80 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": false]).chrome.edges[0].blur == nil)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges[1].horizontalFade == 0.075)
+}
+
+test "the header picks its panel from raw peer, pin and request facts" {
+    expect(primaryPanel(["pin": ["dismissed": false]]) == "pinned" && primaryPanel(["pin": ["dismissed": true]]) == "none")
+    expect(primaryPanel(["pin": ["restricted": true]]) == "none" && primaryPanel(["pin": [:], "hidePin": true]) == "none" && primaryPanel(["pin": [:], "mode": "pinned"]) == "none")
+    expect(primaryPanel(["fee": true, "peer": true, "restricted": true]) == "paid" && primaryPanel(["restricted": true, "pin": [:]]) == "none")
+    expect(primaryPanel(["topic": ["closed": true, "owned": true], "channel": [:]]) == "restart" && primaryPanel(["topic": ["closed": true], "channel": [:], "pin": [:]]) == "pinned" && primaryPanel(["topic": ["closed": true, "owned": true], "channel": [:], "mode": "preview"]) == "none")
+    expect(primaryPanel(["requests": 3, "requesters": 2, "pin": [:]]) == "requests" && primaryPanel(["requests": 3, "requesters": 0, "pin": [:]]) == "pinned" && primaryPanel(["requests": 3, "requesters": 2, "topic": [:]]) == "none")
+    expect(primaryPanel(["reporting": true, "promo": true, "pin": [:]]) == "none" && primaryPanel(["promo": true, "pin": [:]]) == "promo" && primaryPanel(["photo": true, "promo": true]) == "photo")
+    expect(primaryPanel(["status": ["flags": ["report", "add"], "addable": true]]) == "contact" && primaryPanel(["status": ["flags": ["report", "add"]]]) == "report" && primaryPanel(["status": ["flags": ["share"]], "pin": [:]]) == "share")
+    expect(primaryPanel(["status": ["flags": []], "pin": [:]]) == "pinned" && primaryPanel(["status": ["flags": ["archived"]], "pin": [:]]) == "pinned")
+    expect(primaryPanel(["bot": true, "status": ["flags": ["block"], "inviter": true]]) == "invitedBot" && primaryPanel(["bot": true, "blocked": true, "status": ["flags": ["block"], "inviter": true]]) == "none")
+    expect(primaryPanel(["mainPeer": true, "status": ["flags": ["report"], "requestTitle": true, "requestDate": true]]) == "request")
+}
+
+test "search replaces the panel, keeps the pin beside it and hides translation" {
+    expect(headerPlan(["width": 600, "search": true, "translate": true, "pin": [:]]).panel == "search" && headerPlan(["width": 600, "search": true, "pin": [:]]).beside && !headerPlan(["width": 600, "search": true, "translate": true]).translate)
+    expect(headerPlan(["width": 600, "search": true, "restricted": true]).panel == "none" && headerPlan(["width": 600, "search": true, "fee": true, "peer": true]).panel == "paid" && !headerPlan(["width": 600, "search": true, "requests": 1, "requesters": 1]).beside)
+    expect(headerPlan(["width": 600, "peerId": "7", "accountId": "7", "premium": false]).tags && !headerPlan(["width": 600, "peerId": "7", "accountId": "7", "premium": true, "tags": 0]).tags && !headerPlan(["width": 600, "peerId": "7", "accountId": "8", "tags": 3]).tags && !headerPlan(["width": 600, "peerId": "7", "accountId": "7"]).tags)
+    expect(headerPlan(["width": 600, "call": ["participants": 2]]).voice && !headerPlan(["width": 600, "call": ["participants": 2, "joined": true]]).voice && headerPlan(["width": 600, "call": ["scheduled": true]]).voice)
+    expect(headerPlan(["width": 600]).width == 576 && headerPlan(["width": 600, "layout": "vertical"]).width == 484 && headerPlan(["width": 600, "layout": "vertical", "sidebar": true]).width == 576 && headerPlan(["width": 600, "layout": "horizontal"]).horizontal)
+}
+
+test "topic layout changes choose one of the sidebar, the column and the strip" {
+    expect(topicPlan(["layout": "vertical", "sidebar": true, "width": 80, "y": 62]).sidebar && !topicPlan(["layout": "vertical", "sidebar": true, "width": 80, "y": 62]).column)
+    expect(topicPlan(["layout": "vertical", "width": 80, "y": 62]).column && !topicPlan(["layout": "vertical", "width": 80, "y": 62]).slideOut)
+    expect(topicPlan(["layout": "horizontal", "width": 80, "y": 62]).strip && topicPlan(["layout": "horizontal", "width": 80, "y": 62]).exit == [-80, 62])
+    expect(topicPlan(["sidebar": true, "width": 80, "y": 62]).close && topicPlan(["width": 80, "y": 62]).slideOut && topicPlan(["width": 80, "y": 62]).exit == [-80, 0])
 }

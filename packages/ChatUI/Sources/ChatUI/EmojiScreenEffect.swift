@@ -1,9 +1,9 @@
 import HostedRows
-import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import AppKit
+import PlatformServices
 import TelegramMedia
 import TelegramMediaResources
 import FoundationUtils
@@ -168,7 +168,7 @@ public final class EmojiScreenEffect {
     }
     
     
-    func addAnimation(_ emoji: String, mirror: Bool, isIncoming: Bool, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, for parentView: NSView) {
+    func addAnimation(_ emoji: String, mirror: Bool, isIncoming: Bool, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, for parentView: PlatformHost) {
         
         if context.isLite(.emoji_effects) {
             return
@@ -192,7 +192,7 @@ public final class EmojiScreenEffect {
         }
     }
     
-    func addPremiumEffect(mirror: Bool, isIncoming: Bool, messageId: MessageId, viewFrame: NSRect, for parentView: NSView) {
+    func addPremiumEffect(mirror: Bool, isIncoming: Bool, messageId: MessageId, viewFrame: NSRect, for parentView: PlatformHost) {
         
         let context = self.context
         let onair = animations.filter { $0.key.messageId == messageId }
@@ -241,7 +241,7 @@ public final class EmojiScreenEffect {
         }
     }
     
-    public func addReactionAnimation(_ value: MessageReaction.Reaction, index _: Int?, messageId: MessageId, animationSize initialAnimationSize: NSSize, isLarge: Bool = false, viewFrame: NSRect, for parentView: NSView) {
+    public func addReactionAnimation(_ value: MessageReaction.Reaction, index _: Int?, messageId: MessageId, animationSize initialAnimationSize: NSSize, isLarge: Bool = false, viewFrame: NSRect, for parentView: PlatformHost) {
         
         let context = self.context
         
@@ -254,7 +254,7 @@ public final class EmojiScreenEffect {
         let animationSize: NSSize
         if isLarge, value != .stars {
             let item = takeTableItem(messageId)
-            let reactionFrame = drawnEffectRect(item, mode: .reaction(value)).map { parentView.convert($0, from: nil) }
+            let reactionFrame = drawnEffectRect(item, mode: .reaction(value)).map { parentView.rect($0, fromHost: nil) }
             mirror = (reactionFrame?.midX ?? 0) < parentView.bounds.width / 2
             mode = .largeReaction(value, mirror: mirror, centered: false)
             animationSize = NSMakeSize(initialAnimationSize.width * 4, initialAnimationSize.height * 4)
@@ -329,7 +329,7 @@ public final class EmojiScreenEffect {
         }), forKey: messageId)
     }
 
-    func playDrawnReactionCenter(_ reaction: ChatReactionsLayout.Reaction, in parent: NSView, started: (() -> Void)? = nil, finished: (() -> Void)? = nil) {
+    func playDrawnReactionCenter(_ reaction: ChatReactionsLayout.Reaction, in parent: PlatformHost, started: (() -> Void)? = nil, finished: (() -> Void)? = nil) {
         guard !context.isLite(.emoji_effects), let file = reaction.effectFile else { return }
         let value = reaction.value.value
         let messageId = reaction.message.id
@@ -357,7 +357,7 @@ public final class EmojiScreenEffect {
         }), forKey: messageId)
     }
 
-    private func addLargeReactionCenter(_ value: MessageReaction.Reaction, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, for parentView: NSView) {
+    private func addLargeReactionCenter(_ value: MessageReaction.Reaction, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, for parentView: PlatformHost) {
         let context = self.context
         let file: Signal<TelegramMediaFile?, NoError>
         switch value {
@@ -437,7 +437,7 @@ public final class EmojiScreenEffect {
         }
     }
     
-    private func initAnimation(_ animation: EmojiAnimationEffect.Source, mode: EmojiScreenEffect.Key.Mode, emoji: String?, mirror: Bool, isIncoming: Bool, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, parentView: NSView, onRemove: (() -> Void)? = nil) {
+    private func initAnimation(_ animation: EmojiAnimationEffect.Source, mode: EmojiScreenEffect.Key.Mode, emoji: String?, mirror: Bool, isIncoming: Bool, messageId: MessageId, animationSize: NSSize, viewFrame: NSRect, parentView: PlatformHost, onRemove: (() -> Void)? = nil) {
         
         
         let tableItem = takeTableItem(messageId)
@@ -462,7 +462,7 @@ public final class EmojiScreenEffect {
             return
         }
 
-        parentView.addSubview(effect.view)
+        parentView.attachSlot(effect.view, below: nil)
         
         var value: Value = .init(effect: effect, index: 1, emoji: emoji, mirror: mirror, key: key, onRemove: onRemove)
 

@@ -1,6 +1,6 @@
+import ChatModeTypes
 import ChatCore
-import QuartzCore
-import LoomAppKit; import ColorEquality
+import Foundation
 import TelegramContext
 import TelegramTheme
 import InputDataUI
@@ -176,14 +176,14 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
         guard let panel, let images = panel.images as? ChatInputLoomImageMap, size.width > 0, size.height > 0 else { return }
         let colors = theme.colors
         let palette: Value = [
-            "text": .string(ChatInputAccessoryLoomContent.color(colors.text)), "secondary": .string(ChatInputAccessoryLoomContent.color(colors.grayText)),
-            "accent": .string(ChatInputAccessoryLoomContent.color(colors.accent)), "accentText": .string(ChatInputAccessoryLoomContent.color(colors.underSelectedColor)),
-            "red": .string(ChatInputAccessoryLoomContent.color(colors.redUI))
+            "text": .string(ChatTextSpans.loomColor(colors.text)), "secondary": .string(ChatTextSpans.loomColor(colors.grayText)),
+            "accent": .string(ChatTextSpans.loomColor(colors.accent)), "accentText": .string(ChatTextSpans.loomColor(colors.underSelectedColor)),
+            "red": .string(ChatTextSpans.loomColor(colors.redUI))
         ]
         let style: Value = [
             "width": loomD(size.width), "height": loomD(size.height), "palette": palette, "standard": .bool(colors == TelegramTheme.theme.colors),
-            "background": ChatInputRootGlassLoomHost.tintValue(colors.background.withAlphaComponent(0.4)),
-            "accent": ChatInputRootGlassLoomHost.tintValue(colors.accent), "appearance": .string(ChatInputRootGlassLoomHost.appearance(theme)),
+            "background": ChatInputRootGlassLoomHost.tintValue(colors.background.withAlphaComponent(0.4).cgColor),
+            "accent": ChatInputRootGlassLoomHost.tintValue(colors.accent.cgColor), "appearance": .string(ChatInputRootGlassLoomHost.appearance(theme)),
             "hidden": .bool(morphGlassHidden), "pending": .bool(actionPending), "menuPending": .bool(newsActions?.menuPending == true),
             "motion": pendingMotion ?? ["duration": 0], "progress": .bool(progressAnimates)
         ]
@@ -193,7 +193,7 @@ final class ChatInputStateProvider: ChatInputMorphPanel {
             return ["side": .string(side), "kind": .string("\(action.icon)"), "help": .bool(action.showsHelp),
                     "icon": images.replaceSlot(side, image), "iconW": loomD(image.systemSize.width), "iconH": loomD(image.systemSize.height)]
         }
-        let time = newsActions != nil && animated ? CACurrentMediaTime() : 0
+        let time = newsActions != nil && animated ? ProcessInfo.processInfo.systemUptime : 0
         var input: Value = .null
         if let actions = newsActions, let data = actions.data {
             input = ["member": .bool(data.isMember), "muted": .bool(data.isMuted), "inNews": .bool(data.isInNews),

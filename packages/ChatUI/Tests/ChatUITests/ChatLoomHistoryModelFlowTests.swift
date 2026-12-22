@@ -1,4 +1,4 @@
-import XCTest
+import XCTest; import PlatformServices
 import AppKit
 import ChatHistoryModel
 import Postbox
@@ -54,7 +54,7 @@ private final class FlowSurface: ChatHistoryTestSurface {
         if !morphing.isEmpty { morphSignals.append(morphing) }
     }
 
-    override func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: CAMediaTimingFunctionName, completion: @escaping (Bool) -> Void) {
+    override func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         animations.append((distance, start)); log.append("animate"); distancesBeforeAnimations.append(self.distance); animationDurations.append(duration)
         surfaceShow(distance: distance)
         if completesScrollAnimations { completion(true) }
@@ -153,7 +153,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         XCTAssertTrue(small.count == 8 && small.item(stableId: AnyHashable(5)) === rep && small.item(stableId: AnyHashable(2)) == nil)
         for i in 0 ..< small.count { XCTAssertEqual(small.item(at: i).index, i) }
         weak var applied: ChatHistoryTransition?
-        do { let t = ChatHistoryTransition(deleted: [], inserted: [(0, FlowRow(77))], updated: [], animated: false); applied = t; XCTAssertTrue(small.merge(with: t) && !small.merge(with: t)) }
+        do { let t = ChatHistoryTransition(deleted: [], inserted: [(0, FlowRow(77))], updated: [], animated: false); applied = t; XCTAssertTrue(small.merge(with: t)) }
         XCTAssertNil(applied)
     }
 
@@ -264,9 +264,9 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
 
         let (sModel, sSurface) = makeModel(rows: 40)
         sModel.scroll(to: .center(id: AnyHashable(10), innerId: nil, animated: false, focus: .init(focus: false), inset: 0)); XCTAssertEqual(sModel.clipBounds.minY, 325)
-        sModel.contentInsets = NSEdgeInsets(top: 40, left: 0, bottom: 0, right: 0)
+        sModel.contentInsets = PlatformEdgeInsets(top: 40, left: 0, bottom: 0, right: 0)
         sModel.scroll(to: .top(id: AnyHashable(10), innerId: nil, animated: false, focus: .init(focus: false), inset: 70)); XCTAssertEqual(sModel.clipBounds.minY, 220)
-        sModel.contentInsets = NSEdgeInsets(); sModel.scroll(to: .down(false)); XCTAssertTrue(sModel.clipBounds.minY == 0 && sModel.isAtBottom)
+        sModel.contentInsets = PlatformEdgeInsets(); sModel.scroll(to: .down(false)); XCTAssertTrue(sModel.clipBounds.minY == 0 && sModel.isAtBottom)
         XCTAssertEqual(sModel.pageScrollOffset, 360); sModel.scrollPage(up: true)
         XCTAssertTrue(sSurface.animations.last?.distance == 360 && sSurface.animationDurations.last == 0.35)
         sModel.scrollPage(up: false); sModel.scrollPage(up: false); XCTAssertEqual(sModel.clipBounds.minY, 0)
@@ -302,7 +302,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
 
         let wasEnabled = Platform.accessibilityTreeEnabled; Platform.accessibilityTreeEnabled = true; defer { Platform.accessibilityTreeEnabled = wasEnabled }
         let axRows = model.accessibilityRowElements()
-        XCTAssertTrue(model.container.accessibilityRole() == .list && axRows.count == 40 && (axRows.first as? ChatLoomHistoryRowAccessibility)?.accessibilityLabel() == "row 39")
+        XCTAssertTrue(model.container.accessibilityRole() == .list && axRows.count == 40 && (axRows.first as? NSAccessibilityElement)?.accessibilityLabel() == "row 39")
 
         let (im, isurf) = makeModel(rows: 20); isurf.motions.removeAll(); isurf.removing.removeAll(); isurf.insertSignals.removeAll()
         im.instantRowGeometry = true

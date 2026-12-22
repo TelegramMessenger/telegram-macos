@@ -30,6 +30,7 @@ let package = Package(
     name: "TelegramCallsCore",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "CallDeviceRouting", targets: ["CallDeviceRouting"]),
         .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
     ],
     dependencies: [
@@ -43,12 +44,15 @@ let package = Package(
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "CallDeviceRouting"),
+        .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
         .target(
             name: "TelegramCallsCore",
             dependencies: [
+                "CallDeviceRouting",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
@@ -59,7 +63,7 @@ let package = Package(
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
+                .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/TelegramCallsCore",
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]),
@@ -69,7 +73,7 @@ let package = Package(
                 "TelegramCallsCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc"),
+                .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/TelegramCallsCoreTests",
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],

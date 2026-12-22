@@ -1,5 +1,7 @@
+import Foundation
 import PlatformMac
-import Cocoa
+import LoomAppKit
+import PlatformServices
 import HostedRows
 import LoomUI
 
@@ -253,7 +255,7 @@ struct ChatLoomStickyHeaderLayout: Equatable {
     static func glideKeyframes(layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool,
                                primaryHeaders: [Header], secondaryHeaders: [Header],
                                bottom: CGFloat, viewport: CGFloat, inset: CGFloat,
-                               times pathTimes: [CFTimeInterval], offsets pathOffsets: [CGFloat]) -> (times: [CFTimeInterval], values: [CGFloat]) {
+                               times pathTimes: [TimeInterval], offsets pathOffsets: [CGFloat]) -> (times: [TimeInterval], values: [CGFloat]) {
         let count = min(pathTimes.count, pathOffsets.count)
         guard count > 0 else { return ([], []) }
         let sourceHeaders = isPrimary ? primaryHeaders : secondaryHeaders
@@ -394,9 +396,9 @@ final class ChatLoomHistoryStickyHeaders {
         }
     }
 
-    static let flashTimeout: CFTimeInterval = 2.0
+    static let flashTimeout: TimeInterval = 2.0
 
-    private weak var historyView: NSView?
+    private weak var historyView: LoomView?
     private(set) var primaryClass: AnyClass?
     private(set) var secondaryClass: AnyClass?
     private(set) var inset: CGFloat = 0
@@ -406,7 +408,7 @@ final class ChatLoomHistoryStickyHeaders {
     private var lastOffset: CGFloat?
     private var stable: (count: Int, scroll: CGFloat, slack: CGFloat, last: CGFloat)?
     private(set) var flashing = false
-    private var deadline: CFTimeInterval = 0
+    private var deadline: TimeInterval = 0
     private var timerArmed = false
     private var floatingItems = Set<ObjectIdentifier>()
     private var pointerMonitor: PlatformObservation?
@@ -419,7 +421,7 @@ final class ChatLoomHistoryStickyHeaders {
         for header in mounted.values { header.view.removeFromSuperview() }
     }
 
-    static func mountView(_ view: LoomView, above anchor: NSView, history: LoomView) {
+    static func mountView(_ view: LoomView, above anchor: LoomView, history: LoomView) {
         guard let parent = history.superview else { return }
         parent.addSubview(view, positioned: .above, relativeTo: anchor)
         history.followViewportSlides(view)
@@ -482,12 +484,12 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     struct GlidePath {
-        let times: [CFTimeInterval]
+        let times: [TimeInterval]
         let offsets: [CGFloat]
         let content: CALayer
     }
 
-    func layout(items: [HostedRowItem], geometry: ChatLoomHistoryRows?, list: ChatLoomHistoryList, followsRows: Bool = false, glide glideOverride: GlidePath? = nil, mountAbove: ((NSView, NSView) -> Void)? = nil) {
+    func layout(items: [HostedRowItem], geometry: ChatLoomHistoryRows?, list: ChatLoomHistoryList, followsRows: Bool = false, glide glideOverride: GlidePath? = nil, mountAbove: ((LoomView, LoomView) -> Void)? = nil) {
         stable = nil
         let history = list.view
         guard isActive, let parent = history.superview, let geometry, geometry.count == items.count else { return }
@@ -514,89 +516,88 @@ final class ChatLoomHistoryStickyHeaders {
             layer.presentation().map { $0.frame.minY - layer.frame.minY }
         } ?? 0
         lastLayoutWidth = width
-        lazy var top = parent.subviews.last { candidate in
+        lazy var top = parent.subviews.lazy.compactMap { $0 as? LoomView }.last { candidate in
             self.mounted.values.contains { $0.view === candidate }
         } ?? history
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        func applyGroup(_ group: [ChatLoomStickyHeaderLayout], isPrimary: Bool) {
-            for layout in group where layout.shown && (layout.floating || (glide.map { ChatLoomStickyHeaderLayout.floatsDuringGlide(layout, offsets: $0.offsets, inset: inset) } ?? false)) {
-                let item = items[layout.row]
-                let key = Key(primary: isPrimary, id: layout.id)
-                guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width, list: list) else { continue }
-                let view = header.view
-                visible.insert(key)
-                floating.insert(ObjectIdentifier(item))
-                header.naturalY = layout.naturalY
-                header.y = layout.y
-                let frame = history.convert(NSRect(x: 0, y: layout.y, width: width, height: layout.height), to: parent)
-                let previousY: CGFloat?
-                var follows = false
-                if steadyWidth, let previous = header.partner, let partner = layout.offsetBy, previous != partner {
-                    previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
-                } else if followsRows, steadyWidth, view.superview === parent, abs(view.frame.minY - frame.minY) > 0.25 {
-                    previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
-                    follows = true
-                } else {
-                    previousY = nil
-                }
-                let sizeChanged = view.frame.size != frame.size
-                if view.frame != frame {
-                    view.frame = frame
-                }
-                if let previousY {
-                    if follows {
-                        ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - frame.minY)
+        withoutLayerActions {
+            func applyGroup(_ group: [ChatLoomStickyHeaderLayout], isPrimary: Bool) {
+                for layout in group where layout.shown && (layout.floating || (glide.map { ChatLoomStickyHeaderLayout.floatsDuringGlide(layout, offsets: $0.offsets, inset: inset) } ?? false)) {
+                    let item = items[layout.row]
+                    let key = Key(primary: isPrimary, id: layout.id)
+                    guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width, list: list) else { continue }
+                    let view = header.view
+                    visible.insert(key)
+                    floating.insert(ObjectIdentifier(item))
+                    header.naturalY = layout.naturalY
+                    header.y = layout.y
+                    let frame = history.convert(NSRect(x: 0, y: layout.y, width: width, height: layout.height), to: parent)
+                    let previousY: CGFloat?
+                    var follows = false
+                    if steadyWidth, let previous = header.partner, let partner = layout.offsetBy, previous != partner {
+                        previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
+                    } else if followsRows, steadyWidth, view.superview === parent, abs(view.frame.minY - frame.minY) > 0.25 {
+                        previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
+                        follows = true
                     } else {
-                        header.slidePartner(from: previousY - frame.minY)
+                        previousY = nil
+                    }
+                    let sizeChanged = view.frame.size != frame.size
+                    if view.frame != frame {
+                        view.frame = frame
+                    }
+                    if let previousY {
+                        if follows {
+                            ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - frame.minY)
+                        } else {
+                            header.slidePartner(from: previousY - frame.minY)
+                        }
+                    }
+                    if let glide {
+                        follow(view, layout: layout, primary: isPrimary, headers: (primary, secondary), bottom: geometry.bottom, viewport: geometry.viewportHeight, path: glide)
+                    } else if let layer = view.layer {
+                        glideFollower.stop(layer)
+                    }
+                    header.partner = layout.offsetBy
+                    let revision = (item as? ChatLoomHistorySeparatorItem)?.layoutRevision
+                    let refreshed = revision != header.layoutRevision
+                    header.layoutRevision = revision
+                    mounted[key] = header
+                    header.update(item: item, relayout: sizeChanged || refreshed,
+                                  visible: !isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5)
+                    if view.superview !== parent {
+                        let previousTop = top
+                        let anchor = isPrimary ? previousTop : history
+                        if let mountAbove {
+                            mountAbove(view, anchor)
+                            list.loomView?.followViewportSlides(view)
+                        } else if let history = list.loomView {
+                            Self.mountView(view, above: anchor, history: history)
+                        }
+                        if isPrimary || previousTop === history { top = view }
+                    }
+                    if case let .date(mount) = header.content {
+                        mount.pointerMoved(windowPoint: history.window?.pointerLocation)
                     }
                 }
-                if let glide {
-                    follow(view, layout: layout, primary: isPrimary, headers: (primary, secondary), bottom: geometry.bottom, viewport: geometry.viewportHeight, path: glide)
-                } else if let layer = view.layer {
-                    glideFollower.stop(layer)
-                }
-                header.partner = layout.offsetBy
-                let revision = (item as? ChatLoomHistorySeparatorItem)?.layoutRevision
-                let refreshed = revision != header.layoutRevision
-                header.layoutRevision = revision
-                mounted[key] = header
-                header.update(item: item, relayout: sizeChanged || refreshed,
-                              visible: !isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5)
-                if view.superview !== parent {
-                    let previousTop = top
-                    let anchor = isPrimary ? previousTop : history
-                    if let mountAbove {
-                        mountAbove(view, anchor)
-                        list.loomView?.followViewportSlides(view)
-                    } else if let history = list.loomView {
-                        Self.mountView(view, above: anchor, history: history)
-                    }
-                    if isPrimary || previousTop === history { top = view }
-                }
-                if case let .date(mount) = header.content {
-                    mount.pointerMoved(windowPoint: history.window?.mouseLocationOutsideOfEventStream)
+            }
+            applyGroup(layouts.secondary, isPrimary: false)
+            applyGroup(layouts.primary, isPrimary: true)
+
+            if mounted.count != visible.count {
+                for key in mounted.keys.filter({ !visible.contains($0) }) {
+                    mounted.removeValue(forKey: key)?.view.removeFromSuperview()
                 }
             }
-        }
-        applyGroup(layouts.secondary, isPrimary: false)
-        applyGroup(layouts.primary, isPrimary: true)
+            floatingItems = floating
+            updatePointerMonitor()
+            let slack = ChatLoomStickyHeaderLayout.stableSlack(primary: primary, secondary: secondary, primaryLayouts: layouts.primary, secondaryLayouts: layouts.secondary,
+                                                               bottom: geometry.bottom, viewport: geometry.viewportHeight, inset: inset)
+            stable = glide == nil && slack > 0 ? (items.count, geometry.scrollOffset, slack, geometry.scrollOffset) : nil
+            syncInListRows(list)
 
-        if mounted.count != visible.count {
-            for key in mounted.keys.filter({ !visible.contains($0) }) {
-                mounted.removeValue(forKey: key)?.view.removeFromSuperview()
+            if flashing {
+                armTimeout()
             }
-        }
-        floatingItems = floating
-        updatePointerMonitor()
-        let slack = ChatLoomStickyHeaderLayout.stableSlack(primary: primary, secondary: secondary, primaryLayouts: layouts.primary, secondaryLayouts: layouts.secondary,
-                                                           bottom: geometry.bottom, viewport: geometry.viewportHeight, inset: inset)
-        stable = glide == nil && slack > 0 ? (items.count, geometry.scrollOffset, slack, geometry.scrollOffset) : nil
-        syncInListRows(list)
-
-        if flashing {
-            armTimeout()
         }
     }
 
@@ -620,29 +621,29 @@ final class ChatLoomHistoryStickyHeaders {
 
     private static let glideKey = "stickGlide"
 
-    private func follow(_ view: NSView, layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool, headers: (primary: [ChatLoomStickyHeaderLayout.Header], secondary: [ChatLoomStickyHeaderLayout.Header]), bottom: CGFloat, viewport: CGFloat, path: GlidePath) {
+    private func follow(_ view: LoomView, layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool, headers: (primary: [ChatLoomStickyHeaderLayout.Header], secondary: [ChatLoomStickyHeaderLayout.Header]), bottom: CGFloat, viewport: CGFloat, path: GlidePath) {
         guard let layer = view.layer else { return }
         let (times, values) = ChatLoomStickyHeaderLayout.glideKeyframes(layout: layout, primary: isPrimary, primaryHeaders: headers.primary, secondaryHeaders: headers.secondary,
                                                                         bottom: bottom, viewport: viewport, inset: inset, times: path.times, offsets: path.offsets)
         glideFollower.follow(layer, times: times, values: values, base: layout.y, content: path.content)
     }
 
-    private static func followRows(_ view: NSView, from offset: CGFloat) {
+    private static func followRows(_ view: LoomView, from offset: CGFloat) {
         guard let layer = view.layer, abs(offset) > 0.25 else { return }
         layer.add(LoomRowMotion.slide(from: NSMakePoint(0, offset), duration: LoomRowMotion.Policy.chatHistory.duration, timing: LoomRowMotion.Policy.chatHistory.timing), forKey: "stickFollow")
     }
 
     private func armTimeout() {
-        deadline = CACurrentMediaTime() + ChatLoomHistoryStickyHeaders.flashTimeout
+        deadline = PlatformClock.now + ChatLoomHistoryStickyHeaders.flashTimeout
         guard !timerArmed else { return }
         timerArmed = true
         schedule(after: ChatLoomHistoryStickyHeaders.flashTimeout)
     }
 
-    private func schedule(after delay: CFTimeInterval) {
+    private func schedule(after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
-            let remaining = self.deadline - CACurrentMediaTime()
+            let remaining = self.deadline - PlatformClock.now
             if remaining > 0 {
                 self.schedule(after: remaining)
                 return
@@ -658,7 +659,7 @@ final class ChatLoomHistoryStickyHeaders {
             let visible = header.y - header.naturalY < header.view.frame.height * 0.5
             switch header.content {
             case let .date(mount):
-                mount.pointerMoved(windowPoint: historyView?.window?.mouseLocationOutsideOfEventStream)
+                mount.pointerMoved(windowPoint: historyView?.window?.pointerLocation)
                 mount.setVisible(visible, animated: true)
             case .topic: break
             }
@@ -676,7 +677,7 @@ final class ChatLoomHistoryStickyHeaders {
         if showsDate, pointerMonitor == nil {
             pointerMonitor = Platform.current.input.monitorLocal(matching: [.mouseMoved, .mouseEntered, .mouseExited]) { [weak self] event in
                 guard let self, let window = self.historyView?.window, window === event.window else { return event }
-                let point = event.type == .mouseExited ? window.mouseLocationOutsideOfEventStream : event.locationInWindow
+                let point = event.type == .mouseExited ? window.pointerLocation : event.locationInWindow
                 for header in self.mounted.values {
                     if case let .date(mount) = header.content { mount.pointerMoved(windowPoint: point) }
                 }

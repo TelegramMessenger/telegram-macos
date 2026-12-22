@@ -91,6 +91,10 @@ public final class WindowsSharing: PlatformSharing {
         self.maxItems = max(1, maxItems)
     }
 
+    deinit {
+        cancelAll()
+    }
+
     public var pendingRequestCount: Int {
         lock.lock()
         defer { lock.unlock() }
@@ -182,7 +186,7 @@ public final class WindowsSharing: PlatformSharing {
         case "http", "https":
             return url.host?.isEmpty == false
         case "mailto", "tel":
-            return !url.path.isEmpty
+            return URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false
         default:
             return false
         }

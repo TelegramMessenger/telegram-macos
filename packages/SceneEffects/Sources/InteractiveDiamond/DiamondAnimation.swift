@@ -1,5 +1,57 @@
 import Foundation
-import simd
+
+struct DiamondStyle: Equatable {
+    enum Appearance: UInt32, CaseIterable, Sendable {
+        case blue = 0
+        case white = 1
+        case cool = 2
+    }
+    var appearance: Appearance = .blue
+    var tint: SIMD4<Float> = .zero
+    enum AnimationMode: String, CaseIterable, Sendable {
+        case continuous
+        case reference
+        case entrance
+    }
+    var animationMode: AnimationMode = .entrance
+    var referenceAnimationLoops: Bool = true
+    var animateOnAppear: Bool = false
+    var rotationSpeed: Float = 2 * .pi / 18 * 1.70775
+    var sparkles: Bool = true
+    var mainSparkleOnRotation: Bool = false
+    var backgroundStars: Bool = true
+    var widthCompensation: Bool = true
+    var refraction: Float = 0.72
+    var brightness: Float = 1
+    var zoom: Float = 0.72
+    var whiten: Float = 0
+    var swayScale: Float = 0
+    var floatAmplitude: Float = 0
+    var floatPeriod: Float = 3.2
+    var tilt: Float = 0
+    var lean: Float = 0
+    var releaseDecay: Float = 0
+    var releaseTilt: Float = 0
+    var tapToSpin: Bool = false
+    var dragGrow: Float = 1
+    var growShift: Float = 0
+    var verticalOffset: Float = 0
+    var growDamping: Float = 0.42
+    var widthPoints: Float = 0
+    var starOpacity: Float = 1
+    var starZoom: Float = 1
+    var starReferenceSize: Float = 0
+    var starEmission: Float = 1
+    var rightwardStars: Bool = false
+    var burstSize: Float = 1
+    var burstFadeInDuration: Float = 0.5
+    var steadyStars: Bool = true
+    init() {}
+}
+
+private func interpolate<Vector: SIMD>(_ start: Vector, _ end: Vector, _ fraction: Float) -> Vector where Vector.Scalar == Float {
+    start + (end - start) * fraction
+}
 
 struct DiamondTransferAnimation {
     enum Phase {
@@ -87,7 +139,7 @@ struct DiamondMotion {
     var swayScale: Float = 0 {
         didSet {
             if swayScale != 0 && swayPhase == nil {
-                swayPhase = SIMD2(diamondRandom(in: 0 ..< 2 * .pi), diamondRandom(in: 0 ..< 2 * .pi))
+                swayPhase = SIMD2(Float.random(in: 0 ..< 2 * .pi), Float.random(in: 0 ..< 2 * .pi))
             }
         }
     }
@@ -434,8 +486,8 @@ enum DiamondLightAnimation {
         if frame < 25 { transmission = 0.45 * frame / 25 }
         else if frame < 142 { transmission = 0.45 }
         else { transmission = 0.45 * max(0, (166-frame)/24) }
-        return State(crown: simd_mix(crown[segment], crown[segment+1], SIMD4(repeating: t)),
-                     pavilion: simd_mix(pavilion[segment], pavilion[segment+1], SIMD4(repeating: t)),
+        return State(crown: interpolate(crown[segment], crown[segment+1], t),
+                     pavilion: interpolate(pavilion[segment], pavilion[segment+1], t),
                      sweep: SIMD4(sweep[segment] + (sweep[segment+1] - sweep[segment]) * t,
                                   frame / 180 * 2 * .pi, transmission, 0),
                      crownSweep: facetSweep(sweepFrame, times: [11,49,127,179]),
@@ -452,7 +504,7 @@ enum DiamondLightAnimation {
         for i in 1..<times.count where frame < times[i] {
             let progress = (frame-times[i-1]) / (times[i]-times[i-1])
             let t = DiamondSparkleAnimation.easing(progress, out: SIMD2(0.333,0), in: SIMD2(0.667,1))
-            return simd_mix(i % 2 == 1 ? a : b, i % 2 == 1 ? b : a, SIMD4(repeating:t))
+            return interpolate(i % 2 == 1 ? a : b, i % 2 == 1 ? b : a, t)
         }
         return times.count % 2 == 0 ? b : a
     }
@@ -690,7 +742,7 @@ enum DiamondReferenceHighlights {
         let out = segment == 2 ? SIMD2<Float>(0.167, 0.167) : SIMD2<Float>(0.5, 0)
         let into = segment == 1 ? SIMD2<Float>(0.833, 0.833) : SIMD2<Float>(0.5, 1)
         let t = DiamondSparkleAnimation.easing(progress, out: out, in: into)
-        let position = simd_mix(positions[segment], positions[segment+1], SIMD2(repeating: t))
+        let position = interpolate(positions[segment], positions[segment+1], t)
         let rotationT = DiamondSparkleAnimation.easing(progress, out: out,
             in: segment == 1 ? SIMD2(0.833, 1) : into)
         let angle = angles[segment] + (angles[segment+1] - angles[segment]) * rotationT
@@ -754,7 +806,7 @@ enum DiamondSparkleAnimation {
             if self.age < Self.rise {
                 let t = DiamondSparkleAnimation.smoothstep(self.age / Self.rise)
                 let peak = DiamondSparkleAnimation.state(time: 0)
-                return State(shape: simd_mix(self.from.shape, peak.shape, SIMD4(repeating: t)),
+                return State(shape: interpolate(self.from.shape, peak.shape, t),
                     haloScale: self.from.haloScale + (peak.haloScale - self.from.haloScale) * t)
             }
             return DiamondSparkleAnimation.state(time: min(33.0 / 60.0, self.age - Self.rise))
@@ -767,7 +819,7 @@ enum DiamondSparkleAnimation {
             let probability = speed >= Self.highSpeedThreshold ? Self.highSpeedProbability : Self.probability
             while self.rotation >= Self.rotationInterval {
                 self.rotation -= Self.rotationInterval
-                if diamondRandom(in: 0 ..< 1) < probability, self.age >= Self.rise {
+                if Float.random(in: 0 ..< 1) < probability, self.age >= Self.rise {
                     self.from = self.state
                     self.age = 0
                 }
@@ -809,15 +861,15 @@ enum DiamondSparkleAnimation {
         var visibility: Float
     }
 
-    static func mainPlacement(model: simd_float4x4, angularSpeed: Float = 0, rotationTriggered: Bool = false) -> MainPlacement {
+    static func mainPlacement(xAxis: SIMD4<Float>, zAxis: SIMD4<Float>, angularSpeed: Float = 0, rotationTriggered: Bool = false) -> MainPlacement {
         let pitch = DiamondMotion.referencePitch
         let referenceFront = SIMD4<Float>(0, -sin(pitch), cos(pitch), 0)
         var bestFacing: Float = -1
         var faceAngle: Float = 0
         for face in 0..<4 {
             let angle = Float(face) * .pi / 2
-            let forward = model * SIMD4<Float>(sin(angle), 0, cos(angle), 0)
-            let facing = simd_dot(forward, referenceFront)
+            let forward = xAxis * sin(angle) + zAxis * cos(angle)
+            let facing = forward.y * referenceFront.y + forward.z * referenceFront.z
             if facing > bestFacing { bestFacing = facing; faceAngle = angle }
         }
         if rotationTriggered {

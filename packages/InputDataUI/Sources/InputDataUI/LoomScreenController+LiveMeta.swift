@@ -1,6 +1,6 @@
 #if DEBUG
-import Cocoa
-import LoomAppKit; import Colors; import TelegramTheme
+import Foundation
+import Colors; import TelegramTheme
 import LoomCore
 import LoomUI
 import TelegramContext

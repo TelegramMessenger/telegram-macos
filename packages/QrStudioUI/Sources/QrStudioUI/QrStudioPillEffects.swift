@@ -1,6 +1,6 @@
 import Cocoa
 import QuartzCore
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomUI
 import LoomCore
 
@@ -41,9 +41,9 @@ final class QrStudioPillEffects {
         self.coreLayers = (0 ..< Self.heatLevels * Self.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
         self.burn.masksToBounds = true
         self.burn.isHidden = true
-        self.cutMask.fillColor = NSColor.black.cgColor
+        self.cutMask.fillColor = PlatformColor.black.cgColor
         self.burn.mask = self.cutMask
-        self.flashLayer.backgroundColor = NSColor.white.cgColor
+        self.flashLayer.backgroundColor = PlatformColor.white.cgColor
         self.flashLayer.opacity = 0.0
         for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] as [CALayer] { self.burn.addSublayer(sublayer) }
         self.layer.addSublayer(self.burn)
@@ -83,7 +83,7 @@ final class QrStudioPillEffects {
         self.isLight = isLight
         guard !self.isClosed else { return }
         self.isActive = true
-        let tint = (isLight ? ink.nsColor.withAlphaComponent(0.85) : NSColor.white.withAlphaComponent(0.82)).cgColor
+        let tint = (isLight ? ink.platformColor.withAlphaComponent(0.85) : PlatformColor.white.withAlphaComponent(0.82)).cgColor
         qrStudioNoActions { self.tintLayer.backgroundColor = tint }
         if kindChanged { qrStudioFade(self.inkLayer, key: "text", label: true) }
         let time = QrStudioClock.now
@@ -157,9 +157,7 @@ final class QrStudioPillEffects {
                 self.lastShapeTick = shapeTick
                 let front = QrStudioBurn.front(self.state, width: size.width, at: shapeTick)
                 let outline = QrStudioBurn.cutOutline(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
-                let path = CGMutablePath()
-                path.addLines(between: outline)
-                path.closeSubpath()
+                let path = qrStudioClosedPath(outline)
                 self.cutMask.path = path
                 self.burn.isHidden = outline.isEmpty
             }

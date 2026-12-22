@@ -1,7 +1,6 @@
 import Foundation
-import CoreGraphics
 
-public enum PlatformWindowEvent: CaseIterable { case focus, occlusion, minimization, close }
+public enum PlatformWindowEvent: CaseIterable { case focus, occlusion, minimization, scale, close }
 
 public struct PlatformWindowHit {
     public let window: AnyObject
@@ -51,6 +50,12 @@ public final class PlatformWindowWatch {
         guard let window else { return }
         observation = Platform.current.application.observeWindow(window, events) { [weak self] event in self?.changed(event) }
     }
+}
+
+public protocol PlatformAppearanceWindow: AnyObject {
+    func prepareAppearanceChange(animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)?
+    func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor)
+    func layoutAfterAppearanceChange()
 }
 
 public protocol PlatformNamedWindow: AnyObject {

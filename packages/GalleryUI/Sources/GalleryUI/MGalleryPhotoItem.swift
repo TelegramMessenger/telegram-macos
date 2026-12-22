@@ -1,8 +1,8 @@
-import TelegramCore
+import AppKit; import TelegramCore
 
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -11,7 +11,6 @@ import TelegramMedia
 
 import MediaPlayerCore
 import FoundationUtils
-import ObjcUtils
 
 struct GalleryPhotoPreviewSize {
     let base: NSSize
@@ -117,7 +116,7 @@ class MGalleryPhotoItem: MGalleryItem {
 
     private static func makeLivePhotoPlayerView(frame: NSRect) -> MediaPlayerView {
         let playerView = MediaPlayerView(backgroundThread: true)
-        playerView.setVideoLayerGravity(.resizeAspectFill)
+        playerView.setVideoGravity(.resizeAspectFill)
         playerView.autoresizingMask = [.width, .height]
         playerView.frame = frame
         playerView.layer?.opacity = 0
@@ -150,7 +149,7 @@ class MGalleryPhotoItem: MGalleryItem {
     var isLivePlaying: Bool { isLivePlaybackActive || isLiveAutoplaying }
     var livePlayingValue: Signal<Bool, NoError> { livePlaying.get() }
     override var status: Signal<MediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
-    override var backgroundColor: NSColor { entry.isProtected ? .clear : theme.colors.transparentBackground }
+    override var backgroundColor: CGColor { entry.isProtected ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
 
     func toggleLivePlayback() {
         if isLivePlaying { stopLivePhoto(animated: true) } else { setLivePlayback(true) }
@@ -196,7 +195,7 @@ class MGalleryPhotoItem: MGalleryItem {
         return view
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         livePhotoRetention.appeared()
         if let player = livePhotoPlayer, !didAutoplayLivePhoto, !isRotated {
@@ -215,7 +214,7 @@ class MGalleryPhotoItem: MGalleryItem {
         }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         stopLivePhoto(animated: false)
         if livePhotoRetention.disappeared() { releaseLivePhotoPlayerIfDistant() }

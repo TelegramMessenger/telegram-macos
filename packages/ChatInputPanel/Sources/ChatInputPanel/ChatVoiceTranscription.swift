@@ -231,13 +231,7 @@ public final class ChatVoiceTranscription {
         let window = self.window
         let analyticsContext = self.analyticsContext ?? Analytics.shared.unresolvedContext()
         dismiss(animated: true, keepsRecording: true)
-        switch error {
-        case let .native(error): showError(error, analyticsContext: analyticsContext)
-        case let .server(error):
-            if let window, let text = chatInteraction?.audioFileTranscriptionErrorDescription(error) {
-                LoomAppUI.info(text, for: window)
-            }
-        }
+        if let window { ChatTranscriptionNotice(error).show(for: window, analyticsContext: analyticsContext) }
     }
 
     @available(macOS 10.15, *)
@@ -257,7 +251,7 @@ public final class ChatVoiceTranscription {
         })
     }
 
-    private func begin(with engine: ChatDictationEngine, token: Int) {
+    func begin(with engine: ChatDictationEngine, token: Int) {
         engine.onTranscript = { [weak self] text in
             guard let self, self.token == token else { return }
             self.text = text
@@ -411,7 +405,7 @@ public final class ChatVoiceTranscription {
         }
         restoreComposer()
         dismiss(animated: true, keepsRecording: true)
-        showError(error, analyticsContext: analyticsContext)
+        if let window { ChatTranscriptionNotice(.native(error)).show(for: window, analyticsContext: analyticsContext) }
         presentation.end()
     }
 
@@ -456,7 +450,7 @@ public final class ChatVoiceTranscription {
         enhancer?.cancel()
     }
 
-    private func prepareComposer() {
+    func prepareComposer() {
         composerBase = chatInteraction?.presentation.effectiveInput
         insertion = composerBase.map { makeInsertion($0) }
         sessionStart = insertion?.start
@@ -493,22 +487,6 @@ public final class ChatVoiceTranscription {
     private func refresh() {
         updateComposer()
         aura?.setListening(phase == .listening || phase == .preparing, animated: true)
-    }
-
-    private func showError(_ error: ChatDictationError, analyticsContext: AnalyticsContext) {
-        guard let window = self.window else { return }
-        let presentation = analyticsContext.beginPresentation()
-        switch error {
-        case .microphoneDenied, .speechDenied:
-            let information = error == .microphoneDenied ? L.chat.inputDictationErrorMicrophone : L.chat.inputDictationErrorSpeech
-            LoomAppUI.ask(information, ok: L.modal.ok, third: L.requestAcces.errorConirmSettings, for: window) { answer in
-                defer { presentation.end() }
-                if answer.third { openSystemSettings(error == .microphoneDenied ? .microphone : .speechRecognition) }
-            }
-        case .unsupportedLanguage: LoomAppUI.info(L.chat.inputDictationErrorLanguage, for: window) { _ in presentation.end() }
-        case .unavailable, .failed: LoomAppUI.info(L.chat.inputDictationErrorUnavailable, for: window) { _ in presentation.end() }
-
-        }
     }
 
     func languageMenuData(recordedAudio: Bool) -> [String: Value] {

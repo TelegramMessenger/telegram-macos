@@ -13,9 +13,9 @@ test "raw catalog derives selection, media, tabs and lock state" {
         "ready": true,
         "premium": false,
         "selectedId": "42",
-        "recentTab": true,
-        "focusFilter": false,
-        "recent": [["id": "recent:0:42", "fileId": "42", "customText": "😀", "reactionCustom": false, "custom": true, "clear": false]],
+                "focusFilter": false,
+        "clear": ["id": "recent:0:0", "fileId": "0", "clear": true],
+        "statusDefaults": [["id": "recent:0:42", "fileId": "42", "customText": "😀", "reactionCustom": false, "custom": true, "clear": false]],
         "collectibles": [["id": "collectibles:0:42", "fileId": "42", "customText": "⭐", "reactionCustom": false, "custom": true, "clear": false]],
         "packs": [["id": "pack.5", "title": "Paid Pack", "installed": true, "hasPremium": true, "items": [
             ["id": "pack.5:0:99", "fileId": "99", "customText": "🔥", "reactionCustom": false, "custom": true, "clear": false]
@@ -213,16 +213,11 @@ test "premiumStatus fixtures 4" {
 test "raw reaction kinds drive the recent heading and custom lock badge" {
     expect(pickerSections([["id": "recent", "items": []], ["id": "recentlyUsed", "items": []]]) == [["id": "recent", "items": []]])
     expect(count(pickerSections([["id": "recentlyUsed", "items": [["id": "1"]]]])) == 1)
-    expect(sectionTitleKey(["id": "recentlyUsed"], ["recentlyUsed": [["custom": false]]]) == "Reactions.Popular")
-    expect(!canClearRecent(["id": "recentlyUsed"], ["recentlyUsed": [["custom": false]]]))
-    expect(sectionTitleKey(["id": "recentlyUsed"], ["recentlyUsed": [["custom": false], ["custom": true]]]) == "Reactions.RecentlyUsed")
-    expect(canClearRecent(["id": "recentlyUsed"], ["recentlyUsed": [["custom": false], ["custom": true]]]))
-    expect(sectionTitleKey(["id": "recentlyUsed"], ["recentlyUsed": []]) == "Reactions.Popular")
-    expect(!canClearRecent(["id": "recentlyUsed"], ["recentlyUsed": []]))
-    expect(sectionTitleKey(["id": "recentlyUsed", "titleKey": "Custom.Key", "clearRecent": true], [:]) == "Custom.Key")
-    expect(canClearRecent(["id": "recentlyUsed", "clearRecent": true], [:]))
-    expect(recentReactionsCustom([:]) == nil)
-    expect(recentReactionsCustom(["recentlyUsed": [["custom": true], ["custom": false]]]) == [true, false])
+    expect(sectionTitleKey(["id": "recentlyUsed", "items": [["custom": false]]]) == "Reactions.Popular" && !canClearRecent(["id": "recentlyUsed", "items": [["custom": false]]]))
+    expect(sectionTitleKey(["id": "recentlyUsed", "items": [["custom": false], ["custom": true]]]) == "Reactions.RecentlyUsed")
+    expect(canClearRecent(["id": "recentlyUsed", "items": [["custom": false], ["custom": true]]]) && !canClearRecent(["id": "recentlyUsed", "items": []]))
+    expect(sectionTitleKey(["id": "collectibles", "titleKey": "Custom.Key", "items": [["custom": true]]]) == "Custom.Key")
+    expect(!canClearRecent(["id": "collectibles", "items": [["custom": true]]]))
     expect(categoryEmoji(["identifiers": ["❤️", "😍"]]) == "❤️")
     expect(categoryEmoji(["identifiers": []]) == "")
     expect(categoryEmoji([:]) == "")
@@ -233,13 +228,14 @@ test "raw reaction kinds drive the recent heading and custom lock badge" {
 
 test "raw groups become ordered sections with gaps, titles and expiry" {
     set(mode: "status")
-    set(catalog: ["now": 1000, "expirationDate": 4600, "recent": [["id": "recent:0:1", "fileId": "1"], ["id": "recent:0:1", "fileId": "1"]],
+    set(catalog: ["now": 1000, "expirationDate": 4600, "clear": ["id": "recent:0:0", "fileId": "0"],
+        "recentStatus": [["fromDefaultPack": false, "item": ["id": "recent:0:1", "fileId": "1"]]], "featuredStatus": [["id": "recent:0:1", "fileId": "1"]],
         "collectibles": [["id": "collectibles:0:2", "fileId": "2"]],
         "packs": [["id": "pack.1", "title": "One", "installed": true, "hasPremium": false, "items": [["id": "pack.1:0:3", "fileId": "3"]]],
                   ["id": "pack.2", "title": "Two", "installed": false, "hasPremium": true, "items": []]]])
     handle("change", args: ["catalog"])
     expect(count(sections) == 4 && sections[0].id == "recent" && sections[1].id == "collectibles" && sections[2].id == "pack.1" && sections[3].id == "pack.2")
-    expect(count(sections[0].items) == 1)
+    expect(sections[0].items == [["id": "recent:0:0", "fileId": "0"], ["id": "recent:0:1", "fileId": "1"]] && hasRecentTab(catalog))
     expect(sections[0].expiry == 3600)
     expect(sections[1].titleKey == "Emoji.Collectibles" && sections[1].gap)
     expect(!sections[2].gap && sections[2].pack && sections[2].title == "One")
@@ -280,17 +276,50 @@ test "reaction copy sends the sticker text plainly and a custom emoji with its a
     set(mode: "reaction")
     handle("showMenu", args: [["id": "a", "stickerText": "👍", "customText": nil, "custom": false, "clear": false], "emoji.recent.a"])
     handle("reactionMenu", args: ["copy"])
-    expectCall("app.copyEmoji", args: ["a", "👍", false])
+    expectCall("emojiStatus.copyEmoji", args: ["a", "👍", false])
     handle("showMenu", args: [["id": "b", "stickerText": nil, "customText": "🔥", "custom": true, "clear": false], "emoji.recent.b"])
     handle("reactionMenu", args: ["copy"])
-    expectCall("app.copyEmoji", args: ["b", "🔥", true])
+    expectCall("emojiStatus.copyEmoji", args: ["b", "🔥", true])
 }
 
 test "only the listed status durations choose an item" {
     handle("showMenu", args: [["id": "a", "customText": "🔥", "custom": true, "clear": false], "emoji.recent.a"])
     handle("statusMenu", args: [7200])
-    expectCall("app.chooseMedia", count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 1)
     handle("showMenu", args: [["id": "a", "customText": "🔥", "custom": true, "clear": false], "emoji.recent.a"])
     handle("statusMenu", args: [60])
-    expectCall("app.chooseMedia", count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 1)
+}
+
+test "an entitlement change moves custom reactions into the first section and unlocks them" {
+    set(mode: "reaction", catalog: ["premium": false, "packs": [], "collectibles": [],
+        "topReactions": [["kind": "custom", "id": "42", "item": ["id": "recent:0:42", "fileId": "42", "custom": true, "reactionCustom": true]], ["kind": "builtin", "id": "👍"]],
+        "recentReactions": [], "reactions": [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "recent:0:3", "fileId": "3", "stickerText": "👍"]]]])
+    handle("change", args: ["catalog"])
+    expect(count(sections[0].items) == 1 && sections[0].items[0].fileId == "3" && hasRecentTab(catalog))
+    set(catalog: ["premium": true, "packs": [], "collectibles": [],
+        "topReactions": [["kind": "custom", "id": "42", "item": ["id": "recent:0:42", "fileId": "42", "custom": true, "reactionCustom": true]], ["kind": "builtin", "id": "👍"]],
+        "recentReactions": [], "reactions": [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "recent:0:3", "fileId": "3", "stickerText": "👍"]]]])
+    handle("change", args: ["catalog"])
+    expect(count(sections[0].items) == 2 && sections[0].items[0].fileId == "42")
+    expect(!isItemLocked("recent", sections[0].items[0], catalog.premium))
+}
+
+test "a stale search answer keeps loading and a fresh one shows each file once" {
+    set(query: "fire", keywords: ["query": "fir", "values": ["🚒"]], found: nil)
+    expect(searchLoading() && foundRequest() == "" && searchItems() == [])
+    set(keywords: ["query": "fire", "values": ["🔥"]], found: ["query": "fir", "values": ["🚒"], "local": [["id": "pack.1:0:9", "fileId": "9"]]])
+    expect(searchLoading() && foundRequest() == "fire" && searchItems() == [])
+    set(catalog: ["statusSearch": [["id": "statusSearch:0:7", "fileId": "7", "customText": "🔥"], ["id": "statusSearch:0:8", "fileId": "8", "customText": "😀"]]],
+        found: ["query": "fire", "values": ["🔥"], "loading": false, "local": [["id": "pack.1:0:7", "fileId": "7"], ["id": "pack.2:0:7", "fileId": "7"]]])
+    expect(!searchLoading() && searchItems() == [["id": "pack.1:0:7", "fileId": "7"]])
+}
+
+test "a chosen emoji is sent once" {
+    handle("choose", args: [["id": "a"], "emoji.recent.a", nil])
+    handle("choose", args: [["id": "a"], "emoji.recent.a", nil])
+    expectCall("emojiStatus.chooseMedia", count: 1)
+    handle("chosen", args: ["token"])
+    handle("choose", args: [["id": "b"], "emoji.recent.b", nil])
+    expectCall("emojiStatus.chooseMedia", count: 1)
 }

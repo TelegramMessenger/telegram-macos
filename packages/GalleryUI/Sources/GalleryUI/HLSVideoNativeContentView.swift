@@ -1,12 +1,11 @@
 import MediaPlayerCore
 import TelegramMedia
 import AppKit
-import AVFoundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaPlayer
 import RangeSet
-import LoomAppKit
+import LoomUI
 import HLSPlayback
 
 final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
@@ -83,7 +82,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
     private var networkTypeDisposable: Disposable?
 
     private let startInitTime = CFAbsoluteTimeGetCurrent()
-    private let controllerInitTime = CACurrentMediaTime()
+    private let controllerInitTime = ProcessInfo.processInfo.systemUptime
     private var startPlayTime: Double?
     private var didNoteFirstFrame = false
     private let stats = HLSPlaybackStats()
@@ -187,7 +186,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
             }
             self.lastPosition = position
             self.controller.updatePlayback(position: position, isPlaying: isPlaying, rate: self.requestedBaseRate)
-            self.stats.notePlayhead(level: self.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: CACurrentMediaTime())
+            self.stats.notePlayhead(level: self.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: ProcessInfo.processInfo.systemUptime)
             self.updateDownloadPriority()
         }
         self.environment.onDiskStateKnown = { [weak self] in
@@ -282,7 +281,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
     }
 
     private func noteStatus(_ status: MediaPlayerPlaybackStatus) {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         switch status {
         case let .buffering(_, whilePlaying):
             self.isEffectivelyPlaying = false
@@ -335,7 +334,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
             return
         }
         self.didNoteFirstFrame = true
-        self.stats.noteFirstFrame(now: CACurrentMediaTime())
+        self.stats.noteFirstFrame(now: ProcessInfo.processInfo.systemUptime)
 
         let firstFrameTime = CFAbsoluteTimeGetCurrent()
         let initToPlayMs = self.startPlayTime.map { Int(($0 - self.startInitTime) * 1000.0) } ?? -1
@@ -394,7 +393,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
     }
 
     func seek(_ timestamp: Double) {
-        self.stats.noteSeek(now: CACurrentMediaTime())
+        self.stats.noteSeek(now: ProcessInfo.processInfo.systemUptime)
         self.seekId += 1
         self.player.seek(timestamp: timestamp, play: nil)
     }
@@ -403,7 +402,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
         if play {
             self.notePlayRequested()
         }
-        self.stats.noteSeek(now: CACurrentMediaTime())
+        self.stats.noteSeek(now: ProcessInfo.processInfo.systemUptime)
         self.seekId += 1
         self.player.seek(timestamp: timestamp, play: play)
     }
@@ -443,7 +442,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
         return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
     }
 
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
-        self.playerView.setVideoLayerGravity(gravity)
+    func setVideoLayerGravity(_ gravity: VideoGravity) {
+        self.playerView.setVideoGravity(gravity)
     }
 }

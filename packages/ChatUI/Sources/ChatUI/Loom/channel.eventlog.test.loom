@@ -1,0 +1,187 @@
+test "the first page loads behind a spinner" {
+    handle("appear")
+    expect(element("loading").exists)
+    expect(!element("empty").exists)
+}
+
+test "an empty group log explains the group empty state" {
+    scenario("empty-group")
+    expect(!element("loading").exists)
+    expect(element("empty").exists)
+}
+
+test "an empty channel log explains the channel empty state" {
+    scenario("empty-channel")
+    expect(element("empty").exists)
+    expect(state("chat").group == false)
+}
+
+test "history hides the spinner and the empty state" {
+    scenario("history")
+    expect(!element("loading").exists)
+    expect(!element("empty").exists)
+    expect(element("filters").exists)
+    expect(element("info").exists)
+}
+
+test "filters and info open from the floating buttons" {
+    scenario("history")
+    tap("filters")
+    tap("filters")
+    expectCall("recentActions.openFilters", args: [nil], count: 2)
+    expect(state("loadingFilters") == false)
+    tap("info")
+    expectCall("ui.ask", count: 1)
+}
+
+test "row callbacks reach the library" {
+    scenario("history")
+    handle("openPeer", args: ["42"])
+    handle("focusMessage", args: [7])
+    handle("playAudio")
+    expectCall("recentActions.openPeer", args: ["42"])
+    expectCall("recentActions.focusMessage", args: [7])
+    expectCall("recentActions.playAudio", count: 1)
+}
+
+test "searchButtonSpec fixtures 1" {
+    expect(searchButtonSpec(false) == ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search"])
+    expect(searchButtonSpec(true) == ["image": "theme:Icon_Pip_Close:text", "label": "VoiceOver.Common.Cancel"])
+}
+
+test "adjacent deletions form a single keyed summary" {
+    scenario("history")
+    expect(count(state("groups")) == 4)
+    expect(state("messages") == ["43"])
+    expect(element("summary-45").exists)
+    expect(element("more-45").exists)
+    tap("more-45")
+    expect(state("messages") == ["43", "44", "45"])
+}
+
+test "keyboard traversal uses the same actor, author and toggle URLs" {
+    scenario("history")
+    key("up")
+    expect(state("focusedLink") == "peer:10")
+    key("right")
+    expect(state("focusedLink") == "peer:22")
+    key("return")
+    expectCall("recentActions.openPeer", args: ["22"], count: 1)
+    key("right")
+    expect(state("focusedLink") == "peer:33")
+    key("right")
+    expect(state("focusedLink") == "toggle:45")
+    key("space")
+    expect(state("expanded") == ["45"])
+    key("end")
+    expectCall("scroll.to", args: ["history", "bottom", false], count: 2)
+}
+
+test "older page merges with an open group and live events retain the original identifiers" {
+    scenario("expanded")
+    handle("earlier")
+    handle("earlier")
+    expectCall("recentActions.loadMore", count: 1)
+    set(data: ["complete": true, "more": true, "events": [[...first(state("data").events), "id": "42"]] + state("data").events])
+    handle("change", args: ["data"])
+    expect([state("plan")[0].id, state("plan")[1].id, state("plan")[2].id, state("plan")[3].id, state("plan")[4].id] == ["service-45", "message-42", "message-43", "message-44", "message-45"])
+    handle("earlier")
+    expectCall("recentActions.loadMore", count: 2)
+    set(data: ["complete": true, "more": false, "events": state("data").events + [[...last(state("data").events), "id": "46", "actorId": "33", "actor": state("data").events[2].author]]])
+    handle("change", args: ["data"])
+    expect([state("plan")[0].id, state("plan")[1].id, state("plan")[2].id, state("plan")[3].id, state("plan")[4].id, state("plan")[5].id, state("plan")[6].id] == ["service-45", "message-42", "message-43", "message-44", "message-45", "service-46", "message-46"])
+    handle("earlier")
+    expectCall("recentActions.loadMore", count: 2)
+    handle("link", args: ["toggle:45"])
+    expect(state("messages") == ["42", "46"])
+}
+
+test "the moderation effect is emitted once with one entry per distinct author" {
+    scenario("history")
+    expect(count(moderationRows(last(state("groups")))) == 2)
+    expect(moderationRows(last(state("groups")))[0].items == [["custom": "actions", "event": "45", "peer": "22"]])
+    expect(moderationRows(last(state("groups")))[1].items == [["custom": "actions", "event": "44", "peer": "33"]])
+    menu("summary-45")
+    expectCall("recentActions.menu", count: 1)
+    set(canBan: false)
+    expect(moderationRows(last(state("groups"))) == [])
+}
+
+test "search and filters resume the expanded log without transferring reveals to other events" {
+    scenario("history")
+    tap("more-45")
+    handle("requestMedia", args: ["44", false, false])
+    expect(state("unhidden") == ["44"])
+    handle("requestMedia", args: ["45", true, true])
+    expectCall("ui.open", args: ["account.verifyage", ["country": ""], "modal"])
+    handle("requestMedia", args: ["45", true, false])
+    handle("rightButton")
+    handle("search", args: ["weekend"])
+    handle("search", args: ["weekend"])
+    handle("confirmMedia")
+    expect(state("unhidden") == ["44"])
+    expect(state("query") == "weekend")
+    set(data: ["complete": true, "events": [[...last(state("data").events), "id": "47"]]])
+    handle("change", args: ["data"])
+    expect(state("messages") == ["47"])
+    expectCall("recentActions.messages", args: [["47"], [], "weekend", "Original message"])
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers", "restrictions", "deletedMessages"], "selectedAdmins": ["10"], "full": false]])
+    expect(state("flags") == 8217)
+    key("escape")
+    expect(state("query") == "")
+    set(data: ["complete": true, "events": [["id": "43", "actorId": "10", "kind": "deleted", "hasMessage": true], ["id": "44", "actorId": "10", "kind": "deleted", "hasMessage": true], ["id": "45", "actorId": "10", "kind": "deleted", "hasMessage": true]]])
+    handle("change", args: ["data"])
+    expect(state("messages") == ["43", "44", "45"])
+    expect(state("admins") == ["10"])
+    expect(state("flags") == 8217)
+    expect(state("barStatus") == "Channel.EventLogs.TitleSelected")
+    expect(state("unhidden") == ["44"])
+}
+
+test "media confirmations expire when their row leaves the list" {
+    scenario("expanded")
+    handle("requestMedia", args: ["45", true, false])
+    expect(state("pendingMedia") == "45")
+    handle("link", args: ["toggle:45"])
+    expect(state("pendingMedia") == "")
+    tap("more-45")
+    handle("confirmMedia")
+    expect(state("unhidden") == [])
+    handle("requestMedia", args: ["44", true, false])
+    handle("confirmMedia")
+    handle("confirmMedia")
+    expect(state("unhidden") == ["44"])
+    expectCall("recentActions.messages", args: [["43", "44", "45"], ["44"], "", "Original message"], count: 1)
+}
+
+test "click, menu and keyboard share the rendered event" {
+    scenario("history")
+    tap("actor-41")
+    expectCall("recentActions.openPeer", args: ["10"], count: 1)
+    menu("body-41")
+    expectCall("recentActions.menu", count: 1)
+    handle("menuPicked", args: ["copy"])
+    handle("menuPicked", args: ["copy"])
+    expectCall("ui.copy", args: ["Contact @noah or browse #design"], count: 1)
+    key("cmd+down")
+    expectCall("scroll.to", args: ["history", "bottom", false], count: 2)
+}
+
+test "the default and explicit event filters keep overlapping permission bits" {
+    expect(filterBits(keys(eventBits())) == state("flags"))
+    expect(filterBits(nil) == 786431)
+    expect(filterBits(["restrictions", "newMembers"]) == 25)
+    expect(filterBits(["deletedMessages"]) == 8192)
+}
+
+test "a live deletion by the same moderator grows the existing row in place" {
+    scenario("expanded")
+    set(data: ["complete": true, "events": state("data").events + [[...last(state("data").events), "id": "46"]]])
+    handle("change", args: ["data"])
+    expect(first(state("plan")).id == "service-45")
+    expect(state("messages") == ["43", "44", "45", "46"])
+    expect(element("summary-45").exists)
+    handle("link", args: ["toggle:45"])
+    expect(state("messages") == ["43"])
+    expect(element("more-45").exists)
+}

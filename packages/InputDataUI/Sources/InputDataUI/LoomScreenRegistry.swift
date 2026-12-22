@@ -1,28 +1,37 @@
+import AppAnalytics
 import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
 import LoomCore
 import LoomUI
+import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 
-public struct LoomScreenArguments {
-    public let account: AnyObject?
-    public let state: [String: Value], native: [String: Any]
+public extension Value {
+    var fileURL: URL? {
+        guard let value = asString, let url = URL(string: value), url.isFileURL else { return nil }
+        return url
+    }
+}
 
-    public init(account: AnyObject? = nil, state: [String: Value] = [:], native: [String: Any] = [:]) {
-        self.account = account
-        self.state = state
-        self.native = native
+public struct LoomScreenArguments {
+    public let environment: LoomUIEnvironment?, account: AnyObject?
+    public let state: [String: Value], native: [String: Any]
+    public internal(set) var id = ""
+
+    public init(environment: LoomUIEnvironment? = nil, account: AnyObject? = nil, state: [String: Value] = [:], native: [String: Any] = [:]) {
+        (self.environment, self.account, self.state, self.native) = (environment, account, state, native)
     }
 
     public var context: (any AccountContextProtocol)? { account as? any AccountContextProtocol }
     public func native<T>(_ key: String, as _: T.Type = T.self) -> T? { native[key] as? T }
+    public func peer(_ slot: String = "peerId") -> PeerId? { native(slot) ?? state[slot].flatMap(PeerId.init(loomArgument:)) }
 }
 
 public struct LoomScreenConfiguration {
-    public var environment: LoomUIEnvironment?
-    public var account: AnyObject?
+    public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
     public var buttonTheme: (() -> ModalTheme)?
     public var state: [String: Value]
@@ -33,85 +42,47 @@ public struct LoomScreenConfiguration {
     public var layers: LoomHostedLayerFactory?
     public var images: LoomImageSource?
     public var hostTextRegistry: LoomHostText?
-    public var modal: ((LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal)?
     public var presentation: TelegramPresentationTheme?
     public var meta: [String: Value]
     public var onResult: ((Value) -> Void)?
     public var onClose: (() -> Void)?
     public var configure: ((LoomPresentable) -> Void)?
     public var configureView: ((LoomView) -> Void)?
+    public internal(set) var hosts: [LoomScreenLibrary] = []
 
-    public init(environment: LoomUIEnvironment? = nil, account: AnyObject? = nil, title: String? = nil, buttonTitle: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, hostTextRegistry: LoomHostText? = nil, modal: ((LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal)? = nil, presentation: TelegramPresentationTheme? = nil, meta: [String: Value] = [:], onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil, configure: ((LoomPresentable) -> Void)? = nil, configureView: ((LoomView) -> Void)? = nil) {
-        self.environment = environment
-        self.account = account
-        self.title = title
-        self.buttonTitle = buttonTitle
-        self.state = state
-        self.stickers = stickers
-        self.libraries = libraries
-        self.media = media
-        self.mediaMeasure = mediaMeasure
-        self.layers = layers
-        self.images = images
-        self.hostTextRegistry = hostTextRegistry
-        self.modal = modal
-        self.presentation = presentation
-        self.meta = meta
-        self.onResult = onResult
-        self.onClose = onClose
-        self.configure = configure
-        self.configureView = configureView
+    public init(environment: LoomUIEnvironment? = nil, title: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, hostTextRegistry: LoomHostText? = nil, meta: [String: Value] = [:], onClose: (() -> Void)? = nil, configure: ((LoomPresentable) -> Void)? = nil) {
+        (self.environment, self.title) = (environment, title)
+        (self.state, self.stickers, self.libraries) = (state, stickers, libraries)
+        (self.media, self.mediaMeasure) = (media, mediaMeasure)
+        (self.layers, self.images, self.hostTextRegistry) = (layers, images, hostTextRegistry)
+        (self.meta, self.onClose, self.configure) = (meta, onClose, configure)
     }
 }
 
 public enum LoomScreenPresentation: String {
-    case automatic
-    case push
-    case modal
+    case automatic, push, modal
 }
 
 public struct LoomScreenEntry {
-    public let id: String
     public let source: LoomScreenSource
-    public let access: LoomAccess
-    public let requiresAccount: Bool
-    public let makeLibraries: ((any AccountContextProtocol, LoomScreenArguments) -> LoomLibraries?)?
-    public let makeConfiguration: ((LoomUIEnvironment, AnyObject?, LoomScreenArguments) -> LoomScreenConfiguration?)?
+    public let header: LoomScreenHeader
+    public var access = LoomAccess.app
     public var isDownloaded = false
+
+    func configuration(_ arguments: LoomScreenArguments) -> LoomScreenConfiguration? {
+        (try? source.bundledDocument()).flatMap { LoomScreenConfiguration(header, $0, arguments) }
+    }
 }
 
 public enum LoomScreenRegistry {
-    private static var entries: [String: LoomScreenEntry] = [:]
-
-    public static func register(_ id: String, bundle: Bundle, access: LoomAccess = .app, makeLibraries: ((any AccountContextProtocol, LoomScreenArguments) -> LoomLibraries?)? = nil) {
-        register(id, source: .bundled(id: id, bundle: bundle), access: access, makeLibraries: makeLibraries)
-    }
-
-    public static func register(_ id: String, source: LoomScreenSource, access: LoomAccess = .app, makeLibraries: ((any AccountContextProtocol, LoomScreenArguments) -> LoomLibraries?)? = nil) {
-        assert(Thread.isMainThread)
-        entries[id] = LoomScreenEntry(id: id, source: source, access: access, requiresAccount: makeLibraries != nil, makeLibraries: makeLibraries, makeConfiguration: nil)
-    }
-
-    public static func registerScreen(_ id: String, bundle: Bundle, access: LoomAccess = .app, requiresAccount: Bool = false, make: @escaping (LoomUIEnvironment, LoomScreenArguments) -> LoomScreenConfiguration?) {
-        registerScreen(id, source: .bundled(id: id, bundle: bundle), access: access, requiresAccount: requiresAccount, make: make)
-    }
-
-    public static func registerScreen(_ id: String, source: LoomScreenSource, access: LoomAccess = .app, requiresAccount: Bool = false, make: @escaping (LoomUIEnvironment, LoomScreenArguments) -> LoomScreenConfiguration?) {
-        assert(Thread.isMainThread)
-        entries[id] = LoomScreenEntry(id: id, source: source, access: access, requiresAccount: requiresAccount, makeLibraries: nil, makeConfiguration: { environment, _, arguments in make(environment, arguments) })
-    }
-
-    public static func unregister(_ id: String) { entries[id] = nil }
-    public static func entry(_ id: String) -> LoomScreenEntry? { entries[id] ?? LoomDownloadedScreens.addedEntry(id) }
+    public static func entry(_ id: String) -> LoomScreenEntry? { LoomScreenIndex.entry(id) ?? LoomDownloadedScreens.addedEntry(id) }
     public static func entry(_ id: String, trust: LoomTrust) -> LoomScreenEntry? { entry(id).flatMap { trust.allows($0.access) ? $0 : nil } }
 }
 
 public extension LoomScreens {
     static func configuration(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app) -> LoomScreenConfiguration? {
-        guard let entry = LoomScreenRegistry.entry(id, trust: trust), let make = entry.makeConfiguration,
-              let base = (account as? LoomUIContextProviding)?.loomUI,
-              !entry.requiresAccount || account is any AccountContextProtocol else { return nil }
-        return make(base, account, LoomScreenArguments(account: account, state: state, native: native))
+        guard let entry = LoomScreenRegistry.entry(id, trust: trust), let base = (account as? LoomUIContextProviding)?.loomUI else { return nil }
+        return entry.configuration(LoomScreenArguments(environment: base, account: account, state: state, native: native))
     }
 
     static func childDocument(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app) -> LoomChildDocument? {
@@ -120,7 +91,7 @@ public extension LoomScreens {
               let config = configuration(id, account: account, state: state, native: native, trust: trust) else { return nil }
         var context = (config.environment ?? provider.loomUI).context
         if let libraries = config.libraries { context.libraries = context.libraries.merged(with: libraries) }
-        return LoomChildDocument(document: document, trust: trust, context: context, images: config.images ?? provider.loomImages, media: Self.media(config.media, fallback: provider.loomMedia), layers: config.layers, initialState: config.state.merging(state) { _, caller in caller }, configure: config.configureView)
+        return LoomChildDocument(document: document, trust: trust, context: context, images: config.images ?? provider.loomImages, media: Self.media(config.media, fallback: provider.loomMedia), layers: config.layers, initialState: config.state, configure: config.configureView)
     }
 
     static func controller(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
@@ -142,19 +113,32 @@ public extension LoomScreens {
     private static func registeredController(_ id: String, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value], native: [String: Any], trust: LoomTrust, onResult: ((Value) -> Void)?, onClose: (() -> Void)?) -> LoomPresentable? {
         guard let entry = LoomScreenRegistry.entry(id, trust: trust) else { return nil }
         if entry.isDownloaded, LoomDownloadedScreens.refusal(id, source: entry.source, libraries: { environment.context.libraries }) != nil { return nil }
-        let arguments = LoomScreenArguments(account: account, state: state, native: native)
-        if let makeConfiguration = entry.makeConfiguration {
-            guard !entry.requiresAccount || account is any AccountContextProtocol,
-                  let config = makeConfiguration(environment, account, arguments) else { return nil }
-            let (resultHandler, closeHandler) = (config.onResult, config.onClose)
-            let result = make(entry.source, environment: config.environment ?? environment, account: account ?? config.account, title: config.title, buttonTitle: config.buttonTitle, state: config.state.merging(state) { _, caller in caller }, stickers: config.stickers, libraries: config.libraries, media: config.media, mediaMeasure: config.mediaMeasure, layers: config.layers, images: config.images, hostTextRegistry: config.hostTextRegistry, modal: config.modal, buttonTheme: config.buttonTheme, presentation: config.presentation ?? native["presentation"] as? TelegramPresentationTheme, meta: config.meta,
-                              onResult: onResult.map { caller in { resultHandler?($0); caller($0) } } ?? resultHandler,
-                              onClose: onClose.map { caller in { closeHandler?(); caller() } } ?? closeHandler)
-            if let result { config.configure?(result) }
-            return result
+        guard let config = entry.configuration(LoomScreenArguments(environment: environment, account: account, state: state, native: native)) else { return nil }
+        let hosts = config.hosts, resultHandlers = [config.onResult, onResult].compactMap { $0 }, closeHandlers = [config.onClose, onClose].compactMap { $0 }
+        let result = make(entry.source, environment: config.environment ?? environment, account: account ?? config.account, title: config.title, buttonTitle: config.buttonTitle, state: config.state, stickers: config.stickers, libraries: config.libraries, media: config.media, mediaMeasure: config.mediaMeasure, layers: config.layers, images: config.images, hostTextRegistry: config.hostTextRegistry, buttonTheme: config.buttonTheme, presentation: config.presentation ?? native["presentation"] as? TelegramPresentationTheme, meta: config.meta,
+                          onResult: hosts.isEmpty && resultHandlers.isEmpty ? nil : { value in hosts.forEach { $0.finish(value) }; resultHandlers.forEach { $0(value) } },
+                          onClose: hosts.isEmpty && closeHandlers.isEmpty ? nil : { hosts.forEach { $0.close() }; closeHandlers.forEach { $0() } })
+        guard let result else { return nil }
+        if let screen = (result as? LoomScreenModal)?.screen ?? result as? LoomScreenController {
+            screen.hosts = hosts
+            if let analytics = analyticsContext(for: screen, account: account, inherited: native["analyticsContext"] as? AnalyticsContext) {
+                screen.adoptAnalytics(analytics)
+            }
+            screen.sectionControllers = (screen.meta["sectionScreens"]?.asList ?? []).compactMap { section in
+                guard case let .record(fields) = section, let id = fields["screen"]?.asString else { return nil }
+                return controller(id, environment: environment, account: account, state: fields.reduce(into: [:]) { $0[$1.key] = $1.value }, native: ["analyticsContext": screen.analyticsContext as Any], trust: trust) as? LoomScreenHost
+            }
+            if let height = screen.meta["barHeight"]?.asDouble { screen.barHeight = CGFloat(height) }
+            if let check = native["check"] as? (String) -> Signal<Never, String> { screen.checkSecret(check) }
+            hosts.forEach { $0.attach(screen) }
         }
-        let libraries = (account as? any AccountContextProtocol).flatMap { entry.makeLibraries?($0, arguments) }
-        return make(entry.source, environment: environment, account: account, state: state, libraries: libraries, presentation: native["presentation"] as? TelegramPresentationTheme, onResult: onResult, onClose: onClose)
+        config.configure?(result)
+        return result
+    }
+
+    private static func analyticsContext(for screen: LoomScreenController, account: AnyObject?, inherited: AnalyticsContext?) -> AnalyticsContext? {
+        guard let slot = screen.meta["analyticsPeer"]?.asString, let context = account as? any AccountContextProtocol, let peerId = screen.slotValue(slot).flatMap(PeerId.init(loomArgument:)) else { return inherited }
+        return Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
     }
 
     static func modal(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomScreenModal? {
@@ -166,11 +150,16 @@ public extension LoomScreens {
     }
 
     @discardableResult
-    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
-        guard let controller = controller(id, context: context, state: state, native: native, trust: trust, onResult: onResult) else { return nil }
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: Window? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+        open(id, context: context, state: state, native: native, presentation: presentation, trust: trust, navigation: navigation, window: window, style: style, source: source, onClose: nil, onResult: onResult)
+    }
+
+    @discardableResult
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: Window? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onClose: (() -> Void)?, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+        guard let controller = controller(id, context: context, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose) else { return nil }
         if presentation == .automatic, navigation == nil || navigation?.chromePlacement != nil, !(controller is ModalPresentable), let host = controller as? LoomScreenHost,
            LoomSkinHost.present(id, controller: host, in: context.window) { return controller }
-        return present(controller, presentation: presentation, push: { open($0, in: navigation ?? context.bindings.rootNavigation()) }, show: { LoomScreens.present($0, for: context.window) })
+        return present(controller, presentation: presentation, push: { open($0, in: navigation ?? context.bindings.rootNavigation()) }, show: { LoomScreens.present($0, for: window ?? context.window, style: style, source: source) })
     }
 
     static func open(_ controller: LoomScreenHost, in navigation: LoomNavigationHost, animated: Bool = true, style: ViewControllerStyle? = nil) {

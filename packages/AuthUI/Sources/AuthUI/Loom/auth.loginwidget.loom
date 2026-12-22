@@ -1,6 +1,7 @@
 meta presentation = "modal"
 meta width = 340
 meta analytics = "auth.website_login"
+requires account
 
 import ui
 import app

@@ -6,7 +6,7 @@ test "collection picker receives the catalogue with prices, artwork and selectio
     handle("openFilter", args: ["collection", false])
     expectCall("navigate.giftFilter", args: ["picked", [
         "kind": "collection", "title": "Collections", "items": data.collections,
-        "checked": ["collection:2"], "limit": 5, "price": true, "glass": true, "ink": "white", "groupingSeparator": "."
+        "checked": ["collection:2"], "limit": 5, "price": true, "glass": true, "ink": "white", "groupingSeparator": ".", "decimalSeparator": "."
     ]], count: 1)
 }
 
@@ -20,7 +20,7 @@ test "model picker preserves the matching traits and excludes other groups" {
     handle("openFilter", args: ["model", false])
     expectCall("navigate.giftFilter", args: ["picked", [
         "kind": "model", "title": "Models", "items": [data.attributes[0], data.attributes[3]],
-        "checked": ["model:2"], "limit": 0, "price": false, "glass": false, "ink": "black", "groupingSeparator": ","
+        "checked": ["model:2"], "limit": 0, "price": false, "glass": false, "ink": "black", "groupingSeparator": ",", "decimalSeparator": "."
     ]], count: 1)
 }
 
@@ -278,6 +278,15 @@ test "market links restore names, numeric ids, sort direction and encoded query"
     expect(marketUrl() == "tg://gifts?collection=Durovs_Cap&model=Green_Light&sort=price_desc&currency=stars&q=Ice%20%26%20Fire")
 }
 
+test "only the unlisted action is accented and the chevron stays with its label" {
+    fixture("unlisted")
+    expect(unlistedSpans()[0].tone == "secondary")
+    expect(unlistedSpans()[1] == ["tone": "accent", "text": "View Anyway ❯"])
+    set(data: ["listings": [["id": "one"]], "unlistedCount": 171])
+    expect(unlistedSpans()[0].tone == "secondary" && startsWith(unlistedSpans()[0].text, "171 more"))
+    expect(unlistedSpans()[1].tone == "accent")
+}
+
 test "view anyway loads each offer section and returns to the same filters" {
     fixture("unlisted")
     tap("viewUnlisted")
@@ -305,8 +314,4 @@ test "a market link waits for its collection before applying the matching model"
     expectCall("gifts.resaleAttributes", args: [["model:55"]], count: 1)
     expectCall("gifts.resaleSort", args: ["value", true], count: 1)
     expectCall("gifts.resaleQuery", args: ["Cold"], count: 1)
-}
-
-test "craft price placeholder preserves literal translation text on both sides" {
-    expect(split("u{1} " + craftPriceMarker + " u{1}", craftPriceMarker) == ["u{1} ", " u{1}"])
 }

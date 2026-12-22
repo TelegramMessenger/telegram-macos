@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation; import LoomAppKit
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -189,12 +189,12 @@ final class ChatListFolderDropHighlight {
 
     var visibleFrame: NSRect {
         guard duration > 0 else { return endFrame }
-        let interpolation = decision("interpolate", record(startFrame), record(endFrame), .double(CACurrentMediaTime() - startTime), .double(duration))
+        let interpolation = decision("interpolate", record(startFrame), record(endFrame), .double(ProcessInfo.processInfo.systemUptime - startTime), .double(duration))
         return ChatListSlots(.record(interpolation)).rect("frame")
     }
 
     var remaining: TimeInterval {
-        return max(0, deadline - CACurrentMediaTime())
+        return max(0, deadline - ProcessInfo.processInfo.systemUptime)
     }
 
     func seed(_ frame: NSRect, filterId: Int32) {
@@ -209,7 +209,7 @@ final class ChatListFolderDropHighlight {
 
     func move(to frame: NSRect, filterId: Int32, neutral: Bool, settling: Bool = false) {
         guard let previousId = targetId, !frame.isEmpty else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let change = decision("retarget", .record([
             "filter": .int(Int(previousId)), "frame": record(endFrame),
             "deadline": .double(deadline), "neutral": .bool(neutralTarget),

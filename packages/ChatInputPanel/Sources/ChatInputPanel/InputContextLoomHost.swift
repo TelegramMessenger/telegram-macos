@@ -14,9 +14,9 @@ final class InputContextLoomHost {
     private let images: any LoomPeerAvatarSource
 
     init?(context: any AccountContextProtocol, chatInteraction: any InputContextInteraction, highlightOnly: Bool,
-          widgetHeights: InputContextLoomWidgetHeights, frame: NSRect, onSearchMessageSelected: @escaping (Message) -> Void) {
+          widgetHeights: InputContextLoomWidgetHeights, frame: NSRect) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights, onSearchMessageSelected: onSearchMessageSelected)
+        let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights)
         session.transfers = ChatInputUIHooks.bindAudio(context, { [weak session] in session?.inlineAudio($0)?.resource }, { [weak session] in session?.playAudio($0) })
         let images = LoomPeerAvatars.make(account: context.account)
         images.inlineEmoji = { [weak context, weak session] id, size, tint in

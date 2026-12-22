@@ -1,5 +1,5 @@
-import AppKit
-import LoomAppKit
+import Foundation
+import LoomUI; import PlatformServices
 
 public protocol ChatTextValue {
     var string: String { get }
@@ -14,7 +14,7 @@ public protocol ChatTextValue {
     func quoteRange(at index: Int) -> NSRange?
     func substitutionRange(at index: Int) -> NSRange?
     func copy(_ range: NSRange, trims: Bool, linkURL: (Any) -> String?) -> ChatTextCopy?
-    func color(at index: Int) -> NSColor?
+    func color(at index: Int) -> PlatformColor?
     var substitutions: [(range: NSRange, original: String)] { get }
 }
 
@@ -31,8 +31,8 @@ extension ChatTextValue {
 public struct ChatPlainTextValue: ChatTextValue {
     public let string: String
 
-    private let foreground: (Int) -> NSColor?
-    public init(_ string: String, foreground: @escaping (Int) -> NSColor? = { _ in nil }) {
+    private let foreground: (Int) -> PlatformColor?
+    public init(_ string: String, foreground: @escaping (Int) -> PlatformColor? = { _ in nil }) {
         self.string = string
         self.foreground = foreground
     }
@@ -42,7 +42,7 @@ public struct ChatPlainTextValue: ChatTextValue {
     public var dateRuns: [(range: NSRange, data: TextViewFormattedDateData)] { [] }
     public var markKeys: Set<String> { [] }
     public var spoken: String { SpokenText.spokenText(string, embedded: []) }
-    public func color(at index: Int) -> NSColor? { foreground(index) }
+    public func color(at index: Int) -> PlatformColor? { foreground(index) }
     public var substitutions: [(range: NSRange, original: String)] { [] }
     public func link(at index: Int) -> (value: Any, range: NSRange)? { nil }
     public func textUrl(at index: Int) -> String? { nil }

@@ -1,4 +1,5 @@
 import AppKit
+import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -6,23 +7,22 @@ import RichTextEditorCore
 import TelegramCore
 import XCTest
 @testable import ChatUI
-
 extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
     private func previewElement(_ source: String) throws -> Element {
         let doc = try LoomCompiler.compile("Media(\(String(reflecting: source))).id(\"preview\")")
         return try XCTUnwrap(LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300)).element(id: "preview"))
     }
-
     @available(macOS 12, *)
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {
         UITestBootstrap.install()
         let fixture = try sharedCardAccount()
         let context = LoomMediaTestContext(account: fixture.account, accountManager: fixture.accountManager)
-        let modal = try XCTUnwrap(RichTextAiComposeController(context: context, completion: { _ in }))
+        ChatLoomScreens.register()
+        let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor.ai_compose", context: context, native: ["draft": RichMessageDraft(context, nil)]))
         let media = try XCTUnwrap(modal.screen.media)
         let measure = try XCTUnwrap(modal.screen.mediaMeasure)
-        let draft: RichMessageDraft = try XCTUnwrap(modal.screen.hostObject("messages.composeRich"))
+        let draft: RichMessageDraft = try XCTUnwrap(modal.screen.host())
         _ = draft.page.swap((1, InstantPage(blocks: [.paragraph(.plain("This is a draft preview with enough words to wrap at a narrow width."))], media: [:], isComplete: true, rtl: false, url: "", views: nil)))
         let first = try previewElement("richTextCompose.preview:1")
         let control = try XCTUnwrap(media(first, { _ in }))

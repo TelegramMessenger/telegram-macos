@@ -2,10 +2,13 @@ import dates from "./calendar.month.loom"
 import ui
 import app
 
+requires account
+meta host = "FeatureScreensUI.CalendarClock"
+meta presentation = height == 300 ? "popover" : "modal"
 title ""
 meta analytics = "app.calendar"
 meta width = 300
-meta height = 300
+meta height = height
 meta header = false
 meta size = "fixed"
 

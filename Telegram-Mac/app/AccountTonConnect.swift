@@ -135,7 +135,7 @@ final class AccountTonConnect: Disposable {
             }
             self.requestId = active.id
             self.cancelled = false
-            guard let result = WalletTonConnectController(context: self.context, environment: makeAppWalletUIEnvironment(self.context), walletContext: walletContext, subject: subject, showConnectionSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, approve: { [weak self, weak walletContext] completion in
+            let approval = WalletApproval(context: self.context, environment: makeAppWalletUIEnvironment(self.context), wallet: walletContext, subject: subject, showSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, authorize: { [weak self, weak walletContext] completion in
                 guard let self, let walletContext, self.requestId == active.id else {
                     completion(.failure(.unavailable))
                     return
@@ -160,13 +160,13 @@ final class AccountTonConnect: Disposable {
                     return
                 }
                 self.controllerClosed(id: active.id, walletContext: walletContext)
-            }) else {
+            })
+            guard LoomScreens.open("wallet.tonconnect", context: self.context, native: ["session": approval], window: self.window) != nil else {
                 self.cancelled = true
                 self.controllerClosed(id: active.id, walletContext: walletContext)
                 return
             }
-            self.dismiss = result.1
-            LoomScreens.present(result.0, for: self.window)
+            self.dismiss = { [weak approval] in approval?.dismiss() }
         case .processing:
             break
         case let .completed(decision):

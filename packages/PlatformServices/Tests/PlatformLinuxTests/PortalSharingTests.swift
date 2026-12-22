@@ -1,5 +1,6 @@
 import Foundation
 import PlatformLinux
+import PlatformServices
 import XCTest
 
 final class PortalSharingTests: XCTestCase {
@@ -50,7 +51,7 @@ final class PortalSharingTests: XCTestCase {
         XCTAssertFalse(check("ftp://example.com/file"))
         XCTAssertFalse(check("javascript:alert(1)"))
         XCTAssertFalse(check("https://example.com/%00"))
-        XCTAssertFalse(check("mailto:"))
+        for link in ["mailto:", "mailto:?subject=Test", "tel:?context=Office"] { XCTAssertFalse(check(link), link) }
     }
 
     func testFileSanitizationRequiresCleanLocalAbsoluteFileURLs() {
@@ -166,6 +167,17 @@ final class PortalSharingTests: XCTestCase {
         sharing.cancelAll()
         XCTAssertEqual(results, [false, false])
         XCTAssertEqual(sharing.pendingRequestCount, 0)
+    }
+
+    func testReleasingProviderCompletesOutstandingPickerOnce() {
+        let transport = FakeTransport()
+        var sharing: PortalSharing? = PortalSharing(transport: transport)
+        var results: [Bool] = []
+        sharing?.showPicker(items: [.text("message")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { results.append($0) }
+        sharing = nil
+        XCTAssertEqual(results, [false])
+        transport.finish(0, shared: true)
+        XCTAssertEqual(results, [false])
     }
 
     func testNilCompletionDoesNotTrackPendingState() {

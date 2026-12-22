@@ -1,11 +1,10 @@
 import ImageDecodeXPC
-import Cocoa
+import CoreServices; import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import ObjcUtils
 import Postbox
-import LoomAppKit; import ColorEquality
-import Accelerate
+import LoomUI
 import RangeSet
 import ImageIO
 import FoundationUtils
@@ -84,20 +83,20 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
     }
 }
 
-public func putToTemp(image:NSImage, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String, NoError> {
+public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String, NoError> {
     return Signal { (subscriber) in
 
         
         if compress {
-            if let data = compressImageToJPEG(image.cgImage(forProposedRect: nil, context: nil, hints: nil)!, quality: compress ? 0.83 : 1.0) {
+            if let data = compressImageToJPEG(image, quality: compress ? 0.83 : 1.0) {
                 let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
                 try? data.write(to: URL(fileURLWithPath: path))
                 subscriber.putNext(path)
             }
         } else {
             
-            var utType = typeIdentifier.map { $0 as CFString } ?? image._cgImage?.utType ?? kUTTypeJPEG
-            if typeIdentifier != nil, image._cgImage?.bitmapInfo.contains(.floatComponents) == true {
+            var utType = typeIdentifier.map { $0 as CFString } ?? image.utType ?? kUTTypeJPEG
+            if typeIdentifier != nil, image.bitmapInfo.contains(.floatComponents) {
                 utType = kUTTypeTIFF
             }
                         
@@ -111,7 +110,7 @@ public func putToTemp(image:NSImage, compress: Bool = true, typeIdentifier: Stri
             
             
             if let colorDestination = CGImageDestinationCreateWithData(mutableData, utType, 1, nil) {
-                CGImageDestinationAddImage(colorDestination, image.cgImage(forProposedRect: nil, context: nil, hints: nil)!, options as CFDictionary)
+                CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
                 if CGImageDestinationFinalize(colorDestination) {
                     try? (mutableData as Data).write(to: URL(fileURLWithPath: path))
                     subscriber.putNext(path)
@@ -136,93 +135,20 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
 }
 
 func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-      let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-
-      let drawingRect = arguments.drawingRect
-      var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-      switch arguments.resizeMode {
-      case .none:
-          break
-      default:
-          fittedSize = fittedSize.fitted(arguments.imageSize)
-      }
-      let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
-
-
-
-      var fullSizeImage: CGImage?
-
-      if let fullSizeData = data.fullSizeData {
-          let options = NSMutableDictionary()
-         // options.setValue(max(fittedSize.width * 3, fittedSize.height * 3) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-          options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-          options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCache as String)
-          options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCacheImmediately as String)
-        //  options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-          if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options, sourceIdentity: data.fullSizeIdentity) {
-              if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
-                  fullSizeImage = image
-              } else if let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
-                  fullSizeImage = image
-              }
-          }
-      }
-
-      let options = NSMutableDictionary()
-    //  options.setValue(max(fittedSize.width * 3, fittedSize.height * 3) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-      options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-      options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCache as String)
-      options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCacheImmediately as String)
-      options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-
-      var thumbnailImage: CGImage?
-      if fullSizeImage == nil, let thumbnailData = data.thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
-          thumbnailImage = image
-      }
-
-      var blurredThumbnailImage: CGImage?
-      if let thumbnailImage = thumbnailImage, fullSizeImage == nil {
-          let thumbnailSize = CGSize(width: thumbnailImage.width, height: thumbnailImage.height)
-          let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 150.0, height: 150.0))
-          let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-          thumbnailContext.withFlippedContext { c in
-              c.interpolationQuality = .none
-              c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-          }
-          telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-          blurredThumbnailImage = thumbnailContext.makeImage()
-      }
-
-      context.withFlippedContext(isHighQuality: data.fullSizeData != nil, { c in
-          //c.setBlendMode(.copy)
-          if arguments.imageSize.width < arguments.boundingSize.width || arguments.imageSize.height < arguments.boundingSize.height {
-              c.setFillColor(theme.colors.transparentBackground.cgColor)
-              c.fill(arguments.drawingRect)
-          }
-
-          //  c.setBlendMode(.copy)
-          if let cgImage = blurredThumbnailImage {
-              c.interpolationQuality = .low
-              c.draw(cgImage, in: fittedRect)
-              c.setBlendMode(.normal)
-          }
-
-          if let fullSizeImage = fullSizeImage {
-              if arguments.emptyColor == nil {
-                  c.interpolationQuality = .medium
-                  c.setFillColor(theme.colors.transparentBackground.cgColor)
-                  c.fill(fittedRect)
-              }
-              c.draw(fullSizeImage, in: fittedRect)
-          }
-      })
-
-      addCorners(context, arguments: arguments, scale: scale)
-
-      return context
+    func decode(_ bytes: Data?, identity: String?, transform: Bool) -> CGImage? {
+        guard let bytes, let source = remoteImageSourceCreateWithData(bytes as CFData, nil, sourceIdentity: identity) else { return nil }
+        return remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailWithTransform: transform] as CFDictionary)
+            ?? (transform ? nil : remoteImageSourceCreateImageAtIndex(source, 0, nil))
+    }
+    let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
+    let blurred = image == nil ? decode(data.thumbnailData, identity: data.thumbnailIdentity, transform: true).flatMap { blurredMediaThumbnail($0, strong: false) } : nil
+    let rect = arguments.centered(arguments.mediaSize, scale: scale)
+    return arguments.layered(scale: scale, rect: rect, blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil, quality: arguments.emptyColor == nil ? .medium : .default) { context in
+        context.setBlendMode(.normal)
+        context.setFillColor(theme.colors.transparentBackground)
+        if arguments.underfills { context.fill(arguments.drawingRect) }
+        if image != nil, arguments.emptyColor == nil { context.fill(rect) }
+    }
 }
 
 public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
@@ -236,32 +162,25 @@ public func instantPageImageFile(account: Account, fileReference: FileMediaRefer
 
 func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
     assert(!Thread.isMainThread)
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-
-    let drawingRect = arguments.drawingRect
-    let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-
-    let longestSide = max(fittedSize.width, fittedSize.height) * context.scale
-    if let bytes = data.fullSizeData, let limit = Int(exactly: longestSide.rounded(.up)), limit > 0,
-       let image = isolatedCGImage(data: bytes, maxPixelSize: limit, sourceIdentity: data.fullSizeIdentity) {
-        let origin = CGPoint(x: drawingRect.minX + floorToScreenPixels(scale, (drawingRect.width - fittedSize.width) / 2),
-                             y: drawingRect.minY + floorToScreenPixels(scale, (drawingRect.height - fittedSize.height) / 2))
-        let rect = CGRect(origin: origin, size: fittedSize)
+    let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+    let limit = Int(exactly: (max(size.width, size.height) * scale).rounded(.up)).flatMap { $0 > 0 ? $0 : nil }
+    let image = data.fullSizeData.flatMap { bytes in limit.flatMap { isolatedCGImage(data: bytes, maxPixelSize: $0, sourceIdentity: data.fullSizeIdentity) } }
+    let rect = arguments.centered(size, scale: scale)
+    return arguments.bitmap(scale: scale) { context in
+        guard let image else { return }
         context.interpolationQuality = .medium
         if case let .color(color)? = arguments.emptyColor, isDarkTemplate(image) {
             context.saveGState()
             context.translateBy(x: 0, y: rect.midY * 2)
             context.scaleBy(x: 1, y: -1)
             context.clip(to: rect, mask: image)
-            context.setFillColor(color.cgColor)
+            context.setFillColor(color)
             context.fill(rect)
             context.restoreGState()
         } else {
             context.draw(image, in: rect)
         }
     }
-    addCorners(context, arguments: arguments, scale: scale)
-    return context
 }
 
 private func isDarkTemplate(_ image: CGImage) -> Bool {

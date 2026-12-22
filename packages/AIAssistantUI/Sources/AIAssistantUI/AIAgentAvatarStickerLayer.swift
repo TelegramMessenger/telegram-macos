@@ -3,7 +3,7 @@ import InlineStickerLayer
 import LocalAgent
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 import TelegramCore
 
 final class AIAgentAvatarStickerLayer: LoomHostedLayer {
@@ -13,7 +13,7 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
     private let avatar: LocalAgentAvatar
     private let fadesOut: Bool
     private let playback: AIAgentAvatarPlayback?
-    private weak var view: NSView?
+    private weak var view: PlatformHost? { didSet { sticker?.superview = view } }
     private var sticker: InlineStickerItemLayer?
     private var played = false
     private var size: CGSize = .zero
@@ -35,7 +35,6 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
 
     func hosted(in view: NSView?) {
         self.view = view
-        sticker?.superview = view
         playIfNeeded()
     }
 
@@ -49,7 +48,7 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
     private func playIfNeeded() {
         guard size.width > 0, size.height > 0, !played else { return }
         if let playback {
-            guard view?.window != nil, !playback.played else { return }
+            guard view?.hostWindow != nil, !playback.played else { return }
             playback.played = true
         }
         played = true

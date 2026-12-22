@@ -1,0 +1,119 @@
+import Foundation
+import IsolatedProcessNative
+import PlatformServices
+
+#if !os(macOS)
+public final class ProcessIsolatedBackend: IsolatedBackend {
+    private let cpuSeconds: Int32?
+
+    #if os(Android)
+    public init() { cpuSeconds = nil }
+
+    private func program(_ helper: IsolatedHelper) -> String? { helper.name }
+    #else
+    private let directory: URL
+
+    public init(directory: URL, cpuSeconds: Int32? = nil) {
+        self.directory = directory
+        self.cpuSeconds = cpuSeconds
+    }
+
+    #if os(Linux)
+    private static var programs: URL { URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath().deletingLastPathComponent() }
+    #else
+    private static var programs: URL { Bundle.main.bundleURL }
+    #endif
+
+    public static func install(directory: URL? = nil) {
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory ?? programs)))
+    }
+
+    private func program(_ helper: IsolatedHelper) -> String? {
+        #if os(Windows)
+        let path = directory.appendingPathComponent(helper.name + ".exe").path
+        #else
+        let path = directory.appendingPathComponent(helper.name).path
+        #endif
+        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
+    }
+    #endif
+
+    public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
+        guard let program = program(helper) else { throw IsolatedServiceError.unavailable }
+        let link = ProcessIsolatedLink(cpuSeconds: cpuSeconds ?? Int32(helper.maximumTimeLimit.rounded(.up)) * Int32(helper.maximumConcurrentRequests) * 2 + 5, events: events)
+        DispatchQueue(label: "org.telegram.IsolatedProcess.\(helper.name)", qos: .userInitiated).async { link.run(program) }
+        return link
+    }
+}
+
+private final class ProcessIsolatedLink: IsolatedConnection {
+    private static let readBytes = 64 << 10
+    private let cpuSeconds: Int32
+    private let writer = DispatchQueue(label: "org.telegram.IsolatedProcess.writer", qos: .userInitiated)
+    private let lock = NSLock()
+    private var events: ((IsolatedConnectionEvent) -> Void)?
+    private var process: isolated_process?
+    private var cpuLimit = Int64.max
+
+    init(cpuSeconds: Int32, events: @escaping (IsolatedConnectionEvent) -> Void) {
+        self.cpuSeconds = cpuSeconds
+        self.events = events
+        writer.suspend()
+    }
+
+    func run(_ program: String) {
+        guard lock.withLock({ self.events != nil }) else { return writer.resume() }
+        let process = isolated_process_launch(program, cpuSeconds)
+        if process.failure == 0 {
+            let isWanted = lock.withLock { () -> Bool in
+                self.process = process
+                return self.events != nil
+            }
+            let watchdog = DispatchSource.makeTimerSource(queue: writer)
+            watchdog.setEventHandler { [self] in if isolated_process_is_over_cpu(process, cpuLimit) != 0 { stop() } }
+            watchdog.schedule(deadline: .now() + 1, repeating: 1)
+            watchdog.resume()
+            writer.resume()
+            if isWanted { relay(process) }
+            watchdog.cancel()
+            stop()
+            isolated_process_wait(process)
+            writer.sync { lock.withLock { self.process = nil } }
+            isolated_process_close(process)
+        } else {
+            writer.resume()
+        }
+        let events = lock.withLock { () -> ((IsolatedConnectionEvent) -> Void)? in
+            defer { self.events = nil }
+            return self.events
+        }
+        events?(.closed)
+    }
+
+    private func relay(_ process: isolated_process) {
+        var buffer = [UInt8](repeating: 0, count: Self.readBytes), isContained = false
+        while true {
+            let count = Int(isolated_process_read(process, &buffer, Int64(buffer.count)))
+            guard count > 0 else { return }
+            if !isContained { isContained = isolated_process_is_contained(process) != 0 }
+            guard isContained, let events = lock.withLock({ self.events }) else { return }
+            events(.received(Data(buffer[..<count])))
+        }
+    }
+
+    func send(_ frame: Data) {
+        writer.async { [self] in
+            guard let process = lock.withLock({ self.process }) else { return }
+            cpuLimit = isolated_process_allow_cpu(process, cpuSeconds)
+            if isolated_process_write(process, Array(frame), Int64(frame.count)) != 0 { stop() }
+        }
+    }
+
+    func terminate() {
+        lock.withLock { events = nil }
+        stop()
+    }
+
+    private func stop() { lock.withLock { process.map(isolated_process_kill) } }
+}
+#endif

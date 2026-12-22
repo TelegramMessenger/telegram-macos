@@ -38,4 +38,30 @@ extension DocumentCanvasSession {
             candidate === box ? (stack, index) : nil
         }
     }
+
+    func firstBlockQuoteGlyphHit(at point: CGPoint) -> BlockQuoteBox? {
+        func check(_ bq: BlockQuoteBox) -> BlockQuoteBox? {
+            if !bq.collapsed {
+                for child in bq.children.boxes {
+                    if let found = searchStack(child) { return found }
+                }
+            }
+            let activeRect: CGRect? = bq.collapsed
+                ? bq.expandGlyphRect()
+                : (bq.isCollapsible ? bq.collapseGlyphRect() : nil)
+            if let r = activeRect, r.insetBy(dx: -6, dy: -6).contains(point) { return bq }
+            return nil
+        }
+        func searchStack(_ b: CanvasBlock) -> BlockQuoteBox? {
+            if let bq = b as? BlockQuoteBox { return check(bq) }
+            if let t = b as? TableBlockBox {
+                for row in t.cells { for cell in row { for cellBox in cell.boxes { if let found = searchStack(cellBox) { return found } } } }
+            }
+            return nil
+        }
+        for b in boxes {
+            if let found = searchStack(b) { return found }
+        }
+        return nil
+    }
 }

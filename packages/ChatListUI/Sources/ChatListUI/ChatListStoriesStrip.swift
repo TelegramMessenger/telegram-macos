@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices; import Foundation
 import StoryStripInput
 import InputDataUI
 import LoomCore
@@ -36,11 +36,10 @@ final class ChatListStoriesStrip {
     private var menuRevision = 0
     private var menuAction: ((String) -> Void)?
     private var screen: LoomEmbeddedScreen!
-    private var observer: NSObjectProtocol?
     private var item: StoryListChatListRowItem?
     private var entries: [Entry] = []
     private var uploadProgress: Float?
-    private var uploadDoneAt: CFTimeInterval?
+    private var uploadDoneAt: TimeInterval?
     private var composeReturn: Value = .null
     private var opening: (id: String, token: UUID)?
     private var loadingId: String?
@@ -58,35 +57,8 @@ final class ChatListStoriesStrip {
 
     private static let avatarDiameter: CGFloat = 52
 
-    private static func badgeCutoutFrame(in avatar: CGRect, backingScale: CGFloat) -> CGRect {
-        let scale = avatar.width / avatarDiameter
-        let pixel = 1 / backingScale
-        let size = (18 + pixel * 2) * scale
-        return CGRect(x: avatar.maxX - size + pixel * scale, y: avatar.maxY - size + (pixel - 1) * scale,
-                      width: size, height: size)
-    }
-
-    private static func composerAvatarMask(size: CGSize, backingScale: CGFloat) -> Value {
-        let bounds = CGRect(origin: .zero, size: size)
-        let path = CGMutablePath()
-        path.addEllipse(in: bounds)
-        path.addEllipse(in: Self.badgeCutoutFrame(in: bounds, backingScale: backingScale))
-        var data = ""
-        func coordinates(_ point: CGPoint) -> String { "\(point.x) \(point.y)" }
-        path.applyWithBlock { element in
-            let points = element.pointee.points
-            switch element.pointee.type {
-            case .moveToPoint: data += "M" + coordinates(points[0])
-            case .addCurveToPoint: data += "C" + coordinates(points[0]) + " " + coordinates(points[1]) + " " + coordinates(points[2])
-            case .closeSubpath: data += "Z"
-            default: break
-            }
-        }
-        return .record(["path": .string(data), "fillRule": .string("evenOdd")])
-    }
-
-    var forwardVerticalScroll: ((NSEvent) -> Void)?
-    var view: NSView { scrollView }
+    var forwardVerticalScroll: ((PlatformInputEvent) -> Void)?
+    var view: ScrollView { scrollView }
 
     init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
@@ -100,8 +72,7 @@ final class ChatListStoriesStrip {
         scrollView.hasVerticalScroller = false
         scrollView.verticalScrollElasticity = .none
         scrollView.background = .clear
-        scrollView.layer?.masksToBounds = false
-        scrollView.contentView.layer?.masksToBounds = false
+        scrollView.clips = false
         documentView.layer?.masksToBounds = false
         screen.view.layer?.masksToBounds = false
         scrollView.documentView = documentView
@@ -123,13 +94,10 @@ final class ChatListStoriesStrip {
             guard let self, self.progress > 0 else { return false }
             return self.scrollView.bounds.contains(self.scrollView.convert(point, from: nil))
         }
-        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: nil) { [weak self] _ in
-            self?.didScroll()
-        }
+        scrollView.onScroll = { [weak self] in self?.didScroll() }
     }
 
     deinit {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
         uploadDisposable.dispose()
     }
 
@@ -181,7 +149,7 @@ final class ChatListStoriesStrip {
                     guard let self, self.uploadProgress != value else { return }
                     let finished = self.uploadProgress != nil && value == nil
                     self.uploadProgress = value
-                    if finished { self.uploadDoneAt = CACurrentMediaTime() }
+                    if finished { self.uploadDoneAt = PlatformClock.now }
                     self.render(animated: false)
                 }))
         }
@@ -238,7 +206,7 @@ final class ChatListStoriesStrip {
         if scrollView.frame.size != size { scrollView.setFrameSize(size) }
         if documentView.frame.size != documentSize { documentView.setFrameSize(documentSize) }
         applyingOffset = false
-        if let desiredOffset, abs(scrollView.contentView.bounds.minX - desiredOffset) >= 0.5 { setOffset(desiredOffset) }
+        if let desiredOffset, abs(scrollView.offset.x - desiredOffset) >= 0.5 { setOffset(desiredOffset) }
         let viewport = scrollView.documentVisibleRect
         let composeShift = composeDistance * (entries.first?.mine == true ? avatarFrame(in: frame(at: 0, progress: progress)).width / Self.avatarDiameter : 0)
         let visible = entries.indices.filter { viewport.intersects(frame(at: $0, progress: 1)) }
@@ -260,7 +228,7 @@ final class ChatListStoriesStrip {
                 "uploadPercent": (entry.mine ? uploadPercent : nil).map(Value.string) ?? .null,
                 "upload": (entry.mine ? uploadProgress : nil).map { .double(Double($0)) } ?? .null,
                 "x": .double(frame.minX + composeShift), "y": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height),
-                "avatarMask": badge ? Self.composerAvatarMask(size: avatar.size, backingScale: backingScale) : .null,
+                "composeBadge": .bool(badge),
                 "avatarX": .double(avatar.minX), "avatarY": .double(avatar.minY), "avatarSize": .double(avatar.width),
                 "liveWidth": .double(live.width), "liveHeight": .double(live.height),
                 "loading": .bool(loadingId == entry.id), "storyCount": .int(story.storyCount), "unseenCount": .int(story.unseenCount),
@@ -286,7 +254,7 @@ final class ChatListStoriesStrip {
 
     private func didScroll() {
         guard !applyingOffset, progress == 1 else { return }
-        expandedOffset = scrollView.contentView.bounds.minX
+        expandedOffset = scrollView.offset.x
         render(animated: false, visibleRangeOnly: true)
         if let item, item.state.hasMoreToken != nil, scrollView.documentVisibleRect.maxX >= contentWidth - 70 {
             context.account.filteredStorySubscriptionsContext?.loadMore()
@@ -295,30 +263,29 @@ final class ChatListStoriesStrip {
 
     private func setOffset(_ offset: CGFloat) {
         applyingOffset = true
-        scrollView.contentView.scroll(to: NSPoint(x: offset, y: 0))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
+        scrollView.offset = NSPoint(x: offset, y: 0)
         applyingOffset = false
     }
 
-    private func storyStripPhase(_ phase: NSEvent.Phase) -> StoryStripPhase {
-        switch phase { case []: return .none; case .mayBegin: return .mayBegin; case .began: return .began; case .changed: return .changed; case .ended: return .ended; case .cancelled: return .cancelled; default: return .other }
+    private func storyStripPhase(_ phase: PlatformScrollPhase) -> StoryStripPhase {
+        switch phase { case .none: return .none; case .mayBegin: return .mayBegin; case .began: return .began; case .active: return .changed; case .ended: return .ended; case .cancelled: return .cancelled }
     }
 
-    private func route(_ event: NSEvent) -> Bool {
+    private func route(_ event: PlatformInputEvent) -> Bool {
         guard let forwardVerticalScroll else { return false }
-        if event.phase == .mayBegin || event.phase == .began, composeDistance > 0 {
+        if event.scrollPhase == .mayBegin || event.scrollPhase == .began, composeDistance > 0 {
             setComposeDistance(0, animated: false)
         }
-        let route = router.route(phase: storyStripPhase(event.phase), momentum: storyStripPhase(event.momentumPhase), dx: event.scrollingDeltaX,
+        let route = router.route(phase: storyStripPhase(event.scrollPhase), momentum: storyStripPhase(event.momentumScrollPhase), dx: event.scrollingDeltaX,
                                  dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                                  expanded: progress >= 1, time: event.timestamp,
-                                 composeAtLeadingEdge: item?.showsAddStory == true && entries.first?.mine == true && scrollView.contentView.bounds.minX <= 0.5)
+                                 composeAtLeadingEdge: item?.showsAddStory == true && entries.first?.mine == true && scrollView.offset.x <= 0.5)
         switch route {
         case .forward: forwardVerticalScroll(event)
         case .ignore: break
         case .native: return false
         case let .scrollHorizontally(delta):
-            if let offset = StoryStripScrollRouter.wheelOffset(current: scrollView.contentView.bounds.minX, delta: delta, limit: contentWidth - size.width) {
+            if let offset = StoryStripScrollRouter.wheelOffset(current: scrollView.offset.x, delta: delta, limit: contentWidth - size.width) {
                 setOffset(floorToScreenPixels(backingScale, offset))
                 didScroll()
             } else {
@@ -328,7 +295,7 @@ final class ChatListStoriesStrip {
             if open, let entry = entries.first, entry.mine {
                 openComposer(entry, pulled: true)
             } else {
-                setComposeDistance(distance, animated: event.phase == .ended || event.phase == .cancelled)
+                setComposeDistance(distance, animated: event.scrollPhase == .ended || event.scrollPhase == .cancelled)
             }
         }
         return true
@@ -354,10 +321,10 @@ final class ChatListStoriesStrip {
     private func openComposer(_ entry: Entry, pulled: Bool) {
         if pulled {
             let shift = composeDistance * avatarFrame(in: frame(at: 0, progress: progress)).width / Self.avatarDiameter
-            composeReturn = .record(["at": .double(CACurrentMediaTime()), "shift": .double(shift), "id": .string(entry.id)])
+            composeReturn = .record(["at": .double(PlatformClock.now), "shift": .double(shift), "id": .string(entry.id)])
             setComposeDistance(0, animated: false)
         }
-        AppActions.perform(.featureShowStoryCreator, context, (context.window, sourceView(entry.story.peer.id)))
+        AppActions.perform(.featureShowStoryCreator, context, (context.window, sourceView(entry.story.peer.id), nil))
     }
 
     private func open(_ entry: Entry) {
@@ -387,7 +354,7 @@ final class ChatListStoriesStrip {
         render(animated: false)
     }
 
-    private func sourceView(_ peerId: PeerId) -> NSView? {
+    private func sourceView(_ peerId: PeerId) -> PlatformHost? {
         guard let index = entries.firstIndex(where: { $0.story.peer.id == peerId }) else { return nil }
         let frame = frame(at: index, progress: progress)
         if progress >= 1, !scrollView.documentVisibleRect.contains(frame) {
@@ -416,7 +383,7 @@ final class ChatListStoriesStrip {
         menuAction = { action in
             StoryListChatListRowItem.performStoryMenuAction(action, peer: enginePeer, context: context)
         }
-        let event = view.menuEvent ?? Platform.current.input.nativeEvent
+        let event = view.menuEvent ?? Platform.current.input.currentEvent
         var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + entry.id))
         options.onClose = { [weak self] in
             DispatchQueue.main.async { [weak self] in

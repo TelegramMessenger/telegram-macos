@@ -44,9 +44,13 @@ public extension ChatHistoryMessageRow {
         guard let previous = previous as? ChatHistoryMessageRow, message != nil, previous.message != nil, canBeAnchor, previous.canBeAnchor, abs(height - previous.height) > 0.5, let table = previous.chatHistory else {
             return nil
         }
-        if table.isAtBottom {
-            return .bottom(oldHeight: previous.height, newHeight: height)
+        return table.isAtBottom || startsGroup != previous.startsGroup ? .bottom(oldHeight: previous.height, newHeight: height) : .top
+    }
+
+    private var startsGroup: Bool {
+        switch itemType {
+        case let .Full(_, _, header): return header == .normal
+        case let .Short(_, _, header): return isBubbled && header == .normal
         }
-        return .top
     }
 }

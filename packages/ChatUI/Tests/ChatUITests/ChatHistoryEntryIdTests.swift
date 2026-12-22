@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import Postbox
 import TelegramCore
-import ChatModeTypes
+import ChatModeTypes; import Localization; import TelegramUtils
 @testable import ChatPermissions
 
 final class ChatHistoryEntryIdTests: XCTestCase {
@@ -18,5 +18,37 @@ final class ChatHistoryEntryIdTests: XCTestCase {
         XCTAssertTrue(ChatHistoryEntryId.topicSeparator(index(1)) == .topicSeparator(index(1)) && ChatHistoryEntryId.topicSeparator(index(1)) != .newThread(index(1)) && ChatHistoryEntryId.newThread(index(1)) == .newThread(index(1)) && ChatHistoryEntryId.maybeId(1) == .maybeId(1) && ChatHistoryEntryId.maybeId(1) != .maybeId(2))
         let singles: [ChatHistoryEntryId] = [.unread, .undefined, .commentsHeader, .repliesHeader, .topThreadInset, .userInfo, .bottom]; for (i, left) in singles.enumerated() { for (j, right) in singles.enumerated() { XCTAssertEqual(left == right, i == j) } }
         let ch = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), title: "Group", info: .group(.init(flags: [])), bannedRights: TelegramChatBannedRights(flags: sendingRightsFlags.subtracting(.banSendGifs), untilDate: Int32.max)); XCTAssertTrue(ch.canSendSomething() && sendingRightsFlags.contains(.banSendGifs))
+    }
+
+    func testSendRestrictionsNameTheirKindAndDuration() {
+        applyMacEnglishStrings()
+        let until: Int32 = 1_800_000_000
+        let kinds: [(flag: TelegramChatBannedRightsFlags, name: String, inheritsMedia: Bool)] = [
+            (.banSendText, "Messages", false), (.banSendMedia, "Media", true), (.banSendStickers, "Stickers", false), (.banSendGifs, "Gifs", true),
+            (.banSendPolls, "Poll", true), (.banSendInline, "Inline", false), (.banSendVoice, "Voice", true), (.banSendInstantVideos, "InstantVideo", true),
+            (.banSendVideos, "Video", true), (.banSendPhotos, "Photo", true), (.banSendFiles, "File", true), (.banSendMusic, "Music", true)
+        ]
+        func rights(_ flags: TelegramChatBannedRightsFlags, _ date: Int32 = Int32.max) -> TelegramChatBannedRights { TelegramChatBannedRights(flags: flags, untilDate: date) }
+        func channel(personal: TelegramChatBannedRights? = nil, defaults: TelegramChatBannedRights? = nil) -> TelegramChannel {
+            makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), title: "Group", info: .group(.init(flags: [])), bannedRights: personal, defaultBannedRights: defaults)
+        }
+        var texts = Set<String>()
+        for (flag, name, inheritsMedia) in kinds {
+            func expected(_ duration: String, _ arguments: [CVarArg] = []) -> String { translate(key: "Channel.Persmission.Denied.Send\(name).\(duration)", arguments) }
+            let finite = expected("Until", [stringForFullDate(timestamp: until)]), forever = expected("Forever"), standard = expected("DefaultRestrictedText")
+            for (date, text) in [(until, finite), (0, forever), (Int32.max, forever)] {
+                XCTAssertEqual(permissionText(from: channel(personal: rights(flag, date)), for: flag), text, name)
+                XCTAssertEqual(permissionText(from: channel(personal: rights(flag, date), defaults: rights(flag, until)), for: flag), standard, name)
+                XCTAssertEqual(permissionText(from: channel(personal: rights(.banSendMedia, date)), for: flag), inheritsMedia ? text : nil, name)
+            }
+            let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(43)), title: "Group", participantCount: 2, defaultBannedRights: rights(flag))
+            XCTAssertEqual(permissionText(from: group, for: flag), standard, name)
+            XCTAssertNil(permissionText(from: channel(personal: rights(.banPinMessages), defaults: rights([])), for: flag), name)
+            texts.formUnion([finite, forever, standard])
+        }
+        XCTAssertEqual(texts.count, 36)
+        for flag: TelegramChatBannedRightsFlags in [.banSendGames, .banEmbedLinks, .banSendReactions, .banPinMessages, [.banSendText, .banSendPolls]] {
+            XCTAssertNil(permissionText(from: channel(personal: rights(flag, until)), for: flag))
+        }
     }
 }

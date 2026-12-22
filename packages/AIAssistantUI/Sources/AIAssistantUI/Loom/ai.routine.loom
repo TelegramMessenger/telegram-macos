@@ -1,4 +1,8 @@
 title "AIRoutine.EditorController.Routine"
+meta presentation = modal ? "modal" : nil
+meta width = modal ? 400 : nil
+meta closeButton = modal ? true : nil
+requires account, routine
 
 import ui
 import ai
@@ -9,6 +13,7 @@ meta priority = "medium"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 
+state modal = false
 state routine = ["kind": "schedule", "id": 0, "title": ""]
 state heading = ""
 state name = ""

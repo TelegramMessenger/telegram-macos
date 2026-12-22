@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import LoomUI
@@ -10,15 +10,15 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 
 extension ChatCompactChrome {
     public struct MarkupSource {
         public struct Button {
             public let button: ReplyMarkupButton
             public let title: ChatCardText
-            public let fill: NSColor?
-            public let blur: NSColor?
+            public let fill: PlatformColor?
+            public let blur: PlatformColor?
             public let icon: CGImage?
         }
 
@@ -67,20 +67,20 @@ extension ChatCompactChrome {
         let xtr = invoice?.currency == XTR
         let rows = attribute.rows.map { row in
             row.buttons.map { button in
-                var styleColor: NSColor?
+                var styleColor: PlatformColor?
                 switch button.style?.color {
                 case .success?: styleColor = presentation.colors.greenUI.withAlphaComponent(0.8)
                 case .danger?: styleColor = presentation.colors.redUI.withAlphaComponent(0.8)
                 case .primary?: styleColor = presentation.colors.accent.withAlphaComponent(0.8)
                 case nil: styleColor = nil
                 }
-                let textColor: NSColor
+                let textColor: PlatformColor
                 if let styleColor {
-                    textColor = (styleColor.usingColorSpace(.sRGB) ?? styleColor).lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
+                    textColor = styleColor.sRGB.lightness > 0.8 ? PlatformColor(0x000000) : PlatformColor(0xffffff)
                 } else {
                     textColor = presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text
                 }
-                let (fill, blur): (NSColor?, NSColor?)
+                let (fill, blur): (PlatformColor?, PlatformColor?)
                 if let styleColor {
                     (fill, blur) = (styleColor, nil)
                 } else if !TelegramUtilsHooks.shared.isLite(.blur) && presentation.shouldBlurService {
@@ -96,7 +96,7 @@ extension ChatCompactChrome {
         return (true, MarkupSource(rows: rows))
     }
 
-    public static func markupTitle(_ string: String, iconFileId: Int64?, color: NSColor) -> ChatCardText {
+    public static func markupTitle(_ string: String, iconFileId: Int64?, color: PlatformColor) -> ChatCardText {
         guard let iconFileId else { return .spans(ChatTextSpans(string, color: color, font: .semibold(.short))) }
         return .spans(ChatTextSpans.customEmoji(iconFileId, color: color, font: .semibold(.short))
             .appending(ChatTextSpans(TINY_SPACE + string, color: color, font: .semibold(.short))))

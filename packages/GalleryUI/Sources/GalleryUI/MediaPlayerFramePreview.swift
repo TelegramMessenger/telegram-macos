@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import CoreGraphics
+import LoomCore
 
 private func initializedPreviewContext(queue: Queue, postbox: Postbox, fileReference: FileMediaReference) -> Signal<QueueLocalObject<IsolatedMediaFramePreviewSource>, NoError> {
     return Signal { subscriber in
@@ -22,7 +22,7 @@ private func initializedPreviewContext(queue: Queue, postbox: Postbox, fileRefer
 }
 
 public enum MediaPlayerFramePreviewResult {
-    case image(CGImage)
+    case image(LoomPixelImage)
     case waitingForData
 }
 

@@ -1,0 +1,14 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state blocks = []
+state quote = false
+state dark = false
+
+ZStack(alignment: .topLeading) {
+    for block in blocks key block.id {
+        RichEditorBlockPanel(width: block.width, height: block.height, quote: quote, dark: dark).offset(x: block.x, y: block.y)
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

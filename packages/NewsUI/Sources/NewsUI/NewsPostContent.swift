@@ -1,7 +1,6 @@
 import LoomCore
 import LoomUI
 import Cocoa
-import LoomAppKit
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -254,11 +253,11 @@ final class NewsPostContentCache {
                 AppActions.perform(.newsOpenPeer, context, (id, recommendation, peerId == origin.peerId ? post.translationVisit : nil))
             }
         }
-        let bodyStarted = CACurrentMediaTime()
+        let bodyStarted = ProcessInfo.processInfo.systemUptime
         let body = NewsFeedTrace.section("content") { registered(AppActions.perform(.newsMakePostContent, context, (message, column, fontSize, report, openPeer)) ?? nil) }
-        let previewStarted = CACurrentMediaTime()
+        let previewStarted = ProcessInfo.processInfo.systemUptime
         let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message.withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil)
-        let previewEnded = CACurrentMediaTime()
+        let previewEnded = ProcessInfo.processInfo.systemUptime
         if NewsFeedTrace.enabled {
             NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
         }

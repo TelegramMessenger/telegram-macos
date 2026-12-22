@@ -1,5 +1,6 @@
 import Cocoa
 import LoomAppKit
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -28,7 +29,7 @@ final class LoomAnimatedClueLayer: LoomHostedLayer {
     let layer = CALayer()
     private let account: Account
     private let file: TelegramMediaFile
-    private weak var hostView: NSView?
+    private weak var hostView: PlatformHost? { didSet { sticker?.superview = hostView } }
     private var sticker: InlineStickerItemLayer?
     private var size: CGSize = .zero
     private var playable = false
@@ -40,10 +41,7 @@ final class LoomAnimatedClueLayer: LoomHostedLayer {
 
     var playsMedia: Bool { true }
 
-    func hosted(in view: NSView?) {
-        hostView = view
-        sticker?.superview = view
-    }
+    func hosted(in view: NSView?) { hostView = view }
 
     func setPlayable(_ playable: Bool) {
         self.playable = playable
@@ -68,11 +66,10 @@ public final class InputSwapSuggestionsPanel {
     private static let mediaPrefix = "swapClue:"
 
     private let inputView: InputEditingSession
-    private let textContent: NSClipView
     private let context: any AccountContextProtocol
     private var screen: LoomEmbeddedScreen?
-    private weak var anchorView: NSView?
-    private weak var relativeView: NSView?
+    private weak var anchorView: PlatformHost?
+    private weak var relativeView: PlatformHost?
     private let highlightRect: (NSRange, Bool) -> NSRect
     public var allowsSelection: ((NSRange, String) -> Bool)?
 
@@ -83,14 +80,13 @@ public final class InputSwapSuggestionsPanel {
     private var placement: LoomRecord?
     private var scrollObserver: NSObjectProtocol?
 
-    public init(inputView: InputEditingSession, anchorView: NSView, textContent: NSClipView, relativeView: NSView, window _: Window, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
-        self.textContent = textContent
+    public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
         self.highlightRect = highlightRect
         self.inputView = inputView
         self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: textContent, queue: nil) { [weak self] _ in
+        scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: inputView.scrollView.contentView, queue: nil) { [weak self] _ in
             self?.updateRect(transition: .immediate)
         }
 
@@ -171,7 +167,7 @@ public final class InputSwapSuggestionsPanel {
         guard let relativeView, let screen else { return }
 
         self.range = range
-        relativeView.addSubview(screen.view)
+        relativeView.attachSlot(screen.view, below: nil)
 
         var seen: [Int64: Int] = [:]
         var nextById: [String: TelegramMediaFile] = [:]
@@ -201,11 +197,10 @@ public final class InputSwapSuggestionsPanel {
         pushed = value
         let structuralAnimation = screen.view.structuralAnimation
         if !animated { screen.view.structuralAnimation = 0 }
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
-        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-        place(transition: transition, first: isNew, nextRows: nextRows)
-        CATransaction.commit()
+        withoutLayerActions(unless: animated) {
+            let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
+            place(transition: transition, first: isNew, nextRows: nextRows)
+        }
         screen.view.structuralAnimation = structuralAnimation
     }
 
@@ -216,8 +211,8 @@ public final class InputSwapSuggestionsPanel {
     private func place(transition: ContainedViewLayoutTransition, first: Bool, nextRows: Value) {
         guard let anchorView, let relativeView, let range, let screen else { return }
         let rect = highlightRect(range, false)
-        let anchor = anchorView.convert(rect, to: relativeView)
-        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), textContent.documentVisibleRect)
+        let anchor = anchorView.rect(rect, toHost: relativeView)
+        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.scrollView.contentView.documentVisibleRect)
         placement = nil
         screen.view.runtime.handle("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),

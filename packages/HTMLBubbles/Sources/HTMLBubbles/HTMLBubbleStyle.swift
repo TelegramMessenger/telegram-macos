@@ -1,4 +1,4 @@
-import Cocoa
+import LoomCore; import Colors; import Foundation
 import Strings
 import ColorPalette
 import TelegramTheme
@@ -10,7 +10,7 @@ public struct HTMLBubbleAppearance: ValueEquatable {
     public let dark: Bool
     public let incoming: Bool
     var widgetTheme: WidgetTheme = WidgetTheme()
-    var textSelectionColor: NSColor?
+    var textSelectionColor: PlatformColor?
 
     public func isValueEqual(to rhs: HTMLBubbleAppearance) -> Bool {
         let lhs = self
@@ -30,7 +30,7 @@ public enum HTMLBubbleStyle {
         let link = theme.chat.bubble(incoming, bubbled).link
 
         let tokens: [(String, String)] = [
-            ("BLUEH", css(palette.accent.blended(withFraction: 0.15, of: .black) ?? palette.accent)),
+            ("BLUEH", css(palette.accent.blended(withFraction: 0.15, of: .black))),
             ("BLUE", css(palette.accent)),
             ("CARD", css(palette.background)),
             ("BORDER", css(palette.border)),
@@ -102,7 +102,7 @@ public enum HTMLBubbleStyle {
     static let widgetTextPadding = "7px 11px"
 
     static func widgetLineHeight(fontSize: CGFloat) -> Double {
-        let font = NSFont.normal(fontSize)
+        let font = LoomFont.normal(fontSize)
         let height = (font.ascender - font.descender + font.leading) / max(fontSize, 1)
         return min(max((Double(height) * 1000).rounded() / 1000, 1), 3)
     }
@@ -141,12 +141,12 @@ public enum HTMLBubbleStyle {
         return WidgetTheme(colorScheme: palette.isDark ? .dark : .light, params: params, button: tokens, text: textTokens)
     }
 
-    static func selectionOverlayColor(_ selection: NSColor, over background: NSColor) -> NSColor {
-        let color = selection.usingColorSpace(.sRGB) ?? selection
+    static func selectionOverlayColor(_ selection: PlatformColor, over background: PlatformColor) -> PlatformColor {
+        let color = selection.sRGB
         guard color.alphaComponent >= 1 else {
             return color.withAlphaComponent(min(color.alphaComponent, 0.35))
         }
-        let base = background.usingColorSpace(.sRGB) ?? background
+        let base = background.sRGB
         let target = [color.redComponent, color.greenComponent, color.blueComponent]
         let under = [base.redComponent, base.greenComponent, base.blueComponent]
         let alpha = zip(target, under).map { value, background -> CGFloat in
@@ -157,22 +157,22 @@ public enum HTMLBubbleStyle {
         let components = zip(target, under).map { value, background in
             min(1, max(0, (value - background * (1 - alpha)) / alpha))
         }
-        return NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: min(alpha, 0.35))
+        return PlatformColor(red: components[0], green: components[1], blue: components[2], alpha: min(alpha, 0.35))
     }
 
-    private static func flatten(_ color: NSColor, over background: NSColor) -> NSColor {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        let base = background.usingColorSpace(.sRGB) ?? background
+    private static func flatten(_ color: PlatformColor, over background: PlatformColor) -> PlatformColor {
+        let rgb = color.sRGB
+        let base = background.sRGB
         let alpha = rgb.alphaComponent
         let mix: (CGFloat, CGFloat) -> CGFloat = { value, under in
             return max(0, min(1, value * alpha + under * (1 - alpha)))
         }
-        return NSColor(srgbRed: mix(rgb.redComponent, base.redComponent), green: mix(rgb.greenComponent, base.greenComponent), blue: mix(rgb.blueComponent, base.blueComponent), alpha: 1)
+        return PlatformColor(red: mix(rgb.redComponent, base.redComponent), green: mix(rgb.greenComponent, base.greenComponent), blue: mix(rgb.blueComponent, base.blueComponent), alpha: 1)
     }
 
-    private static func hex(_ color: NSColor, over background: NSColor) -> String {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        let base = background.usingColorSpace(.sRGB) ?? background
+    private static func hex(_ color: PlatformColor, over background: PlatformColor) -> String {
+        let rgb = color.sRGB
+        let base = background.sRGB
         let alpha = rgb.alphaComponent
         let mix: (CGFloat, CGFloat) -> Int = { value, under in
             return Int((max(0, min(1, value * alpha + under * (1 - alpha))) * 255).rounded())
@@ -180,8 +180,8 @@ public enum HTMLBubbleStyle {
         return String(format: "#%02x%02x%02x", mix(rgb.redComponent, base.redComponent), mix(rgb.greenComponent, base.greenComponent), mix(rgb.blueComponent, base.blueComponent))
     }
 
-    private static func css(_ color: NSColor, alpha: CGFloat? = nil) -> String {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
+    private static func css(_ color: PlatformColor, alpha: CGFloat? = nil) -> String {
+        let rgb = color.sRGB
         let r = Int((rgb.redComponent * 255).rounded())
         let g = Int((rgb.greenComponent * 255).rounded())
         let b = Int((rgb.blueComponent * 255).rounded())

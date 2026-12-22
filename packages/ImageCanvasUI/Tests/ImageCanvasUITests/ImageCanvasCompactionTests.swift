@@ -8,10 +8,18 @@ import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
-func canvasFixture(_ image: CGImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasLoomLibrary.Screen {
-    EditImageCanvasLoomLibrary.make(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
+func canvasFixture(_ image: CGImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasSession {
+    EditImageCanvasSession(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
         closeHandler: {}, options: EditImageCanvasOptions(), initialToolSettings: (EditImageCanvasToolSettings.defaults(), .pen),
-        persistToolSettings: false, fixedViewportSize: CGSize(width: 720, height: 600))
+        persistToolSettings: false)
+}
+
+extension EditImageCanvasSession {
+    var configuration: LoomScreenConfiguration {
+        var screen = LoomScreenConfiguration()
+        bind(&screen)
+        return screen
+    }
 }
 
 final class ImageCanvasCompactionTests: XCTestCase {
@@ -20,13 +28,13 @@ final class ImageCanvasCompactionTests: XCTestCase {
         let screen = canvasFixture(image, [])
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
         let libraries = LoomLibraries([LoomTelegramLibraries.ui])
-        libraries.implementAction("ui.publish") { values, _ in values.first.map(screen.session.perform) }
+        libraries.implementAction("ui.publish") { values, _ in values.first.map(screen.perform) }
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
-        runtime.set("data", screen.session.stateValue())
-        screen.session.stateUpdater = { [weak runtime] in _ = runtime?.handle("canvasChanged", [$0]) }
+        runtime.set("data", screen.stateValue())
+        screen.stateUpdater = { [weak runtime] in _ = runtime?.handle("canvasChanged", [$0]) }
         runtime.activateSources()
         _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "data"), screen.session.stateValue())
+        XCTAssertEqual(runtime.value(of: "data"), screen.stateValue())
 
         func send(_ name: String, _ args: [Value] = []) {
             XCTAssertTrue(runtime.handle(name, args), name)
@@ -35,33 +43,33 @@ final class ImageCanvasCompactionTests: XCTestCase {
 
         for (name, expected) in zip(["arrow", "marker", "neon", "blur", "eraser", "pen"], [.arrow, .marker, .neon, .blur, .eraser, .pen] as [EditImageCanvasTool]) {
             send("selectTool", [.string(name)])
-            XCTAssertEqual(screen.session.state.tool, expected)
+            XCTAssertEqual(screen.state.tool, expected)
         }
         send("selectTool", [.string("invalid")])
-        XCTAssertEqual(screen.session.state.tool, .pen)
+        XCTAssertEqual(screen.state.tool, .pen)
         send("selectPresetColor", [.string(" #12345680 ")])
-        XCTAssertEqual(screen.session.state.currentColor, EditImageCanvasColor(rgb: 0x123456, alpha: 128 / 255))
+        XCTAssertEqual(screen.state.currentColor, EditImageCanvasColor(rgb: 0x123456, alpha: 128 / 255))
 
         for kind in ["rectangle", "ellipse", "star", "bubble", "arrow"] {
             send("shapePicked", [.string(kind)])
         }
-        let entities = screen.session.state.entities
+        let entities = screen.state.entities
         XCTAssertEqual(entities.count, 5)
         let sizes = entities.prefix(4).map { $0.localSize { _, _ in .zero } }
         XCTAssertEqual(sizes, [CGSize(width: 40, height: 30), CGSize(width: 40, height: 30), CGSize(width: 40, height: 40), CGSize(width: 40, height: 28)])
         send("cycleVectorType")
-        guard case let .vector(vector)? = screen.session.state.selectedEntity?.content else { return XCTFail("Expected the selected arrow") }
+        guard case let .vector(vector)? = screen.state.selectedEntity?.content else { return XCTFail("Expected the selected arrow") }
         XCTAssertEqual(vector.type, .twoSidedArrow)
         send("deleteSelected")
-        XCTAssertEqual(screen.session.state.entities, Array(entities.dropLast()))
+        XCTAssertEqual(screen.state.entities, Array(entities.dropLast()))
         send("undo")
-        XCTAssertEqual(screen.session.state.entities.count, 5)
+        XCTAssertEqual(screen.state.entities.count, 5)
         send("redo")
-        XCTAssertEqual(screen.session.state.entities, Array(entities.dropLast()))
+        XCTAssertEqual(screen.state.entities, Array(entities.dropLast()))
         send("clearAllConfirmed")
-        XCTAssertTrue(screen.session.state.entities.isEmpty)
+        XCTAssertTrue(screen.state.entities.isEmpty)
         send("undo")
-        XCTAssertEqual(screen.session.state.entities, Array(entities.dropLast()))
+        XCTAssertEqual(screen.state.entities, Array(entities.dropLast()))
     }
 
     func testCanvasImagesComeFromTheThemeExceptSnapshots() throws {

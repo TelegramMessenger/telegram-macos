@@ -4,6 +4,7 @@ meta analytics = "chat.poll_results"
 meta titleState = "title"
 meta subtitleState = "subtitle"
 meta ready = "data"
+requires account
 
 import messages
 import ui

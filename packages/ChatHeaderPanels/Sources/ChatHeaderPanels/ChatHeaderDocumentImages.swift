@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 import LoomUI
 
 
@@ -40,17 +40,17 @@ final class ChatHeaderDocumentImages: LoomImageSource {
         return image.source.appliesTransforms(image.name)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let image = imageSource(name) else { return nil }
         return image.source.loadImage(image.name, size: size, scale: scale, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let image = imageSource(name) else { return nil }
         return image.source.loadImage(image.name, size: size, scale: scale, options: options, update: update)
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         if let routed = route(id) {
             return routed.source.inlineMedia(routed.name, size: size, tint: tint)
         }

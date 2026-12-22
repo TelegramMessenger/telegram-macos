@@ -66,18 +66,13 @@ final class MTFontMathTable {
         CGFloat(fontUnits) * fontSize / unitsPerEm
     }
 
-    func constantFromTable(_ constName:String) -> CGFloat {
-        let consts = mathTable["constants"] as! NSDictionary?
-        let val = consts![constName] as! NSNumber?
-        return fontUnitsToPt(val!.intValue)
+    private func metric(_ name: String) -> NSNumber {
+        (mathTable["constants"] as! NSDictionary)[name] as! NSNumber
     }
-    
-    func percentFromTable(_ percentName:String) -> CGFloat {
-        let consts = mathTable["constants"] as! NSDictionary?
-        let val = consts![percentName] as! NSNumber?
-        return CGFloat(val!.floatValue) / 100
-    }
-    
+
+    func constantFromTable(_ name: String) -> CGFloat { fontUnitsToPt(metric(name).intValue) }
+    func percentFromTable(_ name: String) -> CGFloat { CGFloat(metric(name).floatValue) / 100 }
+
     /// Math Font Metrics from the opentype specification
     // MARK: - Fractions
     var fractionNumeratorDisplayStyleShiftUp:CGFloat { constantFromTable("FractionNumeratorDisplayStyleShiftUp") }          // \sigma_8 in TeX
@@ -195,14 +190,7 @@ final class MTFontMathTable {
         }
 
         let count = names.count
-        let targetIndex: Int
-        if count <= 2 {
-            targetIndex = count - 1
-        } else if count <= 4 {
-            targetIndex = count - 2
-        } else {
-            targetIndex = min(count - 2, Int(Double(count) * 0.6))
-        }
+        let targetIndex = count <= 2 ? count - 1 : min(count - 2, Int(Double(count) * 0.6))
         return font.get(glyphWithName: names[targetIndex])
     }
 

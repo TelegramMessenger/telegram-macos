@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import LocalAnimations
@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import InputView
 import InputTextView
 import InlineStickerLayer
@@ -28,13 +28,13 @@ public struct ChatCompactGiveawayCard {
         public let header: ChatTextSpans
         public let prizeDescription: ChatTextSpans?
         public let with: ChatTextSpans
-        public let grayColor: NSColor
+        public let grayColor: PlatformColor
         public let prizesInfo: ChatTextSpans
         public let participants: ChatTextSpans?
         public let country: ChatTextSpans?
         public let winner: ChatTextSpans
-        public let channels: [(peer: Peer, text: ChatTextSpans, color: NSColor)]
-        public let activity: NSColor?
+        public let channels: [(peer: Peer, text: ChatTextSpans, color: PlatformColor)]
+        public let activity: PlatformColor?
         public let scale: CGFloat
     }
 
@@ -83,13 +83,13 @@ public struct ChatCompactGiveawayCard {
         let gray = chat.bubble(isIncoming, isBubbled).grayText
         let around = chat.bubble(isIncoming, isBubbled).bubbleBackground
         func badge(premium: Bool, string: String) -> ChatLoomDrawnGiveaway.Badge {
-            let under = premium ? presentation.colors.underSelectedColor : NSColor.white
-            let layout = LoomCoreTextBackend.LabelLayout(.init(string, font: .avatar(.small), color: under), truncation: .middle)
+            let under = premium ? presentation.colors.underSelectedColor : PlatformColor.white
+            let layout = LoomCoreTextBackend.LabelLayout(.init(string, font: .avatar(.small), color: under.cgColor), truncation: .middle)
             let size = NSMakeSize(layout.size.width + 16, layout.size.height + 7)
-            return .init(text: string, size: NSMakeSize(max(size.height, size.width), size.height), fill: premium ? presentation.colors.accent : NSColor(0xFFAC04),
+            return .init(text: string, size: NSMakeSize(max(size.height, size.width), size.height), fill: premium ? presentation.colors.accent : PlatformColor(0xFFAC04),
                          under: under, around: around)
         }
-        func channels(_ ids: [PeerId]) -> [(peer: Peer, text: ChatTextSpans, color: NSColor)] {
+        func channels(_ ids: [PeerId]) -> [(peer: Peer, text: ChatTextSpans, color: PlatformColor)] {
             ids.compactMap { message.peers[$0] }.map { peer in
                 let main = context.peerNameColors.get(peer.namePeerColor ?? .blue).main
                 return (peer, ChatTextSpans(peer.displayTitle, color: isIncoming || !isBubbled ? main : presentation.colors.accentIconBubble_outgoing, font: .medium(.text)), main)
@@ -132,13 +132,13 @@ public struct ChatCompactGiveawayCard {
               let badgeText = plan["badge"]?.asString, let headerText = plan["header"]?.asString,
               let prizeText = plan["prize"]?.asString, let winnerText = plan["winner"]?.asString,
               let withText = plan["with"]?.asString else { return nil }
-        func styled(_ string: String, font: NSFont = .normal(.text)) -> ChatTextSpans {
+        func styled(_ string: String, font: LoomFont = .normal(.text)) -> ChatTextSpans {
             ChatTextSpans(boldMarked: string, color: text, font: font, bold: .medium(.text))
         }
         let with = ChatTextSpans(withText, color: gray, font: .normal(.text))
         let prizesInfo: ChatTextSpans
         let winner: ChatTextSpans
-        let activity: NSColor?
+        let activity: PlatformColor?
         switch kind {
         case let .giveaway(media):
             prizesInfo = styled(prizeText)

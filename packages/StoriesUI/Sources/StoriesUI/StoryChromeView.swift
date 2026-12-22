@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 final class StoryChromeView {
     private let screen: LoomEmbeddedScreen
@@ -31,7 +31,7 @@ final class StoryChromeView {
     var yieldsSurface: ((NSPoint) -> Bool)?
 
     init?(context: any AccountContextProtocol) {
-        let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { NSFont.avatar($0.width > 20 ? 13 : 4) })
+        let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { LoomFont.avatar($0.width > 20 ? 13 : 4) })
         let hub = StoryChromeHub()
         let libraries = LoomLibraries([])
         let captionText = LoomHostText(limit: 2)
@@ -84,7 +84,7 @@ final class StoryChromeView {
         }
         screen.externalScroll = { [weak self] event in
             guard let self, captionArguments?.interaction.presentation.inTransition == true else { return false }
-            view.superview?.scrollWheel(with: event)
+            if let event = event as? NSEvent { view.superview?.scrollWheel(with: event) }
             return true
         }
         screen.onEvent = { [weak self] name, arguments in
@@ -93,7 +93,7 @@ final class StoryChromeView {
         }
     }
 
-    var currentEvent: NSEvent? {
+    var currentEvent: PlatformInputEvent? {
         screen.view.menuEvent ?? Platform.current.input.nativeEvent
     }
 
@@ -105,7 +105,7 @@ final class StoryChromeView {
         screen.view.interactiveElement(at: local)?.style.id == "surface"
     }
 
-    private func surfaceTakes(event: NSEvent) -> Bool {
+    private func surfaceTakes(event: PlatformInputEvent) -> Bool {
         surfaceTakes(local: screen.view.convert(event.locationInWindow, from: nil))
     }
 

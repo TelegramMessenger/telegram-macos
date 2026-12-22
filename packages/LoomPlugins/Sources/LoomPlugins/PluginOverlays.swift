@@ -383,8 +383,8 @@ public final class LoomPluginOverlayView: NSView {
         guard let window else { return }
         let center = NotificationCenter.default
         let update: (Notification) -> Void = { [weak self] _ in self?.updateActivity() }
-        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
-            observers.append((center, center.addObserver(forName: name, object: window, queue: .main, using: update)))
+        for event in [PlatformApplicationEvent.windowDidChangeOcclusion, .windowDidMiniaturize, .windowDidDeminiaturize] {
+            observers.append((center, center.addObserver(forName: Platform.current.application.notification(event), object: window, queue: .main, using: update)))
         }
         displayObservation = Platform.current.accessibility.observeDisplayOptions { [weak self] in
             self?.updateActivity()

@@ -1,12 +1,11 @@
 import AppAnalytics
 import ChatModeTypes
 import Foundation
-import CoreGraphics
+import LoomCore
 import InputView
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -18,7 +17,7 @@ public protocol ShareAutoDeletionPicker: AnyObject { var autoDeletionTimeout: In
 
 public protocol ShareObjectPrefill: AnyObject {
     var initialComment: String { get }
-    var previewImage: CGImage? { get }
+    var previewImage: LoomPixelImage? { get }
 }
 
 public protocol ShareCommentAssistant: AnyObject {
@@ -26,10 +25,6 @@ public protocol ShareCommentAssistant: AnyObject {
     func updateMentions(state: ChatTextInputState, groupPeers: [Peer], in view: LoomView, anchor: LoomPresentationHost)
     func clearMentions(in view: LoomView, anchor: LoomPresentationHost, animated: Bool)
     func close()
-}
-
-public extension AppAction where Input == (ChatLocation, ChatInitialAction?), Output == LoomScreenHost {
-    static var shareMakeChatController: Self { .init("share.makeChatController") }
 }
 
 public struct ShareUIHooks {

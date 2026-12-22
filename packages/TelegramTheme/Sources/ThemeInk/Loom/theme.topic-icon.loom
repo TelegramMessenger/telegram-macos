@@ -1,0 +1,16 @@
+import text
+meta artwork = "TopicLetterBadge"
+
+state title = ""
+state color = 0
+state side = 24
+
+ZStack(alignment: .topLeading) {
+    let letter = title == "" ? "A" : upper(substring(title, 0, 1))
+    let font = ["size": round(15 * side / 32), "weight": "bold", "design": "rounded"]
+    let ink = text.ink(letter, font) ?? [0, 0, 0, 0]
+    let rise = round(ink[1] + ink[3] + (side - ink[3]) / 2) + floor(side * 0.05) + (side == 19 ? 1 : 0)
+    let baseline = first(text.lines(letter, font)).baseline ?? 0
+    TopicLetterBadge(letter: letter, color: color, font: font, side: side,
+                     spot: ["x": round((side - ink[2]) / 2 - ink[0]), "y": side - rise - baseline])
+}.frame(width: side, height: side)

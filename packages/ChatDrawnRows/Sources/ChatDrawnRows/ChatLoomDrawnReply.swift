@@ -1,10 +1,10 @@
-import AppKit
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InlineStickerLayer
 import InputView
 import LoomCore
+import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
@@ -12,7 +12,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 
 enum ChatLoomDrawnReply {
     struct Presentation {
@@ -43,11 +43,11 @@ enum ChatLoomDrawnReply {
             pictures.append(("poll", pollIcon))
         }
         guard let names = store.admit(pictures.map(\.image)) else { return nil }
-        var icons: [String: Value] = [:]
+        var icons: [String: Artwork] = [:]
         for (picture, name) in zip(pictures, names) {
-            icons[picture.id] = size(picture.image.backingSize, ["name": .string(name)])
+            icons[picture.id] = Artwork(name: name, size: picture.image.backingSize)
         }
-        var thumb: Value = .null
+        var thumb: Artwork?
         let thumbnail = textPreview ? nil : (
             (model as? ReplyModel)?.thumbnail(scale: scale) ?? (model as? StoryReplyModel)?.thumbnail(scale: scale)
         )
@@ -55,21 +55,20 @@ enum ChatLoomDrawnReply {
             let resource = ChatLoomImageResource(signal: thumbnail.signal, arguments: thumbnail.arguments, cached: thumbnail.cached(scale: scale),
                                                  cache: { thumbnail.cache($0, scale: scale) }, fetch: thumbnail.fetch)
             guard store.request(name: thumbnail.name, resource: resource) else { return nil }
-            thumb = size(thumbnail.arguments.boundingSize, ["name": .string(thumbnail.name), "story": .bool(model is StoryReplyModel)])
+            thumb = Artwork(name: thumbnail.name, size: thumbnail.arguments.boundingSize, story: model is StoryReplyModel)
         }
-        var pattern: Value = .null
+        var pattern: String?
         if let fileId = model.presentation.pattern {
             guard let name = patternImage(fileId, model: model, images: store, scale: scale) else { return nil }
-            pattern = .string(name)
+            pattern = name
         }
-        var info: Value = .null
-        var particle: Value = .null
+        var info: String?, particle: String?
         if model.isSummarize {
             let icon = TelegramThemeHooks.shared.image(.menuCocoon).precomposed(colors.main)
             let star = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed()
             guard let names = store.admit([icon, star]) else { return nil }
-            particle = .string(names[1])
-            info = .string(names[0])
+            particle = names[1]
+            info = names[0]
         }
         let layouts: [(id: String, text: ChatAccessoryHistoryText?, spans: ChatTextSpans?)] = [("title", title, model.headerSpans), ("excerpt", excerpt, model.messageSpans)]
         let text = layouts.compactMap { part -> (id: String, text: ChatAccessoryHistoryText, spans: ChatTextSpans?)? in
@@ -92,7 +91,7 @@ enum ChatLoomDrawnReply {
         let cost = admitted?.cost ?? 0
         let registrations = admitted?.registrations ?? []
         let registeredText = Dictionary(uniqueKeysWithValues: registrations.map { ($0.id, $0.gen) })
-        let textValues = text.map { part in
+        let textValues = text.map { part -> Line in
             let string = part.text.layout.label.string
             let host = prefix + part.id
             let spans: Value
@@ -104,72 +103,63 @@ enum ChatLoomDrawnReply {
                 spans = fallbackSpans(parts, emoji: emoji, color: part.spans?.color ?? colors.main)
             }
             let layout = part.text.layout
-            var fields: [String: Value] = ["id": .string(part.id), "spans": spans, "lines": .int(layout.lines.count), "s": .string(string)]
-            if textPreview, registeredText[host] == nil {
-                fields["fallbackWidth"] = .double(Double(part.text.constrainedWidth))
-            }
-            return size(layout.size, fields)
+            return Line(id: part.id, s: string, spans: spans, lines: layout.lines.count, w: layout.size.width, h: layout.size.height,
+                        fallbackWidth: textPreview && registeredText[host] == nil ? part.text.constrainedWidth : nil)
         }
 
-        let loading: Value
-        if let reference = model as? ChatLoadingReferenceModel {
-            loading = .record(["story": .bool(reference.story), "quote": .bool(reference.displaysQuote)])
-        } else {
-            loading = .null
-        }
+        let loading = (model as? ChatLoadingReferenceModel).map { Loading(story: $0.story, quote: $0.displaysQuote) }
         let gift = model.presentation.giftEmojiFileId.flatMap {
             emoji($0, color: colors.main, policy: .playCount(2))
         }
-        let panel = placement(frame, [
-            "plate": .string(ChatLoomTextBubble.color(model.presentation.background)),
-            "modern": .bool(model.modelType == .modern),
-            "side": .bool(model.isSideAccessory),
-            "main": .string(main),
-            "bar": model.drawLine ? ChatLoomReplyBar(colors: colors).value : .null,
-            "thumb": thumb,
-            "quote": icons["quote"] ?? .null,
-            "poll": icons["poll"] ?? .null,
-            "pattern": pattern,
-            "pg": .bool(model.presentation.giftEmojiFileId != nil),
-            "gift": gift.map(Value.string) ?? .null,
-            "info": info,
-            "top": .double(Double(model.topOffset)),
-            "li": .double(Double(model.leftInset)),
-            "mi": .double(Double(model.mediaInset)),
-            "metrics": .record(model.plate.values),
-            "th": .double(Double(title?.layout.size.height ?? 0)),
-            "eh": .double(Double(excerpt?.layout.size.height ?? 0)),
-            "scale": .double(Double(scale)),
-            "particle": particle,
-            "summarize": .bool(model.isSummarize),
-            "text": .list(textValues),
-            "loading": loading,
-        ])
+        let panel = ChatLoomDrawnRecord.placed(frame, Panel(
+            plate: ChatLoomTextBubble.color(model.presentation.background), main: main,
+            modern: model.modelType == .modern, side: model.isSideAccessory, pg: model.presentation.giftEmojiFileId != nil, summarize: model.isSummarize,
+            bar: model.drawLine ? ChatLoomReplyBar(colors: colors).value : nil, metrics: .record(model.plate.values),
+            thumb: thumb, quote: icons["quote"], poll: icons["poll"], pattern: pattern, gift: gift, info: info, particle: particle,
+            top: model.topOffset, li: model.leftInset, mi: model.mediaInset,
+            th: Double(title?.layout.size.height ?? 0), eh: Double(excerpt?.layout.size.height ?? 0), scale: scale, text: textValues, loading: loading
+        ))
         return Presentation(value: panel, registrations: registrations, cost: cost)
     }
 
-    private static func placement(_ frame: CGRect, _ fields: [String: Value] = [:]) -> Value {
-        var record = LoomRecord(fields)
-        record["x"] = .double(frame.minX)
-        record["y"] = .double(frame.minY)
-        record["w"] = .double(frame.width)
-        record["h"] = .double(frame.height)
-        return .record(record)
+    private struct Artwork: Encodable {
+        let name: String
+        let w, h: Double
+        let story: Bool?
+
+        init(name: String, size: CGSize, story: Bool? = nil) {
+            (self.name, w, h, self.story) = (name, size.width, size.height, story)
+        }
     }
 
-    private static func size(_ size: CGSize, _ fields: [String: Value]) -> Value {
-        var record = LoomRecord(fields)
-        record["w"] = .double(size.width)
-        record["h"] = .double(size.height)
-        return .record(record)
+    private struct Line: Encodable {
+        let id, s: String
+        let spans: Value
+        let lines: Int
+        let w, h: Double
+        let fallbackWidth: Double?
     }
 
-    private static func emoji(_ fileId: Int64, color: NSColor, policy: LottiePlayPolicy) -> String? {
+    private struct Loading: Encodable { let story, quote: Bool }
+
+    private struct Panel: Encodable {
+        let plate, main: String
+        let modern, side, pg, summarize: Bool
+        let bar: Value?
+        let metrics: Value
+        let thumb, quote, poll: Artwork?
+        let pattern, gift, info, particle: String?
+        let top, li, mi, th, eh, scale: Double
+        let text: [Line]
+        let loading: Loading?
+    }
+
+    private static func emoji(_ fileId: Int64, color: PlatformColor, policy: LottiePlayPolicy) -> String? {
         ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(.init(fileId: fileId, file: nil, emoji: ""))),
                                          textColor: color, policy: policy)
     }
 
-    private static func fallbackSpans(_ value: Value, emoji: [String: TextInputTextCustomEmojiAttribute], color: NSColor) -> Value {
+    private static func fallbackSpans(_ value: Value, emoji: [String: TextInputTextCustomEmojiAttribute], color: PlatformColor) -> Value {
         guard !emoji.isEmpty, case let .list(spans) = value else { return value }
         return .list(spans.map { span in
             guard case var .record(record) = span, case let .string(id) = record["emoji"], let emoji = emoji[id],

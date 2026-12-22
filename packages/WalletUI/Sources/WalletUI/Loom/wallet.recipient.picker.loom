@@ -1,0 +1,51 @@
+func shortAddress(value) = substring(value, 0, 4) + "..." + substring(value, count(value) - 4)
+func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != nil ? shortAddress(p.address) : ""
+
+component RecipientPicker(text, field, placeholder = nil) {
+    Screen {
+        SectionGap().frame(height: 16)
+        Card {
+            HStack(spacing: 0, alignment: .center) {
+                if placeholder == nil {
+                    Icon(name: "theme:Icon_SearchField:grayIcon", size: 16).margin(leading: 14)
+                }
+                InputRow(text: text, id: field, placeholder: placeholder ?? l10n("SearchField.Search"), limit: 512).padding(trailing: 30)
+            }.fillWidth()
+        }
+        content
+    }
+}
+
+component RecipientInitial(title, side) {
+    ZStack {
+        AvatarBackground(colors: ["accent", "accent"], side: side, radius: side / 2)
+        Label(text: substring(title, 0, 1), role: .headline, tone: .onColor).textAlign(.center).frame(width: side)
+    }.frame(width: side, height: side)
+}
+
+component RecipientSection(title, items, prefix = "peer.", resolving = nil, limited = false) {
+    if count(items) > 0 {
+        SectionGap().frame(height: 12)
+        if title != "" { Header(text: title) }
+        Card {
+            for p, i in limited ? slice(items, 0, 5) : items key p.id {
+                if i > 0 { RowSeparator(inset: 40) }
+                ZStack(alignment: .leading) {
+                    PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary", height: 44, photo: 30).onTap { emit("pick", p.id) }
+                    if p.avatar == "" {
+                        RecipientInitial(title: p.title, side: 30).padding(leading: 14).onTap { emit("pick", p.id) }
+                    }
+                    if p.id == resolving { HStack { Spacer(); RowLoading().padding(trailing: 14) }.fillWidth() }
+                }
+            }
+            if limited {
+                RowSeparator(inset: 40)
+                Row(id: "showMore") {
+                    Glyph(name: "theme:Icon_SearchArrow", color: "accent").contentMode("fit").frame(width: 30, height: 30).scaleY(-1).accessibility(role: "none").margin(leading: 4, top: 2)
+                    RowTitle(text: l10n("Wallet.RecipientController.ShowMore"), color: "accent").padding(leading: 18)
+                    Spacer()
+                }
+            }
+        }
+    }
+}

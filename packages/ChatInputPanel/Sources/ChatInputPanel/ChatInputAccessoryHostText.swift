@@ -1,5 +1,5 @@
 import Foundation
-import CoreText
+import LoomAppKit
 import ChatHistoryModel
 import LoomCore
 import LoomUI
@@ -7,7 +7,7 @@ import LoomUI
 final class ChatInputAccessoryHostText {
     struct Measurement: Equatable {
         let string: String
-        let line: CTLine?
+        let line: TextLine?
         let size: CGSize
         let constrainedWidth: CGFloat
 

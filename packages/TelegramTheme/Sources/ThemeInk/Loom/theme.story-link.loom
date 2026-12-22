@@ -1,0 +1,12 @@
+meta artwork = "StoryLinkChip"
+
+state title = ""
+state width = 0
+state height = 0
+state area = [50, 50, 100, 100]
+
+ZStack(alignment: .topLeading) {
+    let w = width * area[2] / 100
+    let h = height * area[3] / 100
+    StoryLinkChip(title: title, width: w, height: h).pixelSnap(false).offset(x: width * area[0] / 100 - w / 2, y: height * area[1] / 100 - h / 2)
+}.frame(width: width, height: height)

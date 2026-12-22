@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "PremiumUI", targets: ["PremiumUI"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -21,12 +22,13 @@ let package = Package(
         .package(name: "SceneEffects", path: "../SceneEffects"),
         .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
             name: "PremiumUI",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -40,7 +42,7 @@ let package = Package(
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/PremiumUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -54,7 +56,7 @@ let package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
     ]
 )

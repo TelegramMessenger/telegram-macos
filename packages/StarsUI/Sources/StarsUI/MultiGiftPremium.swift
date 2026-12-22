@@ -1,12 +1,11 @@
-import Cocoa
+import Foundation
 import TelegramCore
-import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import InputDataUI
+import InputDataUI; import PlatformServices
 
 
 public enum MultigiftType {
@@ -15,7 +14,7 @@ public enum MultigiftType {
     case both
 }
 
-public func multigift(context: any AccountContextProtocol, type: MultigiftType = .both, selected: [PeerId] = [], morphSource: (() -> NSView?)? = nil) {
+public func multigift(context: any AccountContextProtocol, type: MultigiftType = .both, selected: [PeerId] = [], morphSource: (() -> PlatformHost?)? = nil) {
     
     
     var type = type
@@ -63,10 +62,10 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         let additionTopItem: StarsGiftPeerSelectionTopItem?
         if !accountHasBirthday {
             additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
-                guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
-                    AppActions.perform(.featureUpdateAccountBirthday, context, date)
-                })) ?? nil) else { return }
-                LoomScreens.present(controller, for: context.window)
+                LoomScreens.open("calendar.picker", context: context, state: ["height": 310, "lowYear": 1900, "canBeNoYear": true]) { result in
+                    guard let seconds = result.asDouble else { return }
+                    DispatchQueue.main.async { AppActions.perform(.featureUpdateAccountBirthday, context, Date(timeIntervalSince1970: seconds)) }
+                }
             })
         } else {
             additionTopItem = nil
@@ -95,9 +94,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         _ = StarsHooks.shared.selectGiftPeers(context.window, context, title, limit, blocks, additionTopItem, selected, L.premium.giftContactSelectionBuySelf, morphSource) { peerIds in
             switch type {
             case .premium:
-                if let controller = PremiumGiftingController(context: context, peerIds: peerIds) {
-                    LoomScreens.present(controller, for: context.window)
-                }
+                LoomScreens.open("premium.gifting", context: context, native: ["order": PremiumGiftOrder(context: context, recipients: peerIds)])
             case .stars:
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerIds[0])) |> deliverOnMainQueue
                 _ = signal.start(next: { peer in

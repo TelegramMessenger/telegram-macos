@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
@@ -10,7 +10,7 @@ import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoEntryTests: XCTestCase {
-    private let card: PeerInfoViewType = .modern(position: .single, insets: NSEdgeInsets(top: 5, left: 7, bottom: 11, right: 13))
+    private let card: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 5, left: 7, bottom: 11, right: 13))
 
     func testTopicLinksAndEntryEqualityAndStableIDs() {
         XCTAssertEqual(topicShareLink(prefix: "https://t.me/", publicAddress: "sample_forum", groupId: 123, threadId: 12), "https://t.me/sample_forum/12")

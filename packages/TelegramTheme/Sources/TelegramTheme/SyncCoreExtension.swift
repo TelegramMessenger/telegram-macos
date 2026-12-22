@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import Postbox
 
 extension PixelDimensions {

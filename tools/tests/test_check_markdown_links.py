@@ -9,6 +9,32 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-markdown-links.py"
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_data_attributes_do_not_hide_missing_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text('<a data-id="row" data-name="label" id="real"></a>\n'
+                            "<a\tNAME='legacy'></a>\n\n"
+                            "[row](#row) [label](#label) [real](#real) [legacy](#legacy)\n",
+                            encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("missing anchor #row", result.stdout)
+            self.assertIn("missing anchor #label", result.stdout)
+            self.assertEqual(result.stdout.count("missing anchor"), 2, result.stdout)
+
+    def test_inline_backticks_at_line_start_do_not_hide_following_links_or_headings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory).resolve() / "index.md"
+            page.write_text("[jump](#setup)\n\n```[example](ignored.md)```\n\n"
+                            "# Setup\n[broken](#missing)\n"
+                            "~~~lang`tag\n[ignored](#inside)\n~~~\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("2 relative links: 1 broken", result.stdout)
+            self.assertIn("missing anchor #missing", result.stdout)
+
     def test_heading_uses_link_label_without_nested_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"
@@ -33,6 +59,22 @@ class MarkdownLinkTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("missing anchor #sample", result.stdout)
             self.assertNotIn("missing anchor #real", result.stdout)
+
+    def test_escaped_punctuation_in_paths_and_fragments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Guide[v2].md").write_text("# First steps\n", encoding="utf-8")
+            page = root / "index.md"
+            page.write_text(r"[inline](Guide\[v2\].md#first\-steps)" "\n"
+                            r"[ref]: <Guide\[v2\].md#first\-steps>" "\n"
+                            r"[broken](Guide\[v2\].md#not\-here)" "\n"
+                            r"[missing](Missing\[v2\].md)" "\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("4 relative links: 2 broken", result.stdout)
+            self.assertIn("missing anchor #not-here", result.stdout)
+            self.assertIn(r"Missing\[v2\].md (missing target)", result.stdout)
 
     def test_escaped_parentheses_in_link_destinations(self):
         with tempfile.TemporaryDirectory() as directory:

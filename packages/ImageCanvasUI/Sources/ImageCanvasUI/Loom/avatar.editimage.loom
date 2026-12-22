@@ -12,9 +12,10 @@ meta analytics = "media_editor.image"
 meta ready = "data"
 meta returnKey = "done"
 meta structuralAnimation = 0
+requires account
 
 import ui
-import app
+import imageCanvas
 
 state data = [
     "ready": false,
@@ -74,7 +75,7 @@ on windowSize(width, height) {
 on cancel() {
     if !closing {
         closing = true
-        app.canvas("cancel")
+        imageCanvas.perform("cancel")
         ui.done("cancelled")
     }
 }
@@ -94,15 +95,15 @@ on backdropCancel() {
 
 on done() {
     if !closing && !data.isExporting && !data.elementsHidden {
-        app.canvas("save")
+        imageCanvas.perform("save")
     }
 }
 
 on saveResult(status) {
-    if status == "saved" {
+    if startsWith(status, "file:") {
         if !closing {
             closing = true
-            ui.done("saved")
+            ui.done(status)
         }
     } else if status == "saveFailed" {
         ui.toast(l10n("EditImage.ModalController.SaveFailed"))
@@ -114,26 +115,26 @@ on saveResult(status) {
 
 on rotate() {
     if !closing && !data.elementsHidden {
-        app.canvas("rotate")
+        imageCanvas.perform("rotate")
     }
 }
 
 on flip() {
     if !closing && !data.elementsHidden {
-        app.canvas("flip")
+        imageCanvas.perform("flip")
     }
 }
 
 on draw() {
     if !closing && !data.elementsHidden {
-        app.canvas("openDraw")
+        imageCanvas.perform("openDraw")
     }
 }
 
 on tapDimensions() {
     if !closing && !data.elementsHidden && data.fixedDimensions == nil {
         if hasDimensions() {
-            app.canvas(["setDimensions": "none"])
+            imageCanvas.perform(["setDimensions": "none"])
         } else {
             ui.menu("dimensionPicked", dimensionMenuItems())
         }
@@ -142,32 +143,32 @@ on tapDimensions() {
 
 on dimensionPicked(choice) {
     if !closing && data.fixedDimensions == nil {
-        app.canvas(["setDimensions": choice])
+        imageCanvas.perform(["setDimensions": choice])
     }
 }
 
 on cutout() {
     if !closing && !data.elementsHidden && canCutOut() {
-        app.canvas("openCutout")
+        imageCanvas.perform("openCutout")
     }
 }
 
-on cutoutApplied() {
+on cutoutApplied(url) {
     if !closing {
         closing = true
-        ui.done("cutout")
+        ui.done(url)
     }
 }
 
 on reset() {
     if !closing && showsReset() {
-        app.canvas("reset")
+        imageCanvas.perform("reset")
     }
 }
 
 on deleteImage() {
     if !closing && !data.elementsHidden {
-        app.canvas("deleteSelectedImage")
+        imageCanvas.perform("deleteSelectedImage")
     }
 }
 
@@ -183,25 +184,25 @@ on key(name, modifiers) {
 
 on undo() {
     if !closing && !data.elementsHidden {
-        app.canvas("undo")
+        imageCanvas.perform("undo")
     }
 }
 
 on redo() {
     if !closing && !data.elementsHidden {
-        app.canvas("redo")
+        imageCanvas.perform("redo")
     }
 }
 
 on copy() {
     if !closing && !data.elementsHidden {
-        app.canvas("copy")
+        imageCanvas.perform("copy")
     }
 }
 
 on pasteImage() {
     if !closing && !data.elementsHidden {
-        app.canvas("paste")
+        imageCanvas.perform("paste")
     }
 }
 

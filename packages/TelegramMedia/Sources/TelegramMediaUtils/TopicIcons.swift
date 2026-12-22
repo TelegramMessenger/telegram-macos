@@ -1,79 +1,41 @@
 import TelegramMediaImages
-import ImageDecodeXPC
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import LoomAppKit
-import Accelerate
-import RangeSet
-import ImageIO
+import LoomCore
 import FoundationUtils
 import TelegramMediaResources
 import TelegramTheme
 
-public func makeTopicIcon(_ title: String, bgColors: [NSColor], strokeColors: [NSColor]) -> Signal<ImageDataTransformation, NoError> {
-    return Signal { subscriber in
-        let data: ImageRenderData = .init(nil, nil, false)
-        subscriber.putNext(ImageDataTransformation(data: data, execute: { arguments, data in
-            return MediaRenderHooks.shared.topicIcon(arguments.boundingSize, bgColors, strokeColors, title)
-        }))
-        subscriber.putCompletion()
-        return ActionDisposable {
-            
-        }
-    } |> runOn(.concurrentBackgroundQueue())
+public func makeTopicIcon(_ title: String, _ color: Int32) -> Signal<ImageDataTransformation, NoError> {
+    topicIcon(scale: System.backingScale, complete: false) { arguments in
+        let side = min(arguments.boundingSize.width, arguments.boundingSize.height)
+        let state: [String: Value] = ["title": .string(title), "color": .int(Int(UInt32(bitPattern: color))), "side": .double(side)]
+        let image = TelegramThemeInk.topicIcon.renderIfPossible(state: state, theme: .light) { $0.renderedImage(scale: System.backingScale, colorSpace: deviceColorSpace) }
+        return (CGSize(width: side, height: side), CGRect(x: 0, y: 0, width: side, height: side), image)
+    }
 }
 
 private let generalTopicIconLock = NSLock()
 
 public func makeGeneralTopicIcon(_ resource: LocalBundleResource, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    return Signal { subscriber in
+    topicIcon(scale: scale, complete: true) { arguments in
+        let bounds = arguments.drawingRect
+        let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+        let frame = CGRect(origin: CGPoint(x: bounds.minX + floorToScreenPixels(scale, (bounds.width - size.width) / 2),
+                                           y: bounds.minY + floorToScreenPixels(scale, (bounds.height - size.height) / 2)), size: size)
         generalTopicIconLock.lock()
-        let data = TelegramVectorIcons.named(resource.name)?.tiffRepresentation
-        generalTopicIconLock.unlock()
-        if let data = data {
-            let data: ImageRenderData = .init(nil, data, true)
-            subscriber.putNext(ImageDataTransformation(data: data, execute: { arguments, data in
-                let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-                
-                let drawingRect = arguments.drawingRect
-                let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-                let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-                
-                var fullSizeImage: CGImage?
-                if let fullSizeData = data.fullSizeData {
-                    let options = NSMutableDictionary()
-                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                    options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    
-                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
-                        fullSizeImage = image
-                    }
-                }
-                
-                context.withContext(isHighQuality: fullSizeImage != nil, { c in
+        defer { generalTopicIconLock.unlock() }
+        let image = TelegramVectorIcons.named(resource.name).map { $0.precomposed(resource.color, scale: scale, zoom: size.width / max(1, $0.size.width)) }
+        return (arguments.drawingSize, frame, image)
+    }
+}
 
-                    c.setBlendMode(.copy)
-                    if let fullSizeImage = fullSizeImage {
-                        c.interpolationQuality = .medium
-                        if let color = resource.color {
-                            c.clip(to: fittedRect, mask: fullSizeImage)
-                            c.setFillColor(color.cgColor)
-                            c.fill(fittedRect)
-                        } else {
-                            c.draw(fullSizeImage, in: fittedRect)
-                        }
-                    }
-                    
-                })
-                                
-                return context
-            }))
-        }
-        
-        subscriber.putCompletion()
-        return ActionDisposable {
-            
-        }
-    } |> runOn(.concurrentBackgroundQueue())
+private func topicIcon(scale: CGFloat, complete: Bool, _ make: @escaping (TransformImageArguments) -> (size: CGSize, frame: CGRect, image: CGImage?)) -> Signal<ImageDataTransformation, NoError> {
+    .single(ImageDataTransformation(data: .init(nil, nil, complete), execute: { arguments, _ in
+        let icon = make(arguments)
+        let context = CGContext.bitmap(size: icon.size, scale: scale, clear: true)
+        if let image = icon.image { context.draw(image, in: icon.frame) }
+        return context
+    })) |> runOn(.concurrentBackgroundQueue())
 }
