@@ -21,10 +21,21 @@ final class DateSelectorFlowTests: XCTestCase {
         var premium = true
         var calls: [Call] = []
         var results: [Value] = []
+        var calendar: Calendar?
 
         init() { now = Double(today + 10 * 3600 + 30 * 60 + 15) }
 
         func moment(_ seconds: Int) -> Value {
+            if let calendar {
+                let date = Date(timeIntervalSince1970: Double(seconds)), start = calendar.startOfDay(for: date)
+                let clock = calendar.dateComponents([.day, .hour, .minute, .second], from: date)
+                return [
+                    "start": .int(Int(start.timeIntervalSince1970)), "title": .string("Day \(clock.day!)"),
+                    "today": .bool(calendar.isDate(date, inSameDayAs: Date(timeIntervalSince1970: now))),
+                    "hours": .int(clock.hour!), "minutes": .int(clock.minute!), "seconds": .int(clock.second!),
+                    "time": .string(String(format: "%02d:%02d", clock.hour!, clock.minute!)),
+                ]
+            }
             let start = seconds - seconds % 86400
             let clock = seconds - start
             let hours = clock / 3600
@@ -225,6 +236,54 @@ final class DateSelectorFlowTests: XCTestCase {
         fixture.now = Double(fixture.today + 86400 + 60)
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 9 * 3600), "period": .null]])
+    }
+
+    private func newYork(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) throws -> (Fixture, (Int, Int, Int, Int) -> Int, Int) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let unix = { (month: Int, day: Int, hour: Int, minute: Int) in
+            Int(calendar.date(from: DateComponents(year: 2027, month: month, day: day, hour: hour, minute: minute))!.timeIntervalSince1970)
+        }
+        let fixture = Fixture()
+        fixture.calendar = calendar
+        fixture.now = Double(unix(month, day, hour, minute))
+        return (fixture, unix, unix(month, day, 0, 0))
+    }
+
+    func testClockChangeDaysKeepThePickedTime() throws {
+        for (month, day) in [(3, 14), (11, 7)] {
+            let (fixture, unix, midnight) = try newYork(month, day - 2, 12)
+            let runtime = try screen(fixture, start: midnight + 86400 + 15 * 3600)
+            XCTAssertTrue(runtime.handle("dayPicked", [.int(unix(month, day, 0, 0))]))
+            _ = runtime.flush()
+            XCTAssertEqual(runtime.value(of: "time"), time(15, 0))
+            for (hour, minute) in [(0, 30), (9, 0), (15, 0), (23, 30)] {
+                try pickTime(time(hour, minute), in: runtime)
+                XCTAssertEqual(runtime.value(of: "time"), time(hour, minute))
+                XCTAssertEqual(runtime.value(of: "sendTitle"), .string(String(format: "Send on Day %d at %02d:%02d", day, hour, minute)))
+                try tap("send", in: runtime)
+                XCTAssertEqual(fixture.results.last, ["date": .int(unix(month, day, hour, minute)), "period": .null])
+            }
+        }
+    }
+
+    func testSkippedHourMovesForward() throws {
+        let (fixture, unix, _) = try newYork(3, 12)
+        let runtime = try screen(fixture, start: unix(3, 14, 12, 0))
+        try pickTime(time(2, 30), in: runtime)
+        XCTAssertEqual(runtime.value(of: "time"), time(3, 30))
+        try tap("send", in: runtime)
+        XCTAssertEqual(fixture.results, [["date": .int(unix(3, 14, 3, 30)), "period": .null]])
+    }
+
+    func testPastTimeOnClockChangeDaysMovesToTheNextMinute() throws {
+        for (month, day, hour, minute, next) in [(3, 14, 23, 59, (15, 0, 0)), (11, 7, 23, 20, (7, 23, 21))] {
+            let (fixture, unix, midnight) = try newYork(month, day, hour, minute)
+            let runtime = try screen(fixture, start: midnight + 3600)
+            XCTAssertEqual(runtime.value(of: "time"), time(next.1, next.2))
+            try tap("send", in: runtime)
+            XCTAssertEqual(fixture.results, [["date": .int(unix(month, next.0, next.1, next.2)), "period": .null]])
+        }
     }
 
     func testRepeatMenuWithPremium() throws {
