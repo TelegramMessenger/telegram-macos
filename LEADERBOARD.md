@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2166 | Legend | 60 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1739 | Legend | 220 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1742 | Legend | 221 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1652 | Legend | 44 | 17 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1225 | Legend | 55 | 11 | – |
