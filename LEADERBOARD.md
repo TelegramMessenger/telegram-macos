@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2299 | Legend | 401 | 0 | 10 |
-| 2 🥈 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
+| 2 🥈 | [@idkemty](https://github.com/idkemty) | 2259 | Legend | 91 | 12 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1291 | Legend | 76 | 11 | 3 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -56,8 +56,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
 | 21 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 22 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 23 | [@starsinc1708](https://github.com/starsinc1708) | 88 | Contributor | 27 | 0 | – |
+| 22 | [@starsinc1708](https://github.com/starsinc1708) | 91 | Contributor | 28 | 0 | – |
+| 23 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 24 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 71 | Contributor | 9 | 0 | – |
 | 26 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
