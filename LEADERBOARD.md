@@ -51,8 +51,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@synt2x](https://github.com/synt2x) | 161 | Regular | 13 | 0 | – |
 | 15 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 18 | [@v0id-core](https://github.com/v0id-core) | 115 | Contributor | 9 | 0 | – |
+| 17 | [@v0id-core](https://github.com/v0id-core) | 140 | Contributor | 10 | 0 | – |
+| 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
 | 20 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 21 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
@@ -68,8 +68,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
 | 32 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 33 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 34 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 35 | [@TheStalin1](https://github.com/TheStalin1) | 27 | Newcomer | 9 | 0 | – |
+| 34 | [@TheStalin1](https://github.com/TheStalin1) | 30 | Newcomer | 10 | 0 | – |
+| 35 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 36 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 38 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
