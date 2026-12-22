@@ -68,8 +68,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@Scvairy](https://github.com/Scvairy) | 10 | Newcomer | 1 | 0 | – |
 | 32 | [@null00x](https://github.com/null00x) | 9 | Newcomer | 3 | 0 | – |
 | 33 | [@Alkury](https://github.com/Alkury) | 9 | Newcomer | 3 | 0 | – |
-| 34 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
-| 35 | [@v0id-core](https://github.com/v0id-core) | 6 | Newcomer | 2 | 0 | – |
+| 34 | [@v0id-core](https://github.com/v0id-core) | 9 | Newcomer | 3 | 0 | – |
+| 35 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
 | 36 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 37 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
 | 38 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
