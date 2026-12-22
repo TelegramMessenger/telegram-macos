@@ -31,6 +31,16 @@ public final class PortalWorkspace: PlatformWorkspace {
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {
+        if application.scheme?.lowercased() == LinuxBrowser.scheme {
+            guard let browserBus = bus as? LinuxBrowserBus,
+                  let browser = LinuxBrowser(application: application, bus: browserBus) else { return }
+            let items = urls.compactMap { url -> String? in
+                if let file = LinuxBrowser.fileURI(url) { return file }
+                return LinuxBrowser.webURI(url)
+            }
+            if !items.isEmpty { browserBus.openBrowserItems(items, desktopID: browser.desktopID) }
+            return
+        }
         for url in urls { open(url) }
     }
 
@@ -61,7 +71,13 @@ public final class PortalWorkspace: PlatformWorkspace {
     public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
+    public func urlForApplication(toOpen url: URL) -> URL? {
+        if let browserBus = bus as? LinuxBrowserBus, LinuxBrowser.webURI(url) != nil,
+           let scheme = url.scheme?.lowercased(), let browser = LinuxBrowser(webScheme: scheme, bus: browserBus) {
+            return browser.application
+        }
+        return base.urlForApplication(toOpen: url)
+    }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
