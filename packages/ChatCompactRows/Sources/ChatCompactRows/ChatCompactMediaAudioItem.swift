@@ -51,7 +51,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     private let bubbleForwardSource: ChatCompactForward.Source?
     private var bubbleForward: (header: ChatCompactForward.Header, frame: CGRect)?
     public var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true) }
-    public var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (listChrome?.leadingInset ?? 0) }
+    public var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? listChrome?.leadingInset ?? 0) }
     public var chromeStampLeading: CGFloat { kind == .round ? 4 : 0 }
     private let captionString: ChatCompactCaption.Text?
     private let captionDecorations: ChatCompactTextLayout.Decorations?
@@ -122,6 +122,9 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         var chrome = bubbled ? ChatCompactChrome.layout(message, itemType: type, interaction: interaction, presentation: presentation,
                                                         isIncoming: incoming, showsAuthor: !overlay, overlay: overlay, interactiveMedia: file.isInteractiveMedia) : nil
         guard !bubbled || chrome != nil else { return nil }
+        if bubbled {
+            chrome?.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
+        }
         if bubbled, kind == .music, ChatCompactForward.showsMusicForward(message) {
             chrome?.forward = ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
             guard chrome?.forward != nil else { return nil }
