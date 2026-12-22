@@ -1,123 +1,123 @@
-import XCTest
+import Testing
 import CallDeviceRouting
 
-final class CallDeviceSelectionTests: XCTestCase {
+struct CallDeviceSelectionTests {
     private let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltInMicrophoneDevice", isAvailable: true)
     private let usb = CaptureDeviceCandidate(uniqueID: "USBMic", isAvailable: true)
     private let suspendedUsb = CaptureDeviceCandidate(uniqueID: "USBMic", isAvailable: false)
 
-    func testDefaultReplacesAllStaleCopiesAndPreservesOtherDevices() {
+    @Test func defaultReplacesAllStaleCopiesAndPreservesOtherDevices() {
         let other = CaptureDeviceCandidate(uniqueID: "Other", isAvailable: true)
         let devices = [other, suspendedUsb, builtIn, suspendedUsb]
-        XCTAssertEqual(CallDeviceSelection.defaultFirst(devices, defaultDevice: usb, id: \.uniqueID), [usb, other, builtIn])
-        XCTAssertEqual(CallDeviceSelection.defaultFirst(devices, defaultDevice: nil, id: \.uniqueID), devices)
-        XCTAssertEqual(CallDeviceSelection.defaultFirst([], defaultDevice: usb, id: \.uniqueID), [])
-        XCTAssertEqual(CallDeviceSelection.defaultFirst([other], defaultDevice: usb, id: \.uniqueID), [usb, other])
+        #expect(CallDeviceSelection.defaultFirst(devices, defaultDevice: usb, id: \.uniqueID) == [usb, other, builtIn])
+        #expect(CallDeviceSelection.defaultFirst(devices, defaultDevice: nil, id: \.uniqueID) == devices)
+        #expect(CallDeviceSelection.defaultFirst([], defaultDevice: usb, id: \.uniqueID) == [])
+        #expect(CallDeviceSelection.defaultFirst([other], defaultDevice: usb, id: \.uniqueID) == [usb, other])
     }
 
-    func testSimultaneousOutputLossAndRateChange() {
+    private func microphone(_ selected: String?, among devices: [CaptureDeviceCandidate]) -> String? {
+        CallDeviceSelection.resolveCaptureDeviceId(selectedId: selected, candidates: devices, defaultId: builtIn.uniqueID)
+    }
+
+    @Test func availableSelectionOverridesDefault() {
+        #expect(microphone(usb.uniqueID, among: [builtIn, usb]) == usb.uniqueID)
+        #expect(microphone(nil, among: [builtIn, usb]) == builtIn.uniqueID)
+    }
+
+    @Test func unpluggedMicrophoneFallsBackToDefault() {
+        #expect(microphone(usb.uniqueID, among: [builtIn]) == builtIn.uniqueID)
+    }
+
+    @Test func suspendedMicrophoneFallsBackToDefault() {
+        #expect(microphone(usb.uniqueID, among: [builtIn, suspendedUsb]) == builtIn.uniqueID)
+    }
+
+    @Test func savedMicrophoneRecoversAfterSuspensionAndReconnection() {
+        var tracker = DevicesChangeTracker()
+        func update(_ devices: [CaptureDeviceCandidate]) -> DevicesUpdate {
+            tracker.update(camera: "cam", input: microphone(usb.uniqueID, among: devices), output: "spk", sampleIndex: 0)
+        }
+
+        expectUpdate(update([builtIn, usb]), camera: "cam", input: usb.uniqueID, output: "spk", sampleUpdateIndex: 0)
+        expectUpdate(update([builtIn, suspendedUsb]), input: builtIn.uniqueID)
+        expectUpdate(update([builtIn, usb]), input: usb.uniqueID)
+        expectUpdate(update([builtIn, suspendedUsb]), input: builtIn.uniqueID)
+        expectUpdate(update([builtIn]))
+        expectUpdate(update([builtIn, usb]), input: usb.uniqueID)
+        expectUpdate(update([builtIn]), input: builtIn.uniqueID)
+        expectUpdate(update([builtIn, usb]), input: usb.uniqueID)
+    }
+
+    @Test func noMicrophoneAtAll() {
+        #expect(CallDeviceSelection.resolveCaptureDeviceId(selectedId: usb.uniqueID, candidates: [], defaultId: nil) == nil)
+        #expect(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [], defaultId: nil) == nil)
+    }
+
+    @Test func selectedOutputWinsOnlyWhenPresent() {
+        let resolve = CallDeviceSelection.resolveOutputDeviceId
+        #expect(resolve("Headphones", ["Speakers", "Headphones"], "Speakers") == "Headphones")
+        #expect(resolve("Headphones", ["Speakers"], "Speakers") == "Speakers")
+        #expect(resolve(nil, ["Speakers", "Headphones"], "Speakers") == "Speakers")
+        #expect(resolve("Headphones", [], nil) == nil)
+    }
+}
+
+private func expectUpdate(_ update: DevicesUpdate, camera: String? = nil, input: String? = nil,
+                          output: String? = nil, sampleUpdateIndex: Int? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+    #expect(update.camera == camera, sourceLocation: sourceLocation)
+    #expect(update.input == input, sourceLocation: sourceLocation)
+    #expect(update.output == output, sourceLocation: sourceLocation)
+    #expect(update.sampleUpdateIndex == sampleUpdateIndex, sourceLocation: sourceLocation)
+}
+
+struct DevicesChangeTrackerTests {
+    @Test func simultaneousOutputLossAndRateChange() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: "cam", input: "mic", output: "usb", sampleIndex: 1)
         let fallback = CallDeviceSelection.resolveOutputDeviceId(selectedId: "usb", available: ["speaker"], defaultId: "speaker")
         let change = tracker.update(camera: "cam", input: "mic", output: fallback, sampleIndex: 2)
-        XCTAssertNil(change.camera)
-        XCTAssertEqual(change.input, "mic")
-        XCTAssertEqual(change.output, "speaker")
-        XCTAssertEqual(change.sampleUpdateIndex, 2)
+        expectUpdate(change, input: "mic", output: "speaker", sampleUpdateIndex: 2)
     }
 
-    func testSelectedAvailableMicrophoneWins() {
-        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "USBMic")
-    }
-
-    func testDefaultUsedWhenNothingSelected() {
-        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
-    }
-
-    func testDefaultUsedWhenSelectedMicrophoneUnplugged() {
-        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
-    }
-
-    func testDefaultUsedWhenSelectedMicrophoneSuspended() {
-        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, suspendedUsb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
-    }
-
-    func testNoMicrophoneAtAll() {
-        XCTAssertNil(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [], defaultId: nil))
-        XCTAssertNil(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [], defaultId: nil))
-    }
-
-    func testSelectedOutputWinsOnlyWhenPresent() {
-        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Headphones")
-        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers"], defaultId: "Speakers"), "Speakers")
-        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: nil, available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Speakers")
-        XCTAssertNil(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: [], defaultId: nil))
-    }
-}
-
-final class DevicesChangeTrackerTests: XCTestCase {
-    private func assertUpdate(_ update: DevicesUpdate, camera: String?, input: String?, output: String?, sampleUpdateIndex: Int?, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(update.camera, camera, "camera", file: file, line: line)
-        XCTAssertEqual(update.input, input, "input", file: file, line: line)
-        XCTAssertEqual(update.output, output, "output", file: file, line: line)
-        XCTAssertEqual(update.sampleUpdateIndex, sampleUpdateIndex, "sampleUpdateIndex", file: file, line: line)
-    }
-
-    func testFirstUpdateReportsEverything() {
+    @Test func firstUpdateReportsEverythingOnce() {
         var tracker = DevicesChangeTracker()
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0), camera: "cam", input: "mic", output: "spk", sampleUpdateIndex: 0)
+        let first = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
+        expectUpdate(first, camera: "cam", input: "mic", output: "spk", sampleUpdateIndex: 0)
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0))
     }
 
-    func testRepeatedUpdateReportsNothing() {
+    @Test func microphoneSwitchReportsOnlyInput() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0), camera: nil, input: nil, output: nil, sampleUpdateIndex: nil)
+        expectUpdate(tracker.update(camera: "cam", input: "usb", output: "spk", sampleIndex: 0), input: "usb")
+        expectUpdate(tracker.update(camera: "cam", input: "usb", output: "spk", sampleIndex: 0))
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0), input: "mic")
     }
 
-    func testMicrophoneSwitchReportsOnlyInput() {
+    @Test func outputSwitchReportsOnlyOutput() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: "cam", input: "usb", output: "spk", sampleIndex: 0), camera: nil, input: "usb", output: nil, sampleUpdateIndex: nil)
-        assertUpdate(tracker.update(camera: "cam", input: "usb", output: "spk", sampleIndex: 0), camera: nil, input: nil, output: nil, sampleUpdateIndex: nil)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0), camera: nil, input: "mic", output: nil, sampleUpdateIndex: nil)
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "headphones", sampleIndex: 0), output: "headphones")
     }
 
-    func testOutputSwitchReportsOnlyOutput() {
+    @Test func cameraSwitchReportsOnlyCamera() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "headphones", sampleIndex: 0), camera: nil, input: nil, output: "headphones", sampleUpdateIndex: nil)
+        expectUpdate(tracker.update(camera: "external", input: "mic", output: "spk", sampleIndex: 0), camera: "external")
     }
 
-    func testCameraSwitchReportsOnlyCamera() {
+    @Test func sampleRateChangeReappliesAudioDevices() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: "external", input: "mic", output: "spk", sampleIndex: 0), camera: "external", input: nil, output: nil, sampleUpdateIndex: nil)
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 1), input: "mic", output: "spk", sampleUpdateIndex: 1)
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 1))
+        expectUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 2), input: "mic", output: "spk", sampleUpdateIndex: 2)
     }
 
-    func testSampleRateChangeReappliesAudioDevices() {
-        var tracker = DevicesChangeTracker()
-        _ = tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 1), camera: nil, input: "mic", output: "spk", sampleUpdateIndex: 1)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 1), camera: nil, input: nil, output: nil, sampleUpdateIndex: nil)
-        assertUpdate(tracker.update(camera: "cam", input: "mic", output: "spk", sampleIndex: 2), camera: nil, input: "mic", output: "spk", sampleUpdateIndex: 2)
-    }
-
-    func testMicrophoneRemovedReportsNoSwitch() {
+    @Test func microphoneRemovedReportsNoSwitch() {
         var tracker = DevicesChangeTracker()
         _ = tracker.update(camera: nil, input: "usb", output: "spk", sampleIndex: 0)
-        assertUpdate(tracker.update(camera: nil, input: nil, output: "spk", sampleIndex: 0), camera: nil, input: nil, output: nil, sampleUpdateIndex: nil)
-        assertUpdate(tracker.update(camera: nil, input: "usb", output: "spk", sampleIndex: 0), camera: nil, input: "usb", output: nil, sampleUpdateIndex: nil)
-    }
-
-    func testUnplugFallsBackToDefaultMicrophoneEndToEnd() {
-        var tracker = DevicesChangeTracker()
-        let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltIn", isAvailable: true)
-        let usb = CaptureDeviceCandidate(uniqueID: "USB", isAvailable: true)
-        let plugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
-        XCTAssertEqual(tracker.update(camera: nil, input: plugged, output: "spk", sampleIndex: 0).input, "USB")
-        let unplugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn], defaultId: "BuiltIn")
-        XCTAssertEqual(tracker.update(camera: nil, input: unplugged, output: "spk", sampleIndex: 0).input, "BuiltIn")
-        let replugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
-        XCTAssertEqual(tracker.update(camera: nil, input: replugged, output: "spk", sampleIndex: 0).input, "USB")
+        expectUpdate(tracker.update(camera: nil, input: nil, output: "spk", sampleIndex: 0))
+        expectUpdate(tracker.update(camera: nil, input: "usb", output: "spk", sampleIndex: 0), input: "usb")
     }
 }
