@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import errno
 import json
 import os
 import re
@@ -142,12 +143,20 @@ def candidate_files(root, paths=None):
         command += ["-e", needle]
     if paths is None:
         command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
-    else:
-        selected = selected_paths(root, paths)
-        if not selected:
-            return []
-        command += ["--"] + selected
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return grep_files(command)
+    selected = selected_paths(root, paths)
+    return grep_files(command + ["--"], selected) if selected else []
+
+
+def grep_files(command, paths=()):
+    try:
+        result = subprocess.run([*command, *paths], capture_output=True)
+    except OSError as error:
+        too_long = error.errno == errno.E2BIG or getattr(error, "winerror", None) == 206
+        if not too_long or len(paths) < 2:
+            raise
+        middle = len(paths) // 2
+        return sorted(set(grep_files(command, paths[:middle]) + grep_files(command, paths[middle:])))
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
     return [p for p in result.stdout.decode("utf-8", "replace").split("\0") if p and counted(p)]

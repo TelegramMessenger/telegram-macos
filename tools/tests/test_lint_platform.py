@@ -1,4 +1,5 @@
 import contextlib
+import errno
 import importlib.machinery
 import importlib.util
 import io
@@ -180,6 +181,39 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(sorted(path for path in full if path != first), [second])
         self.assertEqual(selected, [first])
         self.assertEqual([path for path in selected if path != first], [])
+
+    def test_oversized_path_filter_matches_full_scan_subset(self):
+        first = "packages/Feature/Sources/Feature/Feature.swift"
+        last = "packages/Feature/Sources/Feature/Has Space.swift"
+        missing = "packages/Feature/Sources/Feature/Deleted.swift"
+        self.write(last, "let point = NSEvent.mouseLocation\n")
+        self.write("packages/Feature/Sources/Feature/Other.swift", FEATURE)
+        selected = [last, missing, first]
+        expected = [use for use in lint.scan(self.root) if use["path"] in selected]
+        run = subprocess.run
+        windows_error = OSError(errno.ENOENT, "Command line too long")
+        windows_error.winerror = 206
+        for error in (windows_error, OSError(errno.E2BIG, "Argument list too long")):
+            def limited_run(command, failure=error, **kwargs):
+                if len(command[command.index("--") + 1:]) > 1:
+                    raise failure
+                return run(command, **kwargs)
+
+            with self.subTest(error=error), patch("subprocess.run", limited_run):
+                with patch("builtins.open", wraps=open) as reads:
+                    self.assertEqual(lint.scan(self.root, selected), expected)
+                self.assertCountEqual([call.args[0] for call in reads.call_args_list],
+                                      [os.path.join(self.root, path) for path in (first, last)])
+
+    def test_path_filter_does_not_retry_unrelated_or_unsplittable_errors(self):
+        paths = ["packages/Feature/One.swift", "packages/Feature/Two.swift"]
+        for selection, code in ((paths, errno.ENOENT), (paths[:1], errno.E2BIG), (None, errno.E2BIG)):
+            error = OSError(code, "Cannot run git")
+            with self.subTest(selection=selection), patch("subprocess.run", side_effect=error) as run:
+                with self.assertRaises(OSError) as raised:
+                    lint.scan(self.root, selection)
+                self.assertIs(raised.exception, error)
+                run.assert_called_once()
 
     def test_path_filter_is_rejected_with_ci_and_baseline_writes(self):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
