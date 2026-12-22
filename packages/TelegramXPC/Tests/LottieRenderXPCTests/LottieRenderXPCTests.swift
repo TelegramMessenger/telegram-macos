@@ -16,6 +16,13 @@ private extension TLottieBridge {
     }
 }
 
+private extension LottieRemoteRenderer {
+    func setColor(_ color: NSColor, forKeyPath keyPath: String) {
+        guard let rgb = color.usingColorSpace(.deviceRGB) else { return XCTFail() }
+        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
+    }
+}
+
 final class LottieRenderXPCTests: XCTestCase {
     private let helpers = HeadlessIsolatedHelpers()
     private let lock = NSLock()
