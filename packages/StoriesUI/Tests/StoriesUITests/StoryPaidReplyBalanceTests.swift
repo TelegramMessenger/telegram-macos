@@ -15,6 +15,14 @@ final class StoryPaidReplyBalanceTests: XCTestCase {
         }
     }
 
+    func testStealthModeCountsDownOnlyWhileItIsActive() {
+        var state = StoryInteraction.State()
+        for (until, seconds) in [(nil, nil), (130, 30), (100, nil), (70, nil)] as [(Int32?, Int?)] {
+            state.stealthMode = .init(activeUntilTimestamp: until, cooldownUntilTimestamp: nil)
+            XCTAssertEqual(state.stealthSeconds(now: 100), seconds)
+        }
+    }
+
     func testExactBalanceIsEnough() {
         var count = 0
         let disposable = storyPaidReplyBalanceReady(.single(10), required: 10).start(next: { count += 1 })

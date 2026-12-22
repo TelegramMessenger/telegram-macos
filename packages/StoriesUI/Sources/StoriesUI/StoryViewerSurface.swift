@@ -115,6 +115,10 @@ final class StoryInteraction {
         var mediaCall: StreamCall?
         var myStars: StarsAmount? = nil
 
+        func stealthSeconds(now: Int32) -> Int? {
+            stealthMode.activeUntilTimestamp.flatMap { $0 > now ? Int($0 - now) : nil }
+        }
+
         var inputLimits: (length: Int, emojis: Int) {
             guard mediaCall != nil else { return (100000, 100000) }
             guard let messageStarPrice else { return (30, 0) }
@@ -2159,8 +2163,8 @@ enum StoryViewerLoomLibrary {
                     else { self?.showTooltip(.notice("saveToGalleryPremium")) }
                 case "pin": self?.togglePinned(story)
                 case "stealth":
-                    if let timestamp = self?.interactions.presentation.stealthMode.activeUntilTimestamp, timestamp > context.timestamp {
-                        self?.showTooltip(.countdown("stealthModeActive", Int(timestamp - context.timestamp)))
+                    if let seconds = self?.interactions.presentation.stealthSeconds(now: context.timestamp) {
+                        self?.showTooltip(.countdown("stealthModeActive", seconds))
                     } else if let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) {
                         LoomScreens.present("stories.stealthmode", environment: environment, account: context, for: context.window, onResult: { result in
                             guard result == .bool(true) else { return }
