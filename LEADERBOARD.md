@@ -108,10 +108,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@morodima465-droid](https://github.com/morodima465-droid) | 22 | Newcomer | 5 | 0 | – |
 | 72 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
 | 73 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
-| 74 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
-| 75 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
-| 76 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 77 | [@sashcheka](https://github.com/sashcheka) | 15 | Newcomer | 4 | 0 | 3 |
+| 74 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
+| 75 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
+| 76 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
+| 77 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 78 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 79 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 80 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
