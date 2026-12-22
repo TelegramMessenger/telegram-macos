@@ -80,8 +80,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 44 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 45 | [@viteax](https://github.com/viteax) | 99 | Contributor | 8 | 0 | 10 |
-| 46 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
-| 47 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
+| 46 | [@zetgame123](https://github.com/zetgame123) | 97 | Contributor | 16 | 0 | – |
+| 47 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 48 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 49 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
 | 50 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
@@ -96,10 +96,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
-| 62 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
-| 63 | [@waitmyhomie](https://github.com/waitmyhomie) | 35 | Newcomer | 2 | 0 | – |
-| 64 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
-| 65 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
+| 62 | [@citr00n](https://github.com/citr00n) | 36 | Newcomer | 5 | 0 | – |
+| 63 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
+| 64 | [@waitmyhomie](https://github.com/waitmyhomie) | 35 | Newcomer | 2 | 0 | – |
+| 65 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
 | 66 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 67 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 68 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
