@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@synt2x](https://github.com/synt2x) | 55 | Contributor | 4 | 0 | – |
 | 23 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 24 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 25 | [@starsinc1708](https://github.com/starsinc1708) | 34 | Newcomer | 9 | 0 | – |
+| 25 | [@starsinc1708](https://github.com/starsinc1708) | 37 | Newcomer | 10 | 0 | – |
 | 26 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 27 | [@yakushevhk](https://github.com/yakushevhk) | 31 | Newcomer | 3 | 0 | – |
 | 28 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
