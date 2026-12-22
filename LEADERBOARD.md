@@ -36,10 +36,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 346 | Core | 10 | 1 |
 | 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 280 | Regular | 11 | 0 |
 | 4 | [@c1osed1](https://github.com/c1osed1) | 224 | Regular | 6 | 1 |
-| 5 | [@TysikGG](https://github.com/TysikGG) | 148 | Contributor | 4 | 1 |
-| 6 | [@almostpriyansh](https://github.com/almostpriyansh) | 121 | Contributor | 5 | 0 |
-| 7 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
-| 8 | [@null-nick](https://github.com/null-nick) | 88 | Contributor | 2 | 1 |
+| 5 | [@null-nick](https://github.com/null-nick) | 163 | Regular | 3 | 2 |
+| 6 | [@TysikGG](https://github.com/TysikGG) | 148 | Contributor | 4 | 1 |
+| 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 121 | Contributor | 5 | 0 |
+| 8 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
 | 9 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 10 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
 | 11 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
