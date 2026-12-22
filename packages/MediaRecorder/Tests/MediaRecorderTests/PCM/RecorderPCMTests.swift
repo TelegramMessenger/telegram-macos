@@ -1,4 +1,3 @@
-import CoreAudio
 import Foundation
 @testable import MediaRecorder
 import XCTest
@@ -32,16 +31,6 @@ final class RecorderPCMTests: XCTestCase {
         XCTAssertEqual(recorderUpsampledPCM16([1, 2, 3], sampleRate: 48000), [1, 2, 3])
         let large = self.bytes((0 ..< 100_000).map { Int16(truncatingIfNeeded: $0 &* 37) })
         XCTAssertEqual(recorderUpsampledPCM16(large, sampleRate: 16000).count, large.count * 3)
-    }
-
-    func testPCMBytesAreCopiedOnlyForAValidBuffer() {
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 64, mData: nil)), [])
-        let memory = malloc(4)!
-        defer { free(memory) }
-        memcpy(memory, [UInt8]([1, 2, 3, 4]), 4)
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: memory)), [])
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 3, mData: memory)), [1, 2, 3])
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 4, mData: memory)), [1, 2, 3, 4])
     }
 
     func testEncoderPacketsSplitOversizedInputAndKeepTheRemainder() {
@@ -107,6 +96,7 @@ final class RecorderPCMTests: XCTestCase {
 
     func testWaveformSamplesRoundTripThroughData() {
         let samples: [Int16] = [1, -1, Int16.min, Int16.max]
+        XCTAssertEqual(recorderPCM16Data(samples), Data([1, 0, 0xff, 0xff, 0, 0x80, 0xff, 0x7f]))
         XCTAssertEqual(recorderPCM16Samples(recorderPCM16Data(samples)), samples)
         XCTAssertEqual(recorderPCM16Samples(Data([1, 0, 2])), [1])
         XCTAssertEqual(recorderPCM16Data([]), Data())

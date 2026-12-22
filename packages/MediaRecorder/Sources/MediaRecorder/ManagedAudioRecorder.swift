@@ -643,48 +643,12 @@ final class ManagedAudioRecorder {
     }
 }
 
-struct LinearPCM16Resampler {
-    let step: Double
-    private var position: Double = 0
-    private var previous: Int16?
-
-    init(inputRate: Int, outputRate: Int) {
-        self.step = Double(inputRate) / Double(outputRate)
+func recorderPCMBytes(in buffer: AudioBuffer) -> [UInt8] {
+    let count = Int(buffer.mDataByteSize)
+    guard count > 0, let source = buffer.mData else {
+        return []
     }
-
-    mutating func resample(_ input: [Int16]) -> [Int16] {
-        guard !input.isEmpty, step > 0 else {
-            return []
-        }
-        let samples = previous.map { [$0] + input } ?? input
-        var output: [Int16] = []
-        output.reserveCapacity(Int(Double(input.count) / step) + 2)
-        while position + 1 < Double(samples.count) {
-            let index = Int(position)
-            let fraction = position - Double(index)
-            let from = Double(samples[index])
-            let to = Double(samples[index + 1])
-            output.append(Int16(clamping: Int((from + (to - from) * fraction).rounded())))
-            position += step
-        }
-        position -= Double(samples.count - 1)
-        previous = samples[samples.count - 1]
-        return output
-    }
-
-    mutating func resample(pcm16Bytes bytes: [UInt8]) -> [UInt8] {
-        var input = [Int16](repeating: 0, count: bytes.count / 2)
-        for i in 0 ..< input.count {
-            input[i] = Int16(bitPattern: UInt16(bytes[2 * i]) | UInt16(bytes[2 * i + 1]) << 8)
-        }
-        let output = resample(input)
-        var result = [UInt8]()
-        result.reserveCapacity(output.count * 2)
-        for sample in output {
-            let value = UInt16(bitPattern: sample)
-            result.append(UInt8(value & 0xff))
-            result.append(UInt8(value >> 8))
-        }
-        return result
-    }
+    var bytes = [UInt8](repeating: 0, count: count)
+    memcpy(&bytes, source, count)
+    return bytes
 }
