@@ -180,6 +180,9 @@ on scrollup() {
 }
 
 on selectTab(id) {
+    if searching() || query != "" {
+        emit("closeSearch")
+    }
     tab = id
     if id != "recent" && feeds[id] == nil {
         done[id] = nil

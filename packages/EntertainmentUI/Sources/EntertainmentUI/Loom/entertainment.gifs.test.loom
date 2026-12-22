@@ -1,3 +1,11 @@
+test "selecting Recent during a GIF search shows saved GIFs" {
+    set(tab: "trending", query: "cat", search: ["query": "cat", "items": [["id": "result"]]], saved: ["items": [["id": "saved"]]])
+    handle("selectTab", args: ["recent"])
+    expect(tab == "recent" && first(items()).id == "saved")
+    expect(query == "" && search == nil)
+    expectCall("gifs.cancelSearch", args: ["search"])
+}
+
 test "recommended emoji tabs follow configuration order and search the sticker text" {
     set(emojiCatalog: [
         "requested": ["🐈", "🦊", "missing", "🐈"],
