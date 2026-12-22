@@ -35,5 +35,10 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(matched("en 3 meses"), ["en 3 meses"])
         XCTAssertEqual(matched("in 2 months"), ["in 2 months"])
         XCTAssertEqual(matched("ichida 10 soniya"), ["ichida 10 soniya"])
+        XCTAssertEqual(matched("2 oy"), ["2 oy"])
+        XCTAssertEqual(matched("2 oydan keyin"), ["2 oydan"])
+        XCTAssertEqual(matched("1 mese"), ["1 mese"])
+        XCTAssertEqual(matched("3 mesi"), ["3 mesi"])
+        XCTAssertEqual(matched("3 mesece"), ["3 mesece"])
     }
 }
