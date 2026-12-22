@@ -12,7 +12,7 @@ final class WindowsApplicationTests: XCTestCase {
         func remove() {}
     }
 
-    private final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
+    final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
         var loop: ((Host, WindowsApplication) -> Void)?
         var events: [() -> Void] = []
         var windows: [AnyObject] = [Window()]
@@ -62,7 +62,6 @@ final class WindowsApplicationTests: XCTestCase {
         func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
         func relaunchAfterExit() throws {}
         let deviceModelName = "Windows"
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
         func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
             appearance == .dark ? PlatformColor(red: 0, green: 0, blue: 0) : PlatformColor(red: 1, green: 0, blue: 0)
         }
