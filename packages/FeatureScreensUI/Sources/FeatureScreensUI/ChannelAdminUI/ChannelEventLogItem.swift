@@ -41,10 +41,11 @@ private let banHelp: [TelegramChatBannedRightsFlags] = [
     .banAddMembers, .banPinMessages, .banSendInline, .banSendPolls, .banEmbedLinks, .banEditRank,
 ]
 
-private func adminRights(_ peer: Peer) -> [TelegramChatAdminRightsFlags] {
-    peer.isGroup || peer.isSupergroup || peer.isGigagroup
-        ? [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages, .canAddAdmins, .canBeAnonymous]
-        : [.canChangeInfo, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages, .canManageTopics, .canManageCalls, .canAddAdmins, .canBeAnonymous]
+private let adminRights: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages, .canBanUsers,
+                                                          .canInviteUsers, .canPinMessages, .canManageTopics, .canManageCalls, .canAddAdmins, .canBeAnonymous]
+
+func eventLogAdminRightsDiff(added: TelegramChatAdminRightsFlags, removed: TelegramChatAdminRightsFlags) -> [String] {
+    adminRights.filter(added.contains).map { "\n+ \($0.localizedString)" } + adminRights.filter(removed.contains).map { "\n- \($0.localizedString)" }
 }
 
 private func caption(_ text: EventLogText, lineLimit: Int = 0) -> ChatEventLogText { ChatEventLogText(text, lineLimit: lineLimit, alignment: .left) }
@@ -115,9 +116,7 @@ func eventLogServiceRow(size: NSSize, entry: ChannelAdminEventLogEntry, isGroup:
             func line(_ text: String) { message.append(text, font: .normal(.text), color: theme.colors.text) }
             if prevRank != newRank && removed.isEmpty && added.isEmpty { line(memberText("rank", memberPeer, rank: newRank)) } else {
                 line(memberText("promotion", memberPeer, changed: prevInfo != nil))
-                let order = adminRights(peer)
-                for right in order where added.contains(right) { line("\n+ \(right.localizedString)") }
-                for right in order where removed.contains(right) { line("\n- \(right.localizedString)") }
+                eventLogAdminRightsDiff(added: added, removed: removed).forEach(line)
                 if prevRank != newRank { line("\n" + memberText("rankDiff", memberPeer, rank: newRank)) }
             }
             setContent(message, memberPeer: memberPeer)
