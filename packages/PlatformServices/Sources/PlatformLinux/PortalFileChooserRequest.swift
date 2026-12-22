@@ -96,21 +96,25 @@ public struct PortalFileChooserRequest: Equatable {
         return options
     }
 
-    private static func literalExtensions(_ extensions: [String]?) -> [String]? {
+    private typealias LiteralExtension = (suffix: String, glob: String)
+
+    private static func literalExtensions(_ extensions: [String]?) -> [LiteralExtension]? {
         let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\*?[]"))
-        var seen = Set<String>()
+        var seen = Set<Data>()
         return extensions?.compactMap { item in
             let suffix = String(item.drop(while: { $0 == "." }))
-            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil,
-                  seen.insert(suffix.lowercased()).inserted else { return nil }
-            return suffix
+            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil else { return nil }
+            let glob = "*." + anyCase(suffix)
+            guard seen.insert(Data(glob.utf8)).inserted else { return nil }
+            return (suffix, glob)
         }
     }
 
-    private static func filter(extensions: [String]?, contentTypes: [String]?) -> PortalFileFilter? {
+    private static func filter(extensions: [LiteralExtension]?, contentTypes: [String]?) -> PortalFileFilter? {
         if let extensions = extensions {
             guard !extensions.isEmpty else { return nil }
-            return PortalFileFilter(name: extensions.map { "*." + $0 }.joined(separator: ", "), rules: extensions.map { .glob("*." + anyCase($0)) })
+            let name = extensions.map { "*." + $0.suffix }.joined(separator: ", ")
+            return PortalFileFilter(name: name, rules: extensions.map { .glob($0.glob) })
         }
         let known = ["public.image": "image/*", "public.movie": "video/*", "public.audio": "audio/*"]
         guard let contentTypes = contentTypes, !contentTypes.isEmpty else { return nil }
@@ -126,11 +130,12 @@ public struct PortalFileChooserRequest: Equatable {
         }.joined()
     }
 
-    private static func fileName(_ name: String, extensions: [String]?) -> String? {
+    private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
         let name = name.replacingOccurrences(of: "/", with: "_")
-        guard let first = extensions?.first else { return name }
-        let matches = extensions?.contains { name.lowercased().hasSuffix("." + $0.lowercased()) } == true
+        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
+        let lowercasedName = name.lowercased()
+        let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
         return matches ? name : name + "." + first
     }
 }
