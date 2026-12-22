@@ -1,4 +1,5 @@
 import AppKit
+import AudioToolbox
 import PlatformServices
 
 public extension PlatformCursorShape {
@@ -97,6 +98,16 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
 
     func beep() {
         NSSound.beep()
+    }
+
+    func playSystemSound(contentsOf url: URL) -> Bool {
+        var sound = SystemSoundID(0)
+        guard AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr else { return false }
+        var followsInterfaceSoundSetting = UInt32(0)
+        AudioServicesSetProperty(kAudioServicesPropertyIsUISound, UInt32(MemoryLayout<SystemSoundID>.size), &sound,
+                                 UInt32(MemoryLayout<UInt32>.size), &followsInterfaceSoundSetting)
+        AudioServicesPlaySystemSoundWithCompletion(sound) { [sound] in AudioServicesDisposeSystemSoundID(sound) }
+        return true
     }
 
     func sound(named name: String) -> PlatformSound? {

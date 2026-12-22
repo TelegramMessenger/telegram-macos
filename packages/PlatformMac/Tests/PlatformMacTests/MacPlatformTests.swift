@@ -48,6 +48,21 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         if #available(macOS 10.14, *) { XCTAssertEqual(accent, NSColor.controlAccentColor.usingColorSpace(.deviceRGB)) }
     }
 
+    func testSystemSoundPlaysAudioFilesAndRejectsOthers() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let silence = directory.appendingPathComponent("silence.wav"), text = directory.appendingPathComponent("text.wav")
+        let header: [UInt8] = [0x52, 0x49, 0x46, 0x46, 0x64, 0x03, 0, 0, 0x57, 0x41, 0x56, 0x45, 0x66, 0x6D, 0x74, 0x20, 16, 0, 0, 0, 1, 0, 1, 0,
+                               0x40, 0x1F, 0, 0, 0x80, 0x3E, 0, 0, 2, 0, 16, 0, 0x64, 0x61, 0x74, 0x61, 0x40, 0x03, 0, 0]
+        try (Data(header) + Data(count: 832)).write(to: silence)
+        try Data("not audio".utf8).write(to: text)
+        let sounds = Platform.current.sounds
+        XCTAssertTrue(sounds.playSystemSound(contentsOf: silence))
+        XCTAssertFalse(sounds.playSystemSound(contentsOf: text))
+        XCTAssertFalse(sounds.playSystemSound(contentsOf: directory.appendingPathComponent("missing.wav")))
+    }
+
     func testPasteboardRoundTripsTextDataTypesAndOrderedFiles() {
         let native = NSPasteboard.withUniqueName()
         defer { native.releaseGlobally() }
