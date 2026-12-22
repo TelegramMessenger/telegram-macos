@@ -129,7 +129,7 @@ def respond(message_id, result=None, error=None):
 def handle(message):
     method = message.get("method")
     message_id = message.get("id")
-    params = message.get("params") or {}
+    params = message.get("params", {})
     if not isinstance(params, dict):
         raise InvalidParams("params must be an object")
     if method == "initialize":
