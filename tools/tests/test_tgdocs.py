@@ -276,6 +276,36 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
         self.assertIn("stories.privacy.loom", text)
 
 
+    def test_ios_lookup_keeps_unicode_paths_with_git_quoting_enabled(self):
+        from unittest.mock import patch
+        import tgdocs_ios
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TGDOCS_IOS=root):
+            def git(*args):
+                subprocess.run(["git", "-C", root, *args], check=True)
+
+            git("init", "-q")
+            git("config", "core.quotePath", "true")
+            strings = Path(root, tgdocs_ios.IOS_STRINGS)
+            strings.parent.mkdir(parents=True)
+            strings.touch()
+            folder = "submodules/Пример"
+            Path(root, folder).mkdir(parents=True)
+            file = folder + "/Panel.swift"
+            guide = folder + "/AGENTS.md"
+            screen = "Экран.loom"
+            Path(root, file).write_text("class Panel { let text = strings.Panel_Title }")
+            Path(root, guide).touch()
+            Path(root, screen).write_text('Text(l10n("Panel.Title"))')
+            git("add", ".")
+            data = tgdocs_ios.load(root, cache=False)
+            self.assertEqual(data["files"], [file])
+            self.assertEqual(data["guides"], [guide])
+            lines, _ = tgdocs_ios.declaration_lines(data, "Panel")
+            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:"))
+            self.assertEqual(tgdocs_ios.files_using_prefix(data, "Panel"), [(1, file)])
+            self.assertTrue(tgdocs_ios.mac_users(root, ["Panel.Title"])[0].startswith(screen + "  "))
+
+
 class TgdocsPipeTests(unittest.TestCase):
     def run_piped(self, script, *args, data=b""):
         return subprocess.run([sys.executable, "-B", str(script), *args], cwd=ROOT, input=data,

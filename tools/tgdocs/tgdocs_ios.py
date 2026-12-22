@@ -12,7 +12,7 @@ PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
 CACHE_NAME = "ios.marshal"
-IOS_CACHE_VERSION = 2
+IOS_CACHE_VERSION = 3
 
 WEAK = {"chat", "message", "peer", "telegram", "list", "controller", "screen"}
 GENERIC = set("""node item itemnode component components screen controller view content contentnode bubble impl sources ui container
@@ -156,9 +156,9 @@ def load(root, cache):
         cached["source"] = source
         return cached
     strings = read_strings(os.path.join(ios, IOS_STRINGS), "utf-8")
-    files = [line for line in git(ios, "ls-files", "--", "*.swift", "*.m", "*.mm", "*.h").split("\n") if line]
+    files = [line for line in git(ios, "ls-files", "-z", "--", "*.swift", "*.m", "*.mm", "*.h").split("\0") if line]
     swift = [path for path in files if path.endswith(".swift") and not path.startswith(("third-party/", "build-system/"))]
-    guides = [line for line in git(ios, "ls-files", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\n") if line]
+    guides = [line for line in git(ios, "ls-files", "-z", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\0") if line]
     data = {
         "version": INDEX_VERSION,
         "root": root,
@@ -263,8 +263,12 @@ def mac_keys_for(ios_key, ios_strings, mac_table, by_value, context=()):
     return found[:4]
 
 
+def grep_command(directory):
+    return ["git", "-C", directory, "-c", "core.quotePath=false", "grep", "--no-color"]
+
+
 def ios_grep(data, arguments, limit=10, paths=("*.swift",)):
-    command = ["git", "-C", data["ios"], "grep", "-n", "-I", "--no-color"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
+    command = grep_command(data["ios"]) + ["-n", "-I"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
     lines = []
     more = False
     try:
@@ -481,7 +485,7 @@ def key_prefixes(keys, words, limit=3):
 
 def files_using_prefix(data, prefix, limit=6):
     accessor = prefix.replace(".", "_") + "_"
-    command = ["git", "-C", data["ios"], "grep", "-c", "-F", accessor, "--", "*.swift", ":(exclude)third-party"]
+    command = grep_command(data["ios"]) + ["-c", "-F", accessor, "--", "*.swift", ":(exclude)third-party"]
     try:
         output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.SubprocessError):
@@ -625,7 +629,7 @@ def ios_type(root, data, name, modules, mac_table, by_value):
 def mac_users(root, keys, limit=6):
     if not keys:
         return []
-    command = ["git", "-C", root, "grep", "-c", "-F"]
+    command = grep_command(root) + ["-c", "-F"]
     for key in keys[:40]:
         command += ["-e", '"%s"' % key]
     command += ["--", "*.loom", "packages/*/Strings+*.swift", "Telegram-Mac/Strings+*.swift"]
