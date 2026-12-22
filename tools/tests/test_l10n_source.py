@@ -61,6 +61,46 @@ let visible = L.alert.ok
             [(4, "chat.title"), (5, "chat.title"), (6, "alert.ok")],
         )
 
+    def test_if_let_l_shadows_only_inside_the_body(self):
+        source = """func demo(_ x: Int?) {
+    if let L = x { use(L.demo.title) }
+    use(L.demo.subtitle)
+}
+func again(_ x: Int?) {
+    if let L = x, x > 0 {
+        use(L.inner.value)
+    }
+    use(L.outer.value)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(3, "demo.subtitle"), (9, "outer.value")],
+        )
+
+    def test_while_let_l_shadows_only_inside_the_body(self):
+        source = """func demo(_ x: Int?) {
+    while let L = x { use(L.demo.title) }
+    use(L.demo.subtitle)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(3, "demo.subtitle")],
+        )
+
+    def test_guard_let_l_keeps_shadowing_the_enclosing_scope(self):
+        source = """func demo(_ x: Int?) {
+    guard let L = x else { return }
+    use(L.demo.title)
+}
+let visible = L.alert.ok
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(5, "alert.ok")],
+        )
+
     def test_metatype_alias_removal_requires_all_uses(self):
         path = Path("Swift.swift")
         start = "func text() -> String {\n    let s = Localization.strings()\n"

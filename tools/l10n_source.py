@@ -521,6 +521,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         brace_depth = 0
+        inner_shadow = [False]
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
             parameter_shadows = _parameter_shadows(tokens, balanced)
@@ -539,7 +540,10 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
-                    if index in parameter_shadows or (
+                    if inner_shadow[0]:
+                        scopes[-1]["L"] = shadowed_l
+                        inner_shadow[0] = False
+                    elif index in parameter_shadows or (
                         _words(tokens, index + 1, "L", "in") if loom
                         else _closure_shadows_l(tokens, index + 1, balanced)
                     ):
@@ -592,7 +596,10 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
-                    scope[alias] = shadowed_l
+                    if index >= 1 and tokens[index - 1].text in ("if", "while"):
+                        inner_shadow[0] = True
+                    else:
+                        scope[alias] = shadowed_l
                 else:
                     scope.pop(alias, None)
                 if _words(tokens, index + 2, "="):
