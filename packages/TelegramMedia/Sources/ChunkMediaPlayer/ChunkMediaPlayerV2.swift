@@ -377,7 +377,7 @@ public final class ChunkMediaPlayerV2 {
     public func setVolume(volume: Float) {
         self.volume = volume
         if let player = isolatedDirectPlayer { player.setVolume(isMuted ? 0 : volume); return }
-        self.audioRenderer?.volume = volume
+        self.audioRenderer?.volume = perceptualAudioGain(for: volume)
     }
 
     private var needsVideoFramePolling: Bool {
@@ -588,7 +588,7 @@ public final class ChunkMediaPlayerV2 {
                 let audioRenderer: AVSampleBufferAudioRenderer? = AVSampleBufferAudioRenderer()
                 if let audioRenderer {
                     audioRenderer.isMuted = self.isMuted
-                    audioRenderer.volume = self.volume
+                    audioRenderer.volume = perceptualAudioGain(for: self.volume)
                     self.audioRenderer = audioRenderer
                     renderSynchronizer.addRenderer(audioRenderer)
                     self.loadedPartsMediaData.with { loadedPartsMediaData in
