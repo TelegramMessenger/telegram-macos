@@ -118,7 +118,7 @@ def closure(manifest, suite, platform):
 
 def portable_manifest(source, targets, products, packages):
     source = re.sub(r"\A// ?swift-tools-version: ?5\.[0-5]\b", "// swift-tools-version:5.6", source)
-    return source + FILTER % tuple(json.dumps(names) for names in (targets, products, packages))
+    return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
 
 
 def executed(report):
@@ -155,7 +155,7 @@ def generate_app_data():
 
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
-    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
+    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE)
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []

@@ -36,6 +36,12 @@ class ClosureTests(unittest.TestCase):
         self.assertTrue(text.startswith("let package = 1\n"))
         self.assertIn('let portableTargets: Set<String> = ["A"]', text)
 
+    def test_manifest_preserves_unicode_names_in_swift_strings(self):
+        text = tool.portable_manifest("", ["Prüfung"], ["画像"], ["Данные"])
+        self.assertIn('let portableTargets: Set<String> = ["Prüfung"]', text)
+        self.assertIn('let portableProducts: Set<String> = ["画像"]', text)
+        self.assertIn('let portablePackages: Set<String> = ["Данные"]', text)
+
     def test_manifest_can_read_dependency_kinds(self):
         for version, expected in [("5.5", "5.6"), ("5.6", "5.6"), ("5.9", "5.9"), ("5.10", "5.10")]:
             text = tool.portable_manifest(f"// swift-tools-version:{version}\n", [], [], [])
