@@ -134,6 +134,7 @@ let package = Package(
             ],
             path: "Sources/CodeHighlightServer",
             linkerSettings: [.linkedFramework("Security")]),
+        .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
             dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
