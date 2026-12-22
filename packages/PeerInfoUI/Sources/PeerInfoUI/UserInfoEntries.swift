@@ -833,6 +833,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 } else {
                     update { $0.suggestingPhotoState = .init(progress: 0, cancel: {}) }
                 }
+            }, error: { _ in
+                update { $0.suggestingPhotoState = nil }
+                notice("error", [])
             }, completed: {
                 if !isVideo { finish() }
             }))
