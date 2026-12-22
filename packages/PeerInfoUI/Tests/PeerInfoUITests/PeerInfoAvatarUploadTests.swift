@@ -69,6 +69,16 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         user.updateContactPhoto(nil, event: nil, type: .suggest)
         user.updateContactPhoto(nil, event: nil, type: .set)
         XCTAssertEqual(selected, 4)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        image.addRepresentation(rep)
+        let opened = expectation(description: "The dropped photo opens in the editor")
+        var hooks = PeerInfoUIHooks.placeholder
+        hooks.loadSquareAvatarImageEditor = { _, _, _, _, _, completion in opened.fulfill(); completion(nil) }
+        PeerInfoUIHooks.install(hooks)
+        user.updateContactPhoto(image, event: nil, type: .set)
+        wait(for: [opened], timeout: 5)
+        XCTAssertEqual(selected, 4)
     }
 
     private func checkVideoProgress(arguments: PeerInfoArguments<EntryTestContext>, upload: (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, state: @escaping (PeerInfoState) -> PeerInfoUpdatingPhotoState?) {
