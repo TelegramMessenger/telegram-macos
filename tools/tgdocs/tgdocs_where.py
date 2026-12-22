@@ -9,7 +9,9 @@ STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
 LINE_WIDTH = 200
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
+ESCAPE = re.compile(r"\\(.?)")
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PLURAL_FORM = re.compile(r"_(?:ZeroValueHolder|zero|one|two|few|many|other)$")
 SUBMODULE_SEARCH = (("packages/Loom", ["Sources", "Tests"]), ("tools/agent-harness", ["Sources", "App", "Tests"]),
                     ("submodules/telegram-ios", ["submodules/TelegramCore/Sources", "submodules/Postbox/Sources", "submodules/TelegramApi/Sources"]))
 
@@ -226,9 +228,16 @@ def hook_result(root, data, query):
     return sections or None
 
 
+def key_patterns(key):
+    patterns = ["-e", '"%s"' % key]
+    if PLURAL_FORM.search(key):
+        patterns += ["-e", 'l10nPlural("%s"' % PLURAL_FORM.sub("", key)]
+    return patterns
+
+
 def key_result(root, key, value):
     sections = [{"title": "String key %s" % key, "lines": ['"%s" = "%s"  (%s)' % (key, shorten(value), STRINGS_PATH)]}]
-    loom, more = grep(root, ["-F", '"%s"' % key], ["*.loom"], limit=8)
+    loom, more = grep(root, ["-F"] + key_patterns(key), ["*.loom"], limit=8)
     if loom:
         sections.append({"title": "Used in .loom", "lines": loom + (["…"] if more else [])})
     accessor_lines = []
@@ -249,10 +258,15 @@ def key_result(root, key, value):
     return sections
 
 
+def visible_text(value):
+    return ESCAPE.sub(lambda match: "\n" if match[1] == "n" else match[1], value).lower().strip()
+
+
 def text_result(root, table, text):
-    lowered = text.lower().strip()
-    exact = [key for key, value in table.items() if value.lower() == lowered]
-    partial = [key for key, value in table.items() if lowered in value.lower() and key not in exact] if len(lowered) > 2 else []
+    lowered = visible_text(text)
+    visible = {key: visible_text(value) for key, value in table.items()}
+    exact = [key for key, value in visible.items() if value == lowered]
+    partial = [key for key, value in visible.items() if lowered in value and key not in exact] if len(lowered) > 2 else []
     keys = (sorted(exact) + sorted(partial, key=len))[:4]
     if not keys:
         return None
