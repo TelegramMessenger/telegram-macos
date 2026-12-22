@@ -568,7 +568,7 @@ def main(argv):
             if not os.path.isfile(full):
                 print("%s is not a file" % argument)
                 return 2
-            paths.append(os.path.relpath(full, ROOT))
+            paths.append(os.path.relpath(full, ROOT).replace(os.sep, "/"))
     if paths:
         change = Change("paths", None, paths)
     elif base:
