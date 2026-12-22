@@ -603,23 +603,23 @@ def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]
     return False
 
 
-def _loop_header_closure(tokens: list[Token], opening: int, balanced: dict[int, int]) -> bool:
-    def invoked(start):
-        closing = balanced.get(start)
-        return (
-            closing is not None and _words(tokens, closing + 1, "(")
-            and tokens[closing].end == tokens[closing + 1].start
-        )
-
-    if opening not in balanced:
+def _loop_header_closure(source: str, tokens: list[Token], opening: int, balanced: dict[int, int]) -> bool:
+    closing = balanced.get(opening)
+    if closing is None or closing + 1 >= len(tokens):
         return False
-    after = balanced[opening] + 1
-    if _words(tokens, after, "{"):
-        return not invoked(after)
-    return invoked(opening) or _words(tokens, after, "where") or _words(tokens, after, ".")
+    following = tokens[closing + 1]
+    if following.kind == "word":
+        return following.text in ("where", "as", "is")
+    if following.kind != "symbol" or following.text in CLOSE or following.text in (";", ","):
+        return False
+    if following.text in ("+", "-") and source[following.end:following.end + 1].isspace():
+        return True
+    return following.text in ("{", ".", "??", "==", "!=") or "\n" not in source[tokens[closing].end:following.start]
 
 
-def _loop_l_scope(tokens: list[Token], index: int, balanced: dict[int, int]) -> tuple[int, int, int] | None:
+def _loop_l_scope(
+    source: str, tokens: list[Token], index: int, balanced: dict[int, int]
+) -> tuple[int, int, int] | None:
     start = index + 1
     pattern_end = balanced.get(start, start)
     if not _words(tokens, pattern_end + 1, "in"):
@@ -635,7 +635,7 @@ def _loop_l_scope(tokens: list[Token], index: int, balanced: dict[int, int]) -> 
     body = pattern_end + 2
     where = None
     while body < len(tokens):
-        if _words(tokens, body, "{") and not _loop_header_closure(tokens, body, balanced):
+        if _words(tokens, body, "{") and not _loop_header_closure(source, tokens, body, balanced):
             return pattern_end, where or body, body
         if _words(tokens, body, "}") or _words(tokens, body, ";"):
             break
@@ -787,7 +787,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             record(value.text, "key", value, required=not value.text.startswith("Telegram."))
                 continue
             scope = scopes[-1]
-            if text == "for" and (loop := _loop_l_scope(tokens, index, balanced)):
+            if text == "for" and (loop := _loop_l_scope(source, tokens, index, balanced)):
                 loop_pattern_end, start, body = loop
                 loop_starts.add(start)
                 loop_bodies.add(body)

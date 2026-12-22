@@ -172,7 +172,7 @@ print(L.common.cancel)
 
     def test_swift_for_loop_distinguishes_header_closures_from_the_body(self):
         source = """for L in [1].map { _ in L.common.cancel } { print(L.item.label) }
-for L in [L.common.ok] where { L.item.active }() { print(L.item.label) }
+for L in [L.common.ok] where { L.item.active }() { print(L.item.label) };
 { print(L.chat.title) }()
 for L in items { print(L.item.label) }
 print(L.alert.ok)
@@ -180,6 +180,17 @@ print(L.alert.ok)
         self.assertEqual(
             [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
             [(1, "common.cancel"), (2, "common.ok"), (3, "chat.title"), (5, "alert.ok")],
+        )
+
+    def test_swift_for_loop_separates_spaced_closure_calls_from_new_statements(self):
+        source = """for L in [makeItem(L.common.cancel)] where { L.item.active } () { print(L.item.label) }
+(print(L.common.ok))
+for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
+{ print(L.chat.title) } ()
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok", "alert.ok", "chat.title"],
         )
 
     def test_swift_for_loop_preserves_an_outer_local_l(self):
