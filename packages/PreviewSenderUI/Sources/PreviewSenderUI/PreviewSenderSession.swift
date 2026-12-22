@@ -1279,6 +1279,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         let previousCount = _urls.count
         var updated = _urls
         updated.removeAll(where: { $0 == url })
+        previews.removeValue(forKey: url.path)
         setUrls(updated)
         if previousCount != _urls.count {
             analyticsMediaJourney?.step(.removeMedia)
