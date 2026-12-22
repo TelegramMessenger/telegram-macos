@@ -121,10 +121,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@githuber632](https://github.com/githuber632) | 18 | Newcomer | 6 | 0 | – |
 | 85 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 86 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 87 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 88 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
-| 89 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 90 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 12 | Newcomer | 4 | 0 | – |
+| 87 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 15 | Newcomer | 5 | 0 | – |
+| 88 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 89 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
+| 90 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 91 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 92 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 93 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
