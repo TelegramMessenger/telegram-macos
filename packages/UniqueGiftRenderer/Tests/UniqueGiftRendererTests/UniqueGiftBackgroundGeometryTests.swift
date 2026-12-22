@@ -91,6 +91,15 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
         }
     }
 
+    func testPlaceholderUsesOnlyTheRoundedEdgeFill() {
+        let colors = UniqueGiftColors(centerRGB: 0x112233, edgeRGB: 0x445566, patternRGB: 0x778899)
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60, height: 40), giftCenterY: 20, cornerRadius: 30)
+        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: false, placeholder: true)
+        XCTAssertEqual(layers.fill, colors.edge)
+        XCTAssertEqual(layers.cornerRadius, 20)
+        XCTAssertTrue(layers.gradients.isEmpty)
+    }
+
     func testColorsIgnoreTheTopByte() {
         let colors = UniqueGiftColors(center: Int32(bitPattern: 0xff336699), edge: -1, pattern: 0x000102)
         XCTAssertEqual(colors.center, 0x336699)

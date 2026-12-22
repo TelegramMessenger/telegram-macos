@@ -89,6 +89,7 @@ public protocol PlatformApplication: AnyObject {
     var isActive: Bool { get }
     var isHidden: Bool { get }
     var keyWindow: AnyObject? { get }
+    var activeWindowColorSpace: PlatformColorSpace? { get }
     func activate(ignoringOtherApps: Bool)
     func activateCooperatively()
     func hide()
@@ -106,6 +107,7 @@ public protocol PlatformApplication: AnyObject {
 }
 
 public extension PlatformApplication {
+    var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
 }
 
