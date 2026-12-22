@@ -94,6 +94,31 @@ final class LinuxAccessibilityTests: XCTestCase {
         XCTAssertEqual(source.announcements, ["hither", "12345"])
     }
 
+    func testCancellingObserverCanReleaseAnotherObservation() {
+        let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
+        let observation = accessibility.observeAssistiveTechnology { [other = accessibility.observeDisplayOptions({})] in
+            other.cancel()
+        }
+        let cancelled = expectation(description: "nested observation cancelled")
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(accessibility) {
+            wait(for: [cancelled], timeout: 2)
+        }
+    }
+
+    func testRemovesNullsBeforeTrimmingAndLimitingAnnouncements() {
+        let source = Source(LinuxAccessibilityState(screenReaderEnabled: true))
+        let accessibility = LinuxAccessibility(source: source, maxAnnouncementUTF16Units: 4)
+        accessibility.announce("\0 \n \0")
+        accessibility.announce("\0   test  \0")
+        accessibility.announce("ok \0")
+        accessibility.announce("abcx\0\u{301}")
+        XCTAssertEqual(source.announcements, ["test", "ok", "abc"])
+    }
+
     func testReadingOrderPrependsHeader() {
         let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
         XCTAssertEqual(accessibility.readingOrder(["a", "b"], header: nil) as? [String], ["a", "b"])
