@@ -14,4 +14,14 @@ import PreviewRanges
     let end = linkStart + "שלום".utf16.count
     let edit = try #require(PreviewDeletion(1..<linkStart, utf16Count: end))
     #expect(edit.remap(linkStart..<end) == 1..<5)
+    #expect(edit.remap(linkStart..<(end + 1)) == 1..<5)
+}
+
+@Test func previewDeletionClipsMarksToSourceBounds() throws {
+    let edit = try #require(PreviewDeletion(3..<7, utf16Count: 10))
+    #expect(edit.remap(-2..<2) == 0..<2)
+    #expect(edit.remap(8..<12) == 4..<6)
+    #expect(edit.remap(-2..<12) == 0..<6)
+    #expect(edit.remap(-2..<0) == nil)
+    #expect(edit.remap(10..<12) == nil)
 }
