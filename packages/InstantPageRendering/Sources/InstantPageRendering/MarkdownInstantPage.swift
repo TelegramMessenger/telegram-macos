@@ -671,7 +671,8 @@ private func markdownTableRows(from nodes: [MarkdownIntentNode], alignments: [Ta
 }
 
 @available(macOS 12.0, *)
-private func markdownSubstituteTaskMarkerPrefix(_ text: RichText) -> RichText {
+func markdownSubstituteTaskMarkerPrefix(_ text: RichText) -> RichText {
+    guard text.plainText.range(of: "^\\[[ xX]?\\](\\s|$)", options: .regularExpression) != nil else { return text }
     switch text {
     case let .plain(s): return .plain(markdownReplaceLeadingTaskMarker(in: s))
     case let .concat(items):
