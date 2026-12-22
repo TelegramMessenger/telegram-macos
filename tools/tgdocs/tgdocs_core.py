@@ -48,8 +48,8 @@ ROOT = find_root()
 CACHE_DIR = os.path.join(ROOT, ".build", "tgdocs")
 
 
-def rel(path):
-    return os.path.relpath(path, ROOT)
+def rel(path, base=ROOT):
+    return os.path.relpath(path, base).replace(os.sep, "/")
 
 
 def read_text(path):
@@ -319,7 +319,7 @@ def doc_sources():
                 path = rel(full)
                 if path in exclude:
                     continue
-                inner = os.path.relpath(full, top)[:-3]
+                inner = rel(full, top)[:-3]
                 sources.append((path, prefix + inner, kind, prior))
 
     for name, prior in (("AGENTS.md", 1.0), ("INSTALL.md", 0.8), ("CONTRIBUTING.md", 0.75), ("XCODE27.md", 0.8)):
@@ -710,6 +710,7 @@ def command_search(args, as_json, kinds=None, label="search"):
 
 
 def resolve_show(index, target):
+    target = target.replace(os.sep, "/")
     if index.section(target) is not None:
         return index.section(target)
     lowered = target.lower().rstrip("/")

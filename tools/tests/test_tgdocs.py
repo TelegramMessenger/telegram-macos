@@ -292,8 +292,18 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
-        result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
+
+    def test_recipe_and_nested_guide_paths(self):
+        recipe = self.run_json("how", "add a screen")["recipe"]
+        self.assertEqual(recipe["id"], "how/add-a-screen-modal-or-panel")
+        path = "docs/loom/design/guidelines.md"
+        for spelling in {path, str(Path(path))}:
+            with self.subTest(path=spelling):
+                guide = self.run_json("show", spelling + ":1")
+                self.assertEqual(guide["id"], "loom/design/guidelines")
+                self.assertEqual(guide["path"], path)
 
     def test_search_json_shape(self):
         value = self.run_json("search", "flow test")
