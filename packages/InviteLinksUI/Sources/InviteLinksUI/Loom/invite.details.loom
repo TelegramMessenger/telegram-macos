@@ -9,11 +9,13 @@ meta ready = "details"
 meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
 
+import app
 import navigate
 import peers
 import time
 import ui
 
+state appLocale = nil from app.locale()
 state peerId = ""
 state link = ""
 state isChannel = false
@@ -25,7 +27,7 @@ state heading = nil
 func expired() = details.expiresAt != nil && details.expiresAt <= now
 func canShare() = !details.revoked && !expired()
 func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
-func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime")
+func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func fallbackTitle(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
 func peerTitle(peer) {
     let user = peer.user
