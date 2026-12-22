@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 10 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
-| 11 | [@vedma1337](https://github.com/vedma1337) | 343 | Core | 24 | 1 | – |
+| 11 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 12 | [@Devilumen](https://github.com/Devilumen) | 315 | Core | 9 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 300 | Core | 16 | 3 | – |
 | 14 | [@TheStalin1](https://github.com/TheStalin1) | 275 | Regular | 33 | 1 | – |
@@ -62,9 +62,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 26 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 155 | Regular | 19 | 1 | – |
-| 28 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
-| 29 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 30 | [@tazhate](https://github.com/tazhate) | 144 | Contributor | 47 | 0 | 3 |
+| 28 | [@tazhate](https://github.com/tazhate) | 150 | Regular | 48 | 0 | 6 |
+| 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
+| 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 31 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 32 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
@@ -89,9 +89,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 53 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 54 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
-| 55 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
-| 56 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 57 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 50 | Contributor | 10 | 0 | 13 |
+| 55 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 53 | Contributor | 10 | 0 | 16 |
+| 56 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
+| 57 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 58 | [@MrJackcall](https://github.com/MrJackcall) | 47 | Newcomer | 11 | 0 | – |
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 41 | Newcomer | 4 | 0 | – |
