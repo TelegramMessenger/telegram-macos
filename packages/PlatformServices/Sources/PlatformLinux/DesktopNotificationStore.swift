@@ -17,9 +17,14 @@ public struct DesktopNotificationStore {
         public var events: [Event] = []
     }
 
-    private struct Key: Hashable {
+    struct Key: Hashable {
         let account: Int64?
         let identifier: String
+
+        init(_ request: PlatformNotificationRequest) {
+            account = request.userInfo["accountId"] as? Int64
+            identifier = request.identifier
+        }
     }
 
     private struct Pending {
@@ -57,7 +62,7 @@ public struct DesktopNotificationStore {
     }
 
     public mutating func post(_ request: PlatformNotificationRequest, call: DesktopNotificationCall) -> Update {
-        let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
+        let key = Key(request)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.liveReplacement ?? 0
         lastTicket += 1

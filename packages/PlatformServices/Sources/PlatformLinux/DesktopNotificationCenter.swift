@@ -155,7 +155,10 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     private func submit(_ post: Post) {
         switch server {
         case .connecting:
+            let key = DesktopNotificationStore.Key(post.request)
+            let previous = queued.firstIndex { DesktopNotificationStore.Key($0.request) == key }
             queued.append(post)
+            if let previous = previous { finish(queued.remove(at: previous), .cancelled) }
         case .unavailable:
             finish(post, .unavailable)
         case let .ready(capabilities):
