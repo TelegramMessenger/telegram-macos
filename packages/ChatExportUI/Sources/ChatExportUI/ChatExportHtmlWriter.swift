@@ -125,7 +125,7 @@ final class ChatExportHtmlWriter {
     }
 
     private func headerAvatarHtml() -> String {
-        return Self.userpicHtml(colorIndex: headerColorIndex, initials: headerInitials, photoSrc: headerAvatarSrc, size: 44)
+        return ExportHTMLAssets.userpicHtml(colorIndex: headerColorIndex, initials: headerInitials, photoSrc: headerAvatarSrc, size: 44)
     }
 
     private func headerSubtitleHtml() -> String {
@@ -306,7 +306,7 @@ final class ChatExportHtmlWriter {
             "tag": href == nil ? "div" : "a",
             "linkClass": href == nil ? "" : " block_link",
             "type": type,
-            "hrefAttribute": href.map { " href=\"\(esc(Self.localHref($0)))\"" } ?? "",
+            "hrefAttribute": href.map { " href=\"\(esc(ExportHTMLAssets.localHref($0)))\"" } ?? "",
             "image": thumb.map { "<img class=\"thumb pull_left\" src=\"\(esc($0))\">\n" } ?? "<div class=\"fill pull_left\"></div>\n",
             "title": esc(title),
             "description": optionalMediaText(description, className: "description"),
@@ -411,8 +411,8 @@ final class ChatExportHtmlWriter {
         try ExportHTMLTemplate.imageAttachment.render([
             "wrap": wrap ?? "\(kind)_wrap",
             "kind": kind,
-            "href": esc(Self.localHref(href)),
-            "source": esc(Self.localHref(source)),
+            "href": esc(ExportHTMLAssets.localHref(href)),
+            "source": esc(ExportHTMLAssets.localHref(source)),
             "size": size,
         ])
     }
@@ -421,9 +421,9 @@ final class ChatExportHtmlWriter {
         try ExportHTMLTemplate.videoAttachment.render([
             "linkClass": gif ? "animated_wrap" : "video_file_wrap",
             "round": round ? " round" : "",
-            "href": esc(Self.localHref(href)),
+            "href": esc(ExportHTMLAssets.localHref(href)),
             "imageClass": gif ? "animated" : "video_file",
-            "thumbnail": esc(Self.localHref(thumb)),
+            "thumbnail": esc(ExportHTMLAssets.localHref(thumb)),
             "size": size,
             "play": gif ? "<div class=\"gif_play\">GIF</div>" : "<div class=\"video_play\"></div>",
             "duration": duration.map { "<div class=\"video_duration details\">\(esc($0))</div>" } ?? "",
@@ -892,28 +892,7 @@ final class ChatExportHtmlWriter {
     }
 
     static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        var result = string
-        result = result.replacingOccurrences(of: "&", with: "&amp;")
-        result = result.replacingOccurrences(of: "<", with: "&lt;")
-        result = result.replacingOccurrences(of: ">", with: "&gt;")
-        result = result.replacingOccurrences(of: "\"", with: "&quot;")
-        if convertNewlines {
-            result = result.replacingOccurrences(of: "\r\n", with: "\n")
-            result = result.replacingOccurrences(of: "\n", with: "<br>")
-        }
-        return result
-    }
-
-    static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {
-        if let photoSrc, !photoSrc.isEmpty {
-            return "<img class=\"userpic\" style=\"width: \(size)px; height: \(size)px\" src=\"\(escapePlain(localHref(photoSrc), convertNewlines: false))\"/>\n"
-        }
-        let bucket = (colorIndex % 8) + 1
-        return "<div class=\"userpic userpic\(bucket)\" style=\"width: \(size)px; height: \(size)px\">\n<div class=\"initials\" style=\"line-height: \(size)px\">\(escapePlain(initials, convertNewlines: false))</div>\n</div>\n"
-    }
-
-    static func localHref(_ path: String) -> String {
-        return path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
+        return ExportHTMLAssets.escapePlain(string, convertNewlines: convertNewlines)
     }
 
     static func escapeAttribute(_ string: String) -> String {

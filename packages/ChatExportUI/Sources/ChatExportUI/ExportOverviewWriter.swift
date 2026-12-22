@@ -93,7 +93,7 @@ final class ExportOverviewWriter {
     func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
         var headerOverride: String?
         if let accountName = accountName, !accountName.isEmpty {
-            let avatar = ChatExportHtmlWriter.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
+            let avatar = ExportHTMLAssets.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
             headerOverride = "<div class=\"page_header chat_header\">\n<div class=\"content bubble\">\n\(avatar)<div class=\"body\">\n<div class=\"name bold\">\(esc(accountName))</div>\n<div class=\"subtitle details\">\(esc(title))</div>\n</div>\n</div>\n</div>"
         }
 
@@ -105,7 +105,7 @@ final class ExportOverviewWriter {
     func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) -> String {
         let avatar = photoSrcs.first.map {
             "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"userpic\" style=\"width: 96px; height: 96px\" src=\"\(esc($0))\"/>\n</a>\n"
-        } ?? ChatExportHtmlWriter.userpicHtml(colorIndex: colorIndex, initials: initials, photoSrc: nil, size: 96)
+        } ?? ExportHTMLAssets.userpicHtml(colorIndex: colorIndex, initials: initials, photoSrc: nil, size: 96)
         let photos = photoSrcs.count > 1
             ? "<div class=\"profile_photos\">\n" + photoSrcs.dropFirst().map {
                 "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"profile_photo_thumb\" src=\"\(esc($0))\"/>\n</a>\n"
@@ -140,13 +140,13 @@ final class ExportOverviewWriter {
             "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in
                 try ExportHTMLTemplate.dialog.render([
                     "active": index == 0 ? " active" : "",
-                    "href": esc(ChatExportHtmlWriter.localHref(chat.messagesHref)),
-                    "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
+                    "href": esc(ExportHTMLAssets.localHref(chat.messagesHref)),
+                    "avatar": ExportHTMLAssets.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
                     "name": esc(chat.title),
                     "subtitle": textBlock(chat.subtitle, className: "subname details"),
                 ])
             }.joined()) + "</div>\n",
-            "initialPage": esc(ChatExportHtmlWriter.localHref(chats.first?.messagesHref ?? "")),
+            "initialPage": esc(ExportHTMLAssets.localHref(chats.first?.messagesHref ?? "")),
         ])
         return fileName
     }
@@ -198,8 +198,8 @@ final class ExportOverviewWriter {
             return try ExportHTMLTemplate.entry.render([
                 "tag": entry.href == nil ? "div" : "a",
                 "linkClass": entry.href == nil ? "" : " block_link",
-                "href": entry.href.map { " href=\"\(esc(ChatExportHtmlWriter.localHref($0)))\"" } ?? "",
-                "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: entry.colorIndex, initials: entry.initials, photoSrc: entry.photoSrc, size: 48),
+                "href": entry.href.map { " href=\"\(esc(ExportHTMLAssets.localHref($0)))\"" } ?? "",
+                "avatar": ExportHTMLAssets.userpicHtml(colorIndex: entry.colorIndex, initials: entry.initials, photoSrc: entry.photoSrc, size: 48),
                 "name": esc(entry.title),
                 "details": details,
             ])
@@ -243,7 +243,7 @@ final class ExportOverviewWriter {
     // MARK: - Escaping
 
     private func esc(_ string: String) -> String {
-        return ChatExportHtmlWriter.escapePlain(string, convertNewlines: false)
+        return ExportHTMLAssets.escapePlain(string, convertNewlines: false)
     }
 
     private func escMultiline(_ string: String) -> String {
