@@ -50,20 +50,21 @@ final class LoomAppDataChannelAdminStore {
     deinit { requests.dispose() }
 }
 
-private struct RecentActionsFilter {
+struct RecentActionsFilter {
     private static let flags: [String: AdminLogEventsFlags] = [
-        "newMembers": [.join, .unban], "newAdmins": .promote, "leavingMembers": [.leave, .kick],
-        "restrictions": [.unban, .ban], "groupInfo": [.info, .settings], "pinnedMessages": .pinnedMessages,
+        "newMembers": [.join, .invite, .unban], "newAdmins": [.promote, .demote, .ranks], "leavingMembers": [.leave, .kick],
+        "restrictions": [.unban, .ban, .unkick], "groupInfo": [.info, .settings, .forums], "pinnedMessages": .pinnedMessages,
         "editedMessages": .editMessages, "deletedMessages": .deleteMessages, "voiceChats": .calls, "invites": .invites,
     ]
     let selectedFlags: AdminLogEventsFlags, selectedAdmins: [PeerId]?
     init(_ selection: Value) {
         guard case let .record(record) = selection else {
-            selectedFlags = Self.flags.values.reduce([]) { $0.union($1) }
+            selectedFlags = .flags
             selectedAdmins = nil
             return
         }
-        selectedFlags = record["selectedEvents"]?.asList?.reduce(AdminLogEventsFlags()) { $0.union(Self.flags[$1.text] ?? []) } ?? .flags
+        let events = record["full"]?.isTruthy == true ? nil : record["selectedEvents"]?.asList
+        selectedFlags = events?.reduce(AdminLogEventsFlags()) { $0.union(Self.flags[$1.text] ?? []) } ?? .flags
         selectedAdmins = record["selectedAdmins"]?.asList?.compactMap { Int64($0.text).map(PeerId.init) }
     }
 }
