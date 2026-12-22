@@ -265,7 +265,7 @@ on resetPick(scope) {
     if scope == "name" {
         selectColor.select([...picks(), "nameColor": data.peerNameColor, "nameIcon": "", "nameGift": ""])
     } else {
-        selectColor.select([...picks(), "profileColor": "", "profileIcon": "", "statusGift": ""])
+        selectColor.select([...picks(), "profileColor": "", "profileIcon": "", "status": wearsGift() ? "" : picks().status, "statusGift": ""])
     }
 }
 
