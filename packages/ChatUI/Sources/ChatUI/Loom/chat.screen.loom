@@ -158,7 +158,7 @@ func headerPlan(f) {
         "blockContact": f.report || f.block,
         "allowBlock": !f.blocked,
         "tags": f.saved && (f.free || f.tags > 0),
-        "voice": !f.thread && !f.preview && f.callData && !f.joined && (f.participants != 0 || f.scheduled),
+        "voice": !f.preview && f.callData && !f.joined && (f.participants != 0 || f.scheduled),
         "translate": !f.restricted && f.translate && !search,
         "manager": !f.preview,
         "ad": f.messages >= 2,
