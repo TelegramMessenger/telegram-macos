@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 1613 | Legend | 178 | 0 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1182 | Legend | 43 | 11 | – |
-| 6 | [@DanyXC01](https://github.com/DanyXC01) | 614 | Legend | 21 | 2 | – |
+| 6 | [@DanyXC01](https://github.com/DanyXC01) | 617 | Legend | 22 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 424 | Core | 26 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 301 | Core | 16 | 2 | – |
