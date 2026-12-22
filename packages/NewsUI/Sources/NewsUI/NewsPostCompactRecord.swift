@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomAppKit
 import TelegramTheme
 import LoomCore
@@ -370,7 +370,7 @@ extension NewsPostRowItem {
     }
 
     func record(key: Int, width: CGFloat, times: NewsPostRowTimes, avatar: String, state: NewsPostRowState) -> Value {
-        let started = NewsFeedTrace.enabled ? CACurrentMediaTime() : 0
+        let started = NewsFeedTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
         let attached = currentPayload
         let prepared = NewsFeedTrace.enabled && (attached?.parts.matches(width: width > 0 ? width : self.width) ?? false)
         if width > 0 {

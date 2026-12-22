@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 
 final class NewsPayloadPrefetcher {
     struct Job {
@@ -8,7 +7,7 @@ final class NewsPayloadPrefetcher {
         let width: CGFloat
     }
 
-    var delivered: ((Job, NewsPostRowPayload, CFTimeInterval) -> Void)?
+    var delivered: ((Job, NewsPostRowPayload, TimeInterval) -> Void)?
 
     private let queue: DispatchQueue
     private let lock = NSLock()
@@ -62,9 +61,9 @@ final class NewsPayloadPrefetcher {
 
     private func drain() {
         while let job = next() {
-            let started = CACurrentMediaTime()
+            let started = ProcessInfo.processInfo.systemUptime
             let payload = job.item.makePayload(width: job.width)
-            let elapsed = CACurrentMediaTime() - started
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
             let id = ObjectIdentifier(job.item)
             lock.lock()
             built.insert(id)
