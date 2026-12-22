@@ -440,6 +440,17 @@ test "a paid send asks for confirmation with text the document writes" {
     ])
 }
 
+test "the send price counts the messages that will be sent" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 5, "mediaCount": 5, "isCollage": false, "paidMessageStarsPerItem": 100, "rows": []])
+    expect(sessionPaidMessageStars() == 500)
+    set(session: [...session, "captionLength": 4])
+    expect(sessionPaidMessageStars() == 600)
+    set(session: [...session, "isCollage": true])
+    expect(sessionPaidMessageStars() == 500)
+    set(session: [...session, "mode": "archive", "isCollage": false, "mediaCount": 1, "firstCanHaveCaption": true])
+    expect(sessionPaidMessageStars() == 100)
+}
+
 test "growing the caption reduces the media viewport without moving the first attachment" {
     set(session: ["ready": true, "mode": "media", "totalCount": 2, "composerHeight": 40, "rows": [["id": "a", "key": "single_a", "height": 200], ["id": "b", "key": "single_b", "height": 200]]])
     expect(element("row.a").frame.y == element("mediaScroll").frame.y)
