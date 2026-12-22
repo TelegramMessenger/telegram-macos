@@ -5,6 +5,17 @@ import XCTest
 
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
+
+    func testSelectedFilesOpenAndRevealInTheirExactParentFolders() throws {
+        let paths = ["C:\\\u{301}a.txt", "D:\\album\\\u{308}b.txt", "\\\\server\\\u{301}share\\\u{FE0F}c.txt"]
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        for url in urls { XCTAssertTrue(workspace.open(url)) }
+        XCTAssertEqual(shell.files, paths)
+        workspace.activateFileViewerSelecting(urls)
+        XCTAssertEqual(shell.revealed.map(\.folder), ["C:\\", "D:\\album", "\\\\server\\\u{301}share"])
+        XCTAssertEqual(shell.revealed.flatMap(\.paths), paths)
+    }
     private let sessionBus = FakeWorkspaceSessionBus()
     private let base = FakeBaseWorkspace()
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
