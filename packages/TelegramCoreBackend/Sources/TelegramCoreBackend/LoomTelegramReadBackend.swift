@@ -509,21 +509,23 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func starsTransactions(direction: String, cursor: String?, count: Int, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
-        let starsContext = engine.payments.peerStarsContext()
         let mode: StarsTransactionsContext.Mode = switch direction {
         case "incoming": .incoming
         case "outgoing": .outgoing
         default: .all
         }
-        let txContext = engine.payments.peerStarsTransactionsContext(subject: .starsContext(starsContext), mode: mode)
+        let txContext = engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: engine.account.peerId, ton: false), mode: mode)
         let offset = cursor.flatMap { $0.hasPrefix("stx:") ? Int($0.dropFirst(4)) : nil } ?? 0
-        return txContext.state |> filter { !$0.isLoading || !$0.transactions.isEmpty } |> take(1) |> map { state in
+        let states = txContext.state |> map { state in
             let visible = state.transactions.filter { tx in
                 if case let .peer(peer) = tx.peer { return visibility.isVisible(peer.id) }
                 return true
             }
+            return (rows: visible, isLoading: state.isLoading, canLoadMore: state.canLoadMore)
+        }
+        return loomFilledRows(states, offset: offset, count: count, loadMore: txContext.loadMore) |> map { visible, canLoadMore in
             let start = min(offset, visible.count), end = min(start + count, visible.count)
-            let page = start < end ? visible[start..<end].map(projectStarsTransaction) : [], hasMore = end < visible.count || state.canLoadMore
+            let page = start < end ? visible[start..<end].map(projectStarsTransaction) : [], hasMore = end < visible.count || canLoadMore
             return [ "items": .list(page), "nextCursor": hasMore ? .string("stx:\(end)") : .null, "hasMore": .bool(hasMore)]
         }
     }
@@ -710,6 +712,15 @@ private final class RecentTextHistory {
         entries = next
         return true
     }
+}
+func loomFilledRows<Row>(_ states: Signal<(rows: [Row], isLoading: Bool, canLoadMore: Bool), NoError>, offset: Int, count: Int,
+                         loadMore: @escaping () -> Void) -> Signal<([Row], Bool), NoError> {
+    states |> filter { state in
+        if state.isLoading { return false }
+        if state.rows.count - count >= offset || !state.canLoadMore { return true }
+        loadMore()
+        return false
+    } |> take(1) |> map { ($0.rows, $0.canLoadMore) }
 }
 func recentTextPages(_ peers: Signal<[PeerId], NoError>, count: Int, visibility: LoomTelegramReadVisibility,
                      read: @escaping (PeerId) -> Signal<[MessageHistoryEntry], NoError>) -> AppValueSignal {

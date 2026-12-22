@@ -238,6 +238,22 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertEqual(stops, 9)
     }
 
+    func testPagedReadLoadsUntilTheRequestedRowsArrive() {
+        let states = ValuePipe<(rows: [Int], isLoading: Bool, canLoadMore: Bool)>()
+        var loads = 0
+        var result: [Int] = []
+        let disposable = loomFilledRows(states.signal(), offset: 2, count: 2, loadMore: { loads += 1 })
+            .start(next: { rows, _ in result = rows })
+        states.putNext((rows: [], isLoading: false, canLoadMore: true))
+        states.putNext((rows: [], isLoading: true, canLoadMore: true))
+        states.putNext((rows: [1, 2, 3], isLoading: false, canLoadMore: true))
+        XCTAssertEqual(result, [])
+        states.putNext((rows: [1, 2, 3, 4], isLoading: false, canLoadMore: true))
+        XCTAssertEqual(result, [1, 2, 3, 4])
+        XCTAssertEqual(loads, 2)
+        disposable.dispose()
+    }
+
     func testEngineIdentifiersAndCursorsPreserveReadBounds() {
         for ns: Int32 in [0, 1, 2, 3, 7] {
             for number: Int64 in [-1, 0, 1, 5_000_000_000, 0x00ff_ffff_ffff_ffff] {
