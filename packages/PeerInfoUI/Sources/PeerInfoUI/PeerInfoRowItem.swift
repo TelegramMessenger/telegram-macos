@@ -1,5 +1,5 @@
 import PlatformServices
-import Cocoa
+import Foundation; import PeerInfoLayout
 import Postbox
 import HostedRows
 import LoomCore
@@ -22,9 +22,7 @@ enum PeerInfoInteractedType: Equatable {
     case badge(String, PlatformColor)
 }
 
-enum PeerInfoRowPosition: String {
-    case first, last, inner, single
-}
+typealias PeerInfoRowPosition = PeerInfoLayout.PeerInfoRowPosition
 
 enum PeerInfoViewType: Equatable {
     case legacy
@@ -64,15 +62,7 @@ enum PeerInfoViewType: Equatable {
     static let separator: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 0, left: 0, bottom: 0, right: 0))
 }
 
-struct PeerInfoCardLayout: Equatable {
-    let maxWidth: CGFloat
-    let horizontalInset: CGFloat
-    let cornerRadius: CGFloat
-
-    func width(for width: CGFloat) -> CGFloat {
-        return max(0, min(maxWidth, width - horizontalInset * 2))
-    }
-}
+typealias PeerInfoCardLayout = PeerInfoLayout.PeerInfoCardLayout
 
 struct PeerInfoRowTheme: Equatable {
     let cardLayout: PeerInfoCardLayout?
@@ -164,7 +154,7 @@ class PeerInfoRowItem: HostedRowItem {
         return customTheme?.backgroundColor ?? super.backdorColor
     }
 
-    init(_ initialSize: NSSize, height: CGFloat = 40.0, stableId: AnyHashable = arc4random(), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = arc4random(), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
         self.type = type
         _height = height
         self.outerInset = inset
@@ -194,15 +184,8 @@ class PeerInfoRowItem: HostedRowItem {
     }
 
     var blockWidth: CGFloat {
-        switch self.viewType {
-        case .legacy:
-            return self.width - self.inset.left - self.inset.right
-        case .modern:
-            if let card = cardLayout {
-                return card.width(for: width)
-            }
-            return min(600, self.width - self.inset.left - self.inset.right)
-        }
+        let isLegacy = self.viewType == .legacy
+        return PeerInfoRowMetrics.blockWidth(totalWidth: self.width, outerHorizontalInset: self.inset.left + self.inset.right, isLegacy: isLegacy, cardLayout: cardLayout)
     }
 
     override var accessibilityIsSpacer: Bool {
@@ -232,9 +215,9 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     let boostLevelBadge: Int?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    var leadingIconSize: NSSize? { provider == nil ? icon?.systemSize : NSSize(width: 30, height: 30) }
+    var leadingIconSize: CGSize? { provider == nil ? icon?.systemSize : CGSize(width: 30, height: 30) }
 
-    init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = arc4random(), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
         self.avatarPeer = avatarPeer
         self.provider = provider
         self.boostLevelBadge = boostLevelBadge
@@ -251,15 +234,11 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     }
 
     func height(usingTitleHeight titleHeight: CGFloat) -> CGFloat {
-        switch viewType {
-        case .legacy:
-            return super.height + 40
-        case let .modern(_, insets):
-            return super.height + insets.top + insets.bottom + titleHeight
-        }
+        let insets = viewType.innerInset
+        return PeerInfoRowMetrics.actionRowHeight(baseHeight: super.height, isLegacy: viewType == .legacy, verticalInsets: insets.top + insets.bottom, titleHeight: titleHeight)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         if let menuItems {
             return .single(menuItems())
         }
