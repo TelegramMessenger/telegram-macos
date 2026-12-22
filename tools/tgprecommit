@@ -558,19 +558,22 @@ def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
-    flags = {a for a in argv if a.startswith("--") and a != "--base"}
+    flags = set()
     base = None
     paths = []
     iterator = iter(argv)
     for argument in iterator:
-        if argument == "--base":
-            base = next(iterator, None)
-            if not base:
+        if argument == "--base" or argument.startswith("--base="):
+            base = next(iterator, None) if argument == "--base" else argument.split("=", 1)[1]
+            if not base or base.startswith("--"):
                 print("--base needs a revision")
                 return 2
-        elif argument.startswith("--base="):
-            base = argument.split("=", 1)[1]
-        elif not argument.startswith("--"):
+        elif argument in ("--quick", "--typecheck", "--1013", "--run-tests"):
+            flags.add(argument)
+        elif argument.startswith("--"):
+            print("unknown option %s" % argument)
+            return 2
+        else:
             full = os.path.abspath(argument)
             if not os.path.isfile(full):
                 print("%s is not a file" % argument)
