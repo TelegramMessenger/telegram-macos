@@ -30,6 +30,16 @@ final class SettingsEqualityTests: XCTestCase {
         XCTAssertNotEqual(settings, AutomaticMediaDownloadSettings(categories: settings.categories, automaticDownload: true, downloadFolder: "/Downloads", automaticSaveDownloadedFiles: true))
     }
 
+    func testResetMediaDownloadKeepsTheDownloadFolder() {
+        let folder = AutomaticMediaDownloadSettings.defaultSettings.withUpdatedDownloadFolder("/Custom")
+        XCTAssertEqual(folder.withDefaultAutomaticDownload(), folder)
+        let categories = folder.categories
+        let changed = folder.withUpdatedAutomaticDownload(false)
+            .withUpdatedCategories(categories.withUpdatedFiles(categories.files.withUpdatedChannels(true)))
+        XCTAssertNotEqual(changed.withDefaultAutomaticDownload(), changed)
+        XCTAssertEqual(changed.withDefaultAutomaticDownload(), folder)
+    }
+
     func testAdditionalSettings() {
         let settings = AdditionalSettings(useTouchId: false, previewChats: false, alwaysDarkMode: nil)
         XCTAssertEqual(settings, AdditionalSettings(useTouchId: false, previewChats: false, alwaysDarkMode: nil))
