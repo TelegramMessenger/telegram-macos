@@ -21,6 +21,7 @@ state me = nil from account.me()
 state prefix = nil from account.config("me_url_prefix")
 state people = nil from peers.list(code == nil ? [] : filter([code.fromPeerId, code.toPeerId], id => id != nil))
 state data = ["ready": false]
+state applying = false
 state viewportWidth = 340
 state button = ["title": "GiftLink.UseLink", "enabled": true]
 
@@ -66,10 +67,16 @@ on change(name) {
 }
 
 on primary() {
+    if applying { return }
     if canUse() {
-        boosts.applyGiftCode(data.slug)
-        ui.confetti()
-        ui.toast(l10n("GiftLink.UseSuccess"))
+        applying = true
+        try {
+            await boosts.applyGiftCode(data.slug)
+            ui.confetti()
+            ui.toast(l10n("GiftLink.UseSuccess"))
+        } catch err {
+            ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
+        }
     }
     ui.done()
 }
