@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
 | 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
-| 14 | [@synt2x](https://github.com/synt2x) | 158 | Regular | 12 | 0 | – |
+| 14 | [@synt2x](https://github.com/synt2x) | 161 | Regular | 13 | 0 | – |
 | 15 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
@@ -64,8 +64,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 30 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
-| 31 | [@viteax](https://github.com/viteax) | 34 | Newcomer | 4 | 0 | – |
+| 30 | [@viteax](https://github.com/viteax) | 44 | Newcomer | 5 | 0 | – |
+| 31 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
 | 32 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 33 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 34 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
@@ -105,10 +105,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@Zeosp](https://github.com/Zeosp) | 6 | Newcomer | 2 | 0 | – |
 | 69 | [@Reitar0](https://github.com/Reitar0) | 6 | Newcomer | 2 | 0 | – |
 | 70 | [@c4tn0ir](https://github.com/c4tn0ir) | 6 | Newcomer | 2 | 0 | – |
-| 71 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 72 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 73 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 74 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
-| 75 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 76 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
-| 77 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 3 | Newcomer | 1 | 0 | – |
+| 71 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 6 | Newcomer | 2 | 0 | – |
+| 72 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 73 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 74 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 75 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
+| 76 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
+| 77 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
