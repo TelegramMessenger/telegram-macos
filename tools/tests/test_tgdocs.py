@@ -344,6 +344,20 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_numeric_heading_suffixes_do_not_shadow_other_sections(self):
+        for headings, expected in [
+            (["Run", "Run-1", "Run", "Run"], ["run", "run-1", "run-2", "run-3"]),
+            (["Run", "Run", "Run-1", "Run-1"], ["run", "run-1", "run-1-1", "run-1-2"]),
+        ]:
+            with self.subTest(headings=headings):
+                body = "\n".join("## %s\nStep %d" % (title, i) for i, title in enumerate(headings))
+                sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+                postings, lengths = tgdocs_core.build_postings(sections)
+                index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                           "postings": postings, "lengths": lengths})
+                for i, slug in enumerate(expected):
+                    self.assertEqual(tgdocs_core.resolve_show(index, "doc/" + slug), i)
+
     def test_long_lines_keep_their_tail_and_fit_the_byte_limit(self):
         limit = tgdocs_core.PAGE_BYTES
         for line in ("a" * (2 * limit) + "tail", "猫" * 4000, "x" * (limit - 1) + "🐈end", " " * limit + "end"):
