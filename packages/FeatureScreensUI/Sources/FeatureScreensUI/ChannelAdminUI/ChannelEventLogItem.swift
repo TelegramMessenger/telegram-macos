@@ -37,8 +37,9 @@ private func getGroupPeers(_ actions: [AdminLogEventAction]) -> [Peer] {
 }
 
 private let banHelp: [TelegramChatBannedRightsFlags] = [
-    .banSendText, .banReadMessages, .banChangeInfo, .banSendMedia, .banSendStickers, .banSendGifs,
-    .banAddMembers, .banPinMessages, .banSendInline, .banSendPolls, .banEmbedLinks, .banEditRank,
+    .banSendText, .banReadMessages, .banChangeInfo, .banSendPhotos, .banSendVideos, .banSendFiles,
+    .banSendMusic, .banSendVoice, .banSendInstantVideos, .banSendStickers, .banSendGifs, .banSendReactions,
+    .banAddMembers, .banPinMessages, .banManageTopics, .banSendInline, .banSendPolls, .banEmbedLinks, .banEditRank,
 ]
 
 private let adminRights: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages, .canBanUsers,
@@ -46,6 +47,10 @@ private let adminRights: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canP
 
 func eventLogAdminRightsDiff(added: TelegramChatAdminRightsFlags, removed: TelegramChatAdminRightsFlags) -> [String] {
     adminRights.filter(added.contains).map { "\n+ \($0.localizedString)" } + adminRights.filter(removed.contains).map { "\n- \($0.localizedString)" }
+}
+
+func eventLogBannedRightsDiff(added: TelegramChatBannedRightsFlags, removed: TelegramChatBannedRightsFlags) -> [String] {
+    banHelp.filter(added.contains).map { "\n- \($0.localizedString)" } + banHelp.filter(removed.contains).map { "\n+ \($0.localizedString)" }
 }
 
 private func caption(_ text: EventLogText, lineLimit: Int = 0) -> ChatEventLogText { ChatEventLogText(text, lineLimit: lineLimit, alignment: .left) }
@@ -97,8 +102,7 @@ func eventLogServiceRow(size: NSSize, entry: ChannelAdminEventLogEntry, isGroup:
             contentMessageItem = ChatEventLogCompactServiceBlock(peer: peer, name: caption(contentName, lineLimit: 1), date: caption(date), content: caption(message), panel: nil)
         }
         func appendBanDiff(_ message: inout EventLogText, added: TelegramChatBannedRightsFlags, removed: TelegramChatBannedRightsFlags) {
-            for right in banHelp where added.contains(right) { message.append("\n- \(right.localizedString)", font: .normal(.text), color: theme.colors.text) }
-            for right in banHelp where removed.contains(right) { message.append("\n+ \(right.localizedString)", font: .normal(.text), color: theme.colors.text) }
+            for line in eventLogBannedRightsDiff(added: added, removed: removed) { message.append(line, font: .normal(.text), color: theme.colors.text) }
         }
         func setMessageAction(_ message: Message, media: Media?, fallback: String) {
             if let action = (media as? TelegramMediaAction)?.action, case let .groupPhoneCall(_, _, _, duration) = action {
