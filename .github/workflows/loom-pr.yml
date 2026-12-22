@@ -45,6 +45,7 @@ jobs:
           persist-credentials: false
       - name: Loom and Dictator sources
         run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
           git update-ref refs/remotes/origin/loom HEAD^1
           for try in 1 2 3 4; do
             git submodule update --init --depth 1 -- packages/Loom tools/agent-harness && break
@@ -146,6 +147,7 @@ jobs:
           persist-credentials: false
       - name: Loom sources
         run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
           git update-ref refs/remotes/origin/loom HEAD^1
           for try in 1 2 3 4; do
             git submodule update --init --depth 1 -- packages/Loom && break

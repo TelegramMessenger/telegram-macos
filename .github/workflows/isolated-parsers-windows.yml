@@ -47,6 +47,7 @@ jobs:
           swift-build: 6.4.4-RELEASE
       - name: Parser sources
         run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
           mapfile -t modules < <(python tools/test-linux-parsers --submodules | tr -d '\r')
           for try in 1 2 3 4; do
             git submodule update --init --depth 1 -- "${modules[@]}" && break
