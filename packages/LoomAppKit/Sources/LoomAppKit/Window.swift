@@ -142,6 +142,20 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     public var acceptFirstMouse: Bool = true
 
+    public static func makeGroupCallWindow(rect: CGRect, minSize: CGSize, name: String) -> Window {
+        let window = Window(contentRect: rect, styleMask: [.fullSizeContentView, .borderless, .miniaturizable, .closable, .titled, .resizable], backing: .buffered, defer: true)
+        window.minSize = minSize
+        window.name = name
+        window.acceptFirstMouse = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.animationBehavior = .alertPanel
+        window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
+        window.level = .normal
+        return window
+    }
+
     private static let layoutDocument: Document = {
         guard let url = Bundle.module.url(forResource: "window.layout", withExtension: "loomb", subdirectory: "Loom"),
               let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else {
