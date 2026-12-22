@@ -46,7 +46,6 @@ public struct LinuxMonitor: Equatable {
     }
 }
 
-/// Maps Linux monitors, in physical pixels with y down, to screens in logical pixels with y up from the bottom of the primary screen.
 public struct LinuxDisplayLayout: Equatable {
     public let screens: [PlatformScreen]
     private let monitors: [LinuxMonitor]
@@ -65,12 +64,10 @@ public struct LinuxDisplayLayout: Equatable {
         }
     }
 
-    /// Compares physical pixels, because logical areas on screens with different scales are not comparable.
     public func screen(for window: LinuxRect) -> PlatformScreen? {
         index(for: window).map { screens[$0] }
     }
 
-    /// The logical frame of a window, measured from the screen it overlaps most.
     public func frame(of window: LinuxRect) -> CGRect? {
         index(for: window).map { index in
             let monitor = monitors[index]
@@ -119,7 +116,6 @@ public struct LinuxDisplayLayout: Equatable {
                       width: CGFloat(rect.width) / monitor.scale, height: CGFloat(rect.height) / monitor.scale)
     }
 
-    /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.
     private static func origins(_ monitors: [LinuxMonitor]) -> [CGPoint] {
         guard let primary = monitors.first else { return [] }
         var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)

@@ -82,7 +82,6 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(second.frame.minX, 1920)
         XCTAssertEqual(second.frame.width, 1280)
         XCTAssertEqual(second.frame.height, 1024)
-        // y up from the bottom of the primary screen: the bottom of the primary is y 0.
         XCTAssertEqual(layout.screens[0].frame.minY, 0)
         XCTAssertEqual(second.frame.minY - layout.screens[0].frame.minY, 1080 - 1024)
     }
@@ -122,7 +121,6 @@ final class LinuxScreensTests: XCTestCase {
         }
         XCTAssertEqual(first.screens[0].displayID, fnv("DP-1"))
 
-        // Colliding names differing only by case still get distinct IDs.
         let lower = monitor("dp-1", left: 0, top: 0, width: 100, height: 100, primary: true)
         let upper = monitor("DP-1", left: 100, top: 0, width: 100, height: 100)
         let colliding = LinuxDisplayLayout([lower, upper])
@@ -144,7 +142,6 @@ final class LinuxScreensTests: XCTestCase {
         var count = 0
         let observation = screens.observeParameters { count += 1 }
 
-        // Emitting the same snapshot must not notify.
         source.emit([primary])
         XCTAssertEqual(count, 0)
 
