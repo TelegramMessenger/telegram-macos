@@ -1,0 +1,5 @@
+test "search matches emoji and multi-unit prefixes by character count" {
+    expect(matches("👍Yes", lower("👍"), count(lower("👍"))))
+    expect(!matches("No", lower("👍"), count(lower("👍"))))
+    expect(matches("İzmir", lower("İ"), count(lower("İ"))))
+}
