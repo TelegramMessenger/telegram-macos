@@ -1,16 +1,9 @@
 import Foundation
-import CoreAudio
 
 let recorderEncoderPacketByteCount = 16000 / 1000 * 60 * 2
 
-func recorderPCMBytes(in buffer: AudioBuffer) -> [UInt8] {
-    let count = Int(buffer.mDataByteSize)
-    guard count > 0, let source = buffer.mData else {
-        return []
-    }
-    var bytes = [UInt8](repeating: 0, count: count)
-    memcpy(&bytes, source, count)
-    return bytes
+private func pcm16Sample(_ bytes: [UInt8], at index: Int) -> Int16 {
+    Int16(bitPattern: UInt16(bytes[2 * index]) | UInt16(bytes[2 * index + 1]) << 8)
 }
 
 func recorderUpsampledPCM16(_ bytes: [UInt8], sampleRate: Int32) -> [UInt8] {
@@ -28,12 +21,12 @@ func recorderUpsampledPCM16(_ bytes: [UInt8], sampleRate: Int32) -> [UInt8] {
         return []
     }
     var output = [UInt8](repeating: 0, count: sampleCount * ratio * 2)
-    var next = Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8)
+    var next = pcm16Sample(bytes, at: 0)
     var outputIndex = 0
     for index in 0 ..< sampleCount {
         let current = next
         if index + 1 < sampleCount {
-            next = Int16(bitPattern: UInt16(bytes[2 * index + 2]) | UInt16(bytes[2 * index + 3]) << 8)
+            next = pcm16Sample(bytes, at: index + 1)
         }
         let first = UInt16(bitPattern: current)
         output[outputIndex] = UInt8(truncatingIfNeeded: first)
@@ -56,17 +49,6 @@ func recorderUpsampledPCM16(_ bytes: [UInt8], sampleRate: Int32) -> [UInt8] {
     return output
 }
 
-func recorderPCM16Samples(_ bytes: [UInt8], into samples: inout [Int16]) -> Int {
-    let sampleCount = bytes.count / 2
-    if samples.count < sampleCount {
-        samples = [Int16](repeating: 0, count: sampleCount)
-    }
-    if sampleCount > 0 {
-        memcpy(&samples, bytes, sampleCount * 2)
-    }
-    return sampleCount
-}
-
 func recorderFillEncoderPacket(_ packet: inout [UInt8], from bytes: [UInt8], offset: inout Int) -> Bool {
     let missing = max(0, recorderEncoderPacketByteCount - packet.count)
     let available = max(0, bytes.count - offset)
@@ -84,24 +66,14 @@ struct RecorderWaveformMeter {
     var peakCount: Int = 0
     var micLevelPeak: Int16 = 0
     var micLevelPeakCount: Int = 0
-    private var decoded: [Int16] = []
 
     mutating func consume(_ packet: [UInt8], reportMicLevel: (Float) -> Void) {
-        let sampleCount = recorderPCM16Samples(packet, into: &self.decoded)
-        let decoded = self.decoded
         var peak = self.peak
         var peakCount = self.peakCount
         var micLevelPeak = self.micLevelPeak
         var micLevelPeakCount = self.micLevelPeakCount
-        for index in 0 ..< sampleCount {
-            var sample = decoded[index]
-            if sample < 0 {
-                if sample == Int16.min {
-                    sample = Int16.max
-                } else {
-                    sample = -sample
-                }
-            }
+        for index in 0 ..< packet.count / 2 {
+            let sample = Int16(clamping: pcm16Sample(packet, at: index).magnitude)
             if peak < sample {
                 peak = sample
             }
@@ -163,12 +135,59 @@ func recorderDisplayWaveform(_ source: [Int16], buckets: Int) -> (samples: Data,
     return (recorderPCM16Data(peaks), Int32(ceiling))
 }
 
+private func pcm16Bytes(_ samples: [Int16]) -> [UInt8] {
+    var bytes = [UInt8]()
+    bytes.reserveCapacity(samples.count * 2)
+    for sample in samples {
+        let value = UInt16(bitPattern: sample)
+        bytes.append(UInt8(truncatingIfNeeded: value))
+        bytes.append(UInt8(value >> 8))
+    }
+    return bytes
+}
+
+private func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
+    (0 ..< bytes.count / 2).map { pcm16Sample(bytes, at: $0) }
+}
+
 func recorderPCM16Data(_ samples: [Int16]) -> Data {
-    return Data(bytes: samples, count: samples.count * 2)
+    Data(pcm16Bytes(samples))
 }
 
 func recorderPCM16Samples(_ data: Data) -> [Int16] {
-    var samples: [Int16] = []
-    _ = recorderPCM16Samples([UInt8](data), into: &samples)
-    return samples
+    pcm16Samples([UInt8](data))
+}
+
+struct LinearPCM16Resampler {
+    let step: Double
+    private var position: Double = 0
+    private var previous: Int16?
+
+    init(inputRate: Int, outputRate: Int) {
+        self.step = Double(inputRate) / Double(outputRate)
+    }
+
+    mutating func resample(_ input: [Int16]) -> [Int16] {
+        guard !input.isEmpty, step > 0 else {
+            return []
+        }
+        let samples = previous.map { [$0] + input } ?? input
+        var output: [Int16] = []
+        output.reserveCapacity(Int(Double(input.count) / step) + 2)
+        while position + 1 < Double(samples.count) {
+            let index = Int(position)
+            let fraction = position - Double(index)
+            let from = Double(samples[index])
+            let to = Double(samples[index + 1])
+            output.append(Int16(clamping: Int((from + (to - from) * fraction).rounded())))
+            position += step
+        }
+        position -= Double(samples.count - 1)
+        previous = samples[samples.count - 1]
+        return output
+    }
+
+    mutating func resample(pcm16Bytes bytes: [UInt8]) -> [UInt8] {
+        pcm16Bytes(resample(pcm16Samples(bytes)))
+    }
 }

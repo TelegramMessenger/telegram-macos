@@ -128,7 +128,7 @@
   "packages/MediaDecodeXPC:tests": 2733,
   "packages/MediaPlayerCore:sources": 3308,
   "packages/MediaPlayerCore:tests": 1352,
-  "packages/MediaRecorder:sources": 2603,
+  "packages/MediaRecorder:sources": 2598,
   "packages/MediaRecorder:tests": 370,
   "packages/ModelPreviewUI:sources": 4341,
   "packages/ModelPreviewUI:tests": 2564,
