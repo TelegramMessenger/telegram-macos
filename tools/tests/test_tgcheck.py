@@ -36,6 +36,26 @@ class OptionTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_package_root_target_does_not_typecheck_its_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo", path: ".")])'
+            )
+            (package / "Demo.c").touch()
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("packages/Demo")
+                self.assertIsNone(problem)
+                self.assertEqual(tgcheck["sources"](targets[0]), [])
+                self.assertEqual(tgcheck["typecheck"](targets[0], None, False, False, directory), (0, ["Demo has no Swift sources"]))
+                nested = package / "Models/Package.swift"
+                nested.parent.mkdir()
+                nested.touch()
+                self.assertEqual(tgcheck["sources"](targets[0]), [str(nested)])
+
     def test_slash_delimited_target_excludes_files_and_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             target = {"path": "packages/Demo/Sources/Demo", "exclude": ["Skip.swift", "Icons"]}
