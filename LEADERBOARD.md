@@ -69,8 +69,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@TheStalin1](https://github.com/TheStalin1) | 39 | Newcomer | 13 | 0 | – |
 | 33 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 34 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 35 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 36 | [@tazhate](https://github.com/tazhate) | 27 | Newcomer | 9 | 0 | – |
+| 35 | [@tazhate](https://github.com/tazhate) | 30 | Newcomer | 10 | 0 | – |
+| 36 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 37 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 39 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 22 | Newcomer | 5 | 0 | – |
