@@ -1,7 +1,6 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
@@ -77,6 +76,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
             ],
             path: "Tests/FeatureScreensUITests"),
     ]
