@@ -716,6 +716,28 @@ def command_search(args, as_json, kinds=None, label="search"):
     return 0
 
 
+def normalize_doc_path(path):
+    path = path.replace("\\", "/")
+    if re.match(r"^[A-Za-z]:/", path) or path.startswith("/"):
+        try:
+            path = os.path.relpath(os.path.realpath(path), os.path.realpath(ROOT))
+        except (OSError, ValueError):
+            pass
+        path = path.replace("\\", "/")
+    while path.startswith("./"):
+        path = path[2:]
+    parts = []
+    for part in path.split("/"):
+        if part == "..":
+            if parts and parts[-1] != "..":
+                parts.pop()
+            else:
+                parts.append(part)
+        elif part and part != ".":
+            parts.append(part)
+    return "/".join(parts)
+
+
 def resolve_show(index, target):
     if index.section(target) is not None:
         return index.section(target)
@@ -723,9 +745,10 @@ def resolve_show(index, target):
     if lowered.endswith(".md"):
         lowered = lowered[:-3]
     line = None
+    normalized_target = normalize_doc_path(target)
     match = re.match(r"^(.*?):(\d+)$", target)
     if match:
-        target_path, line = match.group(1), int(match.group(2))
+        target_path, line = normalize_doc_path(match.group(1)), int(match.group(2))
         best = None
         for number, section in enumerate(index.sections):
             if section[2] == target_path and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
@@ -733,7 +756,7 @@ def resolve_show(index, target):
         if best is not None:
             return best
     for number, section in enumerate(index.sections):
-        if section[2] == target or section[0].lower() == lowered:
+        if section[2] == normalized_target or section[2] == target or section[0].lower() == lowered:
             return number
     for number, section in enumerate(index.sections):
         if section[0].lower() == "docs/" + lowered or section[0].lower() == lowered.replace("docs/", "", 1):
