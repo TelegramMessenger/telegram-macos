@@ -437,7 +437,7 @@ extension LoomAppDataAccountBackend {
         case .setAutoDownload(let on):
             _ = updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedAutomaticDownload(on) }.startStandalone()
         case .resetAutoDownload:
-            _ = updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { _ in AutomaticMediaDownloadSettings.defaultSettings }.startStandalone()
+            _ = updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.withDefaultAutomaticDownload() }.startStandalone()
         case .setDownloadFolder(let path):
             _ = updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedDownloadFolder(path) }.startStandalone()
         case .setAutoplayGifs(let on):
@@ -507,7 +507,7 @@ extension LoomAppDataAccountBackend {
             "ready": true, "storage": storage.map { .int(Int($0)) } ?? .null, "network": network.map { .int(Int($0)) } ?? .null,
             "autoDownload": .bool(settings.automaticDownload), "photo": category(categories.photo, size: false),
             "video": category(categories.video, size: true), "file": category(categories.files, size: true),
-            "resetEnabled": .bool(settings != AutomaticMediaDownloadSettings.defaultSettings), "folder": .string(settings.downloadFolder),
+            "resetEnabled": .bool(settings != settings.withDefaultAutomaticDownload()), "folder": .string(settings.downloadFolder),
             "autoplayGifs": .bool(autoplay.gifs), "autoplayVideos": .bool(autoplay.videos), "proxy": .string(proxyKind),
             "canSensitive": .bool(content?.canAdjustSensitiveContent ?? false), "sensitive": .bool(content?.sensitiveContentEnabled ?? false),
         ]

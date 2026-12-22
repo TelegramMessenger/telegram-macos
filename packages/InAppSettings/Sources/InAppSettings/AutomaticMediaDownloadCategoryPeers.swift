@@ -143,7 +143,10 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
     public func withUpdatedDownloadFolder(_ folder: String) -> AutomaticMediaDownloadSettings {
         return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: automaticDownload, downloadFolder: folder, automaticSaveDownloadedFiles: self.automaticSaveDownloadedFiles)
     }
-    
+
+    public func withDefaultAutomaticDownload() -> AutomaticMediaDownloadSettings {
+        return AutomaticMediaDownloadSettings.defaultSettings.withUpdatedDownloadFolder(self.downloadFolder)
+    }
 }
 
 public func updateMediaDownloadSettingsInteractively(postbox: Postbox, _ f: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) -> Signal<Void, NoError> {
