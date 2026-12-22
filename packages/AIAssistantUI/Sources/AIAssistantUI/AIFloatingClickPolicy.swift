@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 enum AIFloatingClickPolicy {
     enum Source: String {
@@ -17,10 +16,10 @@ enum AIFloatingClickPolicy {
 
     struct Context {
         var source: Source
-        var point: NSPoint
-        var panel: NSRect?
-        var shields: [NSRect] = []
-        var popups: [NSRect] = []
+        var point: CGPoint
+        var panel: CGRect?
+        var shields: [CGRect] = []
+        var popups: [CGRect] = []
         var hitsPanel = false
         var opening = false
         var modal = false
@@ -28,19 +27,19 @@ enum AIFloatingClickPolicy {
 
     static let slack: CGFloat = 2
 
-    static func screenPoint(quartz: CGPoint, primaryHeight: CGFloat) -> NSPoint {
-        return NSPoint(x: quartz.x, y: primaryHeight - quartz.y)
+    static func screenPoint(quartz: CGPoint, primaryHeight: CGFloat) -> CGPoint {
+        return CGPoint(x: quartz.x, y: primaryHeight - quartz.y)
     }
 
-    static func movedLocation(stored: NSPoint, screen: NSPoint, frame: NSRect) -> NSPoint? {
-        let current = NSPoint(x: screen.x - frame.minX, y: screen.y - frame.minY)
+    static func movedLocation(stored: CGPoint, screen: CGPoint, frame: CGRect) -> CGPoint? {
+        let current = CGPoint(x: screen.x - frame.minX, y: screen.y - frame.minY)
         guard abs(current.x - stored.x) > 1 || abs(current.y - stored.y) > 1 else {
             return nil
         }
         return current
     }
 
-    static func isShielded(_ point: NSPoint, panel: NSRect?, shields: [NSRect]) -> Bool {
+    static func isShielded(_ point: CGPoint, panel: CGRect?, shields: [CGRect]) -> Bool {
         guard let panel else {
             return false
         }
