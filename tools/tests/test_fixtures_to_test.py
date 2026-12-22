@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools/loom/fixtures-to-test"
@@ -91,6 +92,23 @@ class RenderTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_check_requires_matching_tests_and_a_successful_runner(self):
+        def check():
+            return converter.check("demo", "f", {"expect(f())": ["case"]}, "loom")
+
+        for tests, code, message in [
+            ([], 0, "no tests matched"),
+            ([{"name": "f fixtures 1"}], 1, "runner failed"),
+            ([{"name": "f fixtures 1"}], 0, None),
+        ]:
+            with self.subTest(tests=tests, code=code):
+                result = subprocess.CompletedProcess([], code, json.dumps({"tests": tests}), "runner failed" if code else "")
+                with mock.patch.object(converter.subprocess, "run", return_value=result):
+                    if message:
+                        self.assertRaisesRegex(converter.FixtureError, message, check)
+                    else:
+                        self.assertEqual(check(), 0)
+
     def run_script(self, *arguments, stdin=""):
         return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True)
 
