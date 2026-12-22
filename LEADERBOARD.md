@@ -56,11 +56,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 94 | Contributor | 29 | 0 | – |
 | 20 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 21 | [@starsinc1708](https://github.com/starsinc1708) | 76 | Contributor | 23 | 0 | – |
-| 22 | [@v0id-core](https://github.com/v0id-core) | 65 | Contributor | 7 | 0 | – |
-| 23 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 24 | [@larrymandes](https://github.com/larrymandes) | 60 | Contributor | 6 | 0 | – |
-| 25 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
-| 26 | [@divefoojewi](https://github.com/divefoojewi) | 59 | Contributor | 6 | 0 | 20 |
+| 22 | [@divefoojewi](https://github.com/divefoojewi) | 69 | Contributor | 7 | 0 | 20 |
+| 23 | [@v0id-core](https://github.com/v0id-core) | 65 | Contributor | 7 | 0 | – |
+| 24 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
+| 25 | [@larrymandes](https://github.com/larrymandes) | 60 | Contributor | 6 | 0 | – |
+| 26 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 29 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
