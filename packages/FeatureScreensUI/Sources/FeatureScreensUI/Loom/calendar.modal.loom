@@ -180,8 +180,9 @@ on edge(forward) { emit("navigateDate", forward ? lastAllowed() : firstAllowed()
 on wheel(dy, precise) {
     scrollDelta = scrollDelta - (precise ? dy : dy * 44)
     if abs(scrollDelta) >= 44 {
-        let shift = (scrollDelta > 0 ? 1 : -1) * min(6, floor(abs(scrollDelta) / 44))
-        scrollDelta = scrollDelta - shift * 44
+        let weeks = (scrollDelta > 0 ? 1 : -1) * floor(abs(scrollDelta) / 44)
+        scrollDelta = scrollDelta - weeks * 44
+        let shift = min(6, max(-6, weeks))
         let top = min(lastWeekStart(), max(firstWeekStart(), shifted(weekStart(), shift * 7).date))
         let mid = shifted(top, 20)
         month = mid.monthStart
