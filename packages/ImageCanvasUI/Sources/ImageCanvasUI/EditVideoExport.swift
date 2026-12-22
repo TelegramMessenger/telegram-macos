@@ -383,9 +383,9 @@ enum EditVideoExport {
             }
             try compositionVideo.insertTimeRange(range, of: videoTrack, at: .zero)
             compositionVideo.preferredTransform = videoTrack.preferredTransform
-            if !spec.isMuted, let audioTrack = preferredAudioTrack(in: asset),
+            if !spec.isMuted, let audioTrack = preferredAudioTrack(in: asset), case let audioRange = range.intersection(audioTrack.timeRange), !audioRange.isEmpty,
                let compositionAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                try compositionAudio.insertTimeRange(CMTimeRangeGetIntersection(range, otherRange: audioTrack.timeRange), of: audioTrack, at: .zero)
+                try compositionAudio.insertTimeRange(audioRange, of: audioTrack, at: audioRange.start - range.start)
             }
         } catch {
             return nil
