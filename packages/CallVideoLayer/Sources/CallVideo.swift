@@ -30,8 +30,8 @@ open class CallVideo {
         didSet { if oldValue != videoMetrics { videoMetricsDidUpdate?(videoMetrics) } }
     }
 
-    func notifyFirstFrameIfReady() {
-        guard videoMetrics != nil, let handler = firstFrameRendered else { return }
+    func notifyFirstFrameIfReady(requiresMetrics: Bool = true) {
+        guard !requiresMetrics || videoMetrics != nil, let handler = firstFrameRendered else { return }
         firstFrameRendered = nil
         handler()
     }
@@ -43,4 +43,13 @@ extension CallVideoFrame {
     var metrics: CallVideo.VideoMetrics {
         CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId)
     }
+}
+
+func callVideoMetrics(displayAspect aspect: CGFloat) -> CallVideo.VideoMetrics? {
+    guard aspect.isFinite, aspect > 0 else { return nil }
+    return CallVideo.VideoMetrics(resolution: CGSize(width: aspect * 1000, height: 1000), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
+}
+
+func nativeCallVideoDisplayAspect(reported: CGFloat, fallback: CGFloat) -> CGFloat {
+    reported.isFinite && reported > 0 ? reported : fallback
 }

@@ -42,4 +42,16 @@ final class CallVideoTests: XCTestCase {
         XCTAssertEqual(frame.metrics.displayResolution, CGSize(width: 481, height: 641))
         XCTAssertEqual(frame.metrics.sourceId, 7)
     }
+
+    func testNativeFrameCanArriveBeforeItsAspect() {
+        let video = CallVideo()
+        var calls = 0
+        video.firstFrameRendered = { calls += 1 }
+        video.notifyFirstFrameIfReady(requiresMetrics: false)
+        video.notifyFirstFrameIfReady(requiresMetrics: false)
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(callVideoMetrics(displayAspect: .nan))
+        let aspect = nativeCallVideoDisplayAspect(reported: .infinity, fallback: 0.75)
+        XCTAssertEqual(callVideoMetrics(displayAspect: aspect)?.resolution, CGSize(width: 750, height: 1000))
+    }
 }

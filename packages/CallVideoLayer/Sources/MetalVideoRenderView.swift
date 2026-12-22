@@ -271,9 +271,11 @@ public func MetalVideoMakeSource(videoStreamSignal: Signal<OngoingGroupCallConte
 }
 
 #if arch(arm64)
-public let isMetalVideoRenderingAvailable: Bool = MTLCreateSystemDefaultDevice() != nil
+public let isMetalVideoRenderingAvailable = MTLCreateSystemDefaultDevice() != nil
+public let isNativeCallVideoRenderingAvailable = false
 #else
-public let isMetalVideoRenderingAvailable: Bool = false
+public let isMetalVideoRenderingAvailable = false
+public let isNativeCallVideoRenderingAvailable = MTLCreateSystemDefaultDevice() != nil
 #endif
 
 private let callVideoDocument: Document = {
