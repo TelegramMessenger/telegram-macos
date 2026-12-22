@@ -373,6 +373,41 @@ class TgdocsPageTests(unittest.TestCase):
         self.assertIn("Y" * 10, sections[1]["text"])
 
 
+class TgdocsNestedDocsCacheTests(unittest.TestCase):
+    def test_new_nested_documents_invalidate_cached_index(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "packages").mkdir()
+            (root / "Telegram-Mac" / "packages-integration" / "hooks").mkdir(parents=True)
+            (root / "AGENTS.md").write_text("# Test repository\n", encoding="utf-8")
+            tool = root / "tools" / "tgdocs"
+            shutil.copytree(TGDOCS.parent, tool)
+            cases = (
+                ("packages/Loom/docs/nested/guide.md", "loom-repo/nested/guide", "quartzvesper"),
+                ("tools/agent-harness/docs/nested/guide.md", "dictator/nested/guide", "saffronpiper"),
+                ("tools/example/nested/README.md", "tools/example/nested/README", "cobaltwren"),
+            )
+            for path, _, _ in cases:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+
+            def search(query):
+                result = subprocess.run([sys.executable, "-B", str(tool / "tgdocs"), "search", query, "--json"],
+                                        cwd=root, capture_output=True, text=True)
+                self.assertIn(result.returncode, (0, 1), result.stderr)
+                return [hit["id"].replace(os.sep, "/") for hit in json.loads(result.stdout)["hits"]]
+
+            for path, doc_id, query in cases:
+                with self.subTest(path=path):
+                    self.assertEqual(search(query), [])
+                    document = root / path
+                    document.write_text("# Guide\n\n" + query + "\n", encoding="utf-8")
+                    self.assertIn(doc_id, search(query))
+                    document.unlink()
+                    self.assertEqual(search(query), [])
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)

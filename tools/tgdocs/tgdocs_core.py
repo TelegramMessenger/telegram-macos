@@ -339,14 +339,18 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
     return out
 
 
-def doc_sources():
+def doc_sources(watch_dirs=None):
     sources = []
+    if watch_dirs is None:
+        watch_dirs = set()
 
     def add_tree(base, prefix, kind, prior, exclude=()):
         top = os.path.join(ROOT, base)
+        watch_dirs.add(base)
         if not os.path.isdir(top):
             return
         for directory, dirs, files in os.walk(top):
+            watch_dirs.add(rel(directory))
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("screenshots", "img", "fixtures", "generated"))
             for name in sorted(files):
                 if not name.endswith(".md"):
@@ -380,6 +384,7 @@ def doc_sources():
             sources.append((rel(readme), "packages/%s/README" % name, "readme", 1.0))
     tools = os.path.join(ROOT, "tools")
     for directory, dirs, files in os.walk(tools):
+        watch_dirs.add(rel(directory))
         depth = os.path.relpath(directory, tools).count(os.sep)
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("agent-harness", "Sources", "Fixtures", "fixtures", "node_modules") and depth < 2)
         if "README.md" in files:
@@ -396,10 +401,7 @@ def doc_sources():
 def watched_dirs():
     dirs = ["docs", "packages", "tools", "packages/Loom/Sources/LoomCompiler/Docs", "packages/Loom/docs",
             "tools/agent-harness/docs", "Telegram-Mac", "Telegram-Mac/packages-integration/hooks"]
-    for directory, subdirs, _ in os.walk(os.path.join(ROOT, "docs")):
-        subdirs[:] = [d for d in subdirs if not d.startswith(".")]
-        dirs.append(rel(directory))
-    return sorted(set(dirs))
+    return set(dirs)
 
 
 def section_terms(section):
@@ -536,7 +538,8 @@ def build_index():
     import tgdocs_modules as tm
     sections = []
     files = []
-    for path, base_id, kind, prior in doc_sources():
+    dirs = watched_dirs()
+    for path, base_id, kind, prior in doc_sources(dirs):
         text = read_text(os.path.join(ROOT, path))
         if text is None:
             continue
@@ -561,7 +564,7 @@ def build_index():
     data = {
         "version": INDEX_VERSION,
         "root": ROOT,
-        "signature": signature(files, watched_dirs()) + modules["signature"],
+        "signature": signature(files, sorted(dirs)) + modules["signature"],
         "sections": [pack_section(s) for s in sections],
         "postings": postings,
         "lengths": lengths,
