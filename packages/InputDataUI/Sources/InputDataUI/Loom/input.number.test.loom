@@ -1,0 +1,10 @@
+test "the field fits five digits with their thousands separator" {
+    type("value", "99999")
+    expect(base == 99999)
+    expect(fieldLimit() == count(value))
+}
+
+test "a longer pasted number stops at five digits" {
+    type("value", "123456")
+    expect(base == 99999)
+}
