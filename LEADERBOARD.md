@@ -101,8 +101,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 65 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 66 | [@set-night](https://github.com/set-night) | 43 | Newcomer | 7 | 0 | – |
-| 67 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
-| 68 | [@ludislav](https://github.com/ludislav) | 37 | Newcomer | 5 | 0 | – |
+| 67 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
+| 68 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 69 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 70 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 71 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
