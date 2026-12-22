@@ -197,6 +197,11 @@ public final class QuickLookPreview {
         previewLease.swap(nil)?.release()
     }
 
+    public func hide() {
+        close()
+        Platform.current.filePreviews?.hide()
+    }
+
     private func close() {
         resetDocumentPreview()
         self.context = nil
