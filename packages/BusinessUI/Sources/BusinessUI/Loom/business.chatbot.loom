@@ -107,6 +107,7 @@ on addBot(bot) {
         ui.info(l10n("Business.ChatBots.BotNotSupported"))
     } else {
         cfg["bot"] = bot
+        cfg["rights"] = cfg.saved != nil && cfg.saved.bot == bot.id ? decodeRights(cfg.saved.rights) : defaultRights
         username = ""
         emit("edited")
     }
