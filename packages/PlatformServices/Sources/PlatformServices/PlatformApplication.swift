@@ -178,6 +178,8 @@ public protocol PlatformInput: AnyObject {
     var currentEvent: PlatformInputEvent? { get }
     func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
     func postEvent(_ event: PlatformInputEvent, atStart: Bool)
+    func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation?
+    func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation?
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation?
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation?
     var mouseLocation: CGPoint { get }
@@ -188,6 +190,8 @@ public protocol PlatformInput: AnyObject {
 }
 
 public extension PlatformInput {
+    func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? { nil }
+    func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation? { nil }
     func latinCharacter(forKeyCode keyCode: UInt16) -> String? { nil }
     var hasMonitoringPermission: Bool { false }
     func requestMonitoringPermission() {}

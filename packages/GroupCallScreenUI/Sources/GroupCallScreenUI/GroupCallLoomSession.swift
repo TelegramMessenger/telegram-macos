@@ -667,8 +667,9 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
 
     private func setupPushToTalk() {
         guard let window = resolvedWindow() else { return }
+        let spaceMonitor = KeyboardGlobalHandler(mode: .local(window, isTyping: { [weak window] in window?.hasEditableTextResponder == true }))
         pushToTalk = PushToTalk(settings: voiceCallSettings(data.call.sharedContext.accountManager),
-            monitor: KeyboardGlobalHandler(mode: .global), spaceMonitor: KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window))))
+            monitor: KeyboardGlobalHandler(mode: .global), spaceMonitor: spaceMonitor)
 
         pushToTalkDisposable.set(combineLatest(queue: .mainQueue(), data.call.state, data.call.isMuted).start(next: { [weak self] state, isMuted in
             self?.pushToTalk?.update = { [weak self] event in
