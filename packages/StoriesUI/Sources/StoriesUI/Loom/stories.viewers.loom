@@ -29,9 +29,8 @@ func reacted() = story.views.reacted ?? 0
 func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()
 func hasPremium() = isPremium ?? story.premium ?? false
 func expired() = !hasPremium() && story.expiresAt + 86400 < story.timestamp
-func showSearchBand() = total() > 15 && !expired()
-func bodyHeight() = showSearchBand() ? 410 : 450
 func showSearch() = total() >= 15 && !expired()
+func bodyHeight() = showSearch() ? 410 : 450
 func showSegments() = total() > 20 && (story.audience ?? 0) == 0 && !expired() && !story.channel
 func showSort() = reacted() >= 10 && reacted() != total() && !expired()
 func currentSort() = sort != "" ? sort : (story.channel ? "reposts" : "reactions")
@@ -70,7 +69,7 @@ on viewerUpdated(action, name) {
 }
 
 component ViewersHeader() {
-    let searchBand = showSearchBand()
+    let searchBand = showSearch()
     Surface(role: .card) { ZStack(alignment: .bottomLeading) {
         VStack(spacing: 0) {
             ZStack {
