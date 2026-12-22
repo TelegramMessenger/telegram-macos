@@ -14,7 +14,8 @@ func mergeHoursInterval(merged, interval) {
 }
 
 func hoursDayClip(interval, dayStart, dayEnd) =
-    min(interval.end, interval.start == dayStart ? dayEnd : dayEnd + minutesPerDay / 2)
+    min(interval.end, interval.start == dayStart ? dayEnd
+        : dayEnd == minutesPerWeek ? interval.end : dayEnd + minutesPerDay / 2)
 
 func splitHoursDay(week, day) {
     let start = day * minutesPerDay
