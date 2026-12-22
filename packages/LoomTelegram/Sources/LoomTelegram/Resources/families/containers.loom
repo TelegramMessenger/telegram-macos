@@ -394,6 +394,20 @@ component QrStudioGradientDisc(colors, size) {
 component QrStudioGiftGradient(colors, side) {
     Circle().gradient(colors: colors, type: "radial").frame(width: side, height: side)
 }
+component QrStudioExportScene(width, height, fill, backdrop, backdropMode, backdropX, backdropY, backdropWidth, backdropHeight, sprites, cardX, cardY, cardWidth, cardHeight, shadowRadius, shadowOpacity) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(fill).frame(width: width, height: height)
+        Image(backdrop).contentMode(backdropMode).frame(width: backdropWidth, height: backdropHeight).offset(x: backdropX, y: backdropY)
+        for sprite in sprites key sprite.id {
+            ZStack(alignment: .topLeading) {
+                Image(sprite.image).frame(width: sprite.side, height: sprite.side).offset(x: 2, y: 2)
+            }.frame(width: sprite.side + 4, height: sprite.side + 4).mask { Rect().fill(sprite.veil) }.rotation(sprite.angle).offset(x: sprite.x - 2, y: sprite.y - 2)
+        }
+        Image("card").contentMode("stretch").frame(width: cardWidth, height: cardHeight)
+            .shadow(color: "#000000", radius: shadowRadius, x: 0, y: shadowRadius * 12 / 11, opacity: shadowOpacity, path: false)
+            .offset(x: cardX, y: cardY)
+    }.frame(width: width, height: height)
+}
 component QrStudioCardPlate(height, glow, animated = false) {
     Rect()
         .color("#ffffff")
