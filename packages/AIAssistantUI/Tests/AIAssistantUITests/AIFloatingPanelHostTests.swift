@@ -9,6 +9,14 @@ import InputDataUI
 final class AIFloatingPanelHostTests: XCTestCase {
     private let panelFrame = NSRect(x: 100, y: 80, width: 380, height: 600)
 
+    func testEventMadeForTheCurrentFrameIsNotRebuilt() throws {
+        let window = NSWindow(contentRect: NSRect(x: 300, y: 200, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 50, y: 60), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 7, clickCount: 1, pressure: 1))
+        XCTAssertTrue(AIFloatingAssistant.placed(event, in: window) === event)
+        window.setFrame(NSRect(x: 100, y: 100, width: 600, height: 500), display: false)
+        XCTAssertTrue(AIFloatingAssistant.placed(event, in: window) === event)
+    }
+
     private func makePanel() throws -> (AIFloatingPanelView, NSView) {
         AIFloatingTestTheme.installIfNeeded()
         let environment = LoomUIEnvironment(overrideTrust: .app) {
