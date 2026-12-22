@@ -6,47 +6,68 @@ private func pcm16Sample(_ bytes: [UInt8], at index: Int) -> Int16 {
     Int16(bitPattern: UInt16(bytes[2 * index]) | UInt16(bytes[2 * index + 1]) << 8)
 }
 
-func recorderUpsampledPCM16(_ bytes: [UInt8], sampleRate: Int32) -> [UInt8] {
-    let ratio: Int
-    switch sampleRate {
-    case 16000:
-        ratio = 3
-    case 24000:
-        ratio = 2
-    default:
-        return bytes
-    }
-    let sampleCount = bytes.count / 2
-    guard sampleCount > 0 else {
-        return []
-    }
-    var output = [UInt8](repeating: 0, count: sampleCount * ratio * 2)
-    var next = pcm16Sample(bytes, at: 0)
-    var outputIndex = 0
-    for index in 0 ..< sampleCount {
-        let current = next
-        if index + 1 < sampleCount {
-            next = pcm16Sample(bytes, at: index + 1)
+struct RecorderPCM16Upsampler {
+    private let ratio: Int
+    private var previous: Int16?
+
+    init?(sampleRate: Int32) {
+        switch sampleRate {
+        case 16000:
+            self.ratio = 3
+        case 24000:
+            self.ratio = 2
+        default:
+            return nil
         }
-        let first = UInt16(bitPattern: current)
-        output[outputIndex] = UInt8(truncatingIfNeeded: first)
-        output[outputIndex + 1] = UInt8(truncatingIfNeeded: first >> 8)
-        if ratio == 3 {
-            let second = UInt16(bitPattern: Int16((2 * Int32(current) + Int32(next)) / 3))
-            let third = UInt16(bitPattern: Int16((Int32(current) + 2 * Int32(next)) / 3))
-            output[outputIndex + 2] = UInt8(truncatingIfNeeded: second)
-            output[outputIndex + 3] = UInt8(truncatingIfNeeded: second >> 8)
-            output[outputIndex + 4] = UInt8(truncatingIfNeeded: third)
-            output[outputIndex + 5] = UInt8(truncatingIfNeeded: third >> 8)
-            outputIndex += 6
+    }
+
+    mutating func resample(_ bytes: [UInt8]) -> [UInt8] {
+        let sampleCount = bytes.count / 2
+        guard sampleCount > 0 else {
+            return []
+        }
+        let firstIndex = self.previous == nil ? 1 : 0
+        let groupByteCount = self.ratio * 2
+        var current = self.previous ?? pcm16Sample(bytes, at: 0)
+        var output = [UInt8](repeating: 0, count: (sampleCount - firstIndex) * groupByteCount)
+        var outputIndex = 0
+        for index in firstIndex ..< sampleCount {
+            let next = pcm16Sample(bytes, at: index)
+            self.writeGroup(from: current, to: next, into: &output, at: outputIndex)
+            current = next
+            outputIndex += groupByteCount
+        }
+        self.previous = current
+        return output
+    }
+
+    mutating func finish() -> [UInt8] {
+        guard let previous = self.previous else {
+            return []
+        }
+        self.previous = nil
+        var output = [UInt8](repeating: 0, count: self.ratio * 2)
+        self.writeGroup(from: previous, to: previous, into: &output, at: 0)
+        return output
+    }
+
+    private func writeGroup(from first: Int16, to second: Int16, into output: inout [UInt8], at offset: Int) {
+        let current = Int32(first)
+        let next = Int32(second)
+        self.writeSample(current, into: &output, at: offset)
+        if self.ratio == 3 {
+            self.writeSample((2 * current + next) / 3, into: &output, at: offset + 2)
+            self.writeSample((current + 2 * next) / 3, into: &output, at: offset + 4)
         } else {
-            let second = UInt16(bitPattern: Int16((Int32(current) + Int32(next)) / 2))
-            output[outputIndex + 2] = UInt8(truncatingIfNeeded: second)
-            output[outputIndex + 3] = UInt8(truncatingIfNeeded: second >> 8)
-            outputIndex += 4
+            self.writeSample((current + next) / 2, into: &output, at: offset + 2)
         }
     }
-    return output
+
+    private func writeSample(_ sample: Int32, into output: inout [UInt8], at offset: Int) {
+        let value = UInt16(bitPattern: Int16(sample))
+        output[offset] = UInt8(truncatingIfNeeded: value)
+        output[offset + 1] = UInt8(value >> 8)
+    }
 }
 
 func recorderFillEncoderPacket(_ packet: inout [UInt8], from bytes: [UInt8], offset: inout Int) -> Bool {
