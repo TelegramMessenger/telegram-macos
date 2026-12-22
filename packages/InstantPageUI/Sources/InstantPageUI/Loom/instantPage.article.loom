@@ -253,7 +253,8 @@ on link(target) {
 
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
-    if doc.pageUrl != "" && parsed.base == doc.pageUrl && parsed.anchor != "" {
+    let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
+    if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
         emit("scrollToAnchor", parsed.anchor, true)
     } else {
         ui.publish(["reportProgress", 0.07])

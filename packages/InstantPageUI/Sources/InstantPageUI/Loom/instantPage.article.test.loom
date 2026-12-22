@@ -1,3 +1,14 @@
+test "a fragment link reveals its target inside collapsed details without opening another page" {
+    set(doc: ["pageUrl": "https://example.org/article", "blocks": [], "isComplete": true,
+        "links": ["link_0": ["url": "#part%202", "webpageId": ""]],
+        "anchors": ["part 2": ["blockId": "b2", "details": [1], "offset": 0, "reference": false]]])
+    handle("link", args: ["link_0"])
+    expectCall("ui.publish", args: [["openUrl", "#part%202", "", "urlProgress"]], count: 0)
+    expect(state("expanded")["1"] == true)
+    handle("openUrl", args: ["https://example.org/other#part%202", ""])
+    expectCall("ui.publish", args: [["openUrl", "https://example.org/other#part%202", "", "urlProgress"]], count: 1)
+}
+
 test "mergeDetails fixtures 1" {
     expect(mergeDetails([:], [:]) == [:])
     expect(mergeDetails([:], ["0": true]) == ["0": true])
