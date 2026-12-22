@@ -109,3 +109,45 @@ test "initial peer ids load from peers.list and submit caches peers before confi
     expectCall("peers.cache", args: [["10"]])
     expectCall("ui.request", args: [["confirm", "confirmDone", ["10"]]])
 }
+
+test "call picker drops a participant who joined while preserving other selections" {
+    scenario("callInvite")
+    handle("change", args: ["initData"])
+    handle("change", args: ["list"])
+    tap("1")
+    tap("6")
+    expect(selectedIds() == ["1", "6"])
+    set(list: mergeRecord(state("list"), ["facts": mergeRecord(state("list").facts, ["people": [
+        mergeRecord(state("list").facts.people[0], ["inCall": true]),
+        state("list").facts.people[3]
+    ]])]))
+    handle("change", args: ["list"])
+    expect(!element("1").exists)
+    expect(selectedIds() == ["6"])
+    expect(!isSelected("1") && isSelected("6"))
+    expect(count(tokenItems()) == 1 && tokenItems()[0].title == "Eve")
+    expect(state("button").enabled)
+    set(list: mergeRecord(state("list"), ["facts": mergeRecord(state("list").facts, ["people": [
+        mergeRecord(state("list").facts.people[1], ["invited": true])
+    ]])]))
+    handle("change", args: ["list"])
+    expect(count(tokenItems()) == 0 && !isSelected("6"))
+    expect(!state("button").enabled)
+}
+
+test "call picker drops an already invited peer but keeps selections outside a search" {
+    scenario("callInvite")
+    handle("change", args: ["initData"])
+    handle("change", args: ["list"])
+    tap("1")
+    tap("6")
+    handle("searchChanged", args: ["Ann"])
+    set(list: mergeRecord(state("list"), ["facts": mergeRecord(state("list").facts, ["request": "Ann", "people": [], "global": [
+        mergeRecord(state("list").facts.people[0], ["invited": true])
+    ]])]))
+    handle("change", args: ["list"])
+    expect(element("1").exists && !element("6").exists)
+    expect(selectedIds() == ["6"])
+    expect(!isSelected("1") && isSelected("6"))
+    expect(query == "Ann")
+}
