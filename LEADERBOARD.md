@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@null-nick](https://github.com/null-nick) | 1105 | Legend | 34 | 11 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 936 | Legend | 34 | 7 | – |
 | 5 | [@DanyXC01](https://github.com/DanyXC01) | 604 | Legend | 20 | 2 | – |
-| 6 | [@kremnyi](https://github.com/kremnyi) | 435 | Core | 37 | 0 | – |
+| 6 | [@kremnyi](https://github.com/kremnyi) | 445 | Core | 38 | 0 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 349 | Core | 12 | 1 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 268 | Regular | 18 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 215 | Regular | 10 | 1 | – |
