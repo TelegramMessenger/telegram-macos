@@ -186,7 +186,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     private func findItem(_ id: String, in items: [PlatformStatusMenuItem]) -> PlatformStatusMenuItem? {
         for item in items {
             if item.id == id { return item }
-            if let nested = findItem(id, in: item.children) { return nested }
+            if item.isEnabled, let nested = findItem(id, in: item.children) { return nested }
         }
         return nil
     }

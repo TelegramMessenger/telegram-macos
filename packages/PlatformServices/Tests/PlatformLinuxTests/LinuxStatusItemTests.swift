@@ -50,6 +50,21 @@ final class LinuxStatusItemTests: XCTestCase {
         ]
     }
 
+    func testDisabledSubmenuIgnoresChildActions() {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        bus.acceptLast()
+        var actions: [String] = []
+        item.onMenuAction = { actions.append($0) }
+        let child = PlatformStatusMenuItem(id: "children", title: "1 hour")
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", isEnabled: false, children: [child])])
+        bus.send(.menuItem("children"))
+        XCTAssertEqual(actions, [])
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", children: [child])])
+        bus.send(.menuItem("children"))
+        XCTAssertEqual(actions, ["children"])
+    }
+
     func testRegistersAndHandlesActivationAndMenuClicks() {
         let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "org.telegram.desktop", title: "Telegram", icon: PlatformStatusIcon(name: "tg"), tooltip: "Telegram", menu: menu())

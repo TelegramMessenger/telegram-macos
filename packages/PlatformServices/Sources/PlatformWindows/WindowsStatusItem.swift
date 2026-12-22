@@ -306,7 +306,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
                     commands.append(WindowsTrayMenuCommand(commandID: commandID, itemID: item.id))
                     map[commandID] = item.id
                 }
-                if !item.children.isEmpty {
+                if item.isEnabled && !item.children.isEmpty {
                     visit(item.children)
                 }
             }
@@ -319,7 +319,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
     private static func findItem(_ id: String, in items: [PlatformStatusMenuItem]) -> PlatformStatusMenuItem? {
         for item in items {
             if item.id == id { return item }
-            if let nested = findItem(id, in: item.children) { return nested }
+            if item.isEnabled, let nested = findItem(id, in: item.children) { return nested }
         }
         return nil
     }
