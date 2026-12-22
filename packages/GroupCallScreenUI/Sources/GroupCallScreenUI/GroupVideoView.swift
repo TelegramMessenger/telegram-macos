@@ -1,4 +1,5 @@
-import AppKit; import PlatformServices
+import Foundation
+import PlatformServices
 import LoomUI
 import TelegramCallsCore
 
@@ -8,16 +9,20 @@ final class GroupCallVideoRenderer {
     private var validLayout: CGSize?
     private var occlusionObserver: NSObjectProtocol?
     private weak var observedWindow: PlatformWindow?
-    private var isRenderingPaused = false
-    private var isOccluded = false
+    private var pauseState = GroupVideoPauseState()
 
     private(set) var isMirrored = false {
         didSet { if oldValue != isMirrored { onMirrored?(isMirrored) } }
     }
     var onMirrored: ((Bool) -> Void)?
 
-    var isCovered = false {
-        didSet { if oldValue != isCovered { updateRenderingPaused() } }
+    var isCovered: Bool {
+        get { pauseState.isCovered }
+        set {
+            if let paused = pauseState.update(isCovered: newValue) {
+                videoView.setIsPaused(paused)
+            }
+        }
     }
 
     init(videoView: PresentationCallVideoView) {
@@ -29,7 +34,7 @@ final class GroupCallVideoRenderer {
 
     deinit { occlusionObserver.map(NotificationCenter.default.removeObserver) }
 
-    func observeOcclusion(of window: NSWindow?) {
+    func observeOcclusion(of window: PlatformWindow?) {
         guard observedWindow !== window || window == nil else { return }
         observedWindow = window
         occlusionObserver.map(NotificationCenter.default.removeObserver)
@@ -41,21 +46,16 @@ final class GroupCallVideoRenderer {
             }
             updateOcclusion(window)
         } else {
-            isOccluded = false
-            updateRenderingPaused()
+            if let paused = pauseState.update(isOccluded: false) {
+                videoView.setIsPaused(paused)
+            }
         }
     }
 
-    private func updateOcclusion(_ window: NSWindow) {
-        isOccluded = !window.occlusionState.contains(.visible)
-        updateRenderingPaused()
-    }
-
-    private func updateRenderingPaused() {
-        let paused = isOccluded || isCovered
-        guard paused != isRenderingPaused else { return }
-        isRenderingPaused = paused
-        videoView.setIsPaused(paused)
+    private func updateOcclusion(_ window: PlatformWindow) {
+        if let paused = pauseState.update(isOccluded: window.isOccluded) {
+            videoView.setIsPaused(paused)
+        }
     }
 
     func updateLayout(size: CGSize) {
