@@ -63,6 +63,8 @@ public final class LoomStickerSets {
         let packs = staged.compactMap { result -> Value? in
             guard case let .result(accessor, items, installed) = result else { return nil }
             let info = accessor._parse(), key = String(info.id.id)
+            let kind = info.id.namespace == Namespaces.ItemCollection.CloudMaskPacks ? "masks"
+                : info.id.namespace == Namespaces.ItemCollection.CloudEmojiPacks ? "emoji" : "stickers"
             var pack = SetData(info: info, items: items, files: [:])
             let files = items.map { item -> Value in
                 let file = item.file._parse(), id = String(file.fileId.id)
@@ -82,7 +84,7 @@ public final class LoomStickerSets {
                         "dimensions": Self.dimensions(file.dimensions), "effectDimensions": premium ? Self.dimensions(file.premiumEffect?.dimensions) : .null]
             }
             if sets[key] == nil { sets[key] = pack }
-            return ["id": .string(key), "title": .string(info.title), "name": .string(info.shortName),
+            return ["id": .string(key), "kind": .string(kind), "title": .string(info.title), "name": .string(info.shortName),
                     "installed": .bool(installed), "own": .bool(pack.owned), "files": .list(files)]
         }
         source.bind(media)
