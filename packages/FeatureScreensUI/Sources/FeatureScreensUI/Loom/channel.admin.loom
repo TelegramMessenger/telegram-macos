@@ -41,10 +41,11 @@ func within(list, mask) = filter(list, r => contains(mask, r))
 func setAll(list, ids, on) = on ? list + filter(ids, r => !contains(list, r)) : minus(list, ids)
 func sameSet(a, b) = count(a) == count(b) && all(a, r => contains(b, r))
 func myRights() = info.creator ? info.mask : (info.mine != nil ? within(info.mask, info.mine) : [])
+func unset() = participant.kind == "creator" ? ["addAdmins"] : ["addAdmins", "anonymous"]
 func channelRights() = edits != nil ? edits
     : participant.kind == "member" && participant.rights != nil ? participant.rights
-    : info.mine != nil ? minus(info.mine, ["addAdmins"])
-    : minus(myRights(), ["addAdmins"])
+    : info.mine != nil ? minus(info.mine, unset())
+    : minus(myRights(), unset())
 func groupRights() = edits != nil ? edits
     : participant.kind == "member" && participant.rights != nil ? minus(participant.rights, ["addAdmins"])
     : minus(info.mask, ["addAdmins", "anonymous"])
@@ -83,7 +84,6 @@ func transferErrors() = ["generic": transferError("generic"), "tooMuchJoined": t
 func canTransfer() = info.kind == "group"
     ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(rights(), r))
     : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(rights(), r))
-func baseRights(drop) = minus(info.creator ? info.baseMask : (info.mine != nil ? within(info.baseMask, info.mine) : []), drop)
 func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known(), "loading": busy == "save"]
 
 component RightRow(id, title, count, on, enabled, sub) {
@@ -272,7 +272,7 @@ on saveChannel() {
     if participant.kind != "none" {
         var flags = edits
         if flags == nil && participant.kind == "creator" && rank != initialRank { flags = participant.rights ?? info.groupMask }
-        if flags == nil && participant.kind == "member" && !participant.admin { flags = baseRights(["addAdmins", "anonymous"]) }
+        if flags == nil && participant.kind == "member" && !participant.admin { flags = within(info.mask, rights()) }
         if flags == nil && rank != initialRank { flags = participant.rights }
         if flags != nil {
             updating = true
@@ -291,7 +291,7 @@ on saveChannel() {
         updating = true
         busy = "save"
         button = primaryButton()
-        pending = edits ?? baseRights(["addAdmins"])
+        pending = within(info.mask, rights())
         if info.admin.bot { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else { channelAdmin.addMember(peerId, adminId, "memberAdded") }
     }
 }
@@ -305,8 +305,8 @@ on memberAdded(e) {
 }
 
 on saveGroup() {
-    let flags = edits ?? minus(info.mask, ["addAdmins"])
-    let isDefault = sameSet(flags, minus(info.mask, ["addAdmins"]))
+    let flags = rights()
+    let isDefault = sameSet(flags, minus(info.mask, participant.admin ? ["addAdmins"] : ["addAdmins", "anonymous"]))
     if !guardBotOn() && !participant.admin && isDefault && rank == initialRank {
         updating = true
         busy = "save"
