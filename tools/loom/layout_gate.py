@@ -16,7 +16,7 @@ def git(*args):
 
 
 def changed_screens(base):
-    names = git("diff", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
+    names = git("diff", "--no-renames", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
     paths = set()
     for name in names.decode().split("\0"):
         if "/Loom/" not in name or not name.startswith("packages/"):
