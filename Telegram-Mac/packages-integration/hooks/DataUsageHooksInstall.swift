@@ -82,8 +82,7 @@ func installDataUsageUIHooks() {
             }
             let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: APEntryId.message(message))
             let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
-            let object = InlineAudioPlayerView.ContextObject(controller: player, context: context as! AccountContext)
-            InlineAudioPlayerView.show(object, in: context.bindings.rootNavigation())
+            InlineAudioPlayer(controller: player, context: context).show(in: context.bindings.rootNavigation())
             player.start()
         }
     ))

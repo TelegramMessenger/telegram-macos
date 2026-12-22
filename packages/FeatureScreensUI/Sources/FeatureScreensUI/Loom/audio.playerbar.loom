@@ -1,10 +1,12 @@
-import app
+import audioPlayer
 import dates from "telegram:dates"
 import format
+import motion
 import playlist from "./audio.playlist.presentation.loom"
 import text
 import store
 import time
+import ui
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -12,7 +14,15 @@ meta chrome = true
 meta structuralAnimation = 0
 
 state compact = compactPlayer == 1
-state player = nil from app.audioPlayback()
+state facts = nil from audioPlayer.playback()
+state host = nil from audioPlayer.host()
+state player = nil
+state active = false
+state width = nil
+state expanded = false
+state expansion = 0
+state expansionStart = 0
+state expansionClock = 0 from time.frame(0, expanded, expansion != (expanded ? 1 : 0), true)
 state now = 0 from time.now(60000)
 state bar = [:]
 state geometry = ["width": 0, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]
@@ -26,7 +36,7 @@ state dragOffset = 0
 state boost = nil
 state appliedBoost = nil
 state boostReady = false
-state popoverOpen = false
+state panel = nil
 state glyph = [:]
 state progress = 0
 state progressAtResize = 0
@@ -152,8 +162,90 @@ on rateMove(distance) {
     }
 }
 
-on playerChanged() { glyph = [...glyph, "held": true] }
-on popoverVisibility(visible) { popoverOpen = visible }
+on boostRate(rate) {
+    if panel != nil { audioPlayer.dismiss(panel, false) }
+    audioPlayer.boost(rate == nil ? nil : clamp(rate, 0.2, 2.5))
+}
+
+on control(command, value) {
+    let repeats = bar.canRepeat == true
+    if command == "play" { audioPlayer.play() }
+    if command == "previous" && bar.previous == true { audioPlayer.previous() }
+    if command == "next" && bar.next == true { audioPlayer.next() }
+    if command == "close" { audioPlayer.close() }
+    if command == "repeat" && repeats { audioPlayer.cycleRepeat(value == true) }
+    if command == "setOrder" && repeats { audioPlayer.setOrder(value) }
+    if command == "volume" { emit("control", "setVolume", (bar.volume ?? 1) > 0 ? 0 : value ?? 1) }
+    if command == "setVolume" {
+        audioPlayer.setVolume(clamp(value, 0, 1))
+        if panel == "volume" { audioPlayer.sync("volume", value) }
+    }
+    if command == "setRate" && value >= 0.2 && value <= 2.5 {
+        audioPlayer.setRate(value)
+        if panel == "rate" { audioPlayer.sync("rate", value) }
+    }
+    if command == "playlist" && repeats { audioPlayer.present("audio.profileplayer", compact ? "track" : nil, compact ? ["inlinePanel": true] : [:]) }
+}
+
+on openPanel(control, screen) {
+    if panel != nil && panel != control { audioPlayer.dismiss(panel, true) }
+    audioPlayer.present(screen, control, ["control": control, "order": bar.order, "rate": bar.rate, "volume": bar.volume])
+}
+on popoverVisibility(anchor, visible) {
+    if visible && anchor != "track" { panel = anchor }
+    if !visible && anchor == panel { panel = nil }
+}
+on openMenu(control) {
+    if panel != control { ui.menu("picked", playlist.menuItems(control, bar.order, bar.rate, compact)) }
+}
+on rate(value, final) { emit("picked", compact ? round(value * 10) / 10 : value) }
+on picked(id) { if id != nil { emit("control", playlist.menuCommand(id), id) } }
+
+func barHeight(expansion) = compact ? 36 : 52 + 14 * expansion
+func progressHovered() {
+    let edge = compact ? 0 : 6
+    let left = compact ? 0 : 32
+    let bottom = barHeight(expansion)
+    let shown = !compact || bar.voice != true && bar.roundVideo != true
+    return active && shown && host.x != nil && host.x >= left - edge && host.x < max(left, width - left) + edge
+        && host.y >= bottom - (compact ? 6 : 2 + 20 * expansion) - edge && host.y < bottom + edge
+}
+
+on ready() { audioPlayer.setHeight(barHeight(0), barHeight(expansion)) }
+on updateExpansion() {
+    let hovered = progressHovered()
+    if hovered != expanded {
+        expansionStart = expansion
+        expanded = hovered
+        audioPlayer.holdWindow(hovered)
+        if !hovered { emit("previewAt", nil) }
+    }
+}
+on expand(value) {
+    expansion = value
+    emit("size", width, value)
+    audioPlayer.setHeight(barHeight(0), barHeight(value))
+    emit("updateExpansion")
+}
+on resetExpansion() {
+    emit("cancelRate")
+    expanded = false
+    audioPlayer.holdWindow(false)
+    emit("previewAt", nil)
+    if expansion != 0 { emit("expand", 0) }
+}
+on playerChanged() {
+    glyph = [...glyph, "held": true]
+    emit("resetExpansion")
+    if compact && panel != nil { audioPlayer.dismiss(panel, true) }
+    emit("updateExpansion")
+}
+on completed(animated) {
+    emit("resetExpansion")
+    if panel != nil { audioPlayer.dismiss(panel, true) }
+    audioPlayer.dismiss("track", true)
+    audioPlayer.end(animated)
+}
 on openMode() { emit("control", playerBar(bar).playlist ? "playlist" : "repeat") }
 on volumeWheel(dx, dy, precise) {
     let current = bar.volume ?? 1
@@ -176,7 +268,33 @@ on previewAt(fraction) {
     preview = tooltip == nil ? nil : tooltip.fraction
 }
 on change(name) {
-    if name == "player" && player != nil {
+    if name == "facts" && facts != nil {
+        let next = playlist.steadyPlayback(player, facts, !compact)
+        if next != player {
+            player = next
+            emit("playerUpdated")
+        }
+    }
+    if name == "host" && host != nil {
+        let resigned = active && host.active != true
+        active = host.active == true
+        smooth = host.scale == 1
+        if resigned { emit("resetExpansion") }
+        if width != host.width {
+            if compact && panel != nil { audioPlayer.dismiss(panel, true) }
+            width = host.width
+            emit("size", width, expansion)
+        }
+        emit("updateExpansion")
+    }
+    if name == "expansionClock" && expansion != (expanded ? 1 : 0) {
+        let target = expanded ? 1 : 0
+        let part = min(1, expansionClock / max(1000 / 60, 150 * abs(target - expansionStart)))
+        emit("expand", part == 1 ? target : expansionStart + (target - expansionStart) * motion.ease(part, cubicBezier(0, 0, 0.2, 1)))
+    }
+}
+on playerUpdated() {
+    if player != nil {
         let track = [...player.track, "duration": player.timeline.duration]
         if rateHeld && (rateKey(track) != rateKey(bar) || !speedAvailable(track)) { emit("cancelRate") }
         if compact && track.rate == 1 && (bar.rate ?? 1) != 1 && rateKey(track) == rateKey(bar) {
@@ -196,9 +314,9 @@ on change(name) {
         preview = tooltip == nil ? nil : tooltip.fraction
     }
 }
-on size(width, height, expansion) {
+on size(width, expansion) {
     progressAtResize = progress
-    let h = compact ? 36 : max(0, height - 12)
+    let h = barHeight(expansion) - (compact ? 0 : 12)
     let lineHeight = compact ? 6 : 2 + 20 * expansion
     geometry = ["width": max(0, width - (compact ? 0 : 24)), "height": h, "lineY": h - lineHeight, "lineHeight": lineHeight,
         "thickness": 2 + 4 * expansion, "expansion": expansion]
@@ -212,7 +330,7 @@ component PlayerIcon(control, x) {
         .accessibility(control.label, value: control.value, role: "button")
         .disabled(!control.enabled)
         .onTap { if control.enabled { if control.id == "mode" { emit("openMode") } else { emit("control", control.id) } } }
-        .onHover { if hovering && control.id == "volume" { emit("popover", "volume", "media.volume") } }
+        .onHover { if hovering && control.id == "volume" { emit("openPanel", "volume", "media.volume") } }
         .margin(leading: x, top: floor((40 - control.h) / 2))
         .id(control.id)
 }
@@ -222,9 +340,9 @@ component PlayerRateIcon(control, rate, x) {
         .pressScale(1.03).pressOpacity(1)
         .accessibility(control.label, value: control.value, role: "button")
         .disabled(!control.enabled)
-        .onTap { emit("menu", "rate", "audio.rate.menu") }
+        .onTap { emit("openMenu", "rate") }
         .margin(leading: x, top: floor((40 - control.h) / 2))
-        .onMenu { emit("menu", "rate", "audio.rate.menu") }
+        .onMenu { emit("openMenu", "rate") }
         .id(control.id)
 }
 
@@ -238,7 +356,7 @@ component CompactTransport(bar, view, w) {
     let orderX = repeatX - (bar.canRepeat ? 30 : 0)
     let volumeX = orderX - 34
     let positions = ["close": w - 39, "mode": repeatX, "volume": volumeX]
-    let expanded = w >= 460 || transportHover || popoverOpen || rateHeld
+    let expanded = w >= 460 || transportHover || panel != nil || rateHeld
     let controls = filter(bar.controls, c => (expanded || c.id == "close") && c.id != "rate")
     let images = ["close": "xmark", "mode": bar.repeat == "one" ? "repeat.1" : "repeat",
         "volume": bar.muted ? "speaker.slash.fill" : (bar.volume ?? 1) < 0.66 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"]
@@ -265,7 +383,7 @@ component CompactTransport(bar, view, w) {
                 .onScroll { if control.id == "volume" { emit("volumeWheel", dx, dy, precise) } }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering && control.id == "volume" { emit("popover", "volume", "media.volume") }
+                    if hovering && control.id == "volume" { emit("openPanel", "volume", "media.volume") }
                 }
                 .margin(leading: positions[control.id]).id(control.id)
         }
@@ -275,20 +393,20 @@ component CompactTransport(bar, view, w) {
                 .onPress { emit("ratePress", pressed) }
                 .onDrag { if !ended { emit("rateMove", dx) } }.dragThreshold(boost == nil ? 4 : 0)
                 .onTap { emit("toggleRate") }
-                .onMenu { emit("menu", "rate", "audio.rate.menu") }
+                .onMenu { emit("openMenu", "rate") }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering && boost == nil { emit("popover", "rate", "audio.rate.menu") }
+                    if hovering && boost == nil { emit("openPanel", "rate", "audio.rate.menu") }
                 }
                 .margin(leading: rateX).id("rate")
         }
         PlayerTransport(part: "play", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: skips ? 34 : 9).id("play")
         if expanded && bar.canRepeat {
             MusicToggleButton(image: bar.order == "random" ? "shuffle" : "icon.playlist.order." + (bar.order ?? "normal"), on: bar.order == "random" || bar.order == "reversed", palette: ["transport": true])
-                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("menu", "order", "audio.rate.menu") }
+                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("openMenu", "order") }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering { emit("popover", "order", "audio.rate.menu") }
+                    if hovering { emit("openPanel", "order", "audio.rate.menu") }
                 }
                 .margin(leading: orderX).id("order")
         }
@@ -300,7 +418,7 @@ component CompactTransport(bar, view, w) {
                 }
             }.frame(width: available + timeWidth, height: 34)
                 .accessibility(name, role: !bar.playlist && bar.canOpen ? "button" : "text")
-                .onTap { if !bar.playlist && bar.canOpen { emit("message") } }
+                .onTap { if !bar.playlist && bar.canOpen { audioPlayer.openMessage() } }
                 .onHover {
                     emit("transportPointer", hovering)
                     if bar.playlist { emit("playlistHover", hovering) }
@@ -355,7 +473,7 @@ component PlayerBar(bar, geometry, artistFade) {
                     .accessibility(bar.artist == "" ? bar.title : bar.title + ", " + bar.artist, role: bar.playlist || bar.canOpen ? "button" : "text")
                     .onTap {
                         if bar.playlist { emit("control", "playlist") }
-                        else if bar.canOpen { emit("message") }
+                        else if bar.canOpen { audioPlayer.openMessage() }
                     }
                     .margin(leading: 134).id("track")
             }
@@ -370,12 +488,12 @@ component PlayerBar(bar, geometry, artistFade) {
                     } else if phase == "end" {
                         scrubbing = false
                     } else if phase == "hover" && !compact {
-                        emit("scrub", value)
+                        emit("previewAt", expanded ? value : nil)
                     }
                 }
                 .onChange {
                     progress = newValue
-                    emit("seek", newValue)
+                    audioPlayer.seek(clamp(newValue, 0, 1))
                 }
                 .margin(leading: inset, top: geometry.lineY).id("progress")
         }

@@ -243,8 +243,6 @@ public class APController: NSResponder {
         if !listeners.contains(where: { $0.value === listener }) { listeners.append(Weak(listener)) }
     }
     public func remove(listener: NSObject) { listeners.removeAll { $0.value == nil || $0.value === listener } }
-    public func nextOrderState() { setOrder(state.orderState == .normal ? .reversed : (state.orderState == .random ? .normal : .random)) }
-    public func toggleShuffle() { setOrder(state.orderState == .random ? .normal : .random) }
     public func setOrder(_ mode: State.OrderState) { send(.order(mode)) }
     public func nextRepeatState(oneFirst: Bool = false) { send(.cycleRepeat(oneFirst: oneFirst)) }
     public func play() -> Bool { send(.play) }

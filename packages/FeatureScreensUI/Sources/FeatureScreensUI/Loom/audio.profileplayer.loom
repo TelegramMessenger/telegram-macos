@@ -14,6 +14,7 @@ meta border = false
 meta analytics = "media_player.playlist"
 meta overlayContext = "profilePlayback.title profilePlayback.artist profilePlayback.playing"
 
+import audioPlayer
 import audioPlaylist
 import playlist from "./audio.playlist.presentation.loom"
 import media
@@ -30,10 +31,12 @@ state chatQueue = false
 state profilePlayback = nil
 state tracks = nil
 state queueData = nil from audioPlaylist.tracks()
-state playbackData = nil from audioPlaylist.playback()
+state playbackData = nil from audioPlayer.playback()
+state facts = nil
 state playback = nil
 state saved = nil from audioPlaylist.savedIds()
 state scrubbed = nil
+state stepping = false
 state menuTrack = ""
 state reorderedItems = nil
 state scrollY = 0
@@ -97,11 +100,17 @@ func collapseRoom(n) = max(0, 578 - 56 * n - 31)
 
 on change(name) {
     if name == "playbackData" {
-        let current = playlist.playback(playbackData)
+        facts = playlist.steadyPlayback(facts, playbackData, true)
+        let current = playlist.playback(facts)
+        let last = playback.trackId
         if current != playback {
             playback = current
             if !chatQueue { profilePlayback = current }
             scrubbed = nil
+        }
+        if stepping && last != nil && current.trackId != last {
+            stepping = false
+            emit("steppedToTrack", current.trackId)
         }
     }
     if name == "queueData" {
@@ -139,25 +148,32 @@ on playlistScrolled(previousOffset, scrollPosition) {
 
 on key(name) {
     if name == "left" {
-        audioPlaylist.control("previous", true)
+        emit("control", "previous")
     } else if name == "right" {
-        audioPlaylist.control("next", true)
+        emit("control", "next")
     } else {
         ui.pass()
     }
 }
 
 on control(part) {
-    audioPlaylist.control(part == "play" ? "playPause" : part, part != "play")
+    let order = facts.track.order
+    if part == "play" { audioPlayer.play() }
+    if part == "previous" || part == "next" { stepping = facts.track[part] == true }
+    if part == "previous" { audioPlayer.previous() }
+    if part == "next" { audioPlayer.next() }
+    if part == "repeat" { audioPlayer.cycleRepeat(false) }
+    if part == "order" { audioPlayer.setOrder(order == "normal" ? "reversed" : order == "random" ? "normal" : "random") }
+    if part == "shuffle" { audioPlayer.setOrder(order == "random" ? "normal" : "random") }
 }
 
 on setVolume(value) {
-    audioPlaylist.control("volume", value)
+    audioPlayer.setVolume(clamp(value, 0, 1))
 }
 
 on seek(value) {
     scrubbed = value
-    audioPlaylist.seek(value)
+    audioPlayer.seek(clamp(value, 0, 1))
 }
 
 on steppedToTrack(id) {
@@ -207,13 +223,13 @@ component PerformerLabel(artist) {
 }
 
 component Track(item) {
-    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? playbackData.timeline.played : nil, compact)
+    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? facts.timeline.played : nil, compact)
     MusicTrackRow(item: row, active: playback.trackId == item.id, playing: playback.playing, palette: shownPalette(palette))
         .id(item.id).moveDisabled(!tracks.movable)
         .accessibility(item.title, role: "button", value: row.subtitle)
         .onTap {
             if tracks.mode == "chat" { media.playOrPause(item.id) }
-            else { audioPlaylist.control("track", item.id) }
+            else { audioPlaylist.play(item.id) }
         }
         .onMenu { emit("trackMenu", item.id, item.saveId) }
 }
@@ -224,7 +240,7 @@ component Transport(view) {
             MusicToggleButton(image: tracks.mode == "chat" && playback.order != "random" ? "icon.playlist.order." + playback.order : "shuffle", on: playback.order == "random", palette: shownPalette(palette))
                 .id("shuffle")
                 .accessibility(l10n(tracks.mode == "chat" ? "VoiceOver.Common.PlaybackOrder" : "VoiceOver.Common.Shuffle"), role: "button", value: orderLabel(playback.order))
-                .onTap { audioPlaylist.control(tracks.mode == "chat" ? "order" : "shuffle", false) }
+                .onTap { emit("control", tracks.mode == "chat" ? "order" : "shuffle") }
                 .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
         }.frame(width: 38, height: 36)
         ZStack {
@@ -240,7 +256,7 @@ component Transport(view) {
             MusicToggleButton(image: playback.repeat == "one" ? "repeat.1" : "repeat", on: playback.repeat != "none" && playback != nil, palette: shownPalette(palette))
                 .id("repeat")
                 .accessibility(l10n("DateSelector.Schedule.Repeat"), role: "button", value: repeatLabel(playback.repeat))
-                .onTap { audioPlaylist.control("repeat", false) }
+                .onTap { emit("control", "repeat") }
                 .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
         }.frame(width: 38, height: 36)
     }.frame(height: 60).layoutDirection(.leftToRight)

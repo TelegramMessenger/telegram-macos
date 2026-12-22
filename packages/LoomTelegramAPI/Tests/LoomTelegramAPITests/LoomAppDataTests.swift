@@ -837,16 +837,13 @@ final class LoomAppDataTests: XCTestCase {
     }
 
     func testAudioPlaylistCallsValidateArguments() {
-        for read in [LoomAppDataRead.audioPlaylistTracks, .audioPlaylistPlayback, .audioPlaylistSavedIds] {
+        for read in [LoomAppDataRead.audioPlaylistTracks, .audioPlaylistSavedIds] {
             XCTAssertEqual(read.normalized([]), [])
             XCTAssertNil(read.normalized(["extra"]))
         }
         XCTAssertEqual(LoomAppDataAction.audioPlaylistScrollToTrack.normalized([377, "t1", 54]), [.double(377), "t1", .double(54)])
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistControl.normalized(["shuffle", false]), ["shuffle", false])
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistControl.normalized(["track", "t9"]), ["track", "t9"])
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistControl.normalized(["volume", 0.5]), ["volume", .double(0.5)])
-        XCTAssertNil(LoomAppDataAction.audioPlaylistControl.normalized(["bogus", false]))
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistSeek.normalized([0.25]), [.double(0.25)])
+        XCTAssertEqual(LoomAppDataAction.audioPlaylistPlay.normalized(["t9"]), ["t9"])
+        XCTAssertNil(LoomAppDataAction.audioPlaylistPlay.normalized([""]))
         XCTAssertEqual(LoomAppDataAction.audioPlaylistSearchArtist.normalized(["M83"]), ["M83"])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistPage.normalized(["top"]), ["top"])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistPage.normalized(["bottom"]), ["bottom"])

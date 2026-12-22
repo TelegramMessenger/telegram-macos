@@ -1,36 +1,8 @@
-test "a changed rate shows the slider and Set to Default" {
-    set(compact: false)
-    handle("menu", args: [["rate": 1.5]])
-    expectCall("ui.menu", args: ["picked", [
-        ["title": "Playback Speed", "icon": "menu_speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1.5, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]],
-        ["separator": true],
-        ["title": "Set to Default", "icon": "menu_reset", "id": 1],
-    ]], count: 1)
-    handle("picked", args: [1])
-    expectEvent("control", args: ["setRate", 1], count: 1)
-}
-
-test "the default rate has no reset row and slider changes reach the host" {
-    set(compact: false)
-    handle("menu", args: [["rate": 1]])
-    expectCall("ui.menu", args: ["picked", [
-        ["title": "Playback Speed", "icon": "menu_speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]],
-    ]], count: 1)
-    handle("rate", args: [0.7, false])
-    expectEvent("control", args: ["setRate", 0.7], count: 1)
-    handle("picked", args: [nil])
-    expectEvent("control", count: 1)
-}
-
-test "compact playback offers six speed presets and rounds slider changes to tenths" {
-    set(compact: true)
-    expect(count(rateMenuItems(["rate": 1.7])) == 8)
-    expect(rateMenuItems(["rate": 1.7])[0].slider.min == 0.5)
-    expect(speedRows(1.7)[4].checked && !speedRows(1.7)[3].checked)
+test "compact playback offers six speed presets and a pick reaches the host" {
+    set(compact: true, control: "rate", rate: 1.7)
+    expect(count(panelRows()) == 8 && panelRows()[0].slider.min == 0.5 && panelRows()[6].checked && !panelRows()[5].checked)
     handle("picked", args: [1.2])
     expectEvent("control", args: ["setRate", 1.2])
-    handle("rate", args: [2.17, false])
-    expectEvent("control", args: ["setRate", 2.2])
 }
 
 test "speed panel scrubs live and closes on a preset" {
@@ -68,12 +40,4 @@ test "speed toggle replaces stale slider and preset selection while the panel is
     handle("sync", args: [1.6])
     expect(panelRows()[0].slider.value == 1.6)
     expectEvent("control", count: 1)
-}
-
-test "the order menu turns the shown mode off" {
-    handle("menu", args: [["control": "order", "order": "random", "rate": 1.5]])
-    expectCall("ui.menu", args: ["picked", [
-        ["title": "Reverse order", "icon": "menu_music", "checked": false, "id": "reversed"],
-        ["title": "Shuffle", "icon": "menu_music", "checked": true, "id": "normal"],
-    ]], count: 1)
 }

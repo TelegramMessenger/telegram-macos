@@ -110,9 +110,9 @@ func installChatUIHooks() {
     }
     hooks.showInlineAudioPlayer = { controller, context, attachVisible in
         let context = context.concrete
-        context.sharedContext.showInlinePlayer(InlineAudioPlayerView.ContextObject(controller: controller, context: context, attachVisible: attachVisible))
+        context.sharedContext.showInlinePlayer(InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible))
     }
-    hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayerView.show(.init(controller: controller, context: context.concrete, attachVisible: attachVisible), in: navigation) }
+    hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context.concrete, attachVisible: attachVisible).show(in: navigation) }
     hooks.showSendAudio = { context, chatInteraction, region in
         LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": PeerMediaUIHooks.shared.adaptChatInteraction(chatInteraction, context.concrete, chatInteraction.peerId)]), for: context.window, morphRegion: region)
     }

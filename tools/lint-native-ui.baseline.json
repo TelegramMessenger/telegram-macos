@@ -1,5 +1,5 @@
 {
-  "total": 661,
+  "total": 660,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,7 +8,7 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 588,
+    "appkit-import": 587,
     "appkit-value": 0,
     "cg-drawing": 73
   },
@@ -301,7 +301,6 @@
     "packages/FeatureNavigation/Sources/FeatureNavigation/FeatureFilePanelsHooks.swift": {"appkit-import": 1},
     "packages/FeatureNavigation/Sources/FeatureNavigation/FeatureNavigationHooks.swift": {"appkit-import": 1},
     "packages/FeatureNavigation/Sources/FeatureNavigation/FeaturePeerAvatarsHooks.swift": {"appkit-import": 1},
-    "packages/FeatureScreensUI/Sources/FeatureScreensUI/AudioPlayerUI/InlineAudioPlayerView.swift": {"appkit-import": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift": {"appkit-import": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostModals.swift": {"appkit-import": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI/CrashRecovery.swift": {"appkit-import": 1},

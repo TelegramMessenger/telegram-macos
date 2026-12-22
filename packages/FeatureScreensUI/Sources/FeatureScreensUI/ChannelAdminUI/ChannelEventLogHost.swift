@@ -114,7 +114,7 @@ final class ChannelEventLogHost {
     }
     func restoreAudio(_ call: LoomCall) {
         guard let audio = AudioPlayerUIHooks.shared.getAudioPlayer(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
-        InlineAudioPlayerView.show(.init(controller: audio, context: context), in: navigation)
+        InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
     }
 
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {

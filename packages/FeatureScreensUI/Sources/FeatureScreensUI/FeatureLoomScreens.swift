@@ -1,5 +1,4 @@
 import Foundation; import ChatHistoryModel
-import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomAppKit; import Colors
@@ -28,10 +27,8 @@ public enum FeatureLoomScreens {
         audioFile: (Message) -> TelegramMediaFile?,
         musicText: (TelegramMediaFile) -> (title: String, artist: String),
         hasArtwork: (TelegramMediaFile) -> Bool,
-        observePlayback: (LoomCall, @escaping (Value) -> Void) -> () -> Void,
         scrollToTrack: (LoomCall, Double, String, Double) -> Void,
-        control: (LoomCall, String, Value, TelegramMediaFile?) -> Void,
-        seek: (LoomCall, Double) -> Void,
+        play: (LoomCall, TelegramMediaFile) -> Void,
         searchArtist: (LoomCall, String) -> Void,
         sendToSelf: (TelegramMediaFile) -> Void,
         currentSavedReference: (LoomCall, String) -> FileMediaReference?
@@ -43,10 +40,7 @@ public enum FeatureLoomScreens {
                 let setLookup: (@escaping (String) -> Message?, @escaping (String) -> FileMediaReference?) -> Void = { [weak s] m, p in
                     s?.messageLookup = m; s?.profileReferenceLookup = p
                 }
-                switch s.source {
-                case let .chat(peerId, index, messages): return ((peerId, index, messages, s.messageFilter), nil, setLookup)
-                case let .profile(peer, selected, _, music): return (nil, (peer, selected, music), setLookup)
-                }
+                return (s.chat, s.profile, setLookup)
             },
             musicHistory: { call, peerId, index, limit, upper in
                 let anchor = MessageHistoryAnchorIndex.message(index)
@@ -63,10 +57,6 @@ public enum FeatureLoomScreens {
             audioFile: audioMessageFile,
             musicText: { $0.musicText },
             hasArtwork: { peerMediaMusicArtworkResource($0) != nil },
-            observePlayback: { call, update in
-                let observer = AudioPlaylistPlaybackObserver(player: scope(call)?.player, update: update)
-                return { observer.detach() }
-            },
             scrollToTrack: { call, rowTop, centerId, rowHeight in
                 guard let view = call.origin as? LoomView else { return }
                 DispatchQueue.main.async { [weak view] in
@@ -77,37 +67,11 @@ public enum FeatureLoomScreens {
                     if let target = geometry.centeredOffset(rowY: CGFloat(rowTop), rowHeight: CGFloat(rowHeight)) { view.scroll(scroll, toOffset: target, animated: true) }
                 }
             },
-            control: { call, command, arg, file in
-                guard let player = scope(call)?.player else { return }
-                switch command {
-                case "previous": guard player.prev() else { return }
-                case "next": guard player.next() else { return }
-                case "playPause": _ = player.playOrPause(); return
-                case "order": return player.nextOrderState()
-                case "shuffle": return player.toggleShuffle()
-                case "repeat": return player.nextRepeatState()
-                case "track": if let file { _ = player.playOrPause(profileFileId: file.fileId) }; return
-                case "volume":
-                    if let fraction = arg.asDouble, fraction.isFinite {
-                        let v = Float(min(1, max(0, fraction)))
-                        FastSettings.setVolumeRate(v); player.volume = v
-                    }
-                    return
-                default: return
-                }
-                if arg.isTruthy, let song = player.currentSong {
-                    switch song.entry {
-                    case let .song(message): call.send("steppedToTrack", [.string(LoomMediaImages.key(message.id))])
-                    case let .savedMusic(reference, _): call.send("steppedToTrack", [.string(AudioPlaylistScope.profileKey(reference.media))])
-                    case .single: break
-                    }
-                }
-            },
-            seek: { call, progress in scope(call)?.player?.set(trackProgress: Float(min(1, max(0, progress)))) },
+            play: { call, file in _ = scope(call)?.player.playOrPause(profileFileId: file.fileId) },
             searchArtist: { call, artist in if let player = scope(call)?.player { AudioPlayerUIHooks.shared.focusSearch(player.context, artist) } },
             sendToSelf: { _ = Sender.enqueue(media: $0, context: context, peerId: context.peerId, replyId: nil, threadId: nil).start() },
             currentSavedReference: { call, id in
-                guard let song = scope(call)?.player?.currentSong, let ref = AudioPlaylistScope.savedReference(song), String(ref.media.fileId.id) == id else { return nil }
+                guard let song = scope(call)?.player.currentSong, let ref = AudioPlaylistScope.savedReference(song), String(ref.media.fileId.id) == id else { return nil }
                 return ref
             }
         )
@@ -143,9 +107,9 @@ public enum FeatureLoomScreens {
             return LoomScreenConfiguration(media: host.media, mediaMeasure: host.mediaMeasure, images: host, meta: ["width": .double(Double(size.width)), "height": .double(Double(size.height))], configure: { _ = ($0 as? LoomScreenController)?.hostObject("wallpaperPreview") { host } })
         }
         LoomScreenRegistry.registerScreen("audio.profileplayer", bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context, let source = args.native("source", as: AudioPlayerListSource.self) else { return nil }
-            let player: APController? = args.native("player")
-            let scope = AudioPlaylistScope(player: player, source: source, messageFilter: args.native("messageFilter"))
+            guard let context = args.context, let player = args.native("player", as: APController.self), let scope = AudioPlaylistScope(player, profile: args.native("profile")) else { return nil }
+            let libraries = audioPlayerLibraries { player }
+            libraries.bind.audioPlayer.playback { emit in AudioPlaybackObserver(player, peerId: context.peerId, update: { emit($0) }, completed: { _ in emit(.null) }).detach }
             let images = LoomImagePipeline()
             LoomMessageImages.register(images, prefix: "playlist-artwork:") { name, scale in
                 let id = String(name.dropFirst("playlist-artwork:".count))
@@ -153,7 +117,7 @@ public enum FeatureLoomScreens {
                 return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: message, resource: resource), scale: scale))
             }
             LoomMessageImages.register(images, prefix: "playlist-cover:") { name, scale in
-                guard let song = player?.currentSong else { return .single(nil) }
+                guard let song = player.currentSong else { return .single(nil) }
                 if case .savedMusic = song.entry { return .single(nil) }
                 guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)",
                       let ref = AudioPlaylistScope.savedReference(song) ?? song.coverFileMediaReference else { return .single(nil) }
@@ -162,7 +126,7 @@ public enum FeatureLoomScreens {
             LoomMessageImages.register(images, prefix: "profile-artwork:") { name, scale in
                 let id = String(name.dropFirst("profile-artwork:".count))
                 let ref: FileMediaReference?
-                if let song = player?.currentSong, case let .savedMusic(r, _) = song.entry, AudioPlaylistScope.profileKey(r.media) == id { ref = r }
+                if let song = player.currentSong, case let .savedMusic(r, _) = song.entry, AudioPlaylistScope.profileKey(r.media) == id { ref = r }
                 else { ref = scope.profileReferenceLookup(id) }
                 return .single(ref.map { LoomMessageImages.file(account: context.account, reference: AudioPlaylistScope.artworkReference($0), scale: scale) })
             }
@@ -172,12 +136,9 @@ public enum FeatureLoomScreens {
                     files[fileId].map { LoomMessageImages.emoji(postbox: context.account.postbox, file: $0, scale: scale) }
                 }
             }
-            let state: [String: Value] = switch source {
-            case let .profile(peer, _, _, _): ["palette": AudioPlaylistScope.profilePalette(peer._asPeer(), context: context)]
-            case .chat: ["chatQueue": true]
-            }
+            let state: [String: Value] = scope.profile.map { ["palette": AudioPlaylistScope.profilePalette($0.peer._asPeer(), context: context)] } ?? ["chatQueue": true]
             let meta: [String: Value] = args.state["inlinePanel"] == .bool(true) ? ["presentation": "popover"] : [:]
-            return LoomScreenConfiguration(state: state, images: images, meta: meta, configure: {
+            return LoomScreenConfiguration(state: state, libraries: libraries, images: images, meta: meta, configure: {
                 _ = (($0 as? LoomScreenController) ?? ($0 as? LoomScreenModal)?.screen)?.hostObject("audioPlaylist") { scope }
             })
         }

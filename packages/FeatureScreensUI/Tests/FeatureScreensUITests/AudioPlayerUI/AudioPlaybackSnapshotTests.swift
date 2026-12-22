@@ -1,77 +1,77 @@
+import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomTelegram
+import LoomUI
 import RangeSet
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
 import TelegramMedia
 import XCTest
 @testable import FeatureScreensUI
 
+extension FeatureTestAccountContext: LoomUIContextProviding {
+    var loomUI: LoomUIEnvironment {
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = LoomTelegramLibraries.registry()
+        return LoomUIEnvironment { [context] in context }
+    }
+}
+
 final class AudioPlaybackSnapshotTests: XCTestCase {
-    private let timing = AudioPlaybackTiming(generationTimestamp: 100, timestamp: 10, baseRate: 1, seekId: 3)
-    private func snap(_ state: APState, songDuration: Double? = nil, controllerPlaying: Bool = true, timing: AudioPlaybackTiming? = nil) -> AudioTimelineFacts {
-        AudioTimelineFacts(state: state, songDuration: songDuration, controllerPlaying: controllerPlaying, timing: timing ?? self.timing)
+    private final class KeyWindow: Window {
+        var mouse = NSPoint.zero, key = true
+        override var isKeyWindow: Bool { key }
+        override var mouseLocationOutsideOfEventStream: NSPoint { mouse }
     }
 
-    func testSnapshotStateClampingTimesAndClock() throws {
-        let playing = snap(.playing(current: 10.75, duration: 60.9, progress: 0.25)), paused = snap(.paused(current: 30, duration: 60, progress: 0.5))
-        XCTAssertTrue(playing.progress == 0.25 && playing.played == 10 && playing.remaining == 50 && playing.playing && !playing.fetching && paused.progress == 0.5 && paused.played == 30 && paused.remaining == 30 && !paused.playing)
-        for p in [Double.nan, .infinity, -.infinity, -2] { XCTAssertEqual(snap(.playing(current: 10, duration: 60, progress: p)).progress, 0) }
-        XCTAssertEqual(snap(.paused(current: 10, duration: 60, progress: 2)).progress, 1)
-        for (f, exp) in [(-1 as Float, 0.0), (2, 1.0), (.nan, 0.0), (.infinity, 0.0), (-.infinity, 0.0)] { XCTAssertEqual(snap(.fetching(f)).progress, exp) }
-        let fetching = snap(.fetching(0.4))
-        XCTAssertTrue(fetching.fetching && fetching.progress == Double(Float(0.4)) && fetching.clock == nil)
-        for c in [Double.nan, .infinity, -.infinity] { let v = snap(.playing(current: c, duration: 60, progress: 0.2)); XCTAssertTrue(v.played == nil && v.remaining == nil) }
-        for d in [Double.nan, .infinity, -.infinity, -1] { let v = snap(.playing(current: 10, duration: d, progress: 0.2)); XCTAssertTrue(v.played == 10 && v.remaining == nil) }
-        for c in [Double.greatestFiniteMagnitude, Double(Int.max)] { let v = snap(.playing(current: c, duration: c, progress: 1)); XCTAssertTrue(v.played == nil && v.remaining == 0) }
-        let neg = snap(.playing(current: -10, duration: 60, progress: 0)), past = snap(.playing(current: 200, duration: 100, progress: 2))
-        XCTAssertTrue(neg.played == 0 && neg.remaining == 60 && past.played == 100 && past.remaining == 0 && past.progress == 1)
-        for state in [APState.waiting, .stoped] { let v = snap(state, songDuration: 100); XCTAssertTrue(v.progress == 0 && v.played == 0 && v.remaining == 100 && !v.playing && v.clock == nil) }
-
-        let clock = try XCTUnwrap(snap(.playing(current: 10, duration: 60, progress: 0.2)).clock)
-        XCTAssertEqual(clock, AudioPlaybackClock(duration: 60, begin: 100, offset: 10, speed: 1, seek: 3))
-        XCTAssertEqual(try LoomValueEncoder.encode(clock), .record(["duration": .double(60), "begin": .double(100), "offset": .double(10), "speed": .double(1), "seek": .int(3)]))
-        for nilCase in [
-            snap(.paused(current: 10, duration: 60, progress: 0.2)), snap(.playing(current: 10, duration: 60, progress: 0.2), controllerPlaying: false),
-            snap(.playing(current: 10, duration: 60, progress: 0.2), timing: .init(generationTimestamp: 0, timestamp: 10, baseRate: 1, seekId: 0)),
-            snap(.playing(current: 10, duration: 60, progress: 0.2), timing: .init(generationTimestamp: 100, timestamp: 10, baseRate: 0, seekId: 0)),
-            snap(.playing(current: 10, duration: 60, progress: 0.2), timing: .init(generationTimestamp: 100, timestamp: .nan, baseRate: 1, seekId: 0)),
-        ] { XCTAssertNil(nilCase.clock) }
-        XCTAssertEqual(snap(.playing(current: 10, duration: 60, progress: 0.2), timing: .init(generationTimestamp: 50, timestamp: 12, baseRate: 1.5, seekId: 9)).clock, AudioPlaybackClock(duration: 60, begin: 50, offset: 12, speed: 1.5, seek: 9))
-        let fb = snap(.playing(current: 10, duration: 0, progress: 0), songDuration: 90)
-        XCTAssertTrue(fb.clock?.duration == 90 && fb.remaining == 80 && snap(.playing(current: 10, duration: 60, progress: 0), songDuration: 90).clock?.duration == 60)
+    private func record(_ state: APState, at time: Double = 10, begin: Double = 100, duration: Double? = nil, loaded: RangeSet<Int64> = RangeSet()) throws -> LoomRecord {
+        let status = MediaPlayerStatus(generationTimestamp: begin, duration: 60, dimensions: .zero, timestamp: time, baseRate: 1.5, volume: 1, seekId: 3, status: .playing)
+        guard case let .record(record) = try LoomValueEncoder.encode(AudioTimelineFacts(state, duration: duration, status: status, running: true, loaded: loaded, size: 100)) else { throw CocoaError(.coderInvalidValue) }
+        return record
     }
 
-    func testClockContinuityFiltersTransportAndBuffering() throws {
-        let c0 = AudioPlaybackClock(duration: 180, begin: 100, offset: 10, speed: 1, seek: 1)
-        XCTAssertTrue(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1, seek: 1).continues(c0))
-        XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.4, speed: 1, seek: 1).continues(c0))
-        XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1, seek: 2).continues(c0))
-        XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1.5, seek: 1).continues(c0))
-
-        func facts(_ timeline: AudioTimelineFacts, id: String = "t1") -> AudioPlaybackFacts {
-            AudioPlaybackFacts(track: AudioTrackFacts(trackId: id, title: "Song", artist: "Artist", cover: nil, saveId: nil, profileCover: false, voice: false, roundVideo: false, music: true, hasList: true, canOpen: true, sentAt: 5, stopped: false, canPause: true, paused: false, previous: true, next: false, canRepeat: true, order: "normal", repeat: "none", rate: 1.5, volume: 1), timeline: timeline, animated: true)
+    func testTimelineCarriesRawPlayerValues() throws {
+        let playing = try record(.playing(current: -4.5, duration: 60.9, progress: 2), duration: 90, loaded: RangeSet(0 ..< 200))
+        XCTAssertEqual(playing.dictionary, ["phase": "playing", "position": .double(-4.5), "length": .double(60.9), "fraction": .double(2), "songLength": .double(90), "begin": .double(100), "offset": .double(10), "speed": .double(1.5), "seek": .int(3), "running": .bool(true), "loaded": .list([.list([.int(0), .int(200)])]), "size": .int(100)])
+        XCTAssertEqual(try [APState.waiting, .stoped, .paused(current: 1, duration: 2, progress: 0.5), .fetching(0.5)].map { try record($0)["phase"] }, ["waiting", "stopped", "paused", "fetching"])
+        for value in [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude] {
+            let facts = try record(.paused(current: value, duration: value, progress: value), at: value, begin: value, duration: value)
+            XCTAssertTrue(["position", "length", "fraction", "songLength", "begin", "offset"].allSatisfy { facts[$0] == nil })
         }
-        var filter = AudioPlaybackFilter(), clocks: [AudioPlaybackClock?] = []
-        for step in 0 ..< 600 {
-            let t = Double(step) * 0.1
-            let s = snap(.playing(current: t, duration: 180, progress: t / 180), timing: .init(generationTimestamp: 100 + t, timestamp: t, baseRate: 1, seekId: 1))
-            if let next = filter.next(facts(s)) { clocks.append(next.timeline.clock) }
-        }
-        XCTAssertTrue(clocks.count == 120 && Set(clocks.map { $0?.begin }) == [100])
-        let seek = snap(.playing(current: 90, duration: 180, progress: 0.5), timing: .init(generationTimestamp: 160, timestamp: 90, baseRate: 1, seekId: 2))
-        XCTAssertEqual(filter.next(facts(seek))?.timeline.clock, seek.clock)
-        let paused = snap(.paused(current: 90, duration: 180, progress: 0.5), controllerPlaying: false)
-        XCTAssertTrue(filter.next(facts(paused)) == facts(paused) && filter.next(facts(paused)) == nil)
-        XCTAssertEqual(filter.next(facts(seek, id: "t2"))?.timeline.clock, seek.clock)
-        filter.reset()
-        XCTAssertNotNil(filter.next(facts(seek, id: "t2")))
-        guard case let .record(record) = facts(seek).loomValue, case let .record(track)? = record["track"], case let .record(timeline)? = record["timeline"] else { return XCTFail() }
-        XCTAssertTrue(track["repeat"] == .string("none") && track["rate"] == .double(1.5) && track["cover"] == nil && track["sentAt"] == .int(5) && timeline["duration"] == .double(180) && timeline["played"] == .int(90) && timeline["ranges"] == .list([]))
-        XCTAssertEqual([snap(.fetching(0.4), songDuration: 90), snap(.paused(current: 0, duration: .nan, progress: 0))].map(\.duration), [0, 0])
-
-        var ranges = RangeSet<Int64>(); ranges.insert(contentsOf: 0 ..< 20); ranges.insert(contentsOf: 60 ..< 80)
-        XCTAssertEqual(audioPlayerBufferingRanges(ranges, size: 100), [[0, 0.2], [0.6, 0.8]])
-        for (r, size) in [(RangeSet<Int64>(), 100), (RangeSet(0 ..< 40), 0), (RangeSet(0 ..< 40), -1), (RangeSet(0 ..< 100), 100)] { XCTAssertEqual(audioPlayerBufferingRanges(r, size: Int64(size)), []) }
-        XCTAssertTrue(audioPlayerBufferingRanges(RangeSet(Int64.min ..< 40), size: 100) == [[0, 0.4]] && audioPlayerBufferingRanges(RangeSet(60 ..< Int64.max), size: 100) == [[0.6, 1]] && audioPlayerBufferingRanges(RangeSet(Int64.min ..< Int64.max), size: 100).isEmpty && audioPlayerBufferingRanges(RangeSet(101 ..< Int64.max), size: 100).isEmpty)
         XCTAssertTrue(isMusicPlaybackControllerType(APChatMusicController.self) && isMusicPlaybackControllerType(APProfileSavedController.self) && !isMusicPlaybackControllerType(APChatController.self))
+    }
+
+    func testLibraryFollowsOnePlayerAndLetsGoOfTheWindow() throws {
+        FeatureScreensTestTheme.install()
+        let context = FeatureTestAccountContext(), window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.borderless], backing: .buffered, defer: true)
+        let navigation = LoomNavigationHost(LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 700, height: 500)), window), content = try XCTUnwrap(window.contentView)
+        navigation.frame = content.bounds
+        content.addSubview(navigation.view)
+        let players = [7, 8].map { APChatMusicController(context: context, chatLocationInput: .peer(peerId: testPeerId(Namespaces.Peer.CloudUser, $0), threadId: nil), isScheduled: false, index: nil) }
+        var ended = 0, hooks = AudioPlayerUIHooks()
+        defer { AudioPlayerUIHooks.install(AudioPlayerUIHooks()) }
+        hooks.getAudioPlayer = { _ in players[1] }
+        hooks.endInlinePlayer = { _, _ in ended += 1 }
+        AudioPlayerUIHooks.install(hooks)
+        func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<NSObject>])?.contains { $0.value != nil } == true }
+        InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
+        XCTAssertTrue(listens(players[0]) && !navigation.hasHeader(.audio))
+        players[0].ready.set(.single(true))
+        InlineAudioPlayer(controller: players[1], context: context).show(in: navigation)
+        XCTAssertTrue(navigation.hasHeader(.audio) && !listens(players[0]) && listens(players[1]))
+        navigation.view.removeFromSuperview()
+        XCTAssertTrue(!listens(players[1]) && window.isMovable)
+        content.addSubview(navigation.view)
+        let bar = try XCTUnwrap((Mirror(reflecting: navigation.headerOwners[.audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.view)
+        window.mouse = bar.convert(NSPoint(x: 300, y: 51), to: nil)
+        bar.onHostPointerMove?(window.mouse)
+        XCTAssertTrue(listens(players[1]) && !window.isMovable)
+        window.key = false
+        NotificationCenter.default.post(name: Window.didResignKeyNotification, object: window)
+        XCTAssertTrue(window.isMovable)
+        players[1].complete()
+        XCTAssertTrue(!listens(players[1]) && ended == 1)
     }
 }

@@ -1,7 +1,9 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegram
 import Postbox
+import RangeSet
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -10,56 +12,24 @@ import TelegramMediaImages
 import TelegramMediaResources
 import TelegramUtils
 
-struct AudioPlaybackTiming: Equatable { var generationTimestamp, timestamp, baseRate: Double, seekId: Int }
+func isMusicPlaybackControllerType(_ type: APController.Type) -> Bool { type is APChatMusicController.Type || type is APProfileSavedController.Type }
 
-struct AudioPlaybackClock: Equatable, Encodable {
-    static let tolerance: Double = 0.2
-    let duration, begin, offset, speed: Double
-    let seek: Int
-    func position(at time: Double) -> Double { offset + (time - begin) * speed }
-    func continues(_ previous: AudioPlaybackClock) -> Bool {
-        previous.seek == seek
-            && previous.speed == speed
-            && previous.duration == duration
-            && abs(previous.position(at: begin) - offset) < AudioPlaybackClock.tolerance
-    }
+func effectivePlayingRate(for controller: APController) -> Double {
+    isMusicPlaybackControllerType(type(of: controller)) ? FastSettings.playingMusicRate : FastSettings.playingRate
 }
 
-struct AudioPlaybackFilter {
-    private(set) var last: AudioPlaybackFacts?
-
-    mutating func reset() { last = nil }
-
-    mutating func next(_ facts: AudioPlaybackFacts) -> AudioPlaybackFacts? {
-        var facts = facts
-        if let last, last.track.trackId == facts.track.trackId, let clock = facts.timeline.clock, let previous = last.timeline.clock, clock.continues(previous) {
-            facts.timeline.clock = previous
-            var unchanged = facts
-            unchanged.timeline.progress = last.timeline.progress
-            if unchanged == last { return nil }
-        }
-        guard facts != last else { return nil }
-        last = facts
-        return facts
-    }
+func setPlayingRate(_ rate: Double, for controller: APController) {
+    if isMusicPlaybackControllerType(type(of: controller)) { FastSettings.setPlayingMusicRate(rate) } else { FastSettings.setPlayingRate(rate) }
+    controller.baseRate = effectivePlayingRate(for: controller)
 }
 
-struct AudioPlaybackFacts: Equatable, LoomEncodableRecord {
-    let track: AudioTrackFacts
-    var timeline: AudioTimelineFacts
-    let animated: Bool
-}
+struct AudioPlaybackFacts: LoomEncodableRecord { let track: AudioTrackFacts, timeline: AudioTimelineFacts, animated: Bool }
 
-struct AudioControlFacts: LoomEncodableRecord { let control, order: String, rate, volume: Double }
-
-struct AudioTrackFacts: Equatable, Encodable {
+struct AudioTrackFacts: Encodable {
     let trackId, title, artist: String, cover, saveId: String?
     let profileCover, voice, roundVideo, music, hasList, canOpen: Bool, sentAt: Int
     let stopped, canPause, paused, previous, next, canRepeat: Bool
     let order, `repeat`: String, rate, volume: Double
-}
-
-extension AudioTrackFacts {
     init(_ song: APSongItem, controller: APController, peerId: PeerId?, volume: Float) {
         switch song.entry {
         case let .song(message): (trackId, profileCover, hasList, canOpen, sentAt) = (LoomMediaImages.key(message.id), false, true, peerId == controller.context.peerId, Int(message.timestamp))
@@ -78,59 +48,37 @@ extension AudioTrackFacts {
     }
 }
 
-struct AudioTimelineFacts: Equatable, Encodable {
-    var progress: Double
-    let fetching, playing: Bool, duration: Double
-    let played, remaining: Int?, ranges: [[Double]]
-    var clock: AudioPlaybackClock?
-    init(_ song: APSongItem, controller: APController, ranges: [[Double]]) {
-        let status = song.status
-        self.init(state: song.state, songDuration: song.duration, controllerPlaying: controller.state.status == .playing,
-                  timing: AudioPlaybackTiming(generationTimestamp: status.generationTimestamp, timestamp: status.timestamp,
-                                              baseRate: status.baseRate, seekId: status.seekId), ranges: ranges)
-    }
-
-    init(state: APState, songDuration: Double?, controllerPlaying: Bool, timing: AudioPlaybackTiming, ranges: [[Double]] = []) {
-        var progress: Double = 0, fetching = false, playing = false, current: Double = 0, length: Double = 0
-        var duration = songDuration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+struct AudioTimelineFacts: Encodable {
+    private(set) var phase = "waiting", position, length, fraction: Double?
+    let songLength, begin, offset, speed: Double?, seek: Int, running: Bool, loaded: [[Int]], size: Int
+    init(_ state: APState, duration: Double?, status: MediaPlayerStatus, running: Bool, loaded: RangeSet<Int64>, size: Int64) {
+        (songLength, begin, offset, speed, seek) = (Self.known(duration), Self.known(status.generationTimestamp), Self.known(status.timestamp), Self.known(status.baseRate), status.seekId)
+        (self.running, self.size) = (running, Int(size))
+        self.loaded = loaded.ranges.map { [Int($0.lowerBound), Int($0.upperBound)] }
         switch state {
-        case .waiting, .stoped: break
-        case let .playing(timestamp, playerDuration, fraction), let .paused(timestamp, playerDuration, fraction):
-            if case .playing = state { playing = true }
-            (current, length) = (timestamp, playerDuration.isFinite ? playerDuration : 0)
-            if playerDuration.isFinite, playerDuration > 0 { duration = playerDuration }
-            progress = fraction
-        case let .fetching(fraction):
-            progress = Double(fraction)
-            fetching = true
-        }
-        var played, remaining: Int?
-        if current.isFinite {
-            current = max(0, current)
-            if let duration {
-                current = min(current, duration)
-                remaining = Int(exactly: (duration - current).rounded(.towardZero))
-            }
-            played = Int(exactly: current.rounded(.towardZero))
-        }
-        self.progress = progress.isFinite ? min(1, max(0, progress)) : 0
-        (self.fetching, self.playing, self.duration, self.ranges) = (fetching, playing, length, ranges)
-        (self.played, self.remaining) = (played, remaining)
-        if playing, controllerPlaying, let duration, timing.generationTimestamp.isFinite, timing.generationTimestamp > 0,
-           timing.timestamp.isFinite, timing.baseRate.isFinite, timing.baseRate > 0 {
-            self.clock = AudioPlaybackClock(duration: duration, begin: timing.generationTimestamp, offset: timing.timestamp, speed: timing.baseRate, seek: timing.seekId)
-        } else {
-            self.clock = nil
+        case .waiting: break
+        case .stoped: phase = "stopped"
+        case let .playing(current, duration, progress): (phase, position, length, fraction) = ("playing", Self.known(current), Self.known(duration), Self.known(progress))
+        case let .paused(current, duration, progress): (phase, position, length, fraction) = ("paused", Self.known(current), Self.known(duration), Self.known(progress))
+        case let .fetching(progress): (phase, fraction) = ("fetching", Self.known(Double(progress)))
         }
     }
+    static func known(_ value: Double?) -> Double? { value.flatMap { abs($0) < 1e15 ? $0 : nil } }
 }
 
 final class AudioPlaylistScope {
-    let player: APController?, source: AudioPlayerListSource, messageFilter: ((Message) -> Bool)?
+    let player: APController
+    let chat: (peerId: PeerId, index: MessageIndex, messages: [Message], filter: ((Message) -> Bool)?)?
+    let profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?
     var messageLookup: (String) -> Message? = { _ in nil }
     var profileReferenceLookup: (String) -> FileMediaReference? = { _ in nil }
-    init(player: APController?, source: AudioPlayerListSource, messageFilter: ((Message) -> Bool)?) {
-        (self.player, self.source, self.messageFilter) = (player, source, messageFilter)
+    init?(_ player: APController, profile opened: (EnginePeer, TelegramMediaFile)?) {
+        self.player = player
+        if let player = player as? APChatMusicController, case let .song(message)? = player.currentSong?.entry {
+            (chat, profile) = ((message.id.peerId, MessageIndex(message), player.messages, player.messageFilter), nil)
+        } else if let player = player as? APProfileSavedController, let (peer, file) = opened ?? player.currentSong?.mediaFile.map({ (player.peer, $0) }) {
+            (chat, profile) = (nil, (peer, file, player.profileMusicContext))
+        } else { return nil }
     }
     static func profileKey(_ file: TelegramMediaFile) -> String { "\(file.fileId.namespace)_\(file.fileId.id)" }
     static func savedReference(_ song: APSongItem) -> FileMediaReference? {
@@ -168,45 +116,40 @@ final class AudioPlaylistScope {
     }
 }
 
-final class AudioPlaylistPlaybackObserver: NSObject, APDelegate {
-    private weak var player: APController?
-    private let update: (Value) -> Void, buffering = MetaDisposable()
-    private var ranges: [[Double]] = [], completed = false, filter = AudioPlaybackFilter()
-    init(player: APController?, update: @escaping (Value) -> Void) {
-        (self.player, self.update) = (player, update)
+final class AudioPlaybackObserver: NSObject, APDelegate {
+    let player: APController
+    private let peerId: PeerId, update: (AudioPlaybackFacts?) -> Void, completed: (Bool) -> Void
+    private let buffering = MetaDisposable()
+    private var loaded: (RangeSet<Int64>, Int64)?, animated = true
+    init(_ player: APController, peerId: PeerId, update: @escaping (AudioPlaybackFacts?) -> Void, completed: @escaping (Bool) -> Void) {
+        (self.player, self.peerId, self.update, self.completed) = (player, peerId, update, completed)
         super.init()
-        player?.add(listener: self)
-        publish()
-        if let player {
-            buffering.set((player.bufferingStatus |> deliverOnMainQueue).start(next: { [weak self] status in
-                guard let self, !self.completed else { return }
-                let nextRanges = status.map { audioPlayerBufferingRanges($0.0, size: $0.1) } ?? []
-                guard nextRanges != self.ranges else { return }
-                self.ranges = nextRanges
-                self.publish()
-            }))
-        }
+        player.add(listener: self)
+        publish(animated: true)
+        buffering.set((player.bufferingStatus |> deliverOnMainQueue).start(next: { [weak self] status in
+            guard let self else { return }
+            self.loaded = status
+            self.publish(animated: self.animated)
+        }))
     }
-    func detach() { player?.remove(listener: self); player = nil; buffering.dispose() }
-    private func publish() {
-        guard !completed, let player, let song = player.currentSong else {
-            filter.reset()
-            return update(.null)
-        }
-        let facts = AudioPlaybackFacts(track: AudioTrackFacts(song, controller: player, peerId: player.context.peerId, volume: player.volume),
-                                       timeline: AudioTimelineFacts(song, controller: player, ranges: ranges), animated: true)
-        if let next = filter.next(facts) { update(next.loomValue) }
+    deinit { detach() }
+    func detach() {
+        player.remove(listener: self)
+        buffering.dispose()
     }
-    private func changed(_ song: APSongItem, for controller: APController) {
-        guard player === controller, controller.currentSong === song else { return }
-        publish()
+    func publish(animated: Bool) {
+        self.animated = animated
+        update(player.currentSong.map { song in
+            AudioPlaybackFacts(track: AudioTrackFacts(song, controller: player, peerId: peerId, volume: FastSettings.volumeRate),
+                               timeline: AudioTimelineFacts(song.state, duration: song.duration, status: song.status, running: player.state.status == .playing, loaded: loaded?.0 ?? RangeSet(), size: loaded?.1 ?? 0), animated: animated)
+        })
     }
-    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { changed(song, for: controller) }
-    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { changed(song, for: controller) }
-    func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) { changed(song, for: controller) }
-    func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) { changed(song, for: controller) }
+    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
+    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
+    func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
+    func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
     func audioDidCompleteQueue(for controller: APController, animated: Bool) {
-        guard player === controller else { return }
-        completed = true; ranges = []; publish()
+        buffering.set(nil)
+        completed(animated)
     }
 }
