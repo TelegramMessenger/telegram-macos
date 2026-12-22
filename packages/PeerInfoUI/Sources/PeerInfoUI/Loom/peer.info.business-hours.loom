@@ -46,6 +46,28 @@ func minutesToOpen(interval, now) {
 func shiftHoursDay(day, offset) = ["kind": day.kind, "intervals": map(day.intervals, interval =>
     ["start": wrappedMinute(interval.start + offset, minutesPerDay), "end": wrappedMinute(interval.end + offset, minutesPerDay)])]
 
+func shiftWeekInterval(interval, offset) {
+    let start = wrappedMinute(interval.start + offset, minutesPerWeek)
+    return ["start": start, "end": start + interval.end - interval.start]
+}
+
+func shiftHoursWeek(days, offset) = reduce(days, [], (shifted, day, index) =>
+    shifted + map(day.kind == "allDay" ? [["start": 0, "end": minutesPerDay]] : day.intervals, interval =>
+        shiftWeekInterval(interval, index * minutesPerDay + offset)))
+
+func localHoursDay(shifted, day) {
+    let start = day * minutesPerDay
+    let intervals = sortBy(filter(shifted, interval => floor(interval.start / minutesPerDay) == day), interval => interval.start)
+    let wholeDay = count(intervals) == 1 && intervals[0].start == start && intervals[0].end == start + minutesPerDay
+    let kind = count(intervals) == 0 ? "closed" : wholeDay ? "allDay" : "intervals"
+    return shiftHoursDay(["kind": kind, "intervals": kind == "intervals" ? intervals : []], 0)
+}
+
+func localHoursToday(shifted, minute) {
+    let current = find(shifted, interval => coversMinute(interval, minute) || coversMinute(interval, minute + minutesPerWeek))
+    return floor((current == nil ? minute : current.start) / minutesPerDay)
+}
+
 func hoursClockMinutes(days) = reduce(days, [], (minutes, day) =>
     reduce(day.intervals, minutes, (minutes, interval) => minutes + [interval.start, interval.end]))
 
@@ -56,11 +78,14 @@ func planBusinessHours(d) {
         : reduce(d.intervals, minutesPerWeek, (delay, interval) => min(delay, minutesToOpen(interval, now)))
     let days = splitHoursWeek(d.intervals)
     let business = map(days, day => shiftHoursDay(day, 0))
-    let local = d.localOffset == 0 ? business : map(days, day => shiftHoursDay(day, d.localOffset))
+    let sameWeek = d.localOffset == 0 || all(days, day => day.kind == "allDay")
+    let shifted = sameWeek ? [] : shiftHoursWeek(days, d.localOffset)
+    let local = sameWeek ? business : map(range(7), day => localHoursDay(shifted, day))
+    let today = d.local && d.localOffset != 0 ? localHoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek)) : d.today
     let clockMinutes = hoursClockMinutes(d.localOffset == 0 ? business : business + local)
     return ["open": open, "next": next, "openingSeconds": next != nil && next >= 360 ? next * 60 : nil,
         "shiftOpeningDate": !d.local, "business": business, "local": local, "clockMinutes": clockMinutes,
-        "localOffset": d.localOffset, "showLocal": d.local, "revealed": d.revealed, "today": d.today]
+        "localOffset": d.localOffset, "showLocal": d.local, "revealed": d.revealed, "today": today]
 }
 
 func businessDayText(day, clock) = day.kind == "allDay" ? l10n("PeerInfo.Business.Hours.Opens24Hours")
