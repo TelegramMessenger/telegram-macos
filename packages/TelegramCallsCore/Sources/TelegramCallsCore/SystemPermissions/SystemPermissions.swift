@@ -63,6 +63,7 @@ public enum SystemSettingsCategory : String {
     case storage = "Storage"
     case sharing = "Privacy_ScreenCapture"
     case accessibility = "Privacy_Accessibility"
+    case inputMonitoring = "Privacy_ListenEvent"
     case notifications = "Notifications"
     case none = ""
 }
@@ -71,7 +72,10 @@ public func openSystemSettings(_ category: SystemSettingsCategory) {
     switch category {
     case .storage:
         Platform.current.workspace.launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
-    case .microphone, .camera, .sharing, .speechRecognition:
+    case .inputMonitoring:
+        guard #available(macOS 10.15, *) else { return openSystemSettings(.accessibility) }
+        fallthrough
+    case .microphone, .camera, .sharing, .speechRecognition, .accessibility:
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(category.rawValue)") {
             Platform.current.workspace.open(url)
         }

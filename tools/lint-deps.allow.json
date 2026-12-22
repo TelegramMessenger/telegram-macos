@@ -143,6 +143,7 @@
   "PlatformMac -> PlatformServices": "The AppKit implementation of the platform service protocols",
   "PlatformMac -> small package": "The AppKit implementation of PlatformServices and the only package that may call the platform APIs (tools/lint-platform); a port to another platform replaces it with its own package",
   "PlatformServices -> small package": "AppKit-free platform protocols and the Platform.current registry (owner 2026-12-18: cross-platform); merging them into an AppKit package would tie every caller to AppKit again",
+  "HotKey -> small package": "Key names in plain Swift without dependencies, so they build and are tested on Linux; GroupCallScreenUI, which uses them, still needs AppKit",
   "NeuralActivityViews -> small package": "CPU particle raster built at -O even in Debug and shared by chat rows, the chat header, the assistant and Dictator; merging it into a caller would drop that setting or make Dictator link a UI package",
   "AIAssistantUI -> NeuralActivityViews": "Hosts the neural activity and mosaic surfaces as Loom layers for the sidebar, the floating bubble and the duck chat bubble",
   "RadialDust -> PlatformServices": "Read the main display height and Reduce Motion",

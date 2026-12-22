@@ -123,12 +123,29 @@ final class GroupCallCompactionTests: XCTestCase {
 
         let me = makeUser(1, "Me")
         let facts = makeFacts(state: makeCallState(myPeerId: me.id, canManageCall: true, defaultMute: .muted, title: "Room"), chatPeer: me, account: me)
-        let rec = record(GroupCallSettingsInput.record(facts: facts, settings: .defaultSettings, peer: me, accountPeer: me, joinAs: me.id, list: [], permission: true, timeOffset: 5))
+        let rec = record(GroupCallSettingsInput.record(facts: facts, settings: .defaultSettings, shortcut: .null, peer: me, accountPeer: me, joinAs: me.id, list: [], permission: true, timeOffset: 5))
         XCTAssertEqual(rec["ready"], .bool(true))
         XCTAssertEqual(rec["title"], .string("Room"))
         XCTAssertEqual(rec["mutedByDefault"], .bool(true))
         XCTAssertEqual(rec["mode"], .string("none"))
         XCTAssertEqual(rec["permission"], .bool(true))
+    }
+
+    func testShortcutIsNamedOnTheMainThread() {
+        let shortcut = PushToTalkValue(keyCodes: [0], otherMouse: [], modifierFlags: [], string: "")
+        let settings = VoiceCallSettings.defaultSettings.withUpdatedPushToTalk(shortcut)
+        let named = expectation(description: "named")
+        let disposable = GroupCallSettingsInput.named(.single(settings) |> runOn(prepareQueue), by: { value in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(value, shortcut)
+            return "A"
+        }).start(next: { value in
+            XCTAssertEqual(value.settings, settings)
+            XCTAssertEqual(value.shortcut, "A")
+            named.fulfill()
+        })
+        defer { disposable.dispose() }
+        wait(for: [named], timeout: 10)
     }
 
     func testMessageEntitiesAreHandedRawForTheDocument() {

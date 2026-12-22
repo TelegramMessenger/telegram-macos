@@ -135,4 +135,13 @@ public protocol PlatformInput: AnyObject {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation?
     var mouseLocation: CGPoint { get }
     var pressedMouseButtons: Int { get }
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String?
+    var hasMonitoringPermission: Bool { get }
+    func requestMonitoringPermission()
+}
+
+public extension PlatformInput {
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String? { nil }
+    var hasMonitoringPermission: Bool { false }
+    func requestMonitoringPermission() {}
 }

@@ -1,7 +1,6 @@
 import PlatformMac
 import Carbon
 import Cocoa
-import HotKey
 import SwiftSignalKit
 import LoomAppKit
 import LoomUI
@@ -118,20 +117,12 @@ final class GlobalKeyboardEventTap {
 }
 
 final class KeyboardGlobalHandler {
-    private static func checkPermission(prompt: Bool) -> Bool {
-        if #available(macOS 10.15, *) {
-            return PermissionsManager.checkInputMonitoring(withPrompt: prompt)
-        }
-        return PermissionsManager.checkAccessibility(withPrompt: prompt)
-    }
-
     static func hasPermission(askPermission: Bool = true) -> Bool {
-        let result = checkPermission(prompt: false)
-        if !result && askPermission { requestPermission() }
+        let input = Platform.current.input
+        let result = input.hasMonitoringPermission
+        if !result && askPermission { input.requestMonitoringPermission() }
         return result
     }
-
-    static func requestPermission() { _ = checkPermission(prompt: true) }
 
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []

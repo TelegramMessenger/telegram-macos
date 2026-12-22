@@ -1,4 +1,6 @@
 import AppKit
+import IOKit.hidsystem
+import MacKeyboardLayout
 import PlatformServices
 
 extension NSEvent: PlatformInputEvent {
@@ -39,6 +41,21 @@ extension MacApplication {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
         let token = NSEvent.addGlobalMonitorForEvents(matching: .init(rawValue: .init(mask))) { handler($0) }
         return token.map(EventMonitor.init)
+    }
+
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String? { MacLatinCharacter(keyCode) }
+
+    var hasMonitoringPermission: Bool {
+        guard #available(macOS 10.15, *) else { return AXIsProcessTrusted() }
+        return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    func requestMonitoringPermission() {
+        if #available(macOS 10.15, *) {
+            DispatchQueue.global(qos: .userInitiated).async { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+        } else {
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        }
     }
 }
 

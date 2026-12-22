@@ -13,9 +13,11 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
+        .target(name: "MacKeyboardLayout"),
         .target(
             name: "PlatformMac",
             dependencies: [
+                "MacKeyboardLayout",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),

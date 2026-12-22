@@ -4,6 +4,7 @@ import HotKey
 import InAppSettings
 import InputDataUI
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
@@ -29,9 +30,9 @@ public final class GroupCallSettingsInput {
         let offset = call.accountContext.account.network.getApproximateRemoteTimestamp() - Int32(Date().timeIntervalSince1970)
         permissionDisposable = (KeyboardGlobalHandler.getPermission() |> deliverOnMainQueue).start(next: permission.set)
         settings = { [permission] peer, account in
-            combineLatest(queue: prepareQueue, facts, voiceCallSettings(manager), peer, account, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
-            |> map { facts, settings, peer, account, joinAs, list, permission -> (Value, [Peer]) in
-                let value = Self.record(facts: facts, settings: settings, peer: peer, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
+            combineLatest(queue: prepareQueue, facts, Self.named(voiceCallSettings(manager)), peer, account, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
+            |> map { facts, named, peer, account, joinAs, list, permission -> (Value, [Peer]) in
+                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: peer, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
                 return (value, [account] + (list ?? []).map { $0.peer._asPeer() })
             }
             |> distinctUntilChanged(isEqual: { $0.0 == $1.0 })
@@ -59,7 +60,7 @@ public final class GroupCallSettingsInput {
         guard let args = value.asList else { return }
         switch args.first?.asString {
         case "checkPermission": permission.set(KeyboardGlobalHandler.hasPermission())
-        case "openPermissions": PermissionsManager.openInputMonitoringPrefs()
+        case "openPermissions": openSystemSettings(.inputMonitoring)
         case "stopShortcut": recorder = nil
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)
@@ -88,7 +89,11 @@ public final class GroupCallSettingsInput {
         }
     }
 
-    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
+    static func named(_ settings: Signal<VoiceCallSettings, NoError>, by names: @escaping (PushToTalkValue) -> Value = pushToTalkKeyNames) -> Signal<(settings: VoiceCallSettings, shortcut: Value), NoError> {
+        settings |> deliverOnMainQueue |> map { ($0, $0.pushToTalk.map(names) ?? .null) }
+    }
+
+    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
         let call = facts.state
         return .record([
             "ready": .bool(true),
@@ -107,7 +112,7 @@ public final class GroupCallSettingsInput {
             "account": peerRecord(accountPeer, subscribers: nil),
             "peers": list.map { .list($0.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
             "mode": .string(mode(settings.mode)),
-            "shortcut": settings.pushToTalk.map(pushToTalkKeyNames) ?? .null,
+            "shortcut": shortcut,
             "noise": .bool(settings.noiseSuppression),
             "permission": permission.map(Value.bool) ?? .null,
         ] as LoomRecord)
@@ -125,10 +130,11 @@ public final class GroupCallSettingsInput {
 }
 
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
-    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.flatMap { StringFromKeyCode($0.keyCode, $0.flag) } ?? ""
+    let character = Platform.current.input.latinCharacter(forKeyCode:)
+    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
     return .record([
         "modifier": .string(modifier),
-        "keys": .list(value.keyCodes.map { .string(StringFromKeyCode($0, 0) ?? "") }),
+        "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),
     ])
 }

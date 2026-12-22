@@ -22,6 +22,13 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
     }
 
+    func testHeadlessInputKnowsNoLayoutAndMayNotMonitor() {
+        let input = HeadlessPlatform().input
+        XCTAssertNil(input.latinCharacter(forKeyCode: 0))
+        input.requestMonitoringPermission()
+        XCTAssertFalse(input.hasMonitoringPermission)
+    }
+
     func testMemoryPasteboardCopiesTextAndCountsChanges() {
         let pasteboard = MemoryPasteboard()
         let before = pasteboard.changeCount
