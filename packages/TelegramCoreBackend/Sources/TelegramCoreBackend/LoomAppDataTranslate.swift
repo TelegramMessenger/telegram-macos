@@ -55,7 +55,11 @@ final class LoomTranslateSession {
         case .translateEditStyle(let inputId):
             let key = inputId, existing = styles[key]
             if !key.isEmpty { guard case let .custom(c)? = existing?.content, c.isCreator else { return } }
-            host.translateEditStyle(existing) { [weak self] newId in
+            host.translateEditStyle(existing) { [weak self] newId, deleted in
+                if deleted {
+                    self?.styles[key] = nil
+                    return call.send("styleDeleted", [.string(key)])
+                }
                 if existing == nil, let newId { call.send("created", [.string(String(newId))]) }
                 self?.loadStyles(call, analytics)
             }

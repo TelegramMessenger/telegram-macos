@@ -293,6 +293,7 @@ on author(id, name) {
     authors[id] = name
     data["authors"] = authors
 }
+on styleDeleted(id) { styleRemoved(id) }
 on created(id) { data["createdStyleIds"] = (data.createdStyleIds ?? []) + [id] }
 
 on translated(id, body, entities, rich, detected) {
@@ -335,6 +336,10 @@ func chooseStyle(id) {
 
 func removeStyle(id, forAll) {
     translate.deleteStyle(id, forAll)
+    styleRemoved(id)
+}
+
+func styleRemoved(id) {
     data["styles"] = filter(data.styles, item => item.id != id)
     if data.styleId == id { chooseStyle("") } else { request() }
 }

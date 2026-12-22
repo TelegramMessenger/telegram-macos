@@ -64,7 +64,7 @@ test "edit mode sets title and button and shows delete confirmation" {
     expectCall("ui.confirmOption", count: 1)
     handle("deleteConfirmed", args: [false])
     expectCall("aiStyles.delete", args: ["11", "22", false])
-    expectCall("ui.done", args: [["saved": true]], count: 1)
+    expectCall("ui.done", args: [["saved": true, "deleted": true]], count: 1)
 }
 
 test "editing saves the edited style without creating one" {

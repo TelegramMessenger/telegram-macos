@@ -83,7 +83,7 @@ on open(id) {
 }
 on deleteConfirmed(forAll) {
     aiStyles.delete(styleId, accessHash, forAll)
-    ui.done(["saved": true])
+    ui.done(["saved": true, "deleted": true])
 }
 
 FormPage(sections: [
