@@ -102,6 +102,17 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertFalse((alpha / "Strings+Alpha.swift").exists())
         self.assertTrue(ordinary.exists())
 
+    def test_handwritten_strings_prefixed_source_keeps_accessor(self):
+        self.catalog('"Demo.Title" = "Title";\n')
+        source = self.target("Demo")
+        (source / "Strings+Display.swift").write_text("let title = L.demo.title\n", encoding="utf-8")
+        self.run_tool("gen")
+        output = source / "Strings+Demo.swift"
+        self.assertTrue(output.is_file())
+        self.run_tool("gen", "--check")
+        self.run_tool("gen")
+        self.assertTrue(output.is_file())
+
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(
             '"Both.Header" = "Header";\n'

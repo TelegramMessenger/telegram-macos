@@ -150,6 +150,96 @@ let normal = Localization.translate(key: "App.Present", [])
             [(2, "App.Present")],
         )
 
+    def test_manifest_keeps_handwritten_strings_prefixed_sources(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            package = root / "packages/Fixture"
+            target = package / "Sources/Fixture"
+            target.mkdir(parents=True)
+            for name in ("Included.swift", "Strings+Fixture.swift", "Strings+Display.swift"):
+                (target / name).write_text("let title = L.fixture.title\n", encoding="utf-8")
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Fixture", targets: [\n'
+                '  .target(name: "Fixture")\n'
+                '])\n',
+                encoding="utf-8",
+            )
+            targets = find_targets(root)
+            self.assertEqual(len(targets), 1)
+            self.assertEqual(
+                [file.name for file in targets[0].sources],
+                ["Included.swift", "Strings+Display.swift"],
+            )
+
+    def test_xcode_discovery_keeps_handwritten_strings_prefixed_sources(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            target = root / "Telegram-Mac"
+            target.mkdir(parents=True)
+            for name in ("Strings+Telegram.swift", "Strings+Display.swift"):
+                (target / name).write_text("let title = L.telegram.title\n", encoding="utf-8")
+            project = root / "Telegram.xcodeproj"
+            project.mkdir(parents=True)
+            (project / "project.pbxproj").write_text('''
+// !$*UTF8*$!
+{
+	objects = {
+		AA0000000000000000000001 /* Telegram */ = {
+			isa = PBXNativeTarget;
+			buildPhases = (
+				AA0000000000000000000002 /* Sources */,
+			);
+			name = Telegram;
+		};
+		AA0000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				AA0000000000000000000003 /* Strings+Telegram.swift in Sources */,
+				AA0000000000000000000004 /* Strings+Display.swift in Sources */,
+			);
+		};
+		AA0000000000000000000003 /* Strings+Telegram.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000005 /* Strings+Telegram.swift */;
+		};
+		AA0000000000000000000004 /* Strings+Display.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000006 /* Strings+Display.swift */;
+		};
+		AA0000000000000000000005 /* Strings+Telegram.swift */ = {
+			isa = PBXFileReference;
+			path = "Strings+Telegram.swift";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000006 /* Strings+Display.swift */ = {
+			isa = PBXFileReference;
+			path = "Strings+Display.swift";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000007 /* Telegram-Mac */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000005 /* Strings+Telegram.swift */,
+				AA0000000000000000000006 /* Strings+Display.swift */,
+			);
+			path = "Telegram-Mac";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000008 = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000007 /* Telegram-Mac */,
+			);
+			sourceTree = "<group>";
+		};
+	};
+	rootObject = AA0000000000000000000008;
+}
+''', encoding="utf-8")
+            targets = find_targets(root)
+            self.assertEqual(len(targets), 1)
+            self.assertEqual([file.name for file in targets[0].sources], ["Strings+Display.swift"])
+
 
 if __name__ == "__main__":
     unittest.main()
