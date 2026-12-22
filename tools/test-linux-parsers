@@ -42,6 +42,12 @@ SUITES = [
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
+    {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
+    {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
