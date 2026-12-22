@@ -9,24 +9,7 @@ import Metal
 import TelegramVoip
 import YuvConversion
 
-private func i420PlaneCovers(count: Int, stride: Int, width: Int, height: Int) -> Bool {
-    guard width > 0, height > 0, stride >= width else {
-        return false
-    }
-    let (rows, rowsOverflow) = stride.multipliedReportingOverflow(by: height - 1)
-    let (needed, neededOverflow) = rows.addingReportingOverflow(width)
-    return !rowsOverflow && !neededOverflow && count >= needed
-}
-
-private func i420PlanesCover(_ buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) -> Bool {
-    let chromaWidth = (buffer.width + 1) / 2
-    let chromaHeight = (buffer.height + 1) / 2
-    return i420PlaneCovers(count: buffer.y.count, stride: buffer.strideY, width: buffer.width, height: buffer.height)
-        && i420PlaneCovers(count: buffer.u.count, stride: buffer.strideU, width: chromaWidth, height: chromaHeight)
-        && i420PlaneCovers(count: buffer.v.count, stride: buffer.strideV, width: chromaWidth, height: chromaHeight)
-}
-
-private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, pixelBuffer: CVPixelBuffer) -> Bool {
+private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
     guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else {
         return false
     }
@@ -36,7 +19,7 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
     guard CVPixelBufferGetHeightOfPlane(pixelBuffer, 0) == buffer.height else {
         return false
     }
-    guard i420PlanesCover(buffer), CVPixelBufferGetPlaneCount(pixelBuffer) == 2, CVPixelBufferGetWidthOfPlane(pixelBuffer, 1) * 2 >= buffer.width, CVPixelBufferGetHeightOfPlane(pixelBuffer, 1) * 2 >= buffer.height else {
+    guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2, CVPixelBufferGetWidthOfPlane(pixelBuffer, 1) >= layout.chroma.width, CVPixelBufferGetHeightOfPlane(pixelBuffer, 1) >= layout.chroma.height else {
         return false
     }
 
@@ -57,7 +40,7 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
         return false
     }
     let dstStrideUV = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
-    guard dstStrideY >= buffer.width, dstStrideUV >= (buffer.width + 1) / 2 * 2 else {
+    guard layout.acceptsNV12(strideY: dstStrideY, strideUV: dstStrideUV) else {
         return false
     }
 
@@ -186,6 +169,12 @@ private final class AdaptedCallVideoSource: VideoSource {
         var pool: PixelBufferPool?
         
         func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) -> CVPixelBuffer? {
+            guard let layout = CallVideoFrame.I420Layout(width: buffer.width, height: buffer.height),
+                  layout.luma.covers(count: buffer.y.count, stride: buffer.strideY),
+                  layout.chroma.covers(count: buffer.u.count, stride: buffer.strideU),
+                  layout.chroma.covers(count: buffer.v.count, stride: buffer.strideV) else {
+                return nil
+            }
             if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
                 self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
             }
@@ -199,7 +188,7 @@ private final class AdaptedCallVideoSource: VideoSource {
                 print("kCVReturnWouldExceedAllocationThreshold, dropping frame")
                 return nil
             }
-            guard let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, pixelBuffer: pixelBuffer) else {
+            guard let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, layout: layout, pixelBuffer: pixelBuffer) else {
                 return nil
             }
             return pixelBuffer
