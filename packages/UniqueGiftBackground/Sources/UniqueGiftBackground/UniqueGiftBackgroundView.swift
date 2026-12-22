@@ -1,5 +1,6 @@
-import QuartzCore
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation
+import LoomUI
+import LoomCoreAnimationCA
 import SwiftSignalKit
 import TelegramContext
 @_exported import UniqueGiftRenderer
@@ -25,24 +26,24 @@ public enum UniqueGiftBackgroundStyle: Hashable {
 }
 
 public final class UniqueGiftBackgroundLayer {
-    private final class Layout: NSObject, CALayoutManager {
+    private final class Background: SimpleLayer {
         weak var owner: UniqueGiftBackgroundLayer?
 
-        func layoutSublayers(of layer: CALayer) {
+        override func layoutSublayers() {
+            super.layoutSublayers()
             owner?.updateLiveLayers()
         }
     }
 
-    public let layer: CALayer = SimpleLayer()
-
-    private let layout = Layout()
+    private let background = Background()
+    public var layer: SimpleLayer { background }
     private var content: UniqueGiftBackgroundContent?
     private var backgroundStyle: UniqueGiftBackgroundStyle?
     private var glyph: UniqueGiftGlyph?
     private let glyphDisposable = MetaDisposable()
-    private var gradientLayer: CAGradientLayer?
-    private var patternTintLayer: CAGradientLayer?
-    private var patternItemLayers: [CALayer] = []
+    private var gradientLayer: LoomCAGradient?
+    private var patternTintLayer: LoomCAGradient?
+    private var patternItemLayers: [SimpleLayer] = []
 
     public var patternTransitionFraction: CGFloat = 0.0 {
         didSet {
@@ -53,8 +54,7 @@ public final class UniqueGiftBackgroundLayer {
     }
 
     public init() {
-        layout.owner = self
-        layer.layoutManager = layout
+        background.owner = self
     }
 
     deinit {
@@ -106,13 +106,11 @@ public final class UniqueGiftBackgroundLayer {
             return
         }
         let geometry = backgroundStyle.geometry(size: self.bounds.size)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let gradientLayer: CAGradientLayer
+        let gradientLayer: LoomCAGradient
         if let current = self.gradientLayer {
             gradientLayer = current
         } else {
-            gradientLayer = CAGradientLayer()
+            gradientLayer = LoomCAGradient()
             gradientLayer.type = .radial
             layer.insertSublayer(gradientLayer, at: 0)
             self.gradientLayer = gradientLayer
@@ -135,7 +133,6 @@ public final class UniqueGiftBackgroundLayer {
         if let glyph = self.glyph {
             self.updatePatternLayers(geometry: geometry, content: content, glyph: glyph)
         }
-        CATransaction.commit()
         if self.glyph == nil {
             self.removePatternLayers()
         }
@@ -148,15 +145,15 @@ public final class UniqueGiftBackgroundLayer {
     }
 
     private func updatePatternLayers(geometry: UniqueGiftBackgroundGeometry, content: UniqueGiftBackgroundContent, glyph: UniqueGiftGlyph) {
-        let tintLayer: CAGradientLayer
+        let tintLayer: LoomCAGradient
         if let current = self.patternTintLayer {
             tintLayer = current
         } else {
-            tintLayer = CAGradientLayer()
+            tintLayer = LoomCAGradient()
             tintLayer.type = .radial
             tintLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
             tintLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
-            tintLayer.mask = CALayer()
+            tintLayer.mask = SimpleLayer()
             layer.addSublayer(tintLayer)
             self.patternTintLayer = tintLayer
         }
@@ -170,7 +167,7 @@ public final class UniqueGiftBackgroundLayer {
         mask.frame = tintLayer.bounds
         let items = geometry.patternItems(transitionFraction: self.patternTransitionFraction)
         while self.patternItemLayers.count < items.count {
-            let itemLayer = CALayer()
+            let itemLayer = SimpleLayer()
             mask.addSublayer(itemLayer)
             self.patternItemLayers.append(itemLayer)
         }
