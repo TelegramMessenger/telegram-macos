@@ -50,6 +50,45 @@ public struct PlatformSavePanelRequest {
     }
 }
 
+public extension PlatformSavePanelRequest {
+    enum ComponentLimit {
+        case linux, windows
+
+        private func units(_ text: String) -> Int {
+            switch self {
+            case .linux: return text.utf8.count
+            case .windows: return text.utf16.count
+            }
+        }
+
+        public func suggestion(_ name: String, extensions: [String]) -> String? {
+            guard units(name) > 255 else { return name }
+            let matched = extensions.compactMap {
+                name.range(of: "." + $0, options: [.caseInsensitive, .backwards, .anchored])?.lowerBound
+            }.min()
+            let split: String.Index
+            if let matched {
+                split = matched
+            } else if let dot = name.lastIndex(of: "."), dot != name.startIndex, name.index(after: dot) != name.endIndex {
+                split = dot
+            } else {
+                split = name.endIndex
+            }
+            let suffix = String(name[split...])
+            var remaining = 255 - units(suffix)
+            var stem = ""
+            for character in name[..<split] {
+                remaining -= units(String(character))
+                guard remaining >= 0 else { break }
+                stem.append(character)
+            }
+            guard !stem.isEmpty else { return nil }
+            let result = stem + suffix
+            return result == "." || result == ".." ? nil : result
+        }
+    }
+}
+
 public enum PlatformPanelResult<Value> {
     case chosen(Value)
     case cancelled
