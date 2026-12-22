@@ -1,4 +1,8 @@
+#if os(Linux)
+import Glibc
+#else
 import Darwin
+#endif
 import Foundation
 import LoomWireBytes
 
@@ -229,7 +233,11 @@ enum DuckWire {
     static func send(_ fd: Int32, _ data: Data) -> Bool {
         var pending = [UInt8](data)
         while !pending.isEmpty {
+            #if os(Linux)
+            let sent = Glibc.send(fd, pending, pending.count, 0)
+            #else
             let sent = Darwin.send(fd, pending, pending.count, 0)
+            #endif
             if sent < 0, errno == EINTR {
                 continue
             }
@@ -244,13 +252,12 @@ enum DuckWire {
     static func rightsControl(passing descriptors: [Int32]) -> [UInt8] {
         let length = controlHeader + descriptors.count * descriptorSize
         var control: [UInt8] = []
-        control.appendWord(UInt32(length))
-        control.appendWord(UInt32(bitPattern: SOL_SOCKET))
-        control.appendWord(UInt32(bitPattern: SCM_RIGHTS))
+        control.appendNativeWord(UInt64(length), width: controlLengthWidth)
+        control.appendWord(UInt32(bitPattern: Int32(SOL_SOCKET)))
+        control.appendWord(UInt32(bitPattern: Int32(SCM_RIGHTS)))
         for descriptor in descriptors {
             control.appendWord(UInt32(bitPattern: descriptor))
         }
-        control.append(contentsOf: repeatElement(0, count: ((length + 3) & ~3) - length))
         return control
     }
 
@@ -264,16 +271,19 @@ enum DuckWire {
         guard bounded >= controlHeader else {
             return (passed, false)
         }
-        let declared = Int(control.word(at: 0))
-        let level = Int32(bitPattern: control.word(at: 4))
-        let type = Int32(bitPattern: control.word(at: 8))
+        guard let declaredWord = control.nativeWord(at: 0, width: controlLengthWidth), declaredWord <= UInt64(Int.max) else {
+            return (passed, false)
+        }
+        let declared = Int(declaredWord)
+        let level = Int32(bitPattern: control.word(at: controlLengthWidth))
+        let type = Int32(bitPattern: control.word(at: controlTypeOffset))
         let length = min(declared, bounded)
         if level == SOL_SOCKET, type == SCM_RIGHTS, length > controlHeader {
             for index in 0 ..< (length - controlHeader) / descriptorSize {
                 passed.append(Int32(bitPattern: control.word(at: controlHeader + index * descriptorSize)))
             }
         }
-        if level != SOL_SOCKET || type != SCM_RIGHTS || declared != controlLength || receivedLength != controlLength || passed.count != 1 {
+        if level != SOL_SOCKET || type != SCM_RIGHTS || declared != controlLength || (receivedLength != controlLength && receivedLength != alignedControlLength) || passed.count != 1 {
             valid = false
         }
         return (passed, valid)
@@ -294,10 +304,18 @@ enum DuckWire {
                 message.msg_iov = pointer
                 message.msg_iovlen = 1
                 message.msg_control = control
+                #if os(Linux)
+                message.msg_controllen = space
+                #else
                 message.msg_controllen = socklen_t(space)
+                #endif
                 var received = recvmsg(fd, &message, 0)
                 while received < 0, errno == EINTR {
+                    #if os(Linux)
+                    message.msg_controllen = space
+                    #else
                     message.msg_controllen = socklen_t(space)
+                    #endif
                     received = recvmsg(fd, &message, 0)
                 }
                 if received >= 0 {
@@ -312,7 +330,7 @@ enum DuckWire {
         }
         var received = [UInt8](repeating: 0, count: min(controlLength, space))
         memcpy(&received, control, received.count)
-        let rights = passedDescriptors(in: received, length: controlLength, truncated: flags & MSG_CTRUNC != 0)
+        let rights = passedDescriptors(in: received, length: controlLength, truncated: flags & Int32(MSG_CTRUNC) != 0)
         guard rights.valid else {
             for descriptor in rights.descriptors where descriptor >= 0 && fcntl(descriptor, F_GETFD) != -1 {
                 close(descriptor)
@@ -327,8 +345,11 @@ enum DuckWire {
     }
 
     private static let controlHeader = MemoryLayout<cmsghdr>.size
+    private static let controlLengthWidth = MemoryLayout<cmsghdr>.offset(of: \.cmsg_level) ?? (controlHeader - 2 * MemoryLayout<Int32>.size)
+    private static let controlTypeOffset = MemoryLayout<cmsghdr>.offset(of: \.cmsg_type) ?? (controlLengthWidth + MemoryLayout<Int32>.size)
     private static let descriptorSize = MemoryLayout<Int32>.size
     private static let controlLength = controlHeader + descriptorSize
+    private static let alignedControlLength = (controlLength + MemoryLayout<cmsghdr>.alignment - 1) & ~(MemoryLayout<cmsghdr>.alignment - 1)
     private static let receiveSpace = 2048
 
     private struct Reader {
@@ -379,6 +400,21 @@ enum DuckWire {
 private extension Array where Element == UInt8 {
     func word(at offset: Int) -> UInt32 {
         return UInt32(self[offset]) | UInt32(self[offset + 1]) << 8 | UInt32(self[offset + 2]) << 16 | UInt32(self[offset + 3]) << 24
+    }
+
+    func nativeWord(at offset: Int, width: Int) -> UInt64? {
+        guard width == 4 || width == 8 else { return nil }
+        var value: UInt64 = 0
+        for index in 0 ..< width {
+            value |= UInt64(self[offset + index]) << (index * 8)
+        }
+        return value
+    }
+
+    mutating func appendNativeWord(_ value: UInt64, width: Int) {
+        for index in 0 ..< width {
+            append(UInt8(truncatingIfNeeded: value >> (index * 8)))
+        }
     }
 
     mutating func appendWord<Word: FixedWidthInteger & UnsignedInteger>(_ value: Word) {

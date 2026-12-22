@@ -1,4 +1,8 @@
+#if os(Linux)
+import Glibc
+#else
 import Darwin
+#endif
 import XCTest
 @testable import AIAssistantUI
 
@@ -102,9 +106,15 @@ final class AIDuckWireTests: XCTestCase {
     }
 
     func testRightsControlHasTheKernelLayout() {
+        #if os(Linux)
+        XCTAssertEqual(DuckWire.rightsControl(passing: [7]), [20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
+        XCTAssertEqual(DuckWire.rightsControl(passing: []), [16, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])
+        XCTAssertEqual(DuckWire.rightsControl(passing: [3, -1]), [24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF])
+        #else
         XCTAssertEqual(DuckWire.rightsControl(passing: [7]), [16, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
         XCTAssertEqual(DuckWire.rightsControl(passing: []), [12, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0])
         XCTAssertEqual(DuckWire.rightsControl(passing: [3, -1]), [20, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF])
+        #endif
         XCTAssertEqual(DuckWire.rightsControl(passing: [7]).count, MemoryLayout<cmsghdr>.size + MemoryLayout<Int32>.size)
     }
 
@@ -113,6 +123,11 @@ final class AIDuckWireTests: XCTestCase {
         let parsed = DuckWire.passedDescriptors(in: control, length: control.count, truncated: false)
         XCTAssertEqual(parsed.descriptors, [7])
         XCTAssertTrue(parsed.valid)
+        let alignment = MemoryLayout<cmsghdr>.alignment
+        let paddedLength = (control.count + alignment - 1) & ~(alignment - 1)
+        let padded = DuckWire.passedDescriptors(in: control + [UInt8](repeating: 0, count: paddedLength - control.count), length: paddedLength, truncated: false)
+        XCTAssertEqual(padded.descriptors, [7])
+        XCTAssertTrue(padded.valid)
         let none = DuckWire.passedDescriptors(in: [], length: 0, truncated: false)
         XCTAssertEqual(none.descriptors, [])
         XCTAssertTrue(none.valid)
@@ -134,31 +149,40 @@ final class AIDuckWireTests: XCTestCase {
         for length in 1 ..< MemoryLayout<cmsghdr>.size {
             XCTAssertEqual(refused(Array(control.prefix(length)), length), [])
         }
-        XCTAssertEqual(refused(Array(control.prefix(12)), 12), [])
-        XCTAssertEqual(refused(Array(control.prefix(15)), 15), [])
+        XCTAssertEqual(refused(Array(control.prefix(MemoryLayout<cmsghdr>.size)), MemoryLayout<cmsghdr>.size), [])
+        XCTAssertEqual(refused(Array(control.prefix(MemoryLayout<cmsghdr>.size + 3)), MemoryLayout<cmsghdr>.size + 3), [])
         XCTAssertEqual(refused(control, 4096), [7])
         XCTAssertEqual(refused(control + [UInt8](repeating: 0, count: 2032), 2048), [7])
-        XCTAssertEqual(refused(DuckWire.rightsControl(passing: [7, 8]), 20), [7, 8])
-        XCTAssertEqual(refused(DuckWire.rightsControl(passing: []), 12), [])
+        let two = DuckWire.rightsControl(passing: [7, 8])
+        XCTAssertEqual(refused(two, two.count), [7, 8])
+        let empty = DuckWire.rightsControl(passing: [])
+        XCTAssertEqual(refused(empty, empty.count), [])
+        let levelOffset = MemoryLayout<cmsghdr>.offset(of: \.cmsg_level) ?? 0
+        let typeOffset = MemoryLayout<cmsghdr>.offset(of: \.cmsg_type) ?? 0
         var wrongLevel = control
-        wrongLevel[4] = 0
-        XCTAssertEqual(refused(wrongLevel, 16), [])
+        wrongLevel[levelOffset] = 0
+        XCTAssertEqual(refused(wrongLevel, control.count), [])
         var wrongType = control
-        wrongType[8] = 2
-        XCTAssertEqual(refused(wrongType, 16), [])
+        wrongType[typeOffset] = 2
+        XCTAssertEqual(refused(wrongType, control.count), [])
         var longer = control
         longer[0] = 0
         longer[1] = 8
-        XCTAssertEqual(refused(longer, 16), [7])
+        XCTAssertEqual(refused(longer, control.count), [7])
         var shorter = control
         shorter[0] = 13
-        XCTAssertEqual(refused(shorter, 16), [])
-        XCTAssertEqual(parse(control, 16), [7])
+        XCTAssertEqual(refused(shorter, control.count), [])
+        XCTAssertEqual(parse(control, control.count), [7])
     }
 
     func testFramesAndDescriptorsCrossARealSocket() throws {
         var pair: [Int32] = [-1, -1]
-        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        #if os(Linux)
+        let streamType = Int32(SOCK_STREAM.rawValue)
+        #else
+        let streamType = SOCK_STREAM
+        #endif
+        XCTAssertEqual(socketpair(AF_UNIX, streamType, 0, &pair), 0)
         defer {
             close(pair[0])
             close(pair[1])
