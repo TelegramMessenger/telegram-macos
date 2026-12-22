@@ -625,6 +625,59 @@ final class ChatExportHtmlWriter {
         }
     }
 
+    static func instantPageText(_ page: InstantPage) -> String {
+        return richBlocksToText(page.blocks)
+    }
+
+    private static func richBlocksToText(_ blocks: [InstantPageBlock]) -> String {
+        return joinLines(blocks.map { richBlockToText($0) })
+    }
+
+    private static func joinLines(_ lines: [String]) -> String {
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private static func richBlockToText(_ block: InstantPageBlock) -> String {
+        switch block {
+        case let .title(text), let .header(text), let .subtitle(text), let .subheader(text), let .kicker(text),
+             let .heading(text, _), let .paragraph(text), let .thinking(text), let .footer(text),
+             let .authorDate(text, _), let .preformatted(text, _):
+            return text.plainText
+        case let .formula(latex):
+            return latex
+        case let .list(items, ordered):
+            return joinLines(items.enumerated().map { index, item in
+                let body: String
+                switch item {
+                case .unknown:
+                    return ""
+                case let .text(text, _, _):
+                    body = text.plainText
+                case let .blocks(blocks, _, _):
+                    body = richBlocksToText(blocks)
+                }
+                let number = item.num.flatMap { $0.isEmpty ? nil : $0 } ?? "\(index + 1)"
+                let marker = ordered ? "\(number). " : "- "
+                let checkbox = item.checked.map { $0 ? "☑ " : "☐ " } ?? ""
+                return body.isEmpty ? "" : marker + checkbox + body.replacingOccurrences(of: "\n", with: "\n  ")
+            })
+        case let .blockQuote(blocks, caption, _):
+            return joinLines([richBlocksToText(blocks), caption.plainText])
+        case let .pullQuote(text, caption):
+            return joinLines([text.plainText, caption.plainText])
+        case let .table(title, rows, _, _, _):
+            return joinLines([title.plainText] + rows.map { row in
+                row.cells.map { ($0.text?.plainText ?? "").replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\t")
+            })
+        case let .details(title, blocks, _):
+            return joinLines([title.plainText, richBlocksToText(blocks)])
+        case let .cover(inner):
+            return richBlockToText(inner)
+        default:
+            return ""
+        }
+    }
+
     private static func richListPrefix(_ checked: Bool?) -> String {
         guard let checked = checked else {
             return ""

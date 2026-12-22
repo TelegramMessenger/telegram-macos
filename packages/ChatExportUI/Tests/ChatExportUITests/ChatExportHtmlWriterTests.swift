@@ -260,6 +260,39 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
     }
 
+    func testInstantPageTextKeepsEveryTextBlock() {
+        func text(_ blocks: [InstantPageBlock]) -> String {
+            return ChatExportHtmlWriter.instantPageText(InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil))
+        }
+        func cell(_ text: RichText?) -> InstantPageTableCell {
+            return InstantPageTableCell(text: text, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
+        }
+        XCTAssertEqual(text([
+            .paragraph(.concat([.plain("One "), .bold(.plain("two"))])), .paragraph(.empty), .divider,
+            .preformatted(text: .plain("a\n  b"), language: "c"),
+            .blockQuote(blocks: [.paragraph(.plain("Q1")), .paragraph(.plain("Q2"))], caption: .empty, collapsed: nil),
+        ]), "One two\na\n  b\nQ1\nQ2")
+        XCTAssertEqual(text([
+            .cover(.title(.plain("Title"))), .subtitle(.plain("Subtitle")), .header(.plain("Header")), .subheader(.plain("Subheader")),
+            .kicker(.plain("Kicker")), .heading(text: .plain("Heading"), level: 2), .thinking(.plain("Thinking")), .footer(.plain("Footer")),
+            .authorDate(author: .plain("Author"), date: 0), .formula(latex: "x^2"),
+        ]), "Title\nSubtitle\nHeader\nSubheader\nKicker\nHeading\nThinking\nFooter\nAuthor\nx^2")
+        XCTAssertEqual(text([
+            .list(items: [
+                .text(.plain("Milk"), nil, true), .text(.plain("Eggs"), nil, false), .unknown,
+                .blocks([.paragraph(.plain("Plan")), .list(items: [.text(.plain("A"), nil, nil), .text(.plain("B"), "7", nil)], ordered: true)], nil, nil),
+            ], ordered: false),
+        ]), "- ☑ Milk\n- ☐ Eggs\n- Plan\n  1. A\n  7. B")
+        XCTAssertEqual(text([
+            .blockQuote(blocks: [.paragraph(.plain("Quote"))], caption: .plain("Source"), collapsed: nil),
+            .pullQuote(text: .plain("Pull"), caption: .plain("Editor")),
+            .table(title: .plain("Prices"), rows: [
+                InstantPageTableRow(cells: [cell(.plain("Item")), cell(.plain("Cost\nEUR"))]), InstantPageTableRow(cells: [cell(nil), cell(.plain("5"))]),
+            ], bordered: true, striped: false, compact: false),
+            .details(title: .plain("More"), blocks: [.paragraph(.plain("Hidden"))], expanded: false),
+        ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
+    }
+
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()

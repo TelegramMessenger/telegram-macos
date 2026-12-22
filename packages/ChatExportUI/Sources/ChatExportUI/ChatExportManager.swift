@@ -958,7 +958,7 @@ private final class ChatExportRun {
             object["edited"] = true
         }
         if let richText = message.richText {
-            object["text"] = richText.instantPage.plainText
+            object["text"] = ChatExportHtmlWriter.instantPageText(richText.instantPage)
         } else {
             object["text"] = message.text
             let entities = message.chatExportTextEntities?.entities ?? []
