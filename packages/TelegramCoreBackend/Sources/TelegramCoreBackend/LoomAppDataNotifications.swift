@@ -314,7 +314,7 @@ final class LoomNotificationScreens {
 }
 
 enum LoomNotificationRecords {
-    private static let exceptionShape = LoomShape.of(sorted: ["kind", "mute", "sound", "storyHideSender", "storyMute"])
+    private static let exceptionShape = LoomShape.of(sorted: ["kind", "mute", "sound", "storyHideSender", "storyMute", "storySound"])
     static let reactionSources: [String: PeerReactionNotificationSettings.Sources] = ["everyone": .everyone, "contacts": .contacts, "nobody": .nobody]
     static func name(_ source: PeerReactionNotificationSettings.Sources) -> String { reactionSources.first { $0.value == source }?.key ?? "" }
     static func mute(_ state: PeerMuteState) -> (name: String, until: Int32?) {
@@ -363,7 +363,8 @@ enum LoomNotificationRecords {
         let settings = exception.settings
         return .record(LoomRecord(shape: exceptionShape, values: [ .string(kind(exception.peer)),
             .string(mute(settings.muteState).name), .string(LoomNotificationTones.id(settings.messageSound)),
-            .string(name(settings.storySettings.hideSender)), .string(name(settings.storySettings.mute))]))
+            .string(name(settings.storySettings.hideSender)), .string(name(settings.storySettings.mute)),
+            .string(LoomNotificationTones.id(settings.storySettings.sound))]))
     }
     static func preferences(settings: InAppNotificationSettings, global: GlobalNotificationSettingsSet, exceptions: [LoomNotificationException], accountCount: Int,
                             authorization: String, soundList: NotificationSoundList?, session: LoomNotificationScreens.Session, inAppSounds: Bool) -> Value {
@@ -413,7 +414,7 @@ enum LoomNotificationRecords {
                 return records.namedPeer(exception.peer, id: exception.peer.id.toInt64(), fields: ["kind": .string(kind(exception.peer)), "mute": .string(mute.name),
                     "muteUntil": .optionalInt(mute.until), "tone": .string(LoomNotificationTones.id(settings.messageSound)),
                     "previews": .string(name(settings.displayPreviews)), "hideSender": .string(name(settings.storySettings.hideSender)),
-                    "storyMute": .string(name(settings.storySettings.mute))])
+                    "storyMute": .string(name(settings.storySettings.mute)), "storySound": .string(LoomNotificationTones.id(settings.storySettings.sound))])
             }), "automatic": .list(automatic.map { records.namedPeer($0, id: $0.id.toInt64()) })])
     }
     static func exception(_ category: String, settings: TelegramPeerNotificationSettings, global: GlobalNotificationSettingsSet, inAppTone: PeerMessageSound,

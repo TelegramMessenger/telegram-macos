@@ -22,7 +22,7 @@ final class LoomNotificationExceptionsTests: XCTestCase {
         let exception = LoomNotificationException(peer: .channel(channel), settings: settings)
         XCTAssertEqual(LoomNotificationRecords.exception(exception), .record([
             "kind": .string("supergroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"),
-            "storyMute": .string("unmuted"), "storyHideSender": .string("hide"),
+            "storyMute": .string("unmuted"), "storyHideSender": .string("hide"), "storySound": .string("none"),
         ]))
     }
 
