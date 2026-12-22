@@ -106,6 +106,14 @@ final class ShareExtensionFlowTests: XCTestCase {
                  "title": .string(title), "saved": saved, "rows": .list(rows), "communityChildren": children])
     }
 
+    private static func folders(_ ids: Int?...) -> Value {
+        .list(ids.map { id in id.map { .record(["id": .int($0), "title": .string("Folder \($0)")]) } ?? .record([:]) })
+    }
+
+    private func strip(_ runtime: LoomRuntime) -> [String] {
+        (0..<4).compactMap { find(runtime, "tab.folders.\($0)")?.style }.map { $0.accessibilityLabel + ($0.accessibilityValue.text == "1" ? " *" : "") }
+    }
+
     private final class StubState {
         var calls: [String] = []
         var accounts: Value = .record([
@@ -116,14 +124,7 @@ final class ShareExtensionFlowTests: XCTestCase {
                 .record(["id": .string("1"), "title": .string("Primary"), "avatar": .string("account:1"), "selected": .bool(true)]),
             ]),
         ])
-        var folders: Value = .record([
-            "ready": .bool(true),
-            "folders": .list([
-                .record(["id": .int(-1), "title": .string("All Chats")]),
-                .record(["id": .int(2), "title": .string("Work")]),
-            ]),
-            "defaultId": .int(-1),
-        ])
+        var folders = ShareExtensionFlowTests.folders(nil, 2)
         var pushFolders: ((Value) -> Void)?
         var itemsProvider: (String, Int64, String) -> Value = { _, _, _ in .null }
         var requests: [String] = []
@@ -182,10 +183,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         let runtime = try makeScreen(stub)
         XCTAssertEqual(runtime.value(of: "ready"), .bool(true))
         XCTAssertTrue(stub.calls.contains("ready"))
-        XCTAssertEqual(runtime.value(of: "folderId"), .int(-1))
         XCTAssertEqual(layout(runtime), ["peer:1 Peer.SavedMessages -", "peer:10 Alice -", "peer:20 Bob"])
-        XCTAssertNotNil(find(runtime, "tab.folders.0"))
-        XCTAssertNotNil(find(runtime, "tab.folders.1"))
+        XCTAssertEqual(strip(runtime), ["ChatList.Filter.AllChats *", "Folder 2"])
         XCTAssertNil(find(runtime, "accountButton"))
         XCTAssertEqual(try XCTUnwrap(find(runtime, "sendButton")).style.disabled, true)
 
@@ -200,21 +199,13 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(find(runtime, "sendButton")).style.disabled, false)
 
         try tap(runtime, "tab.folders.1")
-        XCTAssertEqual(runtime.value(of: "folderId"), .int(2))
         XCTAssertTrue(stub.calls.contains("scrollTop"))
         XCTAssertNotNil(find(runtime, "peer:30"))
         XCTAssertEqual(stub.requests.last, "chats 2 ")
 
-        stub.pushFolders?(.record([
-            "ready": .bool(true),
-            "folders": .list([
-                .record(["id": .int(-1), "title": .string("All Chats")]),
-            ]),
-            "defaultId": .int(-1),
-        ]))
-        realizeLists(runtime)
-        XCTAssertEqual(runtime.value(of: "folderId"), .int(-1))
-        XCTAssertNil(find(runtime, "tab.folders.0"))
+        stub.pushFolders?(Self.folders(nil))
+        XCTAssertEqual(strip(runtime), [])
+        XCTAssertEqual(stub.requests, ["chats 0 ", "chats 2 ", "chats 0 "])
 
         try tap(runtime, "peer:1")
         XCTAssertEqual(selectedPeerIds(runtime), ["10", "1"])
@@ -228,6 +219,31 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["1"])
+    }
+
+    func testFolderStripKeepsSelectionAndFallsBackToAllChats() throws {
+        let stub = StubState()
+        stub.folders = Self.folders()
+        stub.itemsProvider = { _, _, _ in self.items([]) }
+        let runtime = try makeScreen(stub)
+        XCTAssertEqual(stub.calls, ["ready"])
+        XCTAssertEqual(strip(runtime), [])
+
+        let all = "ChatList.Filter.AllChats"
+        stub.pushFolders?(Self.folders(2, nil, 3))
+        XCTAssertEqual(strip(runtime), ["Folder 2", all + " *", "Folder 3"])
+        try tap(runtime, "tab.folders.2")
+        for (folders, expected) in [
+            (Self.folders(3, 2, nil), ["Folder 3 *", "Folder 2", all]),
+            (Self.folders(2, nil), ["Folder 2", all + " *"]),
+            (Self.folders(3, nil), ["Folder 3", all + " *"]),
+            (Self.folders(), []),
+        ] {
+            stub.pushFolders?(folders)
+            XCTAssertEqual(strip(runtime), expected)
+        }
+        XCTAssertEqual(stub.requests, ["chats 0 ", "chats 3 ", "chats 0 "])
+        XCTAssertEqual(stub.calls, ["ready", "scrollTop"])
     }
 
     func testSearchFocusSectionsEmptyStateTrackSelectionAndEscape() throws {

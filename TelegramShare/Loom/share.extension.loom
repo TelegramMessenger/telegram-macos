@@ -3,8 +3,7 @@ import text
 
 state query = ""
 state searchFocused = false
-state folderId = 0
-state foldersApplied = false
+state folderId = nil
 state destinations = []
 state selectedPeerIds = []
 state threadIds = [:]
@@ -13,14 +12,15 @@ state ready = false
 state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
-state foldersData = ["ready": false, "folders": [], "defaultId": 0] from shareExtension.folders()
-state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId, query)
+state folders = nil from shareExtension.folders()
+state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, query)
 
 func inDestination() = count(destinations) > 0
 func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
 func hasMultipleAccounts() = count(accountsData.accounts) > 1
-func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
-func showFolders() = !inDestination() && !searchFocused && count(foldersData.folders) > 1
+func folderTitles() = map(folders, f => f.title ?? l10n("ChatList.Filter.AllChats"))
+func activeFolderIndex() = max(0, findIndex(folders, f => f.id == folderId))
+func showFolders() = !inDestination() && !searchFocused && count(folders ?? []) > 1
 func isPicked(row) = row.isCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => contains(selectedPeerIds, cid)) : contains(selectedPeerIds, row.peerId)
 func rowTitle(row) = row.isSaved ? l10n("Peer.SavedMessages") : row.title
 func showsSaved() = items.saved != nil && startsWith(lower(l10n("Peer.SavedMessages")), lower(items.query))
@@ -47,23 +47,18 @@ func topicSpot(letter) {
 }
 
 on change(name) {
-    if name == "foldersData" && foldersData.ready {
-        if !foldersApplied {
-            foldersApplied = true
-            folderId = foldersData.defaultId
-        } else if !any(foldersData.folders, f => f.id == folderId) {
-            folderId = foldersData.defaultId
-        }
+    if name == "folders" && !any(folders, f => f.id == folderId) {
+        folderId = nil
     }
-    if !ready && items.ready && foldersData.ready {
+    if !ready && items.ready && folders != nil {
         ready = true
         shareExtension.ready()
     }
 }
 
 on select(id, index) {
-    if id == "folders" && index >= 0 && index < count(foldersData.folders) {
-        let nextId = foldersData.folders[index].id
+    if id == "folders" && index >= 0 && index < count(folders) {
+        let nextId = folders[index].id
         if nextId != folderId {
             folderId = nextId
             shareExtension.scrollTop()
@@ -230,7 +225,7 @@ ZStack(alignment: .topLeading) {
             }.pixelCenter().padding(h: 10).frame(height: 50).fillWidth()
 
             if showFolders() {
-                TabStrip(tabs: map(foldersData.folders, "title"), selected: activeFolderIndex(), height: 36, left: 10, right: 10, top: 0, bottom: 4, size: 13, weight: "regular", active: "accent", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+                TabStrip(tabs: folderTitles(), selected: activeFolderIndex(), height: 36, left: 10, right: 10, top: 0, bottom: 4, size: 13, weight: "regular", active: "accent", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
             } else {
                 Divider().fillWidth().id("topSeparator")
             }

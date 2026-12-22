@@ -403,6 +403,11 @@ private struct ShareRow: LoomEncodableRecord {
     var isMonoforum = false
 }
 
+private struct ShareFolder: LoomEncodableRecord {
+    var id: Int32?
+    var title: String?
+}
+
 private struct ShareItems: LoomEncodableRecord {
     var ready = true
     var loading = false
@@ -423,7 +428,7 @@ final class ShareExtensionLoomLibrary {
     weak var loomView: LoomView?
     private let onReady: () -> Void
 
-    private var filtersById: [Int32: ChatListFilter] = [ChatListFilter.allChats.id: .allChats]
+    private var filtersById: [Int32: ChatListFilter] = [:]
     private var accountRecordIds: [String: AccountRecordId] = [:]
     private let inSearchSelected: Atomic<[PeerId]> = Atomic(value: [])
     private var communityChildren: [String: [String]] = [:]
@@ -482,7 +487,7 @@ final class ShareExtensionLoomLibrary {
             self?.subscribeAccounts(emit.update) ?? {}
         }
         libraries.bind.shareExtension.folders { [weak self] emit in
-            self?.subscribeFolders(emit.update) ?? {}
+            self?.subscribeFolders(emit) ?? {}
         }
         libraries.bind.shareExtension.items { [weak self] mode, id, query, emit in
             guard let self else { return {} }
@@ -574,27 +579,12 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeFolders(_ update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeFolders(_ emit: LoomEmit) -> () -> Void {
         let signal = chatListFilterPreferences(engine: context.engine) |> deliverOnMainQueue
         let disposable = signal.start(next: { [weak self] filters in
             guard let self else { return }
-            var map: [Int32: ChatListFilter] = [:]
-            let records: [Value] = filters.list.map { tab in
-                map[tab.id] = tab
-                return .record([
-                    "id": .int(Int(tab.id)),
-                    "title": .string(tab.title),
-                ])
-            }
-            if map[ChatListFilter.allChats.id] == nil {
-                map[ChatListFilter.allChats.id] = .allChats
-            }
-            self.filtersById = map
-            update(.record([
-                "ready": .bool(true),
-                "folders": .list(records),
-                "defaultId": .int(Int(ChatListFilter.allChats.id)),
-            ]))
+            self.filtersById = Dictionary(filters.list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            emit(filters.list.map { $0.isAllChats ? ShareFolder() : ShareFolder(id: $0.id, title: $0.title) })
         })
         return { disposable.dispose() }
     }
