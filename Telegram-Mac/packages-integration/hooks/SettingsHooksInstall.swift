@@ -218,8 +218,7 @@ func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
 func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {
     let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in
         switch result {
-        case let .success(location):
-            let point = location.coordinate
+        case let .success(point):
             return reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude)
                 |> castError(UserLocationError.self)
                 |> map { .sunrise(latitude: point.latitude, longitude: point.longitude, localizedGeo: $0?.city) }
