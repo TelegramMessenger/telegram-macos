@@ -1786,18 +1786,14 @@ final class LocalWipeTests: XCTestCase {
     }
 
     func testLaunchWipeRemovesEverythingTheColdStartLogoutRemoves() throws {
-        let coldStart = makeRoot()
-        _ = try populateProfile(coldStart)
-        try FileManager.default.removeItem(atPath: coldStart)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: coldStart))
-
+        var searchDeletions = 0
         let root = makeRoot()
         let profile = try populateProfile(root)
         installKeys()
         keychain.set(Data(repeating: 9, count: 32), service: databaseDeviceKeyService, account: "profile.stable", store: .file)
         keychain.set(Data(repeating: 5, count: 32), service: "org.telegram.ton-wallet.vault", account: "profile.beta", store: .dataProtection, group: group)
         XCTAssertTrue(writeLocalWipeMarker(rootPath: root))
-        XCTAssertEqual(performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteKey), .wiped(deviceKeyDeleted: true))
+        XCTAssertEqual(performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteKey, deleteSearchItems: { searchDeletions += 1 }), .wiped(deviceKeyDeleted: true))
         assertWipedToEmpty(root)
         for entry in profile.entries {
             XCTAssertFalse(FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent(entry)), entry)
@@ -1807,7 +1803,8 @@ final class LocalWipeTests: XCTestCase {
         XCTAssertNotNil(keychain.value(service: databaseDeviceKeyService, account: "profile.stable", store: .file))
         XCTAssertNotNil(keychain.value(service: "org.telegram.ton-wallet.vault", account: "profile.beta", store: .dataProtection, group: group))
         XCTAssertFalse(localWipeMarkerExists(rootPath: root))
-        XCTAssertEqual(performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteKey), .notPending)
+        XCTAssertEqual(performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteKey, deleteSearchItems: { searchDeletions += 1 }), .notPending)
+        XCTAssertEqual(searchDeletions, 1)
     }
 
     func testLogoutShredMakesTheDatabaseKeyUnrecoverableBeforeAnyFileIsRemoved() throws {

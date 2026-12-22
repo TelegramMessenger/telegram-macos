@@ -5,6 +5,7 @@ import Postbox
 import PasscodeCore
 import BuildConfig
 #if !SHARE
+import CoreSpotlight
 import WalletContext
 #endif
 
@@ -924,7 +925,11 @@ func shredLocalDatabaseKey(rootPath: String, deleteDeviceKey: (String) -> Bool =
     return removed && deleted
 }
 
-func performPendingLocalWipe(rootPath: String, holdingLock: Bool = false, deleteDeviceKey: (String) -> Bool = deleteDatabaseDeviceKeyIfSupported(rootPath:)) -> LocalWipeResult {
+func deleteSpotlightItems() {
+    CSSearchableIndex.default().deleteAllSearchableItems(completionHandler: nil)
+}
+
+func performPendingLocalWipe(rootPath: String, holdingLock: Bool = false, deleteDeviceKey: (String) -> Bool = deleteDatabaseDeviceKeyIfSupported(rootPath:), deleteSearchItems: () -> Void = deleteSpotlightItems) -> LocalWipeResult {
     let lock = holdingLock ? -1 : acquireLocalWipeLock(rootPath: rootPath)
     defer { releaseLocalWipeLock(lock) }
     let marker = (rootPath as NSString).appendingPathComponent(localWipeMarkerName)
@@ -936,6 +941,7 @@ func performPendingLocalWipe(rootPath: String, holdingLock: Bool = false, delete
     }
     _ = quarantineLocalWipeEntries(rootPath: rootPath, removeFirst: true, where: { $0.hasPrefix(".tempkey") })
     let deviceKeyDeleted = deleteDeviceKey(rootPath)
+    deleteSearchItems()
     guard quarantineLocalWipeEntries(rootPath: rootPath, removeFirst: false, where: { $0 != localWipeMarkerName }) else {
         return .failed
     }

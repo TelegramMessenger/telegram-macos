@@ -1227,6 +1227,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if result == .resetLocalData {
             try? FileManager.default.removeItem(atPath: containerPath)
             try? FileManager.default.createDirectory(atPath: containerPath, withIntermediateDirectories: true, attributes: nil)
+            deleteSpotlightItems()
             setupLogger(containerPath: containerPath)
             Logger.shared.log("CrashRecovery", "local data was reset")
         }
