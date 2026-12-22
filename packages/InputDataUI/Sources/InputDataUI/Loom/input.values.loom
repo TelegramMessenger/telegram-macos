@@ -34,7 +34,7 @@ on primary() {
 
 PageColumn(role: "card") {
     let prefix = lower(query)
-    let prefixLength = utf16(query)
+    let prefixLength = count(prefix)
     ScrollView {
         VStack(spacing: 0) {
             if searchable() {
