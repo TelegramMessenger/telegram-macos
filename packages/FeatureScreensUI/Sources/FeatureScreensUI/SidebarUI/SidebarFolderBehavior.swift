@@ -13,21 +13,17 @@ public func shareFolderPremiumLimits(context: any AccountContextProtocol, curren
     }
 }
 
-private func mergedPeers(_ peers: [PeerId], existing: [PeerId], limit: Int, keepsUnlisted: (PeerId) -> Bool) -> [PeerId] {
-    let selected = Set(peers)
-    let unlisted = existing.filter { keepsUnlisted($0) && !selected.contains($0) }
-    return Array((peers + unlisted).uniqueElements.prefix(limit))
-}
-
 func sidebarSharingLimits(filters: [ChatListFilter], current: ChatListFilter, links: [ExportedChatFolderLink]?, isPremium: Bool, filtersLimit: Int, invitesLimit: Int) -> (limitFilters: Bool, limitInvites: Bool) {
     let sharedCount = (current.data?.isShared == true && current.data?.hasSharedLinks == true) ? 0 : filters.filter { $0.data?.isShared == true }.count
     let limitFilters = sharedCount >= filtersLimit, invitesExceeded = (links?.count ?? 0) >= invitesLimit
     return (limitFilters: limitFilters, limitInvites: (!isPremium || !limitFilters) && invitesExceeded)
 }
 
-func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId], keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilterData {
+func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId], limit: Int, keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilterData {
     var data = data
-    data.includePeers.setPeers(mergedPeers(peerIds, existing: data.includePeers.peers, limit: 100, keepsUnlisted: keepsUnlisted))
+    let existing = data.includePeers.peers, selected = Set(peerIds)
+    let unlisted = existing.filter { keepsUnlisted($0) && !selected.contains($0) }
+    data.includePeers.setPeers(Array((peerIds + unlisted).uniqueElements.prefix(max(limit, existing.count))))
     data.excludePeers.removeAll(where: data.includePeers.peers.contains)
     return data
 }
