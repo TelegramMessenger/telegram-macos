@@ -1,3 +1,4 @@
+import app
 import motion
 import newsHome
 import newsList
@@ -30,6 +31,7 @@ state swipeX = 0
 state cardSize = ["width": 0, "height": 0]
 state readerSize = ["width": 0, "height": 0]
 state reduceMotion = false from motion.reduced()
+state appLocale = ["language": "en"] from app.locale()
 state drag = nil
 state mode = 1
 state now = 0
@@ -298,10 +300,10 @@ ZStack(alignment: .top) {
         ZStack(alignment: .top) {
             Surface(role: .card, shape: .card).fillWidth().fillHeight()
             NewsReaderPages {
-                NewsFeedPage(joining: joiningPost, tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now)
+                NewsFeedPage(joining: joiningPost, tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
                     .offset(x: pageShift(0) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
                     .zIndex(shownPage == 0 ? 1 : 0).disabled(shownPage != 0).id("readerPage0")
-                NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now)
+                NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
                     .offset(x: pageShift(1) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
                     .zIndex(shownPage == 1 ? 1 : 0).disabled(shownPage != 1).id("readerPage1")
             }.fillWidth().fillHeight().geometry($cardSize)

@@ -13,13 +13,13 @@ func newsFeedbackConfirmation(channel, choice) {
     return choice == "hideChannel" ? l10n("News.PostFeedbackRowItem.ChannelHidden", channel) : (choice == "fewerLikeThis" ? l10n("News.PostFeedbackRowItem.FewerSimilar") : "")
 }
 
-component NewsFeedback(row, drag = nil) {
+component NewsFeedback(row, drag = nil, now = 0, language = "en") {
     let m = newsFeedbackMotionFor(row)
     let done = row.phase == "done"
     let undoing = row.cardMatch != nil && !done && drag != nil && drag.key == row.key && drag.progress > 0 ? min(1, drag.progress / 0.2) : 0
     let restoring = row.post != nil && undoing > 0
     if restoring {
-        NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)])
+        NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)], now: now, language: language)
             .onSwipeDrag(leading: true, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
             .id("news_feedback_restore_\(row.key)")
     } else {
@@ -156,7 +156,7 @@ component NewsInterests(row) {
     }
 }
 
-component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover = -1, drag = nil, now = 0) {
+component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
     ZStack(alignment: .topLeading) {
         ScrollView {
             List(spacing: 0) {
@@ -189,14 +189,14 @@ component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover =
                         }
                     } else if row.kind == "feedback" {
                         NewsCascade(row: row) {
-                            NewsFeedback(row: row, drag: drag)
+                            NewsFeedback(row: row, drag: drag, now: now, language: language)
                         }.id("news_row_\(row.key)")
                     } else if row.kind == "interests" {
                         NewsCascade(row: row) {
                             NewsInterests(row: row)
                         }.id("news_row_\(row.key)")
                     } else if row.kind == "post" {
-                        NewsPostRow(pending: joining == row.key, row: row, hover: hover, drag: drag, now: now)
+                        NewsPostRow(pending: joining == row.key, row: row, hover: hover, drag: drag, now: now, language: language)
                     } else if row.kind == "shimmer" {
                         NewsSkeleton(s: row.skeleton).id("news_row_\(row.key)")
                     } else if row.kind == "stub" {
@@ -221,11 +221,11 @@ component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover =
     }.fillWidth().fillHeight()
 }
 
-component NewsFeedPage(joining, tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil, now = 0) {
+component NewsFeedPage(joining, tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                NewsFeedScroll(joining: joining, tab: tab, rows: rows, avatars: avatars, chrome: chrome, inset: inset, hover: hover, drag: drag, now: now)
+                NewsFeedScroll(joining: joining, tab: tab, rows: rows, avatars: avatars, chrome: chrome, inset: inset, hover: hover, drag: drag, now: now, language: language)
             }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_pinch\(tab)")
         }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).id("news_page_content\(tab)")
         NewsListChrome(tab: tab, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: hidden, gone: gone, fade: fade, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY)
