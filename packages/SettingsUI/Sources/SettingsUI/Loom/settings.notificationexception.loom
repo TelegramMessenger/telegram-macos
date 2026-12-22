@@ -51,7 +51,9 @@ func canAdd() = count(settings.cloud) < settings.maxSaved
 func defaultTitle() {
     let category = tones.selectedId(settings.categoryTone, settings.categoryToneLegacy)
     let app = tones.selectedId(settings.appTone, settings.appToneLegacy)
-    return tones.defaultTitle(category == "default" || category == settings.defaultCloud ? app : category)
+    let inherited = category == "default" || category == settings.defaultCloud ? app : category
+    let file = find(settings.cloud ?? [], f => f.id == inherited)
+    return file == nil ? tones.defaultTitle(inherited) : l10n("PeerInfo.NotificationsDefaultSound", tones.cloudTitle(file))
 }
 func cloudRows() = map(settings.cloud ?? [], file => ["id": file.id, "title": tones.cloudTitle(file)])
 
