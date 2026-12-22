@@ -41,6 +41,7 @@ STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
 COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
 STRING_LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
+WINDOWS = os.name == "nt"
 
 
 def git(*arguments, check=False):
@@ -236,16 +237,16 @@ def check_strings_encoding(change, report):
     report.add("Localizable.strings is UTF-16", "FAIL" if problems else "ok", problems)
 
 
-def run_tool(name, command, report, environment=None, cwd=None, timeout=600):
+def run_tool(name, command, report, environment=None, cwd=None, timeout=600, missing="skip", shell=False):
     started = time.time()
     try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd or ROOT, env=environment, timeout=timeout)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd or ROOT, env=environment, timeout=timeout, shell=shell)
     except subprocess.TimeoutExpired:
         report.add(name, "FAIL", ["timed out after %d s" % timeout])
         return False
     except OSError as error:
-        report.add(name, "skip", [str(error)])
-        return True
+        report.add(name, missing, [str(error)])
+        return missing != "FAIL"
     lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if l.strip()]
     status = "ok" if result.returncode == 0 else "FAIL"
     report.add("%s (%.1f s)" % (name, time.time() - started), status, lines[-25:] if status == "FAIL" else [])
@@ -534,7 +535,7 @@ def tgtest_command(command):
     tgtest = os.path.join(HERE, "tgtest")
     package = re.search(r"--package-path\s+(\S+)", command)
     classes = re.search(r'--filter\s+"?([^"\s]+)"?', command)
-    arguments = [tgtest]
+    arguments = [sys.executable, "-B", tgtest] if WINDOWS else [tgtest]
     if package:
         arguments += ["--package", package.group(1)]
     elif "--affected" in command or not classes:
@@ -542,6 +543,26 @@ def tgtest_command(command):
     if classes:
         arguments += classes.group(1).split("|")
     return " ".join('"%s"' % argument for argument in arguments)
+
+
+def tests_launch(command):
+    if WINDOWS:
+        return command, True
+    return ["/bin/bash", "-c", command], False
+
+
+def run_tests(runnable, report):
+    testcache = None if WINDOWS else coordination_tool("testcache.sh")
+    for command in runnable:
+        if "../loom-ui-refactoring/tools/testcache.sh" in command:
+            if testcache is None:
+                command = tgtest_command(command)
+            else:
+                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+        elif command.startswith("swift test"):
+            command = tgtest_command(command)
+        arguments, shell = tests_launch(command)
+        run_tool("tests: " + command[:90], arguments, report, timeout=3600, missing="FAIL", shell=shell)
 
 
 def library_sources(paths):
@@ -649,16 +670,7 @@ def main(argv):
         for line in tests:
             print("  " + line)
     if "--run-tests" in flags:
-        testcache = coordination_tool("testcache.sh")
-        for command in runnable:
-            if "../loom-ui-refactoring/tools/testcache.sh" in command:
-                if testcache is None:
-                    command = tgtest_command(command)
-                else:
-                    command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
-            elif command.startswith("swift test"):
-                command = tgtest_command(command)
-            run_tool("tests: " + command[:90], ["/bin/bash", "-c", command], report, timeout=3600)
+        run_tests(runnable, report)
     print("\n%s" % ("FAILED" if report.failed else "All checks passed."))
     return 1 if report.failed else 0
 

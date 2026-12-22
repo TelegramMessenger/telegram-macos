@@ -275,6 +275,42 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(any("flow tests of the changed screens" in line and "FrozenAccountFlowTests" in line for line in lines), lines)
         self.assertTrue(runnable)
 
+    def test_tests_run_through_the_platform_shell(self):
+        command = "swift test --package-path packages/PeerInfoUI --filter PeerInfoUITests"
+        tgtest_path = os.path.join(tgprecommit.HERE, "tgtest")
+        for windows in (False, True):
+            with self.subTest(windows=windows), mock.patch.object(tgprecommit, "WINDOWS", windows), \
+                    mock.patch.object(tgprecommit, "coordination_tool", return_value=None), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.run_tests([command], SilentReport())
+            self.assertEqual(run.call_args.kwargs, {"timeout": 3600, "missing": "FAIL", "shell": windows})
+            name, invoked = run.call_args.args[:2]
+            self.assertTrue(name.startswith("tests: "), name)
+            if windows:
+                self.assertEqual(invoked, '"%s" "-B" "%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % (sys.executable, tgtest_path))
+            else:
+                self.assertEqual(invoked, ["/bin/bash", "-c", '"%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % tgtest_path])
+
+    def test_a_windows_change_runs_tests_without_the_coordination_cache(self):
+        command = '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter PanelTests'
+        with mock.patch.object(tgprecommit, "WINDOWS", True), \
+                mock.patch.object(tgprecommit, "coordination_tool", return_value=r"C:\coordination\testcache.sh") as tool, \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.run_tests([command], SilentReport())
+        tool.assert_not_called()
+        invoked = run.call_args.args[1]
+        self.assertIsInstance(invoked, str)
+        self.assertNotIn("testcache.sh", invoked)
+        self.assertTrue(invoked.startswith('"%s" "-B" "%s" "PanelTests"' % (sys.executable, os.path.join(tgprecommit.HERE, "tgtest"))), invoked)
+
+    def test_a_missing_test_shell_fails_instead_of_skipping(self):
+        with mock.patch.object(tgprecommit.subprocess, "run", side_effect=FileNotFoundError("/bin/bash")):
+            for missing, status, passed in (("FAIL", "FAIL", False), ("skip", "skip", True)):
+                with self.subTest(missing=missing):
+                    report = SilentReport()
+                    self.assertEqual(tgprecommit.run_tool("tests: x", ["/bin/bash", "-c", "x"], report, missing=missing), passed)
+                    self.assertEqual([row[1] for row in report.rows], [status])
+
     def test_runs_on_explicit_paths(self):
         with tempfile.TemporaryDirectory() as root:
             tools = Path(root, "tools")

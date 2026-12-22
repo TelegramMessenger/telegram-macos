@@ -3,6 +3,7 @@ import os
 import re
 import select
 import subprocess
+import threading
 import time
 
 from tgdocs_modules import LIBRARIES_PATH, bound_classes
@@ -36,6 +37,18 @@ def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
 
 def read_grep_lines(process, limit):
     lines = []
+    if os.name == "nt":
+        timer = threading.Timer(GREP_TIMEOUT_SECONDS, process.kill)
+        timer.start()
+        try:
+            for line in process.stdout:
+                lines.append(line.removesuffix(b"\n"))
+                if len(lines) > limit:
+                    break
+        finally:
+            timer.cancel()
+            timer.join()
+        return lines
     buffer = b""
     fd = process.stdout.fileno()
     deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
@@ -321,7 +334,7 @@ def text_result(root, table, text):
 
 def identifier_result(root, data, name):
     escaped = re.escape(name)
-    declaration = re.compile(r"(?:^|[^\w.])(?:class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+(?:%s\b|`%s`)" % (escaped, escaped))
+    declaration = re.compile(r"(?:^|[^\w.])(?:@interface|NS_(?:ENUM|OPTIONS)\(\w+,|(?<!@)class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+(?:%s\b|`%s`)" % (escaped, escaped))
     mentions, _ = grep(root, ["-w", "-F", name], ["*.swift", "*.m", "*.h", "*.c", "*.mm"], limit=4000, submodules=True)
     lines = [line for line in mentions if declaration.search(line.split(":", 2)[-1])]
     more = len(lines) > 14

@@ -10,9 +10,11 @@ import PreviewRanges
 }
 
 @Test func rtlLinkAfterComposedEmoji() throws {
-    let linkStart = "A👩🏽‍💻".utf16.count
-    let end = linkStart + "שלום".utf16.count
-    let edit = try #require(PreviewDeletion(1..<linkStart, utf16Count: end))
+    var text = "A👩🏽‍💻שלום"
+    let end = text.utf16.count
+    let linkStart = end - "שלום".utf16.count
+    let edit = try #require(PreviewDeletion.remove(1..<linkStart, from: &text))
+    #expect(text == "Aשלום")
     #expect(edit.remap(linkStart..<end) == 1..<5)
     #expect(edit.remap(linkStart..<(end + 1)) == 1..<5)
 }
@@ -24,4 +26,22 @@ import PreviewRanges
     #expect(edit.remap(-2..<12) == 0..<6)
     #expect(edit.remap(-2..<0) == nil)
     #expect(edit.remap(10..<12) == nil)
+}
+
+@Test(arguments: ["\u{304}", "\u{1D167}"])
+func removingExcessMarkPreservesBaseAndLink(_ mark: String) throws {
+    let prefix = "A\u{300}\u{301}\u{302}\u{303}"
+    var text = prefix + mark + "שלום"
+    let link = (prefix.utf16.count + mark.utf16.count)..<text.utf16.count
+    let edit = try #require(PreviewDeletion.remove(prefix.utf16.count..<link.lowerBound, from: &text))
+    #expect(text.utf16.elementsEqual((prefix + "שלום").utf16))
+    #expect(edit.remap(link) == prefix.utf16.count..<text.utf16.count)
+}
+
+@Test func previewDeletionRejectsSplitSurrogates() {
+    var text = "A😀B"
+    for range in [1..<2, 2..<3] {
+        #expect(PreviewDeletion.remove(range, from: &text) == nil)
+        #expect(text == "A😀B")
+    }
 }

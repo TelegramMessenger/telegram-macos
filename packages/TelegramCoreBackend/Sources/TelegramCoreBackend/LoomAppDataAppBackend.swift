@@ -224,15 +224,19 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case let .copyProxyLink(kind, host, port, user, password): if let link = hooks.proxy?.link(call, LoomProxyFields(kind, host, port, user, password)), !link.isEmpty { hooks.copy(link, "", call) }
         case .importProxyClipboard:
             guard let proxy = hooks.proxy, (call.ownerScreen?.hostObject("proxy.connections") as AnyObject?) != nil else { return }
-            guard let text = Platform.current.pasteboard.string(forType: .string), text.utf8.count <= 8192,
-                  let link = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-                  link.user == nil, link.password == nil, link.port == nil, link.fragment == nil,
-                  let host = link.host?.lowercased(), let query = link.percentEncodedQuery else { call.send("proxyImportFailed", []); return }
-            let telegram = link.scheme?.lowercased() == "tg" && link.path.isEmpty
-            let shortLink = link.scheme?.lowercased() == "https" && host == "t.me" && link.path.hasPrefix("/")
-            let kind = telegram ? host : shortLink ? String(link.path.dropFirst()) : ""
-            guard ["socks", "proxy", "webproxy"].contains(kind), let server = proxy.parse("tg://"+kind+"?"+query).0,
-                  !server.host.isEmpty, (1...65535).contains(server.port) else { call.send("proxyImportFailed", []); return }
+            guard let text = Platform.current.pasteboard.string(forType: .string), let input = ProxyClipboardInput(text) else {
+                call.send("proxyImportFailed", []); return
+            }
+            let server: ProxyServerSettings
+            switch input {
+            case let .telegram(link):
+                guard let parsed = proxy.parse(link).0, !parsed.host.isEmpty, (1...65535).contains(parsed.port) else {
+                    call.send("proxyImportFailed", []); return
+                }
+                server = parsed
+            case let .socks5(host, port, user, password):
+                server = ProxyServerSettings(host: host, port: port, connection: .socks5(username: user, password: password))
+            }
             proxy.edit(call, server, true)
         case .editProxy(let inputId):
             let id = inputId, server = hooks.proxy?.resolve(call, id)

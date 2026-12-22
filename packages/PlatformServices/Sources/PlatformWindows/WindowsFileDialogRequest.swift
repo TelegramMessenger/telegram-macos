@@ -205,14 +205,14 @@ enum WindowsFilePath {
               parts.user == nil, parts.password == nil, parts.port == nil,
               !parts.percentEncodedPath.lowercased().contains("%2f"),
               !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
-        var path = parts.path.replacingOccurrences(of: "/", with: "\\")
+        var path = parts.path.replacingOccurrences(of: "/", with: "\\", options: .literal)
         if let host = parts.host, !host.isEmpty,
            !(host.lowercased() == "localhost" && hasDriveRoot(path.dropFirst())) {
             path = "\\\\" + host + path
         } else if path.hasPrefix("\\"), !path.hasPrefix("\\\\") {
             path.removeFirst()
         }
-        if path.count > 3, path.hasSuffix("\\") {
+        if path.utf8.count > 3, path.hasSuffix("\\") {
             path.removeLast()
         }
         return validWindowsPath(path) ? path : nil
@@ -222,16 +222,16 @@ enum WindowsFilePath {
         guard let path = normalizeReturnedPath(rawPath) else { return nil }
         var parts = URLComponents()
         parts.scheme = "file"
-        var normalized = path.replacingOccurrences(of: "\\", with: "/")
-        if normalized.hasPrefix("//") {
-            let unc = normalized.dropFirst(2).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            guard unc.count == 2, !unc[0].isEmpty, !unc[1].isEmpty else { return nil }
-            parts.host = String(unc[0])
-            normalized = "/" + String(unc[1])
+        let relative: String
+        if path.hasPrefix("\\\\") {
+            guard let unc = uncComponents(path) else { return nil }
+            parts.host = unc.host
+            relative = unc.path
         } else {
             parts.host = ""
-            normalized = "/" + normalized
+            relative = path
         }
+        var normalized = "/" + relative.replacingOccurrences(of: "\\", with: "/", options: .literal)
         if isDirectory, !normalized.hasSuffix("/") {
             normalized.append("/")
         }
@@ -257,11 +257,16 @@ enum WindowsFilePath {
     static func validWindowsPath(_ path: String) -> Bool {
         guard path.utf16.count < 32_768,
               !path.utf8.contains(where: { $0 < 32 || $0 == 47 }) else { return false }
-        if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
-            return parts.count >= 2 && !parts[0].isEmpty && !parts[1].isEmpty && parts[0] != "." && parts[0] != "?"
-        }
+        if path.hasPrefix("\\\\") { return uncComponents(path) != nil }
         return hasDriveRoot(path[...])
+    }
+
+    private static func uncComponents(_ path: String) -> (host: String, path: String)? {
+        let parts = path.unicodeScalars.dropFirst(2).split(separator: "\\", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty, parts[1].first != "\\" else { return nil }
+        let host = String(parts[0])
+        guard host != ".", host != "?" else { return nil }
+        return (host, String(parts[1]))
     }
 
     private static func hasDriveRoot(_ path: Substring) -> Bool {

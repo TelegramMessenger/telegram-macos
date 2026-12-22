@@ -473,6 +473,25 @@ class TgdocsNestedDocsCacheTests(unittest.TestCase):
                     self.assertEqual(search(query), [])
 
 
+class TgdocsGrepTests(unittest.TestCase):
+    def test_limit_stops_a_live_writer(self):
+        import tgdocs_where
+        code = "import time; print('first'); print('second', flush=True); time.sleep(10)"
+        with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as process:
+            started = time.monotonic()
+            self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [(["first"], True)])
+            self.assertLess(time.monotonic() - started, 5)
+
+    def test_timeout_stops_a_silent_writer(self):
+        import tgdocs_where
+        from unittest.mock import patch
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"], stdout=subprocess.PIPE) as process:
+            with patch.object(tgdocs_where, "GREP_TIMEOUT_SECONDS", 0.2):
+                started = time.monotonic()
+                self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [([], False)])
+                self.assertLess(time.monotonic() - started, 5)
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
@@ -667,6 +686,33 @@ class TgdocsCommandTests(unittest.TestCase):
             result = tgdocs_where.identifier_result(root, {"modules": {}}, "default")
             self.assertEqual(result[0]["title"], "Declarations of default")
             self.assertEqual(result[0]["lines"], ["Example.swift:2:    case `default`"])
+
+    def test_where_objective_c_declarations(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name in ("App", "Kit"):
+                Path(root, name).mkdir()
+            Path(root, "App/Host.m").write_text("@class Missing;\n@class Sample;\n", encoding="utf-8")
+            Path(root, "Kit/Sample.h").write_text(
+                "@interface Sample : NSObject\n@end\ntypedef NS_ENUM(NSInteger, SampleKind) {\n"
+                "typedef NS_OPTIONS(NSUInteger, SampleFlags) {\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "add", "App", "Kit"], cwd=root, check=True)
+            data = {"modules": {name: {"path": name} for name in ("App", "Kit")}}
+            for name, line in (
+                ("Sample", "Kit/Sample.h:1:@interface Sample : NSObject"),
+                ("SampleKind", "Kit/Sample.h:3:typedef NS_ENUM(NSInteger, SampleKind) {"),
+                ("SampleFlags", "Kit/Sample.h:4:typedef NS_OPTIONS(NSUInteger, SampleFlags) {"),
+            ):
+                with self.subTest(name):
+                    result = tgdocs_where.identifier_result(root, data, name)
+                    self.assertEqual(result[0]["title"], "Declarations of " + name)
+                    self.assertEqual(result[0]["lines"], [line])
+                    self.assertEqual(result[1]["lines"][0], "module Kit (tgdocs module Kit)")
+            with self.subTest("Missing"):
+                result = tgdocs_where.identifier_result(root, data, "Missing")
+                self.assertEqual(result[0]["title"], "No declaration found; mentions")
 
     def test_where_literal_flags(self):
         for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:
