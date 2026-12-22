@@ -37,6 +37,13 @@ state now = 0 from time.now(500, canBeScheduled && schedule)
 func isAlone() = data.peers != nil && count(data.peers) == 0
 func scheduleTooSoon() = canBeScheduled && schedule && scheduleDate - app.now() <= 10
 
+func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+func momentOf(start, t) {
+    let guess = start + interval(t)
+    let m = app.dateMoment(guess, false)
+    let moment = guess + interval(t) - interval(m) - (m.start > start ? 86400 : 0)
+    return interval(app.dateMoment(moment, false)) == interval(t) ? moment : guess
+}
 func defaultScheduleDateFromMoment(m) = m.start + (m.hours + 2) * 3600
 func defaultScheduleDate() {
     let m = app.dateMoment(app.now(), false)
@@ -118,13 +125,13 @@ on toggleSchedule() {
 
 on scheduleDayPicked(ts) {
     let picked = app.dateMoment(ts, false)
-    let current = picked.start + scheduleDate - app.dateMoment(scheduleDate, false).start
+    let current = momentOf(picked.start, app.dateMoment(scheduleDate, false))
     let next = floor((app.now() - picked.start) / 60) + 1
-    scheduleDate = picked.today && current < app.now() && next < 1440 ? picked.start + next * 60 : current
+    scheduleDate = picked.today && current < app.now() && app.dateMoment(picked.start + next * 60, false).today ? picked.start + next * 60 : current
 }
 
 on scheduleTimePicked(t) {
-    scheduleDate = app.dateMoment(scheduleDate, false).start + t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+    scheduleDate = momentOf(app.dateMoment(scheduleDate, false).start, t)
 }
 
 on primary() {
