@@ -339,57 +339,6 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
     }
 }
 
-final class ShareExtensionCommentControl: LoomNativeControl {
-    let textView: SE_UITextView
-    private var appliedThemeIdentity: Int?
-    private(set) var commentText: String = ""
-    var onHeightChange: (() -> Void)?
-    var onReturn: (() -> Bool)?
-
-    var view: NSView { textView }
-
-    init() {
-        let tv = SE_UITextView(frame: NSMakeRect(0, 0, 240, 50))
-        tv.interactions.max_height = 180
-        tv.interactions.min_height = 50
-        tv.placeholder = L.previewSender.commentPlaceholder
-        tv.inputTheme = theme.inputTheme
-        self.textView = tv
-
-        tv.interactions.inputDidUpdate = { [weak self] state in
-            guard let self else { return }
-            self.commentText = state.string
-            self.textView.layoutText(transition: .animated(duration: 0.2, curve: .easeOut))
-            self.onHeightChange?()
-        }
-        tv.interactions.processEnter = { [weak self] _ in
-            return self?.onReturn?() ?? false
-        }
-        tv.interactions.processPaste = { _ in
-            return false
-        }
-        tv.interactions.processAttriburedCopy = { _ in
-            return false
-        }
-    }
-
-    func measure(maxWidth: CGFloat) -> CGSize {
-        let width = maxWidth.isFinite && maxWidth > 0 ? maxWidth : 240
-        let rawHeight = textView.height(for: width)
-        let clamped = min(max(rawHeight, textView.min_height), textView.max_height)
-        return CGSize(width: width, height: clamped)
-    }
-
-    var followsAncestorOpacity: Bool { true }
-
-    func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
-        if appliedThemeIdentity != loomTheme.identity {
-            appliedThemeIdentity = loomTheme.identity
-            textView.inputTheme = theme.inputTheme
-        }
-    }
-}
-
 private struct ShareRow: LoomEncodableRecord {
     var id, peerId, title: String
     var kind = "peer"
@@ -424,8 +373,10 @@ final class ShareExtensionLoomLibrary {
     private let share: ShareObject
     private let context: AccountContext
     let images: ShareExtensionImages
-    let commentControl: ShareExtensionCommentControl
-    weak var loomView: LoomView?
+    weak var loomView: LoomView? {
+        didSet { loomView?.onHostScrollWheel = { [weak self] in self?.scrollComment($0) == true } }
+    }
+    private var returnMonitor: PlatformObservation?
     private let onReady: () -> Void
 
     private var filtersById: [Int32: ChatListFilter] = [:]
@@ -441,18 +392,40 @@ final class ShareExtensionLoomLibrary {
         self.share = share
         self.context = share.context
         self.images = ShareExtensionImages(account: share.context.account)
-        self.commentControl = ShareExtensionCommentControl()
         self.onReady = onReady
-
-        self.commentControl.onHeightChange = { [weak self] in
-            self?.loomView?.invalidateMedia { $0 == "shareExt:comment" }
+        NotificationCenter.default.addObserver(self, selector: #selector(editorSelectionChanged(_:)), name: NSTextView.didChangeSelectionNotification, object: nil)
+        returnMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak self] event in
+            self?.takesReturn(event) == true ? nil : event
         }
-        self.commentControl.onReturn = { [weak self] in
-            guard let self, !self.selectedPeerIds.isEmpty else {
-                return false
-            }
-            _ = self.loomView?.handle("returnPressed")
-            return true
+    }
+
+    private var commentEditor: NSTextView? {
+        guard let loomView, loomView.focusedFieldId == "comment" else { return nil }
+        return loomView.window?.firstResponder as? NSTextView
+    }
+
+    private func takesReturn(_ event: NSEvent) -> Bool {
+        guard LoomView.keyName(event) == "return", event.window === loomView?.window, let editor = commentEditor else { return false }
+        guard !editor.hasMarkedText() else { return event.modifierFlags.contains(.command) }
+        return loomView?.handle("returnPressed") == true
+    }
+
+    private func scrollComment(_ event: NSEvent) -> Bool {
+        guard let editor = commentEditor, let clip = editor.superview as? NSClipView, clip.documentRect.height > clip.bounds.height,
+              clip.bounds.contains(clip.convert(event.locationInWindow, from: nil)) else { return false }
+        let step = event.hasPreciseScrollingDeltas ? 1 : editor.font?.boundingRectForFont.height ?? 1
+        clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: -event.scrollingDeltaY * step)).origin)
+        return true
+    }
+
+    @objc private func editorSelectionChanged(_ notification: Notification) {
+        guard let editor = notification.object as? NSTextView, let field = editor.delegate as? NSTextField, let loomView, field.delegate === loomView else { return }
+        let height = field.frame.height
+        DispatchQueue.main.async {
+            guard field.currentEditor() === editor else { return }
+            loomView.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+            loomView.updateNow()
+            if field.frame.height != height { editor.scrollRangeToVisible(editor.selectedRange()) }
         }
     }
 
@@ -460,23 +433,11 @@ final class ShareExtensionLoomLibrary {
         return { [weak self] element, _ in
             guard let self else { return nil }
             let source = element.style.image
-            if source == "shareExt:comment" {
-                return self.commentControl
-            }
             let topicPrefix = "shareExt:topic:"
             if source.hasPrefix(topicPrefix) {
                 return Int64(source.dropFirst(topicPrefix.count)).map { ShareExtensionTopicMediaControl(fileId: $0, context: self.context) }
             }
             return nil
-        }
-    }
-
-    func makeMediaMeasure() -> LoomNativeControlMeasure {
-        return { [weak self] element, maxWidth in
-            guard let self, element.style.image == "shareExt:comment" else {
-                return nil
-            }
-            return self.commentControl.measure(maxWidth: maxWidth)
         }
     }
 
@@ -504,10 +465,14 @@ final class ShareExtensionLoomLibrary {
         libraries.bind.shareExtension.selectionChanged { [weak self] peerIds, threadIds, _ in
             self?.updateSelection(peerIds, threadIds: threadIds)
         }
-        libraries.bind.shareExtension.send { [weak self] peerIds, threadIds, _ in
+        libraries.bind.shareExtension.send { [weak self] peerIds, threadIds, comment, _ in
             guard let self, let view = self.loomView?.superview, !peerIds.isEmpty else { return }
             self.updateSelection(peerIds, threadIds: threadIds)
-            self.share.perform(to: self.selectedPeerIds, view: view, comment: self.commentControl.commentText)
+            self.share.perform(to: self.selectedPeerIds, view: view, comment: comment)
+        }
+        libraries.bind.shareExtension.insertNewline { call in
+            let editor = (call.origin as? LoomView)?.window?.firstResponder as? NSTextView
+            editor?.insertNewlineIgnoringFieldEditor(nil)
         }
         libraries.bind.shareExtension.cancel { [weak self] _ in
             self?.share.cancel()

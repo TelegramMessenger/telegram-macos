@@ -2,6 +2,8 @@ import shareExtension
 import text
 
 state query = ""
+state comment = ""
+state commentFontSize = 13
 state searchFocused = false
 state folderId = nil
 state destinations = []
@@ -35,6 +37,7 @@ func listRows() {
 func hasDivider(rows, index) = index < count(rows) - 1 || index == 0 && items.mode == "search" && showsSaved()
 func findRow(id) = first(listRows(), r => r.id == id)
 func topicLetter(title) = title == "" ? "A" : upper(substring(title, 0, 1))
+func commentLines() = floor(170 / text.measure("A", ["size": commentFontSize], nil, 1)[1])
 func canSend() = count(selectedPeerIds) > 0
 
 let topicFont = ["size": 11, "weight": "bold", "design": "rounded"]
@@ -144,13 +147,15 @@ on activateRow(rowId) {
 
 on sendTapped() {
     if canSend() {
-        shareExtension.send(selectedPeerIds, threadIds)
+        shareExtension.send(selectedPeerIds, threadIds, comment)
     }
 }
 
 on returnPressed() {
     if canSend() {
-        shareExtension.send(selectedPeerIds, threadIds)
+        emit("sendTapped")
+    } else {
+        shareExtension.insertNewline()
     }
 }
 
@@ -257,7 +262,19 @@ ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
             Divider().fillWidth().id("commentSeparator")
             HStack(spacing: 0, alignment: .bottom) {
-                Media("shareExt:comment").padding(leading: 10).fillWidth().grow().id("comment")
+                ZStack(alignment: .leading) {
+                    if comment == "" {
+                        Text(l10n("PreviewSender.CommentPlaceholder")).font(size: commentFontSize).color(.secondary).lineLimit(1)
+                            .padding(leading: 10).accessibility(role: "none").id("commentPlaceholder")
+                            .transition("fade/0.2/easeOut+x20|softShrink@1/0.2/easeInOut+x20")
+                    }
+                    HStack(spacing: 0) {
+                        TextInput(text: $comment, size: commentFontSize, fill: "#00000000")
+                            .lineLimit(commentLines()).caretColor(.accent).margin(v: -1).fillWidth().grow().id("comment")
+                            .accessibility(l10n("PreviewSender.CommentPlaceholder"))
+                            .onTap { emit("returnPressed") }
+                    }.padding(leading: 5).margin(trailing: -5).fillWidth()
+                }.frame(minHeight: 50, maxHeight: 180).fillWidth().grow()
                 HStack(spacing: 0) {
                     ImageButton(image: "icon.chatSendMessage", scale: 1.03, enabled: canSend())
                         .id("sendButton")

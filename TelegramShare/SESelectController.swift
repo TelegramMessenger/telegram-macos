@@ -212,12 +212,12 @@ final class SESelectController {
         let loomView = LoomView(
             document: document,
             context: uiContext,
+            initialState: ["commentFontSize": .double(Double(theme.fontSize))],
             frame: frame,
             images: library.images,
             media: library.makeMediaFactory(),
             trust: .app
         )
-        loomView.mediaMeasure = library.makeMediaMeasure()
         loomView.autoresizingMask = [.width, .height]
         loomView.backgroundToken = "clear"
         library.loomView = loomView
