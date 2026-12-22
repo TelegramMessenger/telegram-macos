@@ -43,6 +43,10 @@ state button = ["loading": false]
 func starOption() = find(stars, option => option.id == selectedStars)
 func defaultWinner(option) = find(option.winners, w => w.default) ?? first(option.winners)
 func starWinner() = find(starOption().winners, w => w.users == selectedWinners)
+func givesStars() = mode == "stars" || (mode == "prepaid" && setup.prepaid.kind == "stars")
+func starsPrizeText() = l10n("BoostGift.AdditionalPrizesInfoStarsOn",
+    l10n("Chat.Giveaway.Message.Stars_other", mode == "prepaid" ? setup.prepaid.stars : (starOption().stars ?? 0)),
+    trim(prize) == "" ? "" : l10n("BoostGift.AdditionalPrizesInfoStarsAndOther", prizeCount() ?? 0, prize))
 func premiumSizes() = [1, 3, 5, 7, 10, 25, 50]
 func prizeCount() = mode == "specific" ? count(recipients) : (mode == "stars" ? starWinner().users : quantity)
 func boosts() = mode == "stars" ? (starOption().boosts ?? quantity)
@@ -409,13 +413,15 @@ Screen {
                     }.fillWidth()
                 }
             }
-            if additionalPrizes {
+            if additionalPrizes && givesStars() {
+                Footer(text: starsPrizeText())
+            } else if additionalPrizes {
                 let hasPrize = trim(prize) != ""
                 let subscriptions = replace(l10n(hasPrize ? "BoostGift.AdditionalPrizesInfoWithSubscriptions_other" : "BoostGift.AdditionalPrizesInfoSubscriptions_other", quantity), "\(quantity) ", "")
                 let description = hasPrize ? "\(prize) \(subscriptions)" : subscriptions
                 Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10n("BoostGift.AdditionalPrizesInfoForMonths_other", months)))
             } else {
-                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOff"))
+                Footer(text: l10n(givesStars() ? "BoostGift.AdditionalPrizesInfoStarsOff" : "BoostGift.AdditionalPrizesInfoOff"))
             }
         }
 
