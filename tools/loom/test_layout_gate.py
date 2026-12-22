@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +8,21 @@ import layout_gate as gate
 
 
 class GateTests(unittest.TestCase):
+    def test_loom_json_uses_utf8_for_validation_and_budgets(self):
+        run = subprocess.run
+
+        def loom(command, **kwargs):
+            kwargs.setdefault("encoding", "cp1252")
+            output = '{"findings":[{"detail":"Привет"}]}' if command[1] == "validate" else '{"error":"Привет"}'
+            script = f"import sys; sys.stdout.buffer.write({output.encode('utf-8')!r})"
+            return run([sys.executable, "-c", script], **kwargs)
+
+        with patch("layout_gate.subprocess.run", side_effect=loom):
+            file = Path("sample.loom")
+            self.assertEqual(gate.render("loom", file, "builtin"), [{"detail": "Привет"}])
+            with self.assertRaisesRegex(ValueError, "Привет"):
+                gate.budget("loom", file)
+
     def test_only_existing_counts_are_allowed(self):
         issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
         self.assertEqual(gate.regressions([issue, issue], {"contrast/title": 1}), [issue])
