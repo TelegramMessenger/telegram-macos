@@ -349,6 +349,24 @@ class TgdocsCommandTests(unittest.TestCase):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
+    def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "config", "core.quotePath", "true"], check=True)
+            subprocess.run(["git", "-C", root, "config", "grep.column", "true"], check=True)
+            package = "packages/Пример"
+            path = package + "/Sources/Example/Strings+Example.swift"
+            source = Path(root, path)
+            source.parent.mkdir(parents=True)
+            source.write_text('enum LocalText {\n    static var title: String { lookup(key: "Page.Title") }\n}\n', encoding="utf-8")
+            subprocess.run(["git", "-C", root, "add", "--", path], check=True)
+            data = {"modules": {"Example": {"path": package}}}
+            result = tgdocs_where.identifier_result(root, data, "LocalText")
+            self.assertEqual(result[0]["lines"], [path + ":1:enum LocalText {"])
+            self.assertIn("module Example", result[1]["lines"][0])
+            self.assertEqual(tgdocs_where.accessor_usages(root, "Page.Title"), [(path, "LocalText.title")])
+
     def test_where_utf16_previews(self):
         import tempfile
         import tgdocs_where
