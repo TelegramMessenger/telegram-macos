@@ -241,7 +241,7 @@ private func exportDestinationURL(rootPath: String, baseName: String) -> URL {
     return candidate
 }
 
-private func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCancelled: () -> Bool) -> T? {
+func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCancelled: () -> Bool, progress: () -> Float = { 0 }) -> T? {
     let semaphore = DispatchSemaphore(value: 0)
     var result: T?
     let disposable = signal.start(next: { value in
@@ -250,8 +250,14 @@ private func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Doubl
     }, completed: {
         semaphore.signal()
     })
-    let deadline = timeout > 0 ? Date().addingTimeInterval(timeout) : Date.distantFuture
+    var deadline = timeout > 0 ? Date().addingTimeInterval(timeout) : Date.distantFuture
+    var lastProgress: Float = 0
     while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
+        let currentProgress = progress()
+        if timeout > 0, currentProgress > lastProgress {
+            lastProgress = currentProgress
+            deadline = Date().addingTimeInterval(timeout)
+        }
         if isCancelled() || Date() > deadline {
             disposable.dispose()
             return nil
@@ -771,24 +777,14 @@ private final class ChatExportRun {
     }
 
     private func waitForComplete(mediaBox: MediaBox, resource: MediaResource, showProgress: Bool, name: String, progressValue: Atomic<Float>, timeout: Double) -> MediaResourceData? {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: MediaResourceData?
-        let disposable = (mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)).start(next: { data in
-            result = data
-            semaphore.signal()
-        })
-        let deadline = Date().addingTimeInterval(timeout)
-        while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
-            if isCancelled || Date() > deadline {
-                disposable.dispose()
-                return nil
-            }
+        let complete = mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)
+        return exportBlockingFirst(complete, timeout: timeout, isCancelled: { self.isCancelled }, progress: {
+            let progress = progressValue.with { $0 }
             if showProgress {
-                setMediaProgress(name: name, progress: progressValue.with { $0 })
+                setMediaProgress(name: name, progress: progress)
             }
-        }
-        disposable.dispose()
-        return result
+            return progress
+        })
     }
 
     // MARK: - Media helpers
