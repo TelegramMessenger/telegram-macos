@@ -370,6 +370,18 @@ class TgdocsPageTests(unittest.TestCase):
         line = "x" * tgdocs_core.PAGE_BYTES
         self.assertEqual(tgdocs_core.page_split("before\n" + line + "\nafter"), ["before", line, "after"])
 
+    def test_line_lookup_starts_at_the_first_fragment_of_a_long_line(self):
+        line = "start" + "猫" * tgdocs_core.PAGE_BYTES + "end"
+        sections = tgdocs_core.markdown_sections("before\n" + line + "\nafter", "doc", "test.md", "guide", 1)
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                   "postings": postings, "lengths": lengths})
+        start = tgdocs_core.resolve_show(index, "test.md:2")
+        after = tgdocs_core.resolve_show(index, "test.md:3")
+        self.assertTrue(sections[start]["text"].startswith("start"))
+        self.assertTrue(sections[after]["text"].endswith("end\nafter"))
+        self.assertEqual(tgdocs_core.resolve_show(index, "doc~3"), 2)
+
     def test_blank_lines_at_a_page_boundary_count_once(self):
         for blanks in (1, 2, 3):
             with self.subTest(blanks=blanks):
