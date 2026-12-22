@@ -48,6 +48,32 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_change_keeps_renamed_and_untracked_paths_literal(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
+            def git(*args):
+                subprocess.run(["git", "-C", root, *args], check=True)
+
+            old, new, other = "Было.swift", "Стало[1].swift", "Стало1.swift"
+            source = "let a = 1\nlet b = 2\nlet c = 3\n"
+            git("init", "-q")
+            git("config", "core.quotePath", "true")
+            Path(root, old).write_text(source)
+            Path(root, other).write_text("let x = 1\n")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
+            git("mv", old, new)
+            Path(root, new).write_text(source + "let d = 4\n")
+            Path(root, other).write_text("let x = 2\n")
+            git("add", ".")
+            Path(root, "Новый экран.loom").write_text('Text("Hello")')
+
+            for mode in ("staged", "worktree", "base"):
+                with self.subTest(mode=mode):
+                    change = tgprecommit.Change(mode, "HEAD", [])
+                    self.assertCountEqual(change.paths((".swift",)), [new, other])
+                    self.assertEqual(change.added_lines(new), [(4, "let d = 4")])
+                    self.assertEqual(change.paths((".loom",)), [] if mode == "staged" else ["Новый экран.loom"])
+
     def test_comment_detection_ignores_strings_and_markers(self):
         problem = tgprecommit.comment_problem
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
