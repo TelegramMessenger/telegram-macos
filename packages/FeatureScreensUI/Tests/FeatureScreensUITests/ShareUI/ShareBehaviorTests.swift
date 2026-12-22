@@ -49,6 +49,8 @@ final class ShareBehaviorTests: XCTestCase {
 
         let fUsers = SharefilterCallbackObject(context, limits: ["users"]) { _, _ in .complete() }
         XCTAssertTrue(fUsers.possibilityPerformTo(u) && !fUsers.possibilityPerformTo(bot) && !fUsers.possibilityPerformTo(group) && !fUsers.possibilityPerformTo(broadcast))
+        let fBots = SharefilterCallbackObject(context, limits: ["bots"]) { _, _ in .complete() }
+        XCTAssertTrue(fBots.possibilityPerformTo(bot) && !fBots.possibilityPerformTo(u))
         let fAll = SharefilterCallbackObject(context, limits: ["users", "bots", "groups", "channels"]) { _, _ in .complete() }
         XCTAssertTrue(fAll.possibilityPerformTo(bot) && fAll.possibilityPerformTo(group) && fAll.possibilityPerformTo(broadcast))
         let ptUsers = ShareCallbackPeerTypesObject(context, peerTypes: [.users]) { _ in .complete() }, ptGroups = ShareCallbackPeerTypesObject(context, peerTypes: [.groups]) { _ in .complete() }
