@@ -13,6 +13,55 @@ final class WindowsWorkspaceTests: XCTestCase {
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
     private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
 
+    func testViewerUsesRegisteredHTTPSHandlerWithEscapedLocalURI() throws {
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        let page = try XCTUnwrap(URL(string: "file://localhost/C:/My%20Export/%C3%A9%23%25.html"))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(shell.schemes, ["https", "https"])
+        XCTAssertEqual(shell.handlers, ["FirefoxURL-AB12", "FirefoxURL-AB12"])
+        XCTAssertEqual(shell.items, ["file:///C:/My%20Export/%C3%A9%23%25.html", probe.absoluteString])
+        XCTAssertTrue(shell.links.isEmpty && shell.files.isEmpty)
+    }
+
+    func testBrowserRejectsNetworkPathsStreamsDevicesAndOtherSchemes() throws {
+        let link = try XCTUnwrap(URL(string: "http://example.org/a%20b#c"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        XCTAssertEqual(shell.schemes, ["http"])
+        let invalid = try ["file://server/share/index.html", "file:///C:/", "file:///C:/dir/",
+                           "file:///C:/a.html:stream", "file:///C:/a%5Cb", "file:///C:/a%00b",
+                           "file:///C:/AUX.html", "file:///C:/com1.txt", "file:///C:/foo./view.html",
+                           "mailto:x@y", "tel:123", "javascript:void(0)", "https://user@host"]
+            .map { try XCTUnwrap(URL(string: $0)) }
+        workspace.open(invalid + [link], withApplicationAt: browser)
+        XCTAssertEqual(shell.items, [link.absoluteString])
+        XCTAssertTrue(shell.files.isEmpty && shell.links.isEmpty)
+    }
+
+    func testStaleAndForgedTargetsCannotLaunchOrFallThrough() throws {
+        let link = try XCTUnwrap(URL(string: "https://example.org"))
+        let old = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        shell.progID = "MSEdgeHTM"
+        workspace.open([link], withApplicationAt: old)
+        let forged = try XCTUnwrap(URL(string: "windows-browser://https/MSEdgeHTM?args"))
+        workspace.open([link], withApplicationAt: forged)
+        XCTAssertTrue(shell.items.isEmpty && shell.links.isEmpty)
+        workspace.open([link], withApplicationAt: try XCTUnwrap(workspace.urlForApplication(toOpen: link)))
+        XCTAssertEqual(shell.handlers, ["MSEdgeHTM"])
+    }
+
+    func testMalformedProbesAndRegistryValuesHaveNoBrowserTarget() throws {
+        for raw in ["https:/missing", "mailto:a@b", "file:///C:/test", "https://user@host"] {
+            XCTAssertNil(workspace.urlForApplication(toOpen: try XCTUnwrap(URL(string: raw))))
+        }
+        XCTAssertTrue(shell.schemes.isEmpty)
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        for id in [nil, "", "..", "cmd /c", "path\\value", "name\0", String(repeating: "a", count: 256)] {
+            shell.progID = id
+            XCTAssertNil(workspace.urlForApplication(toOpen: probe))
+        }
+    }
+
     func testOpenRoutesAllowedLinksLocalAndExtendedWindowsPaths() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
         let local = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/%D0%9E%D1%82%D1%87%D1%91%D1%82%201.txt"))
@@ -160,7 +209,22 @@ final class WindowsWorkspaceTests: XCTestCase {
     }
 }
 
-private final class FakeShellBus: WindowsShellBus {
+private final class FakeShellBus: WindowsBrowserShell {
+    var progID: String? = "FirefoxURL-AB12"
+    var schemes: [String] = []
+    var handlers: [String] = []
+    var items: [String] = []
+
+    func defaultProgID(forURLScheme scheme: String) -> String? {
+        schemes.append(scheme)
+        return progID
+    }
+
+    func openBrowserItem(_ uri: String, progID: String) {
+        items.append(uri)
+        handlers.append(progID)
+    }
+
     var accept = true
     var links: [String] = []
     var files: [String] = []
