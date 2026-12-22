@@ -7,6 +7,25 @@ test "a new topic starts from the letter icon and the create title" {
     expect(state("bar").title == "ForumTopic.Done.New")
 }
 
+test "a new topic is created with the letter colour it shows" {
+    set(peer: "1")
+    handle("appear")
+    expect(contains([7322096, 16766590, 13338331, 9367192, 16749490, 16478047], state("icon").color))
+    set(icon: ["kind": "letter", "fileId": "", "color": 13338331, "title": "A"])
+    handle("input", args: ["name", "Chess"])
+    handle("done")
+    expectCall("peers.createForumTopic", args: ["1", "Chess", "", 13338331], count: 1)
+}
+
+test "a new topic with a custom emoji leaves the letter colour to the server call" {
+    set(peer: "1")
+    handle("appear")
+    handle("input", args: ["name", "Chess"])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "premium": false]])
+    handle("done")
+    expectCall("peers.createForumTopic", args: ["1", "Chess", "88", nil], count: 1)
+}
+
 test "an edited topic seeds its icon from the original emoji, letter colour or general mark" {
     set(peer: "1", threadId: "5", name: "Chess", originalIcon: "77", originalColor: 3)
     handle("appear")
