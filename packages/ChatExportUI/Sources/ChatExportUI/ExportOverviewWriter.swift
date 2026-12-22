@@ -140,13 +140,13 @@ final class ExportOverviewWriter {
             "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in
                 try ExportHTMLTemplate.dialog.render([
                     "active": index == 0 ? " active" : "",
-                    "href": esc(chat.messagesHref),
+                    "href": esc(ChatExportHtmlWriter.localHref(chat.messagesHref)),
                     "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
                     "name": esc(chat.title),
                     "subtitle": textBlock(chat.subtitle, className: "subname details"),
                 ])
             }.joined()) + "</div>\n",
-            "initialPage": esc(chats.first?.messagesHref ?? ""),
+            "initialPage": esc(ChatExportHtmlWriter.localHref(chats.first?.messagesHref ?? "")),
         ])
         return fileName
     }
@@ -198,7 +198,7 @@ final class ExportOverviewWriter {
             return try ExportHTMLTemplate.entry.render([
                 "tag": entry.href == nil ? "div" : "a",
                 "linkClass": entry.href == nil ? "" : " block_link",
-                "href": entry.href.map { " href=\"\(esc($0))\"" } ?? "",
+                "href": entry.href.map { " href=\"\(esc(ChatExportHtmlWriter.localHref($0)))\"" } ?? "",
                 "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: entry.colorIndex, initials: entry.initials, photoSrc: entry.photoSrc, size: 48),
                 "name": esc(entry.title),
                 "details": details,
