@@ -20,7 +20,8 @@ def shorten(line):
 
 
 def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
-    command = ["git", "-C", os.path.join(root, directory) if directory else root, "grep", "-n", "-I", "--no-color"] + arguments + ["--"] + paths
+    cwd = os.path.join(root, directory) if directory else root
+    command = ["git", "-C", cwd, "-c", "core.quotePath=false", "grep", "-n", "-I", "--no-column", "--no-color"] + arguments + ["--"] + paths
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
