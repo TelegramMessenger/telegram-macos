@@ -44,3 +44,9 @@ test "a public channel cannot be cleared" {
     scenario("noclear")
     expect(!element("clear").exists)
 }
+
+test "a one-year timer is named in years" {
+    expect(timeoutTitle(31536000) == "1 years")
+    expect(timeoutTitle(2678400) == "1 months")
+    expect(timeoutTitle(15552000) == "6 months")
+}

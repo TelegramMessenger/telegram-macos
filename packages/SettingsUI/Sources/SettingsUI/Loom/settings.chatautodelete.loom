@@ -42,7 +42,8 @@ func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") :
     seconds < 86400 ? l10n("Timer.Hours_other", units(seconds, 3600)) :
     seconds < 604800 ? l10n("Timer.Days_other", units(seconds, 86400)) :
     seconds < 2419200 ? l10n("Timer.Weeks_other", units(seconds, 604800)) :
-    l10n("Timer.Months_other", units(seconds, 2419200))
+    seconds < 31104000 ? l10n("Timer.Months_other", units(seconds, 2419200)) :
+    l10n("Timer.Years_other", max(1, units(seconds, 31536000)))
 
 func confirmText() = peer.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
     canClearForEveryone() || peer.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
