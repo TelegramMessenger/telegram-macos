@@ -186,6 +186,8 @@ component ShareTopicRow(row, divider) {
                 Media(row.topicMedia).frame(width: 24, height: 24)
             } else if row.avatar != "" {
                 Image(row.avatar).frame(width: 24, height: 24)
+            } else if row.iconColor == nil {
+                Spacer().frame(width: 24, height: 24)
             } else {
                 let letter = topicLetter(row.title)
                 TopicLetterBadge(letter: letter, color: row.iconColor, font: topicFont, spot: topicSpot(letter))
