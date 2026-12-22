@@ -18,10 +18,17 @@ FRAMEWORKS = ("AppKit", "ApplicationServices", "AVKit", "Carbon", "Cocoa", "Core
 DRAWING_FRAMEWORKS = ("CoreGraphics", "CoreImage", "CoreText", "QuartzCore")
 EXCLUDED = ("packages/Loom/",)
 PLATFORM_LAYER = ("packages/PlatformMac/", "packages/PlatformIOS/", "packages/LoomAppKit/")
-PREFIX = r"[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|package|internal|private|fileprivate)[ \t]+)?import[ \t]+"
-KIND = r"(?:(?:struct|class|enum|protocol|typealias|func|let|var)[ \t]+)?"
-IMPORT = re.compile("(?:^|;)" + PREFIX + KIND + "(" + "|".join(FRAMEWORKS) + r")\b", re.M)
-DRAWING_IMPORT = re.compile("(?:^|;)" + PREFIX + KIND + "(" + "|".join(DRAWING_FRAMEWORKS) + r")\b", re.M)
+PREFIX = r"[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|package|internal|private|fileprivate)[ \t]+)?import\s+"
+KIND = r"(?:(?:struct|class|enum|protocol|typealias|func|let|var)\s+)?"
+
+
+def import_pattern(frameworks):
+    module = r"(?P<quote>`?)(?P<name>" + "|".join(frameworks) + r")\b(?P=quote)"
+    return re.compile("(?:^|;)" + PREFIX + KIND + module, re.M)
+
+
+IMPORT = import_pattern(FRAMEWORKS)
+DRAWING_IMPORT = import_pattern(DRAWING_FRAMEWORKS)
 DRAWING = re.compile(r"\b(?:CG(?:Context|MutablePath|Gradient|Shading|Pattern)|CT(?:Line|Run|Font|Frame|Framesetter|Typesetter)"
                      r"|CI(?:Image|Filter|Context|Kernel)|CA(?:[A-Z]\w*)?(?:Layer|Animation|AnimationGroup|Transaction)|DrawingContext)(?![a-z])\w*")
 OBJC = re.compile(r"\bNSObject\b|@objc(?:Members)?\b")
@@ -58,7 +65,7 @@ def package_of(path):
 
 
 def imports_of(masked, pattern):
-    return sorted({match.group(1) for match in pattern.finditer(masked)})
+    return sorted({match.group("name") for match in pattern.finditer(masked)})
 
 
 def drawing_of(masked):
