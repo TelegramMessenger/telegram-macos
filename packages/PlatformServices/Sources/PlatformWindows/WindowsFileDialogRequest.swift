@@ -171,7 +171,7 @@ public struct WindowsFileDialogRequest: Equatable {
     private static func sanitizedFileName(_ raw: String, extensions: [String]) -> String? {
         guard !raw.isEmpty else { return nil }
         var cleaned = String(raw.map { character -> Character in
-            if character.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) || Self.illegalFileNameCharacters.contains(character) {
+            if character.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || Self.illegalFileNameScalars.contains($0) }) {
                 return "_"
             }
             return character
@@ -190,7 +190,7 @@ public struct WindowsFileDialogRequest: Equatable {
     }
 
     private static let illegalExtensionBytes: Set<UInt8> = Set("<>:\"/\\|?*;".utf8)
-    private static let illegalFileNameCharacters: Set<Character> = Set("<>:\"/\\|?*")
+    private static let illegalFileNameScalars = Set("<>:\"/\\|?*".unicodeScalars)
     private static let reservedDeviceNames: Set<String> = [
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",

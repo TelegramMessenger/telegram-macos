@@ -84,6 +84,7 @@ final class WindowsFileDialogTests: XCTestCase {
             ("report", ["txt"], "report.txt"),
             ("report.TXT", ["txt"], "report.TXT"),
             ("a<b>c:d\"e/f\\g|h?i*j", ["txt"], "a_b_c_d_e_f_g_h_i_j.txt"),
+            ("Theme *️⃣1️⃣.tgskin", ["tgskin"], "Theme _1️⃣.tgskin"),
             ("name. . ", ["png"], "name.png"),
             ("CON", ["txt"], "_CON.txt"),
             ("con.txt", ["txt"], "_con.txt"),
