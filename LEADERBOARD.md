@@ -17,6 +17,7 @@ A maintainer or the review bot rates every merged pull request:
 
 | Difficulty | Points | Typical task |
 |---|---:|---|
+| minor | 3 | a small fix that isn't a task from the board (owner 2026-12-22) |
 | easy | 10 | a focused test, a small helper, a dead-code removal |
 | medium | 25 | moving screen logic into Loom, a portable model with tests |
 | hard | 50 | an engine or platform feature, a tricky migration, a measured Loom or GPUI speed-up |
@@ -36,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2079 | Legend | 53 | 12 | – |
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1585 | Legend | 36 | 17 | – |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 1438 | Legend | 122 | 0 | – |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 1441 | Legend | 123 | 0 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1226 | Legend | 48 | 7 | 150 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1170 | Legend | 39 | 11 | – |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 614 | Legend | 21 | 2 | – |
