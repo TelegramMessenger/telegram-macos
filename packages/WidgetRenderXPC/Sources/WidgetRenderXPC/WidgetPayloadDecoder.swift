@@ -45,7 +45,7 @@ public final class WidgetPayloadDecoder {
     public func decode(_ payload: Data, gzipOnly: Bool = false, completion: @escaping (String?) -> Void) {
         let id = UUID()
         lock.lock()
-        let admitted = !payload.isEmpty && payload.count <= Self.maximumBytes && requests.count < 64 && bytes <= 64 * 1024 * 1024 - payload.count
+        let admitted = !payload.isEmpty && payload.count <= Self.maximumBytes && requests.count < WidgetRenderLimits.maxPendingPayloads && bytes <= WidgetRenderLimits.maxPendingPayloadBytes - payload.count
         if admitted {
             requests[id] = Request(cost: payload.count, completion: completion)
             bytes += payload.count

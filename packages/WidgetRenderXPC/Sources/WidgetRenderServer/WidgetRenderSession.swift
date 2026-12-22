@@ -5,6 +5,7 @@ import AppKit
 import LiteHTML
 import QuartzCore
 import TwidgetRenderer
+import WidgetRenderCore
 import WidgetRenderXPC
 import WidgetSandbox
 
@@ -23,9 +24,8 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     private var lastState = WidgetRenderState()
     private var pressed: NSView?
     private var produced = false
-    private(set) var waitsForContent = true
-    private var startupTaskDepth = 0
-    private var startupHasOperations = false
+    private var startup = WidgetRenderStartupGate()
+    var waitsForContent: Bool { startup.waitsForContent }
     private var lastFrame: CFTimeInterval = 0
     private var trimTimer: Timer?
     private var blockedSince: CFTimeInterval?
@@ -587,31 +587,9 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             return
         }
         onMain { session in
-            if session.waitsForContent {
-                switch WidgetRenderSession.startupMessageType(json) {
-                case "beginTask":
-                    session.startupTaskDepth += 1
-                case "endTask":
-                    session.startupTaskDepth = max(0, session.startupTaskDepth - 1)
-                    if session.startupTaskDepth == 0, session.startupHasOperations { session.waitsForContent = false }
-                case "ops":
-                    session.startupHasOperations = true
-                    if session.startupTaskDepth == 0 { session.waitsForContent = false }
-                case "query":
-                    session.waitsForContent = false
-                default:
-                    break
-                }
-            }
+            session.startup.receive(json)
             session.renderer?.send(json)
         }
-    }
-
-    private static func startupMessageType(_ json: String) -> String? {
-        for type in ["beginTask", "endTask", "ops", "query"] {
-            if json.hasPrefix("{\"type\":\"\(type)\"") { return type }
-        }
-        return ((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any])?["type"] as? String
     }
 
     func setTheme(_ theme: String) {
@@ -650,7 +628,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func setSize(width: Double, height: Double, scale: Double) {
-        guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, width <= 4096, height <= WidgetRenderXPCInterface.maxHeight, scale >= 1, scale <= 4 else {
+        guard WidgetRenderLimits.acceptsSize(width: width, height: height, scale: scale) else {
             return
         }
         onMain { session in
@@ -664,8 +642,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func setViewport(top: Double, height: Double) {
-        let limit = WidgetRenderXPCInterface.maxHeight
-        guard top.isFinite, height.isFinite, top > -limit, top <= limit, height > 0, height <= limit else {
+        guard WidgetRenderLimits.acceptsViewport(top: top, height: height) else {
             return
         }
         onMain { session in
@@ -703,7 +680,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func input(_ event: Data) {
-        guard let input = WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: event) else {
+        guard let input = WidgetRenderWire.decodeInput(event) else {
             return
         }
         onMain { $0.dispatch(input) }
