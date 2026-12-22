@@ -1,0 +1,73 @@
+import CoreGraphics
+import Foundation
+import PlatformServices
+
+public protocol PortalWorkspaceBus: AnyObject {
+    func openURI(_ uri: String) -> Bool
+    func openFile(_ path: String) -> Bool
+    func showItems(_ uris: [String]) -> Bool
+    func openDirectory(containing path: String)
+}
+
+public final class PortalWorkspace: PlatformWorkspace {
+    private let bus: PortalWorkspaceBus
+    private let base: PlatformWorkspace
+
+    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace) {
+        self.bus = bus
+        self.base = base
+    }
+
+    @discardableResult public func open(_ url: URL) -> Bool {
+        if url.isFileURL {
+            guard let path = localPath(url) else { return false }
+            return bus.openFile(path)
+        }
+        switch url.scheme?.lowercased() {
+        case "http", "https": guard url.host?.isEmpty == false else { return false }
+        case "mailto", "tel": guard !url.path.isEmpty else { return false }
+        default: return false
+        }
+        return bus.openURI(url.absoluteString)
+    }
+
+    public func open(_ urls: [URL], withApplicationAt application: URL) {
+        for url in urls { open(url) }
+    }
+
+    public func openFile(_ path: String) -> Bool {
+        guard !path.isEmpty, !path.contains("\0") else { return false }
+        return open(URL(fileURLWithPath: path))
+    }
+
+    public func activateFileViewerSelecting(_ urls: [URL]) {
+        let files = urls.compactMap(localPath).map { URL(fileURLWithPath: $0) }
+        guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
+        var folders = Set<URL>()
+        for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
+            bus.openDirectory(containing: file.path)
+        }
+    }
+
+    private func localPath(_ url: URL) -> String? {
+        guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
+              url.path.hasPrefix("/"), !url.absoluteString.contains("%00"),
+              let type = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.type] as? FileAttributeType,
+              type == .typeRegular || type == .typeDirectory else { return nil }
+        return url.path
+    }
+
+    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }
+    public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
+    public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
+    public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
+    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
+    public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
+        base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
+    }
+    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { base.observe(event, handler) }
+}
