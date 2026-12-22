@@ -11,6 +11,7 @@ import LoomCore
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
+import PeerInfoLayout
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -78,13 +79,6 @@ protocol PeerInfoHeaderBindingHost: AnyObject {
     func interactionPhoto(animateIn: Bool) -> String
     func interactionFinished()
     func detach()
-}
-
-final class PeerInfoHeaderBlockLayer: LoomLayerProvider {
-    let content: SimpleLayer, source: String
-    var nativeContent: LoomHostLayer { content }
-    init(layer: SimpleLayer, source: String) { (content, self.source) = (layer, source) }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 }
 
 final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, PeerInfoPageHeaderRow {
@@ -252,7 +246,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     var nameInteractions: TextViewInteractions? { headerItem()?.profileNameInteractions }
     private var cornersMove = false, profileMusic: PeerInfoProfileMusic?, preloadedWalletCard: WalletCard?
     private var emojiSpawn: PeerInfoSpawnEmojiPattern?
-    private let patternSlot = PeerInfoHeaderBlockLayer(layer: SimpleLayer(), source: PeerInfoHeaderBinding.patternSource)
+    private let patternSlot = PeerInfoPatternMount(source: PeerInfoHeaderBinding.patternSource)
     private let giftOrbit = ProfileGiftOrbitDriver()
     private var storyRequest: MetaDisposable?, listener: TableScrollListener!, photoImportGeneration: UInt64 = 0
     private var geometry: LoomRecord = [:], plan: LoomRecord = [:]
@@ -263,14 +257,11 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     init(page: PeerInfoLoomPage) {
         self.page = page
         super.init()
-        patternSlot.layer.masksToBounds = false
         giftOrbit.attachSticker = { [weak self] in $0.superview = self?.page?.screen?.view }
         giftOrbit.musicLighting = { [weak self] night, avatar, pulse, lights in
             guard let self, let page = self.page, let view = page.profileOwner as? PeerInfoView<Context>, let root = view.page?.view, let pageView = page.screen?.view else { return }
             let origin = root.convert(NSPoint(x: self.block.minX, y: self.block.minY - page.liveDocumentOffset.y), from: pageView)
-            var shifted = lights
-            for index in stride(from: 0, to: shifted.count - 6, by: 7) { shifted[index] += Float(origin.x); shifted[index + 1] += Float(origin.y) }
-            view.setProfileMusicLighting(night: night, avatar: avatar == .zero ? .zero : avatar.offsetBy(dx: origin.x, dy: origin.y), pulse: pulse, lights: shifted)
+            view.setProfileMusicLighting(night: night, avatar: avatar == .zero ? .zero : avatar.offsetBy(dx: origin.x, dy: origin.y), pulse: pulse, lights: ProfileGiftOrbitGeometry.moved(lights, x: origin.x, y: origin.y))
         }
         giftOrbit.openGift = { [weak self] context, peer, _, gift, giftsContext, morph in
             guard let self, let page = self.page, let window = page.window as? Window,
@@ -278,7 +269,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
             LoomScreens.present(controller, for: window, source: .region { [weak page] in
                 guard let page, let pageView = page.screen?.view else { return nil }
                 let offset = page.liveDocumentOffset.y
-                return morph.frame().map { ModalMorphRegion(view: pageView, rect: $0.offsetBy(dx: 0, dy: -offset), cornerRadius: min($0.width, $0.height) / 2, onHold: morph.hold, landingLayer: morph.landing) }
+                return morph.frame().map { ModalMorphRegion(host: pageView, rect: $0.offsetBy(dx: 0, dy: -offset), cornerRadius: min($0.width, $0.height) / 2, onHold: morph.hold, landing: morph.landing) }
             })
         }
         listener = .init(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in self?.updateSpawnerFraction() }
@@ -286,7 +277,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
 
     deinit {
         storyRequest?.dispose()
-        if let emojiSpawn { emojiSpawn.hostedProfilePattern(own: patternSlot.content)?.removeFromSuperlayer() }
+        if let emojiSpawn { page?.hideProfilePattern(emojiSpawn, animated: false) }
     }
 
     func accepts(_ item: HostedRowItem) -> Bool { item is PeerInfoProfileHeader<Context> }
@@ -386,17 +377,17 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     private func media(_ name: String) -> CGRect { if case let .record(frames)? = geometry["frames"] { return frame(frames[name]) }; return .zero }
     private func structure(_ handler: String, _ args: [Value]) -> Value? { guard let rt = structureRuntime, rt.handle(handler, args) else { return nil }; return rt.value(of: "result") }
     private func structureRecord(_ handler: String, _ facts: LoomRecord) -> LoomRecord { PeerInfoHeaderInk.record(structure(handler, [.record(facts)])) }
-    private func profilePatternHost(for item: PeerInfoProfileHeader<Context>) -> SimpleLayer? { plan["patternHosted"]?.isTruthy == true ? (item.scrollHost?.profileOwner as? PeerInfoView<Context>)?.profilePatternLayer : nil }
+    private func coversProfile(_ item: PeerInfoProfileHeader<Context>) -> Bool { plan["patternHosted"]?.isTruthy == true && item.scrollHost?.profileOwner is PeerInfoView<Context> }
 
     private func updateSpawnerFraction() {
-        giftOrbit.updateViewport(headerItem()?.scrollHost?.giftOrbitPlanes, cornerRadius: headerItem()?.scrollHost?.layer?.cornerRadius ?? 0)
+        giftOrbit.updateViewport(headerItem()?.scrollHost?.giftOrbitPlanes)
         guard let item = headerItem(), let table = item.scrollHost else { giftOrbit.resetGifts(); return }
         let layout = item.layout
         let scroll = structureRecord("scrollDecor", ["offset": number(table.liveDocumentOffset.y), "height": layout["height"] ?? .null, "unique": plan["unique"] ?? .null, "emoji": .bool(emojiSpawn != nil),
                                                      "expanded": .bool(item.isAvatarExpanded), "editing": .bool(item.editing), "bot": .bool(item.peer?.isBot == true),
                                                      "nameY": number(item.inset.top + layout.dimension("name")), "navigation": number(PeerInfoView<Context>.navigationHeight)])
         if let emojiSpawn {
-            if let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view, emojiSpawn.patternLayer.superlayer === owner.profilePatternLayer {
+            if let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view, table.coverPattern.pattern === emojiSpawn {
                 let avatar = media("avatar")
                 emojiSpawn.updateProfilePattern(center: root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY - table.liveDocumentOffset.y), from: table.screen?.view), scrollOffset: table.liveDocumentOffset.y, headerHeight: layout.dimension("height"))
             } else { emojiSpawn.fraction = CGFloat(scroll["emojiFraction"]?.asDouble ?? 0) }
@@ -412,7 +403,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     }
 
     func detach() {
-        if let emojiSpawn { emojiSpawn.hostedProfilePattern(own: patternSlot.content)?.removeFromSuperlayer() }
+        if let emojiSpawn { page?.hideProfilePattern(emojiSpawn, animated: false) }
         page?.removeScroll(listener: listener)
         giftOrbit.resetGifts()
         boundItem = nil
@@ -426,8 +417,9 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         publishFacts()
         guard block.width > 0 else { return }
         if let emoji = emojiSpawn {
-            if let host = profilePatternHost(for: item) { if emoji.placeProfilePattern(in: host) { item.scrollHost?.showProfilePattern(animated: animated) } }
-            else { emoji.restoreOwnPattern(in: patternSlot.content, size: media("pattern").size); emoji.patternCenter = nil }
+            let covers = coversProfile(item)
+            if covers { patternSlot.show(nil); item.scrollHost?.showProfilePattern(emoji, animated: animated) }
+            else { item.scrollHost?.hideProfilePattern(emoji, animated: false); emoji.patternCenter = nil; patternSlot.show(emoji) }
         }
         if let page = item.scrollHost, case let .record(identity)? = geometry["identity"], identity["inline"]?.isTruthy == true {
             page.placeInlineHeaderIdentity(item, top: item.inset.top, centerX: block.midX, nameTop: CGFloat(identity["nameTop"]?.asDouble ?? 0), visible: identity["visible"]?.isTruthy == true)
@@ -454,15 +446,15 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         if plan["emoji"]?.isTruthy == true, let emoji = item.peer?.profileBackgroundEmojiId {
             let current = emojiSpawn ?? {
                 let p = PeerInfoSpawnEmojiPattern(size: NSMakeSize(180, 180))
-                if profilePatternHost(for: item) == nil { patternSlot.layer.addSublayer(p.patternLayer) }
+                if !coversProfile(item) { patternSlot.show(p) }
                 emojiSpawn = p; return p
             }()
             current.darkensCover = item.palette["patternDarkensCover"]?.isTruthy == true
-            let host = profilePatternHost(for: item)
-            current.set(fileId: emoji, color: PeerInfoHeaderInk.color(item.palette["emoji"]), context: item.context, inlinePacksContext: item.context.inlinePacksContext, animated: animated && (host == nil || current.patternLayer.superlayer === host))
+            let settles = !coversProfile(item) || item.scrollHost?.coverPattern.pattern === current
+            current.set(fileId: emoji, color: PeerInfoHeaderInk.color(item.palette["emoji"]), context: item.context, inlinePacksContext: item.context.inlinePacksContext, animated: animated && settles)
         } else if let pattern = emojiSpawn {
-            if let hosted = pattern.hostedProfilePattern(own: patternSlot.content), !animated || item.scrollHost?.fadeOutProfilePattern(hosted) != true { hosted.removeFromSuperlayer() }
-            pattern.patternLayer.removeFromSuperlayer(); emojiSpawn = nil
+            item.scrollHost?.hideProfilePattern(pattern, animated: animated)
+            patternSlot.show(nil); emojiSpawn = nil
         }
         if item.musicFile != nil, let peer = item.peer {
             let music = profileMusic ?? PeerInfoProfileMusic()
@@ -535,7 +527,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
                                 "radius": item.cardLayout.map { number($0.cornerRadius) } ?? .null, "unique": gift.map { gift in
                                     .record(["center": hex(gift.colors.center), "edge": hex(gift.colors.edge), "ink": hex(gift.colors.pattern), "glyph": gift.pattern.map { .string("uniqueGiftGlyph:\($0.fileId)") } ?? ""])
                                 } ?? .null,
-                                "patternSource": emojiSpawn != nil ? .string(Self.patternSource) : .null, "patternHosted": .bool(profilePatternHost(for: item) != nil),
+                                "patternSource": emojiSpawn != nil ? .string(Self.patternSource) : .null, "patternHosted": .bool(coversProfile(item)),
                                 "expanded": .bool(item.isAvatarExpanded), "innerLeft": number(inner.left), "innerRight": number(inner.right), "move": .bool(cornersMove)]),
             "identity": .record(["pinHost": .bool(page.profileOwner is PeerInfoView<Context>), "innerTop": number(inner.top)]),
             "identitySource": .record(["layout": .record(layout), "text": item.layoutFacts["text"] ?? .null, "statusInk": item.palette["grayText"] ?? .null, "facts": item.model["identity"] ?? .null]),

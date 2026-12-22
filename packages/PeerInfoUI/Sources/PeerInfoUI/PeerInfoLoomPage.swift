@@ -10,6 +10,7 @@ import LoomTelegram
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
+import InlineStickerLayer
 import InputTextView
 import InputView
 import Localization
@@ -56,8 +57,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var giftOrbitShown: Value = .bool(false)
     private var headerCover: Value = .null, headerNavigationCover: Value = .null
     private var headerNavigationEdge: Value = .null, headerNavigationBackground: Value = .null, headerNavigationShade: Value = .null
-    private var coverPattern: PeerInfoHeaderBlockLayer?
-    private weak var fadingProfilePattern: CALayer?
+    let coverPattern = PeerInfoPatternMount(source: "peerHeader:profilePattern")
+    private var fadingProfilePattern = false
+    private var avatarLight: Value = .null, cardRadius: Value = .double(0)
     private var headerUpload: (image: CGImage, key: String)?
     private var headerUploadSerial = 0
     private lazy var headerActions = PeerInfoPageHeaderActions()
@@ -103,8 +105,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         giftOrbitPlanes.onAttach = { [weak self] attached in
             self?.publishState("giftOrbit", .bool(attached), retaining: \.giftOrbitShown)
         }
-        giftOrbitPlanes.avatarGroup = { [weak self] in
-            self?.screen?.loomView?.element(id: Self.headerAvatarGroupID)?.renderObject as? CALayer
+        giftOrbitPlanes.onAvatarLight = { [weak self] light in
+            let rim = light.rim.map { Value.list([$0.minX, $0.minY, $0.width, $0.height].map { .double($0) }) } ?? .null
+            self?.publishState("avatarLight", .record(["scale": .double(light.scale), "rim": rim]), retaining: \.avatarLight)
         }
     }
 
@@ -154,14 +157,14 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         let layers: LoomHostedLayerFactory = { [weak self] element in
             guard let self else { return nil }
-            if let pattern = self.coverPattern, element.style.image == pattern.source { return pattern }
+            if element.style.image == self.coverPattern.source { return self.coverPattern }
             if let layer = self.headerBinding?.hostedLayer(element) { return layer }
             return self.giftOrbitPlanes.layer(element)
         }
         guard let screen = LoomScreens.make(Self.source, environment: cardsEnvironment(environment), account: account, state: ["memberKey": .string(sidebarMembers?.key ?? ""),
                                                    "inlineHeaderIdentity": inlineHeaderIdentityRow,
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
-                                                   "giftOrbit": giftOrbitShown, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
+                                                   "giftOrbit": giftOrbitShown, "avatarLight": avatarLight, "cardRadius": cardRadius, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
                                                    "navigationEdge": headerNavigationEdge, "navigationBackground": headerNavigationBackground, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
                                             layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
@@ -304,24 +307,25 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         _ = screen?.loomView?.runtime.handle("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
     }
 
-    func showProfilePattern(animated: Bool) {
-        fadingProfilePattern = nil
+    func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
+        guard coverPattern.show(pattern) || fadingProfilePattern else { return }
+        fadingProfilePattern = false
         _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(ProcessInfo.processInfo.systemUptime) : .null])
     }
 
-    func fadeOutProfilePattern(_ pattern: CALayer) -> Bool {
-        removeFadedProfilePattern()
-        guard screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true else { return false }
-        fadingProfilePattern = pattern
-        return true
+    func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
+        guard coverPattern.pattern === pattern else { return }
+        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true
+        if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
     private func removeFadedProfilePattern() {
-        if let pattern = fadingProfilePattern, pattern.superlayer === coverPattern?.layer { pattern.removeFromSuperlayer() }
-        fadingProfilePattern = nil
+        guard fadingProfilePattern else { return }
+        fadingProfilePattern = false
+        coverPattern.show(nil)
     }
 
-    func installCover(pattern: SimpleLayer) { coverPattern = PeerInfoHeaderBlockLayer(layer: pattern, source: "peerHeader:profilePattern") }
+    func setCardRadius(_ radius: CGFloat) { publishState("cardRadius", .double(radius), retaining: \.cardRadius) }
 
     func setProfileCover(stops: [String]?, outerSize: CGSize, pattern: Bool, nativeLighting: Bool) {
         let next: Value
@@ -331,7 +335,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 "x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)),
                 "w": .double(Double(outerSize.width)), "h": .double(Double(outerSize.height)),
                 "viewportW": .double(Double(bounds.width)), "viewportH": .double(Double(bounds.height)),
-                "pattern": .bool(pattern), "hasPatternLayer": .bool(coverPattern != nil), "nativeLighting": .bool(nativeLighting),
+                "pattern": .bool(pattern), "nativeLighting": .bool(nativeLighting),
             ])
         } else {
             next = .null
@@ -346,7 +350,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func setNavigationShade(_ value: Value) { publishState("navigationShade", value, retaining: \.headerNavigationShade) }
 
-    static let headerAvatarGroupID = "peerHeader:avatar"
     static let headerAvatarPictureID = "peerHeader:avatar:picture"
     static let headerExpandedPhotoID = "peerHeader:expandedPhoto"
 

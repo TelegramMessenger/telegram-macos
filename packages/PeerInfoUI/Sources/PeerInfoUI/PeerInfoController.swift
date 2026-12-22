@@ -392,7 +392,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private var sharedClub: SimpleLayer?
     private var hasProfileLighting = false
     let pushBackdrop: PeerInfoBackdrop
-    let profilePatternLayer = SimpleLayer()
+    private var showsProfilePattern = false
     private(set) var profileCardAppearance: PeerInfoCardAppearance?
     var bodyCardAppearance: PeerInfoCardAppearance? { PeerInfoCardAppearance.colorsBody ? profileCardAppearance : nil }
     private(set) var isEditingContact = false
@@ -406,8 +406,6 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         list.profileOwner = self
         profileBackdrop.screen?.view.layer?.masksToBounds = true
         pushBackdrop.screen?.view.alphaValue = 0
-        profilePatternLayer.isHidden = true
-        list.installCover(pattern: profilePatternLayer)
         navigationBar.runtime.set("surface", .bool(false))
     }
 
@@ -449,10 +447,10 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         guard let runtime = profileBackdrop.screen?.view.runtime, runtime.handle("cover", [.bool(hasColor), .bool(editingContact)]),
               case let .record(decor)? = runtime.value(of: "decor") else { return }
         page?.set("backdrop", .bool(hasColor))
-        profilePatternLayer.isHidden = decor["pattern"]?.isTruthy != true
+        showsProfilePattern = decor["pattern"]?.isTruthy == true
         updateProfileCover()
         if hadColor != hasColor { pushBackdrop.screen?.view.alphaValue = decor.dimension("opacity") }
-        if profilePatternLayer.isHidden { setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: []) }
+        if !showsProfilePattern { setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: []) }
         if gradientChanged || hadColor != hasColor {
             updateNavigationBackdrop()
             layoutProfileIdentity()
@@ -475,7 +473,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     func setProfileMusicLighting(night: CGFloat, avatar: CGRect, pulse: ProfileOrbitPulse, lights: [Float]) {
-        let available = night > 0 && !profilePatternLayer.isHidden && ProfileGiftDropLayer.supportsClubLighting
+        let available = night > 0 && showsProfilePattern && ProfileGiftDropLayer.supportsClubLighting
         guard let local = profileBackdrop.screen?.view, local.runtime.handle("music", [.double(night), .bool(available)]),
               case let .record(light)? = local.runtime.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true
@@ -502,7 +500,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     private func updateProfileCover() {
         list.setProfileCover(stops: profileCardAppearance.map { _ in profileBackdrop.hexStops }, outerSize: bounds.size,
-                             pattern: !profilePatternLayer.isHidden, nativeLighting: hasProfileLighting)
+                             pattern: showsProfilePattern, nativeLighting: hasProfileLighting)
     }
 
     func updateLayout(size: NSSize) {
@@ -515,7 +513,6 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         navigationBar.frame = navigationFrame
         for key in ["w", "barW"] { navigationBar.runtime.set(key, .double(navigationFrame.width)) }
         for key in ["h", "barH"] { navigationBar.runtime.set(key, .double(navigationFrame.height)) }
-        profilePatternLayer.frame = size.bounds
         updateProfileCover()
         updateNavigationBackdrop()
         updateBotProfileWidgetViewport(height: number("contentH"))
@@ -573,6 +570,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
         guard cardInset != inset || list.layer?.cornerRadius != cornerRadius else { return }
         cardInset = inset
+        list.setCardRadius(cornerRadius)
         if let layer = list.layer {
             let previous = layer.cornerRadius
             layer.cornerRadius = cornerRadius
