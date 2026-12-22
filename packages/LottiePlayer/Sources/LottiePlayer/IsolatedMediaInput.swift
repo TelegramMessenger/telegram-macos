@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import CommonCrypto
+import CoreGraphics
 import Postbox
 import SwiftSignalKit
 import TelegramCore
