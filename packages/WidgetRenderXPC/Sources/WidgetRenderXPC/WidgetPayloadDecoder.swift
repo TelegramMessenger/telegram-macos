@@ -1,11 +1,12 @@
 import Foundation
+import WidgetRenderContract
 
 @objc public protocol WidgetPayloadServiceXPC {
     func decodePayload(_ payload: Data, gzipOnly: Bool, reply: @escaping (String?) -> Void)
 }
 
 public final class WidgetPayloadDecoder {
-    public static let maximumBytes = 4 * 1024 * 1024
+    public static let maximumBytes = WidgetRenderLimits.maxPayloadBytes
     public static let shared = WidgetPayloadDecoder {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/WidgetService.xpc")
         guard let name = Bundle(url: url)?.bundleIdentifier else { return nil }

@@ -3,6 +3,7 @@ import CoreVideo
 import IOSurface
 import Metal
 import QuartzCore
+import WidgetRenderCore
 import WidgetRenderXPC
 
 final class WidgetFrameRing {
@@ -10,7 +11,6 @@ final class WidgetFrameRing {
         let allocation: WidgetSurfaceAllocation
         var surface: IOSurface { allocation.surface }
         let texture: MTLTexture
-        var frame: Int
     }
 
     enum Outcome {
@@ -31,9 +31,7 @@ final class WidgetFrameRing {
     private(set) var slots: [Slot] = []
     private(set) var pixelWidth = 0
     private(set) var pixelHeight = 0
-    private var number = 0
-    private var shown: Int?
-    private var sent: Set<Int> = []
+    private var frames = WidgetFrameSlots()
     private var needsFull = true
     private(set) var skipped = 0
     private(set) var rendered = 0
@@ -81,7 +79,7 @@ final class WidgetFrameRing {
         guard let texture = device.makeTexture(descriptor: descriptor, iosurface: surface as IOSurfaceRef, plane: 0) else {
             return nil
         }
-        return Slot(allocation: allocation, texture: texture, frame: -1)
+        return Slot(allocation: allocation, texture: texture)
     }
 
     var isEmpty: Bool {
@@ -108,8 +106,7 @@ final class WidgetFrameRing {
         slots = made
         self.pixelWidth = width
         self.pixelHeight = height
-        shown = nil
-        sent.removeAll()
+        frames.reset(count: made.count)
         needsFull = true
         if let renderer = renderer, let first = made.first {
             renderer.setDestination(first.texture)
@@ -118,20 +115,19 @@ final class WidgetFrameRing {
     }
 
     func grow() -> (Int, IOSurface)? {
-        guard !slots.isEmpty, slots.count < WidgetRenderXPCInterface.slots, let slot = makeSlot(width: pixelWidth, height: pixelHeight) else {
+        guard frames.canGrow, let slot = makeSlot(width: pixelWidth, height: pixelHeight), let index = frames.grow() else {
             return nil
         }
         slots.append(slot)
-        return (slots.count - 1, slot.surface)
+        return (index, slot.surface)
     }
 
     func trimToShown() -> (Int, IOSurface)? {
-        guard let shown = shown, slots.count > 1, sent.isEmpty else {
+        guard let shown = frames.trimToShown() else {
             return nil
         }
         let kept = slots[shown]
         slots = [kept]
-        self.shown = 0
         if let placeholder = placeholder {
             renderer?.setDestination(placeholder)
         }
@@ -147,8 +143,7 @@ final class WidgetFrameRing {
         slots.removeAll()
         pixelWidth = 0
         pixelHeight = 0
-        shown = nil
-        sent.removeAll()
+        frames.reset(count: 0)
         needsFull = true
     }
 
@@ -157,17 +152,11 @@ final class WidgetFrameRing {
     }
 
     func shownFrame(_ frame: Int) {
-        guard let index = slots.firstIndex(where: { $0.frame == frame }) else {
-            return
-        }
-        shown = index
-        sent = sent.filter { slots[$0].frame > frame }
+        frames.acknowledge(frame)
     }
 
     private func freeSlot() -> Int? {
-        return slots.indices.first { index in
-            index != shown && !sent.contains(index) && !IOSurfaceIsInUse(slots[index].surface)
-        }
+        return frames.free { IOSurfaceIsInUse(slots[$0].surface) }
     }
 
     private lazy var placeholder: MTLTexture? = {
@@ -259,10 +248,7 @@ final class WidgetFrameRing {
 
         needsFull = false
         rendered += 1
-        number += 1
-        slots[slot].frame = number
-        sent.insert(slot)
-        let rendered = Rendered(number: number, slot: slot)
+        let rendered = Rendered(number: frames.send(slot), slot: slot)
         let matrix = colorMatrix
         let texture = slots[slot].texture
         let surface = slots[slot].surface

@@ -202,9 +202,9 @@ let package = Package(
         .target(
             name: "WidgetServiceServer",
             dependencies: [
-                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
+                .product(name: "WidgetRenderCore", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
