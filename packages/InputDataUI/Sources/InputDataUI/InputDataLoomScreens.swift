@@ -10,6 +10,7 @@ public enum InputDataLoomScreens {
         LoomScreenRegistry.register("input.values", bundle: .module)
         LoomScreenRegistry.register("input.number", bundle: .module)
         LoomScreenRegistry.register("input.options", bundle: .module)
+        LoomScreenRegistry.register("alerts.loom_app_error", bundle: .module)
         LoomScreenRegistry.registerScreen("input.password", bundle: .module) { _, args in
             let check = args.native("check", as: ((String) -> Signal<Never, String>).self)
             return LoomScreenConfiguration(

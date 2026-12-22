@@ -275,7 +275,6 @@ enum L {
         static var installDemo: String { Localization.translate(key: "LoomApps.InstallDemo", hash: 0x17a28916c963f885) }
         static var menu: String { Localization.translate(key: "LoomApps.Menu", hash: 0x46582e131ebf0fa4) }
         static var quitAll: String { Localization.translate(key: "LoomApps.QuitAll", hash: 0x2ca57d1b2008d398) }
-        static func runFailed(_ p1: String, _ p2: String) -> String { Localization.translate(key: "LoomApps.RunFailed", hash: 0x38413eaf6f15ea97, [p1, p2]) }
         static var showFolder: String { Localization.translate(key: "LoomApps.ShowFolder", hash: 0xd60fa4c000f5ad9a) }
         static func writeTitle(_ p1: String, _ p2: String) -> String { Localization.translate(key: "LoomApps.WriteTitle", hash: 0xc73eba64900195a9, [p1, p2]) }
     }
