@@ -219,8 +219,8 @@ final class AppearanceObservation: NSObject, PlatformObservation {
     init(_ handler: @escaping () -> Void) {
         super.init()
         if #available(macOS 10.14, *) {
-            observation = NSApp?.observe(\.effectiveAppearance, options: [.new], changeHandler: { _, _ in
-                DispatchQueue.main.async(execute: handler)
+            observation = NSApp?.observe(\.effectiveAppearance, options: [.new], changeHandler: { [weak self] _, _ in
+                DispatchQueue.main.async { if self?.observation != nil { handler() } }
             })
         }
     }

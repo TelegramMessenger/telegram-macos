@@ -240,15 +240,14 @@ final class ApplicationServices {
 
     func observeSystemAppearance(_ sharedContext: SharedAccountContext, window: Window) {
         let appearance = self.appearance
-        if #available(macOS 10.14, *) {
-            observe(DistributedNotificationCenter.default(), Notification.Name("AppleInterfaceThemeChangedNotification")) {
-                delay(0.1, closure: {
-                    forceUpdateStatusBarIconByDockTile(sharedContext: sharedContext)
-                    appearance.set(true)
-                })
-            }
-            (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { appearance.set(true) }
+        let observation = Platform.current.application.observeAppearance {
+            delay(0.1, closure: {
+                forceUpdateStatusBarIconByDockTile(sharedContext: sharedContext)
+                appearance.set(true)
+            })
         }
+        subscriptions.add(ActionDisposable { observation.cancel() })
+        (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { appearance.set(true) }
     }
 
     func observePresence(_ application: SharedApplicationContext, update: @escaping () -> Void) {

@@ -103,6 +103,28 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
         XCTAssertEqual(Set(PlatformWorkspaceEvent.allCases.map(MacWorkspace.name)).count, PlatformWorkspaceEvent.allCases.count)
     }
+    func testAppearanceObservationRefreshesOncePerChangeUntilCancelled() throws {
+        guard #available(macOS 10.14, *) else { return MacApplication().observeAppearance { XCTFail() }.cancel() }
+        let application = NSApplication.shared, previous = application.appearance
+        defer { application.appearance = previous }
+        application.appearance = NSAppearance(named: .aqua)
+        var names: [NSAppearance.Name?] = []
+        let observation = MacApplication().observeAppearance { names.append(application.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])) }
+        func drain() {
+            let drained = expectation(description: "drained")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 2)
+        }
+        application.appearance = NSAppearance(named: .darkAqua)
+        drain()
+        XCTAssertEqual(names, [.darkAqua])
+        application.appearance = NSAppearance(named: .aqua)
+        observation.cancel()
+        drain()
+        application.appearance = NSAppearance(named: .darkAqua)
+        drain()
+        XCTAssertEqual(names, [.darkAqua])
+    }
     func testModifierAndPasteboardRawValuesMatchAppKit() {
         let flags: [PlatformModifierFlags] = [.command, .option, .shift, .control, .function]
         let native: [NSEvent.ModifierFlags] = [.command, .option, .shift, .control, .function]
