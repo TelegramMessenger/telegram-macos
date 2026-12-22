@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 156 | Regular | 5 | 1 | – |
 | 14 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 15 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 113 | Contributor | 5 | 1 | – |
+| 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 17 | [@zweeltow](https://github.com/zweeltow) | 75 | Contributor | 2 | 1 | – |
 | 18 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
 | 19 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
