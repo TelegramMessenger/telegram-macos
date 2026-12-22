@@ -49,6 +49,15 @@ final class AuthCountryManagerTests: XCTestCase {
         XCTAssertEqual(model.code, "+1")
     }
 
+    func testALaterDialingCodeOfACountryMatchesTheTypedPrefix() {
+        let manager = Auth_CountryManager(countries)
+        XCTAssertEqual(manager.items(byCodeNumber: "29", checkAll: true).map(\.id), ["SH"])
+        XCTAssertEqual(manager.items(byCodeNumber: "290", checkAll: true).map(\.id), ["SH"])
+        let model = AuthPhoneInputModel()
+        model.setCountries(countries)
+        XCTAssertEqual(model.codeEdited("+290").focus, .number)
+    }
+
     func testFormatsAndShowsThePatternOfTheMatchedCode() {
         let model = AuthPhoneInputModel()
         model.setCountries(countries)
