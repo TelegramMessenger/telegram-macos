@@ -221,14 +221,7 @@ public func uniquePeers(from peers: [Peer]) -> [Peer] {
 }
 
 public func peerCompactDisplayTitles(_ peerIds: [PeerId], _ dict: SimpleDictionary<PeerId, Peer>) -> String {
-    var names = ""
-    for peerId in peerIds {
-        if let peer = dict[peerId] {
-            names += peer.compactDisplayTitle
-            if peerId != peerIds.last { names += ", " }
-        }
-    }
-    return names
+    return peerIds.compactMap { dict[$0]?.compactDisplayTitle }.joined(separator: ", ")
 }
 
 public extension Peer {
