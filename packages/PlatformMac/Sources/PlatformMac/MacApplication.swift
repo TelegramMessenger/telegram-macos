@@ -15,6 +15,24 @@ public extension PlatformApplicationIcon {
     }
 }
 
+final class MacStatusItem: PlatformStatusItem {
+    private(set) var item: NSStatusItem?
+
+    init(_ item: NSStatusItem) {
+        self.item = item
+    }
+
+    func remove() {
+        guard let item else { return }
+        self.item = nil
+        NSStatusBar.system.removeStatusItem(item)
+    }
+}
+
+public extension PlatformStatusItem {
+    var nativeItem: NSStatusItem? { (self as? MacStatusItem)?.item }
+}
+
 public extension PlatformApplication {
     var nativeMainMenu: NSMenu? {
         get { (self as? MacApplication)?.application?.mainMenu }
@@ -118,6 +136,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
         set { application?.dockTile.badgeLabel = newValue }
     }
 
+    func makeStatusItem() -> PlatformStatusItem? {
+        MacStatusItem(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
+    }
+
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int {
         switch request {
         case .informational:
@@ -132,6 +154,11 @@ final class MacApplication: PlatformApplication, PlatformInput {
             return .light
         }
         return application.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+    }
+
+    var accentColor: PlatformDeviceRGBA? {
+        guard #available(macOS 10.14, *), let color = NSColor.controlAccentColor.usingColorSpace(.deviceRGB) else { return nil }
+        return (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
     }
 
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {

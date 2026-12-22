@@ -1473,6 +1473,24 @@ private final class WebPRenderer : RenderContainer {
     }
 }
 
+private final class WebmEndFrame {
+    let detected: Atomic<Int32?>
+    private let fileSupplyment: LottieFileSupplyment?
+
+    init(_ fileSupplyment: LottieFileSupplyment?) {
+        self.fileSupplyment = fileSupplyment
+        let storedEndFrame = fileSupplyment?.endFrame ?? 0
+        self.detected = Atomic(value: storedEndFrame > 0 ? storedEndFrame : nil)
+    }
+
+    func reached(at frameIndex: Int32, fps: Int) {
+        guard frameIndex > 0, self.detected.modify({ $0 ?? frameIndex }) == frameIndex else { return }
+        if let fileSupplyment, fileSupplyment.endFrame != frameIndex {
+            fileSupplyment.initialize(fps: Int32(fps), startFrame: 0, endFrame: frameIndex)
+        }
+    }
+}
+
 private final class WebmExportRenderer : RenderContainer {
 
     private let animation: LottieAnimation
@@ -1483,30 +1501,14 @@ private final class WebmExportRenderer : RenderContainer {
     private var index: Int32 = 1
 
     private let fileSupplyment: LottieFileSupplyment?
-    private let detectedEndFrame: Atomic<Int32?>
+    private let end: WebmEndFrame
 
     init(animation: LottieAnimation, decoder: SoftwareVideoSource, fileSupplyment: LottieFileSupplyment?) {
         self.animation = animation
         self.decoder = decoder
         self.framerate = decoder.getFramerate()
         self.fileSupplyment = fileSupplyment
-        if let storedEndFrame = fileSupplyment?.endFrame, storedEndFrame > 0 {
-            self.detectedEndFrame = Atomic(value: storedEndFrame)
-        } else {
-            self.detectedEndFrame = Atomic(value: nil)
-        }
-    }
-
-    private func reachedEnd(at frameIndex: Int32) {
-        guard frameIndex > 0 else {
-            return
-        }
-        let updated = self.detectedEndFrame.modify { current in
-            return current ?? frameIndex
-        }
-        if updated == frameIndex, let fileSupplyment = self.fileSupplyment, fileSupplyment.endFrame != frameIndex {
-            fileSupplyment.initialize(fps: Int32(self.fps), startFrame: 0, endFrame: frameIndex)
-        }
+        self.end = WebmEndFrame(fileSupplyment)
     }
 
     func render(at frameIndex: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
@@ -1519,7 +1521,7 @@ private final class WebmExportRenderer : RenderContainer {
                 return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: true)
             }
             if fileSupplyment.isFinished {
-                self.reachedEnd(at: frameIndex)
+                self.end.reached(at: frameIndex, fps: self.fps)
                 return nil
             }
         }
@@ -1529,7 +1531,7 @@ private final class WebmExportRenderer : RenderContainer {
         }
         let frameAndLoop = decoder.readFrame(maxPts: nil)
         if frameAndLoop.0 == nil {
-            self.reachedEnd(at: frameIndex)
+            self.end.reached(at: frameIndex, fps: self.fps)
             return nil
         }
 
@@ -1594,7 +1596,7 @@ private final class WebmExportRenderer : RenderContainer {
 
     }
     var endFrame: Int32 {
-        return self.detectedEndFrame.with { $0 } ?? Int32(180)
+        return self.end.detected.with { $0 } ?? Int32(180)
     }
     var startFrame: Int32 {
         return 0
@@ -1608,7 +1610,7 @@ private final class WebmExportRenderer : RenderContainer {
 }
 
 
-private final class WebmRenderer : RenderContainer {
+final class WebmRenderer : RenderContainer {
 
     private let animation: LottieAnimation
     private let decoder = Atomic<IsolatedVideoSource?>(value: nil)
@@ -1619,17 +1621,13 @@ private final class WebmRenderer : RenderContainer {
     private var index: Int32 = 1
 
     private let fileSupplyment: LottieFileSupplyment?
-    private let detectedEndFrame: Atomic<Int32?>
+    private let end: WebmEndFrame
 
     init(animation: LottieAnimation, path: String, fileSupplyment: LottieFileSupplyment?, isCancelled: @escaping () -> Bool = { false }, ready: ((Bool) -> Void)? = nil) {
         self.animation = animation
         self.fileSupplyment = fileSupplyment
         self.framerate = Atomic(value: max(1, Int(fileSupplyment?.fps ?? 30)))
-        if let storedEndFrame = fileSupplyment?.endFrame, storedEndFrame > 0 {
-            self.detectedEndFrame = Atomic(value: storedEndFrame)
-        } else {
-            self.detectedEndFrame = Atomic(value: nil)
-        }
+        self.end = WebmEndFrame(fileSupplyment)
         if fileSupplyment?.isFinished == true {
             ready?(true)
         } else {
@@ -1651,24 +1649,12 @@ private final class WebmRenderer : RenderContainer {
         return true
     }
 
-    private func reachedEnd(at frameIndex: Int32) {
-        guard frameIndex > 0 else {
-            return
-        }
-        let updated = self.detectedEndFrame.modify { current in
-            return current ?? frameIndex
-        }
-        if updated == frameIndex, let fileSupplyment = self.fileSupplyment, fileSupplyment.endFrame != frameIndex {
-            fileSupplyment.initialize(fps: Int32(self.fps), startFrame: 0, endFrame: frameIndex)
-        }
-    }
-
     func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? {
         guard !Thread.isMainThread else { return render(at: frame, frames: [], previousFrame: nil) }
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
         repeat {
             if let result = render(at: frame, frames: [], previousFrame: nil) { return result }
-            if initializationFailed.with({ $0 }) || detectedEndFrame.with({ $0.map { frame >= $0 } ?? false }) { return nil }
+            if initializationFailed.with({ $0 }) || end.detected.with({ $0.map { frame >= $0 } ?? false }) { return nil }
             if ProcessInfo.processInfo.systemUptime >= deadline { return nil }
             Thread.sleep(forTimeInterval: 0.001)
         } while true
@@ -1690,7 +1676,7 @@ private final class WebmRenderer : RenderContainer {
                 return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: true))
             }
             if fileSupplyment.isFinished {
-                self.reachedEnd(at: frameIndex)
+                self.end.reached(at: frameIndex, fps: self.fps)
                 return .end
             }
         }
@@ -1700,7 +1686,7 @@ private final class WebmRenderer : RenderContainer {
         switch decoder.takeFrame() {
         case let .value(frame): decoded = frame
         case .end:
-            self.reachedEnd(at: frameIndex)
+            self.end.reached(at: frameIndex, fps: self.fps)
             return .end
         case .waiting:
             return .waiting
@@ -1734,7 +1720,7 @@ private final class WebmRenderer : RenderContainer {
 
     }
     var endFrame: Int32 {
-        return self.detectedEndFrame.with { $0 } ?? Int32(180)
+        return self.end.detected.with { $0 } ?? Int32(180)
     }
     var startFrame: Int32 {
         return 0

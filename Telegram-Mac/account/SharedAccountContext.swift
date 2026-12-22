@@ -125,7 +125,7 @@ class SharedAccountContext: NSObject {
         didSet { updateStatusBarMenuItem() }
     }
 
-    private var statusItem: NSStatusItem?
+    private let menuBarItem = PlatformStatusItemSlot()
     private var isLocked = false
 
     
@@ -137,7 +137,7 @@ class SharedAccountContext: NSObject {
             icon = (TelegramThemeHooks.shared.image(.statusIcon).copy() as? NSImage) ?? NSImage()
             icon.isTemplate = true
         }
-        statusItem?.image = icon
+        menuBarItem.item?.nativeItem?.image = icon
     }
     
     func updateStatusBarLock(_ isLocked: Bool) {
@@ -187,16 +187,7 @@ class SharedAccountContext: NSObject {
             menu.items.last?.tag = 1
             add(ContextMenuItem(L.statusBar.quit, handler: { Platform.current.application.terminate() }))
         }
-        statusItem?.menu = menu
-    }
-
-    private func updateStatusBar(_ show: Bool) {
-        if show, statusItem == nil {
-            statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        } else if !show, let statusItem {
-            NSStatusBar.system.removeStatusItem(statusItem)
-            self.statusItem = nil
-        }
+        menuBarItem.item?.nativeItem?.menu = menu
     }
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
@@ -217,7 +208,7 @@ class SharedAccountContext: NSObject {
         }
         _ = (baseAppSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { settings in
             _ = self._baseSettings.swap(settings)
-            self.updateStatusBar(settings.statusBar)
+            self.menuBarItem.show(settings.statusBar)
             forceUpdateStatusBarIconByDockTile(sharedContext: self)
             self.syncLiquidGlassWithLite()
         })

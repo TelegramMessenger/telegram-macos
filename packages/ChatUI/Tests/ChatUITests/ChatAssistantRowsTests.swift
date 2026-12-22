@@ -8,7 +8,7 @@ import ChatModeTypes
 import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
 @testable import ChatUI
 
-private final class AssistantContents: ChatCustomContentsProtocol {
+final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false

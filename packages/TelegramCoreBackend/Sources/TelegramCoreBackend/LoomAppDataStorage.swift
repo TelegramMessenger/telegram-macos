@@ -173,18 +173,6 @@ final class LoomStorageUsageSession {
         }
     }
 
-    private static func displayName(_ peer: Peer) -> String {
-        switch peer {
-        case let user as TelegramUser:
-            let full = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-            return full.isEmpty ? (user.phone ?? "") : full
-        case let channel as TelegramChannel: return channel.title
-        case let group as TelegramGroup: return group.title
-        case let community as TelegramCommunity: return community.title
-        default: return ""
-        }
-    }
-
     private static func messageKey(_ id: MessageId) -> String { "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)" }
 
     func observeScreen(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -206,7 +194,7 @@ final class LoomStorageUsageSession {
             let value: Value = [
                 "ready": .bool(s.allStats != nil), "headerAppearance": .int(s.appearanceHash),
                 "peer": .string(s.peerId.map { String($0.toInt64()) } ?? ""), "avatar": .string(peer.map { avatarName($0.id) } ?? ""),
-                "title": .string(peer.map(Self.displayName) ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
+                "title": .string(peer.map(loomPeerDisplayName) ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
                 "total": .int(Int(stats.map(Snapshot.totalCount) ?? 0)), "allTotal": .int(Int(s.allStats.map { Snapshot.totalCount($0.totalStats) } ?? 0)),
                 "device": .int(Int(clamping: s.totalDeviceBytes)), "categories": .list(categories),
                 "limit": .int(Int(s.cacheSettings.defaultCacheStorageLimitGigabytes)), "keep": .record(keep), "exceptions": .list(exceptions),
@@ -226,7 +214,7 @@ final class LoomStorageUsageSession {
             let records: [Value] = s.peers.values.map { row in
                 let peer = row.peer._asPeer(); peers.append(peer)
                 return .record(["id": .peerKey(peer.id), "namespace": .int(Int(peer.id.namespace._internalGetInt32Value())),
-                                "peerId": .int(Int(peer.id.id._internalGetInt64Value())), "title": .string(Self.displayName(peer)),
+                                "peerId": .int(Int(peer.id.id._internalGetInt64Value())), "title": .string(loomPeerDisplayName(peer)),
                                 "isSelf": .bool(peer.id == accountPeerId), "avatar": .string(savedAvatar(peer.id)),
                                 "bytes": .int(Int(Snapshot.totalCount(row.stats))), "selected": .bool(s.selectedPeers.contains(peer.id))])
             }

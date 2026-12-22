@@ -1,5 +1,5 @@
 
-public final class AnalyticsPreparedShareJourney: AnalyticsRevocable {
+public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.BotPreparedShare
 
     public enum PickerResult {
@@ -18,8 +18,8 @@ public final class AnalyticsPreparedShareJourney: AnalyticsRevocable {
         case picker
     }
 
-    private let scope: AnalyticsScope?
-    private var flow: AnalyticsFlow<Spec>?
+    let scope: AnalyticsScope?
+    var flow: AnalyticsFlow<Spec>?
     private var stage: Stage?
 
     public init(context: AnalyticsContext) {
@@ -108,19 +108,8 @@ public final class AnalyticsPreparedShareJourney: AnalyticsRevocable {
         }
     }
 
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
-    }
-
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     func revokeAnalytics() {

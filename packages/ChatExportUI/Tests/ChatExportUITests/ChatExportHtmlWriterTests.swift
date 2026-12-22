@@ -51,6 +51,40 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(second.contains("Next messages"))
     }
 
+    func testLargeMultibyteMessageKeepsItsExactBytes() throws {
+        let marker = "0123456789"
+        let text = String(repeating: "Ж字🌍é", count: 200_000)
+        let expected = try String(decoding: exportedPage(textHtml: marker), as: UTF8.self)
+        XCTAssertEqual(expected.components(separatedBy: marker).count, 2)
+        let page = try exportedPage(textHtml: text)
+        XCTAssertTrue(page == Data(expected.replacingOccurrences(of: marker, with: text).utf8))
+    }
+
+    func testFailedWriteThrowsAndCannotFinishTheExport() throws {
+        let directory = try makeDirectory()
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Чат")
+        try writer.begin()
+        let url = directory.appendingPathComponent("messages.html")
+        let written = try Data(contentsOf: url)
+        let output = try OpenOutput(url)
+        output.makeUnwritable()
+        for attempt in [{ try writer.appendService(id: 1, html: "Ж🌍", timestamp: 0) }, { _ = try writer.finish() }] {
+            XCTAssertThrowsError(try attempt()) { error in
+                XCTAssertEqual((error as NSError).domain, NSPOSIXErrorDomain)
+                XCTAssertEqual((error as NSError).code, Int(EBADF))
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: url), written)
+    }
+
+    func testMissingHandleThrows() throws {
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
+        XCTAssertThrowsError(try writer.finish()) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
+        try writer.begin()
+        _ = try writer.finish()
+        XCTAssertThrowsError(try writer.finish()) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
+    }
+
     func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
         let directory = try makeDirectory()
         let colors = ExportThemeColors(
@@ -157,6 +191,16 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<p class=\"details\">Think</p>\n<p class=\"details\">Foot</p>\n<p class=\"details\">Author</p>\n"))
         XCTAssertTrue(html.contains("<pre>a &lt; b</pre>\n<pre>x &gt; y</pre>\n<hr>\n"))
         XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
+    }
+
+    private func exportedPage(textHtml: String) throws -> Data {
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
+        try writer.begin()
+        try writer.appendMessage(ExportMessageModel(
+            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: textHtml,
+            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+        ))
+        return try Data(contentsOf: writer.finish())
     }
 
     private func makeDirectory() throws -> URL {

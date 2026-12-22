@@ -16,14 +16,12 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         var set: [([PeerId], Int32)] = []
         let done = expectation(description: "applied")
         LoomAppDataAccountBackend.applyToExisting(timeout: 172800, present: { presented.append($0); pick = $1 }, setTimeouts: { set.append(($0, $1)) }, applied: { done.fulfill() })
-        XCTAssertEqual(presented, [172800])
-        XCTAssertTrue(set.isEmpty)
+        XCTAssertEqual(presented, [172800]); XCTAssertTrue(set.isEmpty)
         let chats = [PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))]
         var completed = false
         _ = pick?(chats).start(completed: { completed = true })
         XCTAssertTrue(completed)
-        XCTAssertEqual(set.map(\.0), [chats])
-        XCTAssertEqual(set.map(\.1), [172800])
+        XCTAssertEqual(set.map(\.0), [chats]); XCTAssertEqual(set.map(\.1), [172800])
         wait(for: [done], timeout: 1)
     }
 
@@ -36,8 +34,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         for enabled in [true, false] {
             let status = enabled ? PeerEmojiStatus(content: .emoji(fileId: 5), expirationDate: nil) : nil
             let peer = records.peer(user(7, status: status, icon: enabled ? 9 : nil), presence: nil)
-            XCTAssertEqual(field(peer, "emojiStatus"), .bool(enabled))
-            XCTAssertEqual(field(peer, "verificationIcon"), .bool(enabled))
+            XCTAssertEqual(field(peer, "emojiStatus"), .bool(enabled)); XCTAssertEqual(field(peer, "verificationIcon"), .bool(enabled))
         }
     }
 
@@ -48,14 +45,10 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let page = ([RenderedChannelParticipant(participant: participant, peer: member, peers: [author.id: author])], false, true)
         XCTAssertEqual(field(records.banned(page, limit: 1, visible: { $0 != member.id }), "members"), [])
         let capped = records.banned(page, limit: LoomAppData.maxPeerList, visible: { $0 != author.id })
-        XCTAssertEqual(field(capped, "more"), false)
-        let row = field(capped, "members")?.asList?.first
-        XCTAssertEqual(field(row, "bannedBy"), .null)
-        XCTAssertEqual(field(field(row, "ban"), "by"), .null)
-        XCTAssertEqual(field(row, "blocked"), true)
+        XCTAssertEqual(field(capped, "more"), false); let row = field(capped, "members")?.asList?.first
+        XCTAssertEqual(field(row, "bannedBy"), .null); XCTAssertEqual(field(field(row, "ban"), "by"), .null); XCTAssertEqual(field(row, "blocked"), true)
         let shown = records.banned(page, limit: 1, visible: { _ in true })
-        XCTAssertEqual(field(shown, "more"), true)
-        XCTAssertEqual(field(field(shown, "members")?.asList?.first, "bannedBy"), records.peer(author, presence: nil))
+        XCTAssertEqual(field(shown, "more"), true); XCTAssertEqual(field(field(shown, "members")?.asList?.first, "bannedBy"), records.peer(author, presence: nil))
     }
 
     func testNetworkUsageRecordKeepsTheCategoryOrder() {

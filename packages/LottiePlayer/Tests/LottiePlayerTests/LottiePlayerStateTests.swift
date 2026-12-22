@@ -284,4 +284,128 @@ final class LottiePlayerStateTests: XCTestCase {
         wait(for: [displayed], timeout: 1.0)
         withExtendedLifetime(context) {}
     }
+
+    private func makeWebm(cachedEnd: Int32 = 0, frames: Int = 0) throws -> (animation: LottieAnimation, cache: LottieFileSupplyment) {
+        let id = UUID().uuidString
+        let directory = NSTemporaryDirectory() + "webm-end-\(id)/"
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
+        let key = LottieAnimationEntryKey(key: .bundle("webm-\(id)"), size: NSMakeSize(16, 16), backingScale: 1)
+        let animation = LottieAnimation(compressed: Data((directory + "missing.webm").utf8), key: key, type: .webm, cachePurpose: .temporaryLZ4(.chat))
+        let cache = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue(), comparesFrames: false, directory: directory)
+        cache.initialize(fps: 24, startFrame: 0, endFrame: cachedEnd)
+        for frame in 0 ..< frames {
+            cache.addFrame(pixels: [UInt8](repeating: UInt8(frame), count: animation.bufferSize), frame: Int32(frame))
+        }
+        return (animation, cache)
+    }
+
+    private func webmRenderer(isolated: Bool, _ webm: (animation: LottieAnimation, cache: LottieFileSupplyment)) throws -> RenderContainer {
+        isolated ? WebmRenderer(animation: webm.animation, path: "", fileSupplyment: webm.cache) : try XCTUnwrap(webm.animation.initialize())
+    }
+
+    private func assertEnd(_ renderer: RenderContainer, at frame: Int32, file: StaticString = #filePath, line: UInt = #line) {
+        guard case .end = renderer.renderResult(at: frame, frames: [], previousFrame: nil) else {
+            return XCTFail("Expected the end at frame \(frame)", file: file, line: line)
+        }
+    }
+
+    func testWebmRenderersKeepTheFirstPositiveEndFrameAndCacheItOnce() throws {
+        for isolated in [false, true] {
+            let webm = try makeWebm()
+            webm.cache.markFinished()
+            let renderer = try webmRenderer(isolated: isolated, webm)
+            let other = try webmRenderer(isolated: isolated, webm)
+            func check(end: Int32, cachedEnd: Int32, cachedFps: Int32, line: UInt = #line) {
+                XCTAssertEqual(renderer.endFrame, end, "isolated \(isolated)", line: line)
+                XCTAssertEqual(webm.cache.endFrame, cachedEnd, "isolated \(isolated)", line: line)
+                XCTAssertEqual(webm.cache.fps, cachedFps, "isolated \(isolated)", line: line)
+            }
+            let fps = Int32(renderer.fps)
+            assertEnd(renderer, at: 0)
+            check(end: 180, cachedEnd: 0, cachedFps: 24)
+            assertEnd(renderer, at: 4)
+            check(end: 4, cachedEnd: 4, cachedFps: fps)
+            XCTAssertEqual(other.endFrame, 180)
+
+            webm.cache.initialize(fps: 7, startFrame: 0, endFrame: 4)
+            for frame: Int32 in [4, 6, 2, 0] {
+                assertEnd(renderer, at: frame)
+                check(end: 4, cachedEnd: 4, cachedFps: 7)
+            }
+            webm.cache.initialize(fps: 7, startFrame: 0, endFrame: 9)
+            assertEnd(renderer, at: 9)
+            check(end: 4, cachedEnd: 9, cachedFps: 7)
+            assertEnd(renderer, at: 4)
+            check(end: 4, cachedEnd: 4, cachedFps: fps)
+        }
+    }
+
+    func testWebmRenderersReuseACachedEndAndRestartAfterTheLastFrame() throws {
+        for isolated in [false, true] {
+            let known = try makeWebm(cachedEnd: 12)
+            known.cache.markFinished()
+            let cached = try webmRenderer(isolated: isolated, known)
+            XCTAssertEqual(cached.endFrame, 12)
+            assertEnd(cached, at: 5)
+            XCTAssertEqual(cached.endFrame, 12)
+            XCTAssertEqual(known.cache.endFrame, 12)
+            XCTAssertEqual(known.cache.fps, 24)
+
+            let webm = try makeWebm(frames: 3)
+            webm.cache.markFinished()
+            let renderer = try webmRenderer(isolated: isolated, webm)
+            for _ in 0 ..< 2 {
+                for frame: Int32 in 0 ..< 3 {
+                    XCTAssertEqual(renderer.render(at: frame, frames: [], previousFrame: nil)?.frame, frame)
+                }
+                assertEnd(renderer, at: 3)
+                XCTAssertEqual(renderer.endFrame, 3)
+                XCTAssertEqual(webm.cache.endFrame, 3)
+            }
+        }
+    }
+
+    func testWebmPlaybackLoopsAtTheDetectedEnd() throws {
+        let webm = try makeWebm(frames: 3)
+        webm.cache.markFinished()
+        let looped = expectation(description: "Played two loops")
+        var displayed: [Int32] = []
+        let context = AnimationPlayerContext(webm.animation, displayFrame: { frame, _ in
+            displayed.append(frame.frame)
+            if displayed.count == 7 { looped.fulfill() }
+        }, release: {}, updateState: { _ in })
+        wait(for: [looped], timeout: 4)
+        XCTAssertEqual(context.totalFrames, 3)
+        XCTAssertEqual(webm.cache.endFrame, 3)
+        webm.animation.runOnQueue.sync {
+            XCTAssertEqual(Array(displayed.prefix(7)), [0, 1, 2, 0, 1, 2, 0])
+        }
+    }
+
+    func testWebmDecoderEndIsRecordedButWaitingAndFailureAreNot() throws {
+        let exported = try makeWebm()
+        let export = try webmRenderer(isolated: false, exported)
+        assertEnd(export, at: 3)
+        XCTAssertEqual(export.endFrame, 3)
+        XCTAssertEqual(exported.cache.endFrame, 3)
+
+        let webm = try makeWebm()
+        let opening = DispatchSemaphore(value: 0)
+        let failed = expectation(description: "Rejected the source")
+        let renderer = WebmRenderer(animation: webm.animation, path: "", fileSupplyment: webm.cache, isCancelled: {
+            opening.wait()
+            return true
+        }) { accepted in
+            XCTAssertFalse(accepted)
+            failed.fulfill()
+        }
+        guard case .waiting = renderer.renderResult(at: 3, frames: [], previousFrame: nil) else { return XCTFail("Expected to wait") }
+        XCTAssertEqual(renderer.endFrame, 180)
+        opening.signal()
+        wait(for: [failed], timeout: 4)
+        guard case .failed = renderer.renderResult(at: 3, frames: [], previousFrame: nil) else { return XCTFail("Expected a failure") }
+        XCTAssertEqual(renderer.endFrame, 180)
+        XCTAssertEqual(webm.cache.endFrame, 0)
+    }
 }

@@ -2,7 +2,7 @@ test "plain list with folders, proxy and stories places every piece of the heade
     handle("configure", args: [["mode": "plain", "folders": true, "servers": true, "otherStories": true, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
     set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
-    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    set(title: ["text": "Chats", "status": false])
     set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": false, "folders": true])
     expect(element("header-compose").frame.x == 276 && element("header-compose").frame.y == 10)
     expect(element("header-proxy").frame.x == 246 && element("header-proxy").frame.y == 10)
@@ -109,9 +109,9 @@ test "the scroll button shares the header and releases its hit region on dismiss
 test "the title sits centred between the stories and the trailing buttons" {
     handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    set(title: ["text": "Chats", "status": false])
     set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
-    expect(element("header-title").frame.x == 140 && element("header-title").frame.width == 40)
+    expect(element("header-title").frame.width == headingSize("Chats", 200)[0] && element("header-title").frame.x == (320 - headingSize("Chats", 200)[0]) / 2)
 }
 
 test "A folder menu frees the entire search row and keeps the stories clear of the editor" {
@@ -162,7 +162,7 @@ test "Skin tokens size the one-row header, and a proxy sits inside the search pi
 test "buttons report what they do" {
     handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
-    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    set(title: ["text": "Chats", "status": false])
     tap("header-compose")
     expectEvent("menu", args: ["compose"], count: 1)
     tap("header-proxy")
@@ -177,7 +177,7 @@ test "buttons report what they do" {
 
 test "An archive without a search field takes the skin bar height and centres its buttons" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(title: ["text": "Archive", "spans": [], "width": 52, "height": 17, "status": false])
+    set(title: ["text": "Archive", "status": false])
     handle("configure", args: [["mode": "archive", "skin": true, "tokens": ["chatListBarHeight": 54, "archiveSearch": 0, "headerTitleLeading": 1]]])
     expect(state("panels").navigation == 54 && !state("panels").search)
     expect(element("header-back").frame.x == 10 && element("header-back").frame.y == 12)
@@ -211,16 +211,41 @@ test "the emoji status sits after the title, centres its badge and opens the sta
     handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
-    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 16, "statusHeight": 16])
-    expect(element("header-title").frame.x == 128 && element("header-title").frame.width == 64)
-    expect(element("header-status").frame.x == 172 && element("header-status").frame.y == 14)
+    set(title: ["text": "Chats", "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 16, "statusHeight": 16])
+    expect(element("header-title").frame.width == headingSize("Chats", 200)[0] + 24 && element("header-title").frame.x == (320 - element("header-title").frame.width) / 2)
+    expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Chats", 200)[0] + 4 && element("header-status").frame.y == 14)
     expect(element("header-status").frame.width == 20 && element("header-status").frame.height == 20)
-    expect(element("chatlist.header.status:1").frame.x == 174 && element("chatlist.header.status:1").frame.width == 16)
+    expect(element("chatlist.header.status:1").frame.x == element("header-status").frame.x + 2 && element("chatlist.header.status:1").frame.width == 16)
     tap("header-status")
     expectEvent("status", count: 1)
     expectEvent("title", count: 0)
-    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 0, "statusHeight": 0])
+    set(title: ["text": "Chats", "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 0, "statusHeight": 0])
     expect(element("header-status").exists && !element("chatlist.header.status:1").exists)
+}
+
+test "a long heading truncates before the trailing buttons and keeps its status beside it" {
+    handle("configure", args: [["mode": "plain", "servers": true, "single": true]])
+    set(title: ["text": "A forum with a name that never fits beside the header buttons", "status": true])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    expect(headingSize(state("title").text, 200)[0] <= 200 && headingSize(state("title").text, 200)[1] == headingSize("Chats", 200)[1])
+    expect(element("header-title").frame.width == headingSize(state("title").text, 200)[0] + 24)
+    expect(element("header-status").frame.x == element("header-title").frame.x + headingSize(state("title").text, 200)[0] + 4)
+    set(metrics: ["width": 700, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    expect(element("header-title").frame.width == headingSize(state("title").text, 9999)[0] + 24)
+    expect(headingSize("", 200)[0] == 0 && headingSize("Chats", -20) == headingSize("Chats", 1))
+}
+
+test "a swipe keeps the heading and its status in place" {
+    handle("configure", args: [["mode": "plain", "swipe": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Contacts", "status": true])
+    set(swipe: 0.5)
+    expect(element("header-title").frame.x == (296 - headingSize("Contacts", 200)[0]) / 2)
+    expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Contacts", 200)[0] + 4)
+    tap("header-status")
+    expectEvent("status", count: 1)
+    set(swipe: 0)
+    expect(element("header-title").frame.x == (296 - headingSize("Contacts", 200)[0]) / 2 && element("header-status").exists)
 }
 
 test "full forum captions leave room for titlebar controls and truncate within the existing width" {

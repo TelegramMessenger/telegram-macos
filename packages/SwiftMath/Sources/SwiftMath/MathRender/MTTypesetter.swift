@@ -1414,10 +1414,11 @@ class MTTypesetter {
 
         accentGlyph = self.findVariantGlyph(accentGlyph, withMaxWidth:requestedWidth, maxWidth:&glyphAscent, glyphDescent:&glyphDescent, glyphWidth:&glyphWidth, glyphMinY:&glyphMinY)
 
+        guard let mathTable = styleFont.mathTable else { return nil }
+
         // For non-stretchy arrow accents (\vec): if we got a zero-width glyph (base combining char),
         // manually select the first variant which is the proper accent size
         if isArrowAccent && !accent.isStretchy && glyphWidth == 0 {
-            guard let mathTable = styleFont.mathTable else { return nil }
             let variants = mathTable.getHorizontalVariantsForGlyph(accentGlyph)
             if variants.count > 1, let variantNum = variants[1] {
                 // Use the first variant (.h1) which has proper width
@@ -1435,139 +1436,31 @@ class MTTypesetter {
             }
         }
 
-        // Special accents (arrows and wide accents) need more vertical space and different positioning
-        let delta: CGFloat
         let height: CGFloat
-        let skew: CGFloat
+        var skew = (accenteeWidth - glyphWidth) / 2
+        var displayWidth = glyphWidth
+        var scaleX = CGFloat(1)
+        if isWideAccent || (isArrowAccent && accent.isStretchy) {
+            height = accentee.ascent + mathTable.upperLimitGapMin - max(0, glyphMinY)
 
-        if isWideAccent {
-            // Wide accents (\widehat, \widetilde): use same vertical spacing as stretchy arrows
-            delta = 0  // No compression for wide accents
-            guard let mathTable = styleFont.mathTable else { return nil }
-            let wideAccentSpacing = mathTable.upperLimitGapMin  // Same as stretchy arrows
-            // Compensate for internal glyph whitespace (minY > 0)
-            let minYCompensation = max(0, glyphMinY)
-            height = accentee.ascent + wideAccentSpacing - minYCompensation
-
-            // For wide accents: if the largest glyph variant is still smaller than content width,
-            // scale it horizontally to fully cover the content
             if glyphWidth < accenteeWidth {
-                // Add padding to make accent extend slightly beyond content
-                // Use ~0.1em padding (less than arrows which use ~0.167em)
-                let widePadding = styleFont.fontSize / 10  // Approximately 0.1em
-                let targetWidth = accenteeWidth + widePadding
-
-                let scaleX = targetWidth / glyphWidth
-                let accentGlyphDisplay = MTGlyphDisplay(withGlpyh: accentGlyph, range: accent.indexRange, font: styleFont)
-                accentGlyphDisplay.scaleX = scaleX  // Apply horizontal scaling
-                accentGlyphDisplay.ascent = glyphAscent
-                accentGlyphDisplay.descent = glyphDescent
-                accentGlyphDisplay.width = targetWidth  // Set width to include padding
-                accentGlyphDisplay.position = CGPointMake(0, height)  // Align to left edge
-
-                var finalAccentee = accentee
-                if self.isSingleCharAccentee(accent) && (accent.subScript != nil || accent.superScript != nil) {
-                    // Attach the super/subscripts to the accentee instead of the accent.
-                    guard let innerList = accent.innerList,
-                          !innerList.atoms.isEmpty else { return nil }
-                    let innerAtom = innerList.atoms[0]
-                    innerAtom.superScript = accent.superScript
-                    innerAtom.subScript = accent.subScript
-                    accent.superScript = nil
-                    accent.subScript = nil
-                    if let remadeAccentee = MTTypesetter.createLineForMathList(accent.innerList, font:font, style:style, cramped:cramped) {
-                        finalAccentee = remadeAccentee
-                    }
-                }
-
-                let display = MTAccentDisplay(withAccent:accentGlyphDisplay, accentee:finalAccentee, range:accent.indexRange)
-                display.width = finalAccentee.width
-                display.descent = finalAccentee.descent
-                let ascent = height + glyphAscent
-                display.ascent = max(finalAccentee.ascent, ascent)
-                display.position = currentPosition
-                return display
-            } else {
-                // Wide accent glyph is wide enough: center it over the content
-                skew = (accenteeWidth - glyphWidth) / 2
-            }
-        } else if isArrowAccent {
-            // Arrow accents spacing depends on whether they're stretchy or not
-            guard let mathTable = styleFont.mathTable else { return nil }
-            if accent.isStretchy {
-                // Stretchy arrows (\overrightarrow): use full ascent + additional spacing
-                delta = 0  // No compression for stretchy arrows
-                let arrowSpacing = mathTable.upperLimitGapMin  // Use standard gap
-                // Compensate for internal glyph whitespace (minY > 0)
-                let minYCompensation = max(0, glyphMinY)
-                height = accentee.ascent + arrowSpacing - minYCompensation
-            } else {
-                // Non-stretchy arrows (\vec): use tight spacing like regular accents
-                // This gives a more compact appearance suitable for single-character vectors
-                delta = min(accentee.ascent, mathTable.accentBaseHeight)
-                // Use same formula as regular accents (no minYCompensation adjustment)
-                // This places the arrow properly above the character
-                height = accentee.ascent - delta
-            }
-
-            // For stretchy arrow accents (\overrightarrow): if the largest glyph variant is still smaller than content width,
-            // scale it horizontally to fully cover the content
-            // Add small padding to make arrow tip extend slightly beyond content
-            // For non-stretchy accents (\vec): always center without scaling
-            if accent.isStretchy && glyphWidth < accenteeWidth {
-                // Add padding to make arrow extend beyond content on the tip side
-                // Use approximately 0.15-0.2em extra width
-                let arrowPadding = styleFont.fontSize / 6  // Approximately 0.167em at typical font sizes
-                let targetWidth = accenteeWidth + arrowPadding
-
-                let scaleX = targetWidth / glyphWidth
-                let accentGlyphDisplay = MTGlyphDisplay(withGlpyh: accentGlyph, range: accent.indexRange, font: styleFont)
-                accentGlyphDisplay.scaleX = scaleX  // Apply horizontal scaling
-                accentGlyphDisplay.ascent = glyphAscent
-                accentGlyphDisplay.descent = glyphDescent
-                accentGlyphDisplay.width = targetWidth  // Set width to include padding
-                accentGlyphDisplay.position = CGPointMake(0, height)  // Align to left edge
-
-                var finalAccentee = accentee
-                if self.isSingleCharAccentee(accent) && (accent.subScript != nil || accent.superScript != nil) {
-                    // Attach the super/subscripts to the accentee instead of the accent.
-                    guard let innerList = accent.innerList,
-                          !innerList.atoms.isEmpty else { return nil }
-                    let innerAtom = innerList.atoms[0]
-                    innerAtom.superScript = accent.superScript
-                    innerAtom.subScript = accent.subScript
-                    accent.superScript = nil
-                    accent.subScript = nil
-                    if let remadeAccentee = MTTypesetter.createLineForMathList(accent.innerList, font:font, style:style, cramped:cramped) {
-                        finalAccentee = remadeAccentee
-                    }
-                }
-
-                let display = MTAccentDisplay(withAccent:accentGlyphDisplay, accentee:finalAccentee, range:accent.indexRange)
-                display.width = finalAccentee.width
-                display.descent = finalAccentee.descent
-                let ascent = height + glyphAscent
-                display.ascent = max(finalAccentee.ascent, ascent)
-                display.position = currentPosition
-                return display
-            } else {
-                // Arrow glyph is wide enough or is non-stretchy (\vec): center it over the content
-                skew = (accenteeWidth - glyphWidth) / 2
+                skew = 0
+                displayWidth = accenteeWidth + styleFont.fontSize / (isWideAccent ? 10 : 6)
+                scaleX = displayWidth / glyphWidth
             }
         } else {
-            // For regular accents: use traditional tight positioning
-            guard let mathTable = styleFont.mathTable else { return nil }
-            delta = min(accentee.ascent, mathTable.accentBaseHeight)
-            skew = self.getSkew(accent, accenteeWidth:accenteeWidth, accentGlyph:accentGlyph)
-            height = accentee.ascent - delta  // This is always positive since delta <= height.
+            height = accentee.ascent - min(accentee.ascent, mathTable.accentBaseHeight)
+            if !isArrowAccent {
+                skew = self.getSkew(accent, accenteeWidth:accenteeWidth, accentGlyph:accentGlyph)
+            }
         }
 
-        let accentPosition = CGPointMake(skew, height);
         let accentGlyphDisplay = MTGlyphDisplay(withGlpyh: accentGlyph, range: accent.indexRange, font: styleFont)
+        accentGlyphDisplay.scaleX = scaleX
         accentGlyphDisplay.ascent = glyphAscent;
         accentGlyphDisplay.descent = glyphDescent;
-        accentGlyphDisplay.width = glyphWidth;
-        accentGlyphDisplay.position = accentPosition;
+        accentGlyphDisplay.width = displayWidth;
+        accentGlyphDisplay.position = CGPointMake(skew, height);
 
         var finalAccentee = accentee
         if self.isSingleCharAccentee(accent) && (accent.subScript != nil || accent.superScript != nil) {
@@ -1591,9 +1484,6 @@ class MTTypesetter {
         display.width = finalAccentee.width;
         display.descent = finalAccentee.descent;
 
-        // Calculate total ascent based on positioning
-        // For arrows: height already includes spacing, so ascent = height + glyphAscent
-        // For regular accents: ascent = accentee.ascent - delta + glyphAscent (existing formula)
         let ascent = height + glyphAscent;
         display.ascent = max(finalAccentee.ascent, ascent);
         display.position = currentPosition;

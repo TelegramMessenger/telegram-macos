@@ -6,7 +6,7 @@ public enum AnalyticsStickerSubmissionResult {
     case terminalFailure(AnalyticsFlows.StickersEdit.LastBlocker)
 }
 
-public final class AnalyticsStickerJourney: AnalyticsRevocable {
+public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.StickersEdit
 
     private enum Stage {
@@ -20,8 +20,8 @@ public final class AnalyticsStickerJourney: AnalyticsRevocable {
         case submitting
     }
 
-    private let scope: AnalyticsScope?
-    private var flow: AnalyticsFlow<Spec>?
+    let scope: AnalyticsScope?
+    var flow: AnalyticsFlow<Spec>?
     private var entry: Spec.EntryPoint?
     private var stage: Stage?
     private var destination: Spec.Destination?
@@ -313,19 +313,8 @@ public final class AnalyticsStickerJourney: AnalyticsRevocable {
         }
     }
 
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
-    }
-
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     func revokeAnalytics() {

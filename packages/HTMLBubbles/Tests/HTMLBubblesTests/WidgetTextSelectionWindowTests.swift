@@ -5,58 +5,26 @@ import TwidgetRenderer
 @testable import HTMLBubbles
 
 final class WidgetTextSelectionWindowTests: NovaTestCase {
-    final class Space: WidgetFeedSpace {
-        var slots: [WidgetFeedSlot] = []
-        var feedViewport: CGRect { return CGRect(x: 0, y: 0, width: 440, height: 700) }
-        var feedOnScreen: Bool { return true }
-        func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { return slots }
-    }
-
-    private func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline && !(until?() ?? false) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
     private static let html = #"<style>body{margin:0;background:#000}#t{margin:0;font:22px/32px sans-serif;color:#fff;user-select:text}</style><p id="t">Selectable words here one two three four five six seven eight nine ten eleven twelve thirteen fourteen</p>"#
 
     private final class Harness {
-        let window: NSWindow
         let state: HTMLBubbleState
-        let space = Space()
-        let slot: WidgetFeedSlot
-        let bubble: HTMLInteractiveBubble
+        let feed: WidgetFeedFixture
         let renderer: LiteHTMLWidgetRenderer
+        var window: NSWindow { feed.window }
+        var bubble: HTMLInteractiveBubble { feed.bubble }
 
-        init(_ test: WidgetTextSelectionWindowTests) throws {
+        init() throws {
             _ = NSApplication.shared
-            window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 440, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.orderFrontRegardless()
             state = HTMLBubbleState(html: WidgetTextSelectionWindowTests.html, outgoing: false, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true
             let appearance = HTMLBubbleAppearance(key: "selection-test", css: "", dark: true, incoming: true, textSelectionColor: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-            slot = try XCTUnwrap(state.twidgetSlot(appearance: appearance, width: 412, locate: { CGRect(x: 0, y: 0, width: 412, height: 600) }))
-            slot.space = space
-            space.slots = [slot]
-            WidgetFeed.shared.attach(space)
-            WidgetFeed.shared.update()
-            let state = self.state
-            test.pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
-            bubble = try XCTUnwrap(HTMLInteractiveBubble())
-            bubble.view.frame = NSRect(x: 14, y: 10, width: 412, height: 600)
-            window.contentView?.addSubview(bubble.view)
-            bubble.update(state: state, appearance: appearance, maxWidth: 412)
-            WidgetFeed.shared.update()
-            test.pump(0.8)
-            renderer = try XCTUnwrap(state.twidgetHost?.rendererObject as? LiteHTMLWidgetRenderer)
+            feed = try WidgetFeedFixture(state: state, appearance: appearance, height: 600, window: { $0.appearance = NSAppearance(named: .darkAqua) })
+            renderer = try feed.settledRenderer(state)
         }
 
         func close() {
-            WidgetFeed.shared.detach(space)
-            window.close()
+            feed.close()
         }
 
         func firstLine(x: CGFloat) -> CGPoint {
@@ -92,7 +60,7 @@ final class WidgetTextSelectionWindowTests: NovaTestCase {
     }
 
     func testDragThroughTheWindowSelectsAndHighlightsOnScreen() throws {
-        let h = try Harness(self)
+        let h = try Harness()
         defer { h.close() }
         let hitView = h.window.contentView?.hitTest(h.window.contentView!.convert(h.firstLine(x: 4), from: nil))
         let hitName = hitView.map { String(describing: type(of: $0)) } ?? "nil"
@@ -102,7 +70,7 @@ final class WidgetTextSelectionWindowTests: NovaTestCase {
         h.send(.leftMouseDragged, CGPoint(x: (start.x + end.x) / 2, y: start.y))
         h.send(.leftMouseDragged, end)
         h.send(.leftMouseUp, end)
-        pump(0.4)
+        h.feed.pump(0.4)
         let text = h.state.twidgetSelectedText
         XCTAssertNotNil(text, "no selection after a window drag; hit view \(hitName)")
         XCTAssertTrue(HTMLInteractiveBubble.hasSelection(in: h.window.firstResponder))

@@ -1,11 +1,11 @@
 import Foundation
 
-public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
+public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatForwardPicker
     public enum Navigation { case forum, community, back }
     private enum Stage { case loading, ready, picker, submitting }
-    private let scope: AnalyticsScope?
-    private var flow: AnalyticsFlow<Spec>?
+    let scope: AnalyticsScope?
+    var flow: AnalyticsFlow<Spec>?
     private var stage: Stage?
     private var retryPending = false
     private var retryCount = 0
@@ -158,19 +158,8 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
         }
     }
 
-    private func finish(_ outcome: AnalyticsFlowOutcome) {
-        let flow = self.flow
-        self.flow = nil
-        revokeAnalytics()
-        scope?.removeObserver(self)
-        flow?.finish(outcome)
-    }
-
     public func discard() {
-        scope?.policy.sync {
-            revokeAnalytics()
-            scope?.removeObserver(self)
-        }
+        endObservation()
     }
 
     func revokeAnalytics() {

@@ -5,60 +5,28 @@ import TwidgetRenderer
 @testable import HTMLBubbles
 
 final class WidgetPointerStateTests: NovaTestCase {
-    final class Space: WidgetFeedSpace {
-        var slots: [WidgetFeedSlot] = []
-        var feedViewport: CGRect { return CGRect(x: 0, y: 0, width: 440, height: 700) }
-        var feedOnScreen: Bool { return true }
-        func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { return slots }
-    }
-
-    private func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline && !(until?() ?? false) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
     private func interactionHTML() throws -> String {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../third-party/widget-sandbox/packages/conformance/visual/11-interaction.html").standardized
         return try String(contentsOf: url, encoding: .utf8)
     }
 
     private final class Harness {
-        let window: NSWindow
         let state: HTMLBubbleState
-        let space = Space()
-        let slot: WidgetFeedSlot
-        let bubble: HTMLInteractiveBubble
+        let feed: WidgetFeedFixture
         let renderer: LiteHTMLWidgetRenderer
+        var window: NSWindow { feed.window }
+        var bubble: HTMLInteractiveBubble { feed.bubble }
 
-        init(_ test: WidgetPointerStateTests, html: String) throws {
-            window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 440, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.orderFrontRegardless()
+        init(html: String) throws {
             state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true
             let appearance = HTMLBubbleAppearance(key: "dark-test", css: "", dark: true, incoming: true)
-            slot = try XCTUnwrap(state.twidgetSlot(appearance: appearance, width: 412, locate: { CGRect(x: 0, y: 0, width: 412, height: 600) }))
-            slot.space = space
-            space.slots = [slot]
-            WidgetFeed.shared.attach(space)
-            WidgetFeed.shared.update()
-            let state = self.state
-            test.pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
-            bubble = try XCTUnwrap(HTMLInteractiveBubble())
-            bubble.view.frame = NSRect(x: 14, y: 10, width: 412, height: 600)
-            window.contentView?.addSubview(bubble.view)
-            bubble.update(state: state, appearance: appearance, maxWidth: 412)
-            WidgetFeed.shared.update()
-            test.pump(0.8)
-            renderer = try XCTUnwrap(state.twidgetHost?.rendererObject as? LiteHTMLWidgetRenderer)
+            feed = try WidgetFeedFixture(state: state, appearance: appearance, height: 600, window: { $0.appearance = NSAppearance(named: .darkAqua) })
+            renderer = try feed.settledRenderer(state)
         }
 
         func close() {
-            WidgetFeed.shared.detach(space)
-            window.close()
+            feed.close()
         }
 
         func center(_ id: String) throws -> CGPoint {
@@ -87,7 +55,7 @@ final class WidgetPointerStateTests: NovaTestCase {
     }
 
     func testTheBubbleViewNeverParsesAWidgetItselfOnPointerEvents() throws {
-        let harness = try Harness(self, html: try interactionHTML())
+        let harness = try Harness(html: try interactionHTML())
         defer { harness.close() }
         let location = harness.bubble.view.convert(NSPoint(x: 40, y: 40), to: nil)
         let time = ProcessInfo.processInfo.systemUptime
@@ -96,11 +64,11 @@ final class WidgetPointerStateTests: NovaTestCase {
         let exited = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: location, modifierFlags: [], timestamp: time, windowNumber: number, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
         harness.bubble.view.mouseMoved(with: moved)
         harness.bubble.view.mouseExited(with: exited)
-        pump(0.4)
+        harness.feed.pump(0.4)
     }
 
     func testHoverPaintsInsideABubbleWhenTheViewGetsTheMove() throws {
-        let h = try Harness(self, html: try interactionHTML())
+        let h = try Harness(html: try interactionHTML())
         defer { h.close() }
         let hov = try h.center("hov")
         guard let idle = h.presented(hov), idle != [0, 0, 0] else {
@@ -109,7 +77,7 @@ final class WidgetPointerStateTests: NovaTestCase {
         let location = h.renderer.view.convert(hov, to: nil)
         let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
         h.renderer.view.mouseMoved(with: event)
-        pump(0.4)
+        h.feed.pump(0.4)
         let hovered = try XCTUnwrap(h.presented(hov))
         XCTAssertGreaterThan(hovered[1], hovered[0] + 40, "\(hovered) is not green on screen (idle \(idle))")
     }

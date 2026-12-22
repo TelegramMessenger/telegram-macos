@@ -5,6 +5,7 @@
   "width": 122,
   "height": 122,
   "scenarios": {
+    "overlay": {"width": 1512, "height": 945, "state": {"chatSurface": true}},
     "reply": {"state": {"bubble": {"duck": false, "deform": false, "eagerness": 2, "live": false, "unread": 0, "selected": 2, "busyHold": false, "duckDimmed": false, "duckMirrored": false, "duckTurn": {"count": 0, "to": 1}, "frost": "",
       "faceInputs": {"duck": false, "eagerness": 2, "hasAvatar": false, "busy": false, "finishing": false, "hasBusyIndicator": false, "animated": false},
       "ringInputs": {"duck": false, "busy": false, "hasBusyIndicator": false, "live": false}}}},

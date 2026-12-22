@@ -2,10 +2,19 @@ import XCTest
 import AppKit
 import Postbox
 import ColorPalette
+@testable import PlatformServices
 @testable import ThemeSettings
 
 final class PaletteCodingGoldenTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("palette-coding-golden.json")
+
+    private let installed = Platform.current
+    override func setUpWithError() throws {
+        let headless = HeadlessPlatform()
+        try XCTUnwrap(headless.application as? HeadlessApplication).accentColor = (0, 122 / 255, 1, 1)
+        Platform.install(headless)
+    }
+    override func tearDown() { Platform.install(installed) }
 
     private static func palettes() -> [(id: String, palette: ColorPalette)] {
         var result: [(id: String, palette: ColorPalette)] = []

@@ -228,7 +228,7 @@ public final class PeerListPane: NSObject {
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header", bundle: .module), environment: environment, account: context,
                                               frame: bounds, media: { [weak self] element, _ in self?.slot(element.style.image) },
                                               layers: { [weak self] element in self?.title.hostedLayer(for: element) },
-                                              rendersInitially: false, hostTextRegistry: title.registry) else { return nil }
+                                              rendersInitially: false) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
             guard let pane = self?.page?.loomView, let view = screen?.view, let window = view.window as? Window,
@@ -443,10 +443,8 @@ public final class PeerListPane: NSObject {
             _ = header.handle("configure", [input])
         }
         let leftPosition = arguments.getController()?.navigationController?.navigationBarLeftPosition ?? windowButtonsInset
-        let frames = shell.arrange(width: size.width, buttons: windowButtonsInset, sidebar: folderSidebarWindowControlsInset ?? 0,
-                                   header: leftPosition, scale: backingScaleFactor)
-        dragWidth = frames.number("width")
-        let caption = title.caption(headingText, maxWidth: frames.number("maxTitle"), contacts: panels["contacts"], palette: header.view.theme)
+        dragWidth = shell.arrange(width: size.width, buttons: windowButtonsInset, sidebar: folderSidebarWindowControlsInset ?? 0,
+                                  header: leftPosition, scale: backingScaleFactor).number("width")
         if let badge = title.badge, badge.visibilityView !== header.view { badge.visibilityView = header.view }
         let (duration, curve) = motion(transition)
         let connecting = switch state.connectionStatus {
@@ -463,7 +461,7 @@ public final class PeerListPane: NSObject {
                                 "sidebar": .double(Double(folderSidebarWindowControlsInset ?? 0)), "header": .double(Double(leftPosition)),
                                 "left": .double(Double(folderSidebarWindowControlsInset ?? arguments.navigationBarLeftPosition())),
                                 "scale": .double(Double(backingScaleFactor))]),
-            "stories": stories, "title": caption, "swipe": .double(Double(getDeltaProgress() ?? -1)),
+            "stories": stories, "title": title.facts(headingText), "swipe": .double(Double(getDeltaProgress() ?? -1)),
             "forum": forum?.caption ?? .record(["title": .string(""), "status": .string(""), "controlsInset": .double(0)]),
             "facts": .record(["connecting": .bool(connecting), "proxy": .bool(state.proxySettings.enabled), "retina": .bool(backingScaleFactor == 2),
                               "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil)])

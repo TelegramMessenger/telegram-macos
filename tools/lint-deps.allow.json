@@ -104,6 +104,7 @@
   "PrivateCallScreen -> FeatureNavigation": "Uses the shared peer avatar hooks and image names.",
   "QrStudioUI -> FeatureNavigation": "Uses shared feature navigation and hook contracts.",
   "ColorPalette -> Colors": "Uses color helpers from Colors target in Strings.",
+  "ColorPalette -> PlatformServices": "Read the live system accent through the platform application",
   "LoomAppKit -> Strings": "Uses KeyboardKey and ValueEquatable from Strings.",
   "TelegramMediaResources -> Colors": "Uses color helpers from Colors target in Strings.",
   "AuthUI -> TelegramHelpers": "Uses phone number and QR code helpers in authentication flows.",
