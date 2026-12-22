@@ -1,14 +1,30 @@
 import Foundation
-import Darwin
+
+public enum ModelPreviewRemoteError: Error, Equatable {
+    case unavailable
+    case unreadable
+    case connection
+    case timeout
+    case service(String)
+    case invalidPayload
+    case busy
+    case quarantined
+    case cancelled
+}
 
 public final class ModelPreviewAdmission {
+    public static let maximumRequests = 8
+    public static let maximumReplyBytesPerRequest = 128 << 20
+    public static let maximumReplyBytes = 256 << 20
+    public static let maximumErrorBytes = 4096
+
     private let lock = NSLock()
     private let maximumRequests: Int
     private let maximumReplyBytes: Int
     private var requests = 0
     private var replyBytes = 0
 
-    public init(maximumRequests: Int = ModelPreviewServiceInterface.maximumRequests, maximumReplyBytes: Int = ModelPreviewServiceInterface.maximumReplyBytes) {
+    public init(maximumRequests: Int = ModelPreviewAdmission.maximumRequests, maximumReplyBytes: Int = ModelPreviewAdmission.maximumReplyBytes) {
         self.maximumRequests = maximumRequests
         self.maximumReplyBytes = maximumReplyBytes
     }
@@ -47,7 +63,7 @@ public final class ModelPreviewAdmission {
             self.owner = owner
         }
 
-        func reserveReply(bytes count: Int) -> Bool {
+        package func reserveReply(bytes count: Int) -> Bool {
             lock.lock()
             defer { lock.unlock() }
             guard !replied, !released, bytes == 0, owner.retainReply(count) else { return false }
@@ -55,14 +71,14 @@ public final class ModelPreviewAdmission {
             return true
         }
 
-        public func reply(_ data: Data?, error: String?, maximumBytes: Int = ModelPreviewServiceInterface.maximumReplyBytesPerRequest) -> Result<Data, ModelPreviewRemoteError>? {
+        public func reply(_ data: Data?, error: String?, maximumBytes: Int = ModelPreviewAdmission.maximumReplyBytesPerRequest) -> Result<Data, ModelPreviewRemoteError>? {
             lock.lock()
             defer { lock.unlock() }
             guard !replied, !released else { return nil }
             replied = true
-            guard (error?.utf8.count ?? 0) <= ModelPreviewServiceInterface.maximumErrorBytes else { return .failure(.invalidPayload) }
+            guard (error?.utf8.count ?? 0) <= ModelPreviewAdmission.maximumErrorBytes else { return .failure(.invalidPayload) }
             if let data = data {
-                guard data.count <= min(maximumBytes, ModelPreviewServiceInterface.maximumReplyBytesPerRequest) else { return .failure(.invalidPayload) }
+                guard data.count <= min(maximumBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) else { return .failure(.invalidPayload) }
                 if bytes == 0 {
                     guard owner.retainReply(data.count) else { return .failure(.busy) }
                     bytes = data.count
@@ -84,15 +100,5 @@ public final class ModelPreviewAdmission {
         }
 
         deinit { finish() }
-    }
-}
-
-public enum ModelPreviewFileDescriptor {
-    public static func acceptable(_ descriptor: Int32, maximumSize: Int64) -> Bool {
-        let flags = fcntl(descriptor, F_GETFL)
-        var info = stat()
-        return flags >= 0 && flags & O_ACCMODE == O_RDONLY
-            && fstat(descriptor, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-            && info.st_size > 0 && info.st_size <= maximumSize
     }
 }
