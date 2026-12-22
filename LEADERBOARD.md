@@ -68,8 +68,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 32 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
-| 34 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
-| 35 | [@starsinc1708](https://github.com/starsinc1708) | 118 | Contributor | 37 | 0 | – |
+| 34 | [@starsinc1708](https://github.com/starsinc1708) | 121 | Contributor | 38 | 0 | – |
+| 35 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
 | 36 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
 | 37 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 38 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
