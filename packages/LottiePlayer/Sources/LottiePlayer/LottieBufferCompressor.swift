@@ -1,6 +1,5 @@
 import LottieFrameStorage
-import Compression
-import Accelerate
+import Foundation
 import Postbox
 import SwiftSignalKit
 import FoundationUtils
@@ -275,22 +274,14 @@ final class LottieData {
 private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.default)
 
 
-enum LottieCachedFrame {
-    case decoded([UInt8])
-    case sameAsPrevious
-}
-
 final class LottieFileSupplyment {
     fileprivate let bufferSize: Int
     fileprivate let data:LottieData
     fileprivate let queue: Queue
-    private let comparesFrames: Bool
-    private var lastCompressed: [UInt8] = []
-    private var lastCompressedLength: Int = 0
-    private var lastCompressedFrame: Int?
+    private var frameReuse: LottieFrameReuse
     
     init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue, comparesFrames: Bool = true, directory: String? = nil) {
-        self.comparesFrames = comparesFrames
+        self.frameReuse = LottieFrameReuse(enabled: comparesFrames)
         let key = animation.key
         let data: LottieData
         if let cached = sharedData.with({ $0[key]?.value }) {
@@ -382,26 +373,6 @@ final class LottieFileSupplyment {
         }
     }
 
-    private func rememberCompressed(_ compressed: (bytes: [UInt8], count: Int), frame: Int) {
-        self.lastCompressedLength = compressed.count
-        guard self.comparesFrames else {
-            self.lastCompressedFrame = nil
-            return
-        }
-        if self.lastCompressed.count < max(compressed.count, 1) {
-            self.lastCompressed = [UInt8](repeating: 0, count: max(compressed.count, 1))
-        }
-        self.lastCompressed.replaceSubrange(0 ..< compressed.count, with: compressed.bytes[0 ..< compressed.count])
-        self.lastCompressedFrame = frame
-    }
-
-    private func matchesLastCompressed(_ compressed: (bytes: [UInt8], count: Int), previousFrame: Int?) -> Bool {
-        guard self.comparesFrames, let previousFrame, previousFrame == self.lastCompressedFrame, compressed.count == self.lastCompressedLength else {
-            return false
-        }
-        return compressed.bytes[0 ..< compressed.count] == self.lastCompressed[0 ..< compressed.count]
-    }
-
     func readFrame(frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
         if !self.data.finishedFlag.with({ $0 }) {
             return nil
@@ -411,30 +382,21 @@ final class LottieFileSupplyment {
             guard self.data.isFinished else {
                 return
             }
-            guard let compressed = self.data.readCompressedFrame(frame: frame) else {
-                self.lastCompressedFrame = nil
-                return
+            let compressed = self.data.readCompressedFrame(frame: frame)
+            rendered = self.frameReuse.read(frame: frame, previousFrame: previousFrame, compressed: compressed) { bytes, count in
+                let pool = LottieFrameBufferPool.shared
+                guard var pixels = pool.take(bufferSize), var scratch = pool.take(LottieFrameCodec.decodeScratchSize) else {
+                    return nil
+                }
+                let decoded = LottieFrameCodec.decode(bytes, count: count, frameSize: bufferSize, into: &pixels, scratch: &scratch)
+                pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
+                guard decoded else {
+                    pool.give(pixels, size: bufferSize)
+                    self.data.forgetFrame(frame)
+                    return nil
+                }
+                return pixels
             }
-            let isSameAsPrevious = self.matchesLastCompressed(compressed, previousFrame: previousFrame)
-            self.rememberCompressed(compressed, frame: frame)
-            if isSameAsPrevious {
-                rendered = .sameAsPrevious
-                return
-            }
-            let pool = LottieFrameBufferPool.shared
-            guard var pixels = pool.take(bufferSize), var scratch = pool.take(LottieFrameCodec.decodeScratchSize) else {
-                self.lastCompressedFrame = nil
-                return
-            }
-            let decoded = LottieFrameCodec.decode(compressed.bytes, count: compressed.count, frameSize: bufferSize, into: &pixels, scratch: &scratch)
-            pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
-            guard decoded else {
-                pool.give(pixels, size: bufferSize)
-                self.lastCompressedFrame = nil
-                self.data.forgetFrame(frame)
-                return
-            }
-            rendered = .decoded(pixels)
         }
         return rendered
     }
