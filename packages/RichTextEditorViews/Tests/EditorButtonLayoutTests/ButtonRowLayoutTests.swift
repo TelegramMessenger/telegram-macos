@@ -14,25 +14,26 @@ struct ButtonRowLayoutTests {
                 (index, min(widths[index], maximum), false)
             }
             #expect(result.attachments == (width > 0 ? Array(widths.indices) : []))
-            #expect(result.totalHeight == (result.frames.last?.maxY ?? 0))
+            let bottom: CGFloat = result.frames.last.map { $0.origin.y + $0.size.height } ?? 0
+            #expect(result.totalHeight == bottom)
             return result.frames
         }
         #expect(pack(.justify, 0, [10]).isEmpty)
         #expect(pack(.left, 100, []).isEmpty)
         let widths: [CGFloat] = [20, 30, 50, 20]
         let justified = pack(.justify, 102, widths)
-        #expect(justified.map(\.width) == [30, 30, 30, 102])
-        #expect(justified.map(\.minX) == (rtl ? [72, 36, 0, 0] : [0, 36, 72, 0]))
-        #expect(justified.map(\.minY) == [0, 0, 0, 38])
-        #expect(pack(.justify, 8, widths).map(\.width) == [0, 0, 0, 8])
-        #expect(pack(.left, 100, widths).map(\.minX) == (rtl ? [80, 44, 50, 24] : [0, 26, 0, 56]))
-        #expect(pack(.right, 100, widths).map(\.minX) == (rtl ? [36, 0, 26, 0] : [44, 70, 24, 80]))
-        #expect(pack(.center, 100, widths).map(\.minX) == (rtl ? [58, 22, 38, 12] : [22, 48, 12, 68]))
-        #expect(pack(.center, 112, widths).map(\.minY) == [0, 0, 0, 38])
+        #expect(justified.map(\.size.width) == [30, 30, 30, 102])
+        #expect(justified.map(\.origin.x) == (rtl ? [72, 36, 0, 0] : [0, 36, 72, 0]))
+        #expect(justified.map(\.origin.y) == [0, 0, 0, 38])
+        #expect(pack(.justify, 8, widths).map(\.size.width) == [0, 0, 0, 8])
+        #expect(pack(.left, 100, widths).map(\.origin.x) == (rtl ? [80, 44, 50, 24] : [0, 26, 0, 56]))
+        #expect(pack(.right, 100, widths).map(\.origin.x) == (rtl ? [36, 0, 26, 0] : [44, 70, 24, 80]))
+        #expect(pack(.center, 100, widths).map(\.origin.x) == (rtl ? [58, 22, 38, 12] : [22, 48, 12, 68]))
+        #expect(pack(.center, 112, widths).map(\.origin.y) == [0, 0, 0, 38])
         let frames = pack(.left, 200, widths)
-        #expect(frames.map(\.minY) == [0, 0, 0, 38])
-        #expect(ButtonRowLayout.nearestIndex(to: CGPoint(x: frames[2].midX, y: 25), in: frames) == 2)
-        #expect(ButtonRowLayout.nearestIndex(to: CGPoint(x: frames[3].midX, y: 90), in: frames) == 3)
+        #expect(frames.map(\.origin.y) == [0, 0, 0, 38])
+        #expect(ButtonRowLayout.nearestIndex(to: NSMakePoint(frames[2].origin.x + 1, 25), in: frames) == 2)
+        #expect(ButtonRowLayout.nearestIndex(to: NSMakePoint(frames[3].origin.x + 1, 90), in: frames) == 3)
     }
 
     @Test func truncationAndBadgeReserve() {
@@ -45,7 +46,7 @@ struct ButtonRowLayoutTests {
         }
         #expect(limits == [38, 36, 24, 0, 0])
         #expect(result.attachments == [6, 0, 6])
-        #expect(result.frames.map(\.width) == [73, 80, 80])
+        #expect(result.frames.map(\.size.width) == [73, 80, 80])
     }
 
     @Test func emojiNeedsOneShapedGlyph() {

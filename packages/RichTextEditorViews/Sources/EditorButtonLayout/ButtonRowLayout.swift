@@ -21,7 +21,7 @@ package struct ButtonRowLayout {
     ) -> (attachments: [Attachment], frames: [CGRect], totalHeight: CGFloat) {
         guard count > 0, width > 0 else { return ([], [], 0) }
         var attachments = [Attachment]()
-        var frames = [CGRect](repeating: .zero, count: count)
+        var frames = [CGRect](repeating: CGRect(), count: count)
         var y: CGFloat = 0
 
         func measureButton(_ index: Int, within available: CGFloat) -> CGFloat {
@@ -48,13 +48,13 @@ package struct ButtonRowLayout {
                     let index = start + offset
                     _ = measureButton(index, within: cell)
                     let column = isRTL ? length - 1 - offset : offset
-                    frames[index] = CGRect(x: CGFloat(column) * (cell + gap), y: y, width: cell, height: height)
+                    frames[index] = NSMakeRect(CGFloat(column) * (cell + gap), y, cell, height)
                 }
                 y += height + spacing
             }
         } else {
             func place(_ row: Range<Int>) {
-                let rowWidth = row.reduce(CGFloat.zero) { $0 + frames[$1].width } + CGFloat(row.count - 1) * spacing
+                let rowWidth = row.reduce(CGFloat.zero) { $0 + frames[$1].size.width } + CGFloat(row.count - 1) * spacing
                 let slack = max(0, width - rowWidth)
                 var x: CGFloat
                 switch alignment {
@@ -65,8 +65,8 @@ package struct ButtonRowLayout {
                 }
                 for offset in 0..<row.count {
                     let index = isRTL ? row.upperBound - 1 - offset : row.lowerBound + offset
-                    frames[index].origin = CGPoint(x: x, y: y)
-                    x += frames[index].width + spacing
+                    frames[index].origin = NSMakePoint(x, y)
+                    x += frames[index].size.width + spacing
                 }
                 y += height + spacing
             }
@@ -79,7 +79,7 @@ package struct ButtonRowLayout {
                     start = index
                 }
                 used = start == index ? cell : used + spacing + cell
-                frames[index].size = CGSize(width: cell, height: height)
+                frames[index].size = NSMakeSize(cell, height)
             }
             place(start..<count)
         }
@@ -90,9 +90,11 @@ package struct ButtonRowLayout {
         var best = frames.indices.first
         var bestDistance = CGFloat.greatestFiniteMagnitude
         for (index, rect) in frames.enumerated() {
-            if rect.contains(point) { return index }
-            let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
-            let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+            let x = point.x - rect.origin.x
+            let y = point.y - rect.origin.y
+            if x >= 0, x < rect.size.width, y >= 0, y < rect.size.height { return index }
+            let dx = max(-x, 0, x - rect.size.width)
+            let dy = max(-y, 0, y - rect.size.height)
             let distance = dx * dx + dy * dy
             if distance < bestDistance {
                 best = index
