@@ -180,13 +180,22 @@ def main(arguments):
         argument = arguments[index]
         if argument == "--workers":
             index += 1
-            workers = int(arguments[index])
+            try:
+                workers = int(arguments[index]) if index < len(arguments) else 0
+            except ValueError:
+                workers = 0
+            if workers < 1:
+                print("tgtest: --workers requires a positive integer", file=sys.stderr)
+                return 2
         elif argument == "--serial":
             serial = True
         elif argument == "--no-retry":
             retry = False
         elif argument == "--package":
             index += 1
+            if index >= len(arguments) or not arguments[index] or arguments[index].startswith("-"):
+                print("tgtest: --package requires a path", file=sys.stderr)
+                return 2
             package = os.path.realpath(os.path.join(ROOT, arguments[index]) if not os.path.isabs(arguments[index]) else arguments[index])
         elif argument.startswith("-"):
             print("unknown option %s\n\n%s" % (argument, USAGE))
