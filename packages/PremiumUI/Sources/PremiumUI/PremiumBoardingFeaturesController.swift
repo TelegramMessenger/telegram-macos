@@ -6,6 +6,7 @@ import LoomCore
 import LoomAppKit
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import SceneEffects
 import TelegramContext
 import TelegramCore
@@ -15,7 +16,11 @@ import TelegramUtils
 public final class PremiumFeaturePages: LoomBoundLibrary {
     private let context: any AccountContextProtocol, configuration: PremiumPromoConfiguration, size: CGSize, back: () -> Void
     private let presentation: TelegramPresentationTheme, stickers: [TelegramMediaFile], accept: ((Window?, LoomCall) -> Void)?
-    private lazy var rain = DataRainLayer()
+    private lazy var rain = LoomTextureEffectLayer(vertex: "matrixVertex", fragment: "matrixFragment",
+        images: ["chars.png", "random.jpg"], opacity: 0.6) { width, height, scale, elapsed in
+        DataRain.frame(width: width, height: height, scale: scale, elapsed: elapsed,
+                       reduceMotion: Platform.current.accessibility.reduceMotion)
+    }
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let configuration: PremiumPromoConfiguration = arguments.native("configuration"),
