@@ -1,3 +1,3 @@
 component SettingsSectionRowFrame(selected = false) {
-    HStack(spacing: 0) { content }.padding(leading: 22, trailing: 25).frame(height: 44).fillWidth().background(selected ? "highlight" : "#00000000").hoverColor("highlight").ripple("track").pressScale(1).pressOpacity(1)
+    HStack(spacing: 0) { content }.padding(leading: 22, trailing: 23, v: 4).frame(minHeight: 40).fillWidth().background(selected ? "highlight" : "#00000000").hoverColor("highlight").ripple("track").pressScale(1).pressOpacity(1)
 }
