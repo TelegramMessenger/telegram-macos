@@ -1,5 +1,4 @@
 import Foundation
-import simd
 
 enum LiquidGlassShapeKind: Int32 {
     case radial = 1
