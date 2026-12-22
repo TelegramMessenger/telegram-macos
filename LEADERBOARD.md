@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 19 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
-| 21 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 22 | [@tazhate](https://github.com/tazhate) | 99 | Contributor | 33 | 0 | – |
+| 21 | [@tazhate](https://github.com/tazhate) | 102 | Contributor | 34 | 0 | – |
+| 22 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 23 | [@starsinc1708](https://github.com/starsinc1708) | 91 | Contributor | 28 | 0 | – |
 | 24 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 90 | Contributor | 13 | 0 | – |
