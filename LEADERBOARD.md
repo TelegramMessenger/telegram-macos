@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2159 | Legend | 360 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1270 | Legend | 70 | 11 | – |
+| 4 | [@null-nick](https://github.com/null-nick) | 1273 | Legend | 71 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 18 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 94 | Contributor | 29 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 97 | Contributor | 30 | 0 | – |
 | 20 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 21 | [@starsinc1708](https://github.com/starsinc1708) | 79 | Contributor | 24 | 0 | – |
 | 22 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
@@ -108,3 +108,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 72 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 73 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
+| 74 | [@Reitar0](https://github.com/Reitar0) | 3 | Newcomer | 1 | 0 | – |
