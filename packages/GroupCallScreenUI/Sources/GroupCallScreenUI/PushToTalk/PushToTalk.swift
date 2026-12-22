@@ -1,119 +1,9 @@
-import PlatformMac; import PlatformServices
-import Cocoa
+import Foundation
+import PlatformServices
 import SwiftSignalKit
-import LoomAppKit
-import LoomUI
 import InAppSettings
 import Strings
 import TelegramCallsCore
-
-private extension NSEvent {
-    var isModifierPressed: Bool {
-        switch KeyboardKey(rawValue: keyCode) {
-        case .Shift, .RightShift: return modifierFlags.contains(.shift)
-        case .Control, .RightControl: return modifierFlags.contains(.control)
-        case .Option, .RightOption: return modifierFlags.contains(.option)
-        case .Command: return modifierFlags.contains(.command)
-        case .CapsLock: return modifierFlags.contains(.capsLock)
-        case .Function: return modifierFlags.contains(.function)
-        case nil where keyCode == 0x36: return modifierFlags.contains(.command)
-        default: return true
-        }
-    }
-
-    var pushToTalkInput: PushToTalkInput? {
-        switch type {
-        case .keyDown: return .keyDown(keyCode, isRepeat: isARepeat)
-        case .keyUp: return .keyUp(keyCode)
-        case .otherMouseDown: return .mouseDown(buttonNumber)
-        case .otherMouseUp: return .mouseUp(buttonNumber)
-        case .flagsChanged: return .modifierChanged(.init(keyCode: keyCode, flag: modifierFlags.rawValue), isPressed: isModifierPressed)
-        default: return nil
-        }
-    }
-}
-
-final class GlobalKeyboardEventTap {
-    static let shared = GlobalKeyboardEventTap()
-
-    private let lock = NSLock()
-    private var subscribers: [Int: (PushToTalkInput) -> Void] = [:]
-    private var nextSubscriber = 0
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    private var runLoop: CFRunLoop?
-
-    var subscriberCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return subscribers.count
-    }
-
-    func subscribe(_ process: @escaping (PushToTalkInput) -> Void) -> Int? {
-        lock.lock()
-        defer { lock.unlock() }
-        if eventTap == nil {
-            let eventMask: Int32 = (1 << CGEventType.keyDown.rawValue) |
-                (1 << CGEventType.otherMouseDown.rawValue) |
-                (1 << CGEventType.otherMouseUp.rawValue) |
-                (1 << CGEventType.keyUp.rawValue) |
-                (1 << CGEventType.flagsChanged.rawValue)
-            guard let eventTap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: CGEventMask(eventMask), callback: { _, type, event, _ in
-                GlobalKeyboardEventTap.shared.handle(type: type, event: event)
-                return nil
-            }, userInfo: nil) else {
-                return nil
-            }
-            let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
-            let runLoop = CFRunLoopGetCurrent()
-            CFRunLoopAddSource(runLoop, runLoopSource, .commonModes)
-            CGEvent.tapEnable(tap: eventTap, enable: true)
-            self.eventTap = eventTap
-            self.runLoopSource = runLoopSource
-            self.runLoop = runLoop
-        }
-        nextSubscriber += 1
-        subscribers[nextSubscriber] = process
-        return nextSubscriber
-    }
-
-    func unsubscribe(_ id: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        subscribers.removeValue(forKey: id)
-        guard subscribers.isEmpty, let eventTap else {
-            return
-        }
-        CGEvent.tapEnable(tap: eventTap, enable: false)
-        if let runLoopSource, let runLoop {
-            CFRunLoopRemoveSource(runLoop, runLoopSource, .commonModes)
-        }
-        CFMachPortInvalidate(eventTap)
-        self.eventTap = nil
-        self.runLoopSource = nil
-        self.runLoop = nil
-    }
-
-    func handle(type: CGEventType, event: CGEvent) {
-        lock.lock()
-        let eventTap = self.eventTap
-        let processes = subscribers.sorted { $0.key < $1.key }.map { $0.value }
-        lock.unlock()
-        let input: PushToTalkInput?
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let eventTap {
-                CGEvent.tapEnable(tap: eventTap, enable: true)
-            }
-            input = .interrupted
-        default:
-            input = processes.isEmpty ? nil : NSEvent(cgEvent: event)?.pushToTalkInput
-        }
-        if let input {
-            processes.forEach { $0(input) }
-        }
-    }
-}
 
 final class KeyboardGlobalHandler {
     static func hasPermission(askPermission: Bool = true) -> Bool {
@@ -130,8 +20,6 @@ final class KeyboardGlobalHandler {
     private var handler: ((PushToTalkHold.Change) -> Void)?
     private var hold = PushToTalkHold()
 
-    private var globalSubscription: Int?
-    
     static func getPermission() -> Signal<Bool, NoError> {
         Signal { subscriber in
             subscriber.putNext(KeyboardGlobalHandler.hasPermission(askPermission: false))
@@ -143,60 +31,53 @@ final class KeyboardGlobalHandler {
     private let disposable = MetaDisposable()
 
     enum Mode {
-        case local(WindowAttachment)
+        case local(PlatformWindow?, isTyping: () -> Bool)
         case global
     }
-    private let mode: Mode
+
+    private let acceptsPresses: (Int) -> Bool
 
     init(mode: Mode) {
-        self.mode = mode
         switch mode {
         case .global:
+            acceptsPresses = { _ in true }
             disposable.set(KeyboardGlobalHandler.getPermission().start(next: { [weak self] in self?.runListener(hasPermission: $0) }))
-        case .local:
-            runListener(hasPermission: false)
+        case let .local(window, isTyping):
+            acceptsPresses = { [weak window] in window?.windowNumber == $0 && !isTyping() }
+            runListener(hasPermission: false, window: window)
         }
     }
-    
-    private func runListener(hasPermission: Bool) {
+
+    private func runListener(hasPermission: Bool, window: PlatformWindow? = nil) {
         let interrupt: () -> Void = { [weak self] in self?.apply(.interrupted) }
         monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
             Platform.current.workspace.observe($0, interrupt)
         }
-        if hasPermission {
-            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] in self?.apply($0) }
-        } else {
-            monitors.append(Platform.current.input.monitorLocal(matching: [.keyUp, .keyDown, .flagsChanged, .otherMouseUp, .otherMouseDown], handler: { [weak self] event in
-                self?.process(event)
-                return event
-            }))
-            let center = NotificationCenter.default
-            let resign = Platform.current.application.notification(.didResignActive)
-            observers.append(center.addObserver(forName: resign, object: nil, queue: .main) { _ in interrupt() })
-            if case let .local(window) = mode, let window = window.window {
-                observers.append(center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: .main) { _ in interrupt() })
-            }
+        let input = Platform.current.input
+        if hasPermission, let global = input.monitorGlobalShortcuts({ [weak self] in self?.apply($0) }) {
+            monitors.append(global)
+            return
+        }
+        monitors.append(input.monitorLocalShortcuts { [weak self] in self?.process($0, windowNumber: $1) })
+        let application = Platform.current.application
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: application.notification(.didResignActive), object: nil, queue: .main) { _ in interrupt() })
+        if let window {
+            observers.append(center.addObserver(forName: application.notification(.windowDidResignKey), object: window, queue: .main) { _ in interrupt() })
         }
     }
-    
+
     deinit {
         monitors.forEach { $0?.cancel() }
         observers.forEach(NotificationCenter.default.removeObserver)
-        if let globalSubscription { GlobalKeyboardEventTap.shared.unsubscribe(globalSubscription) }
         disposable.dispose()
     }
 
-    func process(_ event: NSEvent) {
-        guard let input = event.pushToTalkInput else { return }
-        if case let .local(window) = mode {
-            let isTyping = (window.window as? NSWindow)?.hasEditableTextResponder == true
-            apply(input, acceptsPresses: !isTyping && window.window?.windowNumber == event.windowNumber)
-        } else {
-            apply(input)
-        }
+    func process(_ input: PlatformShortcutEvent, windowNumber: Int) {
+        apply(input, acceptsPresses: acceptsPresses(windowNumber))
     }
 
-    private func apply(_ input: PushToTalkInput, acceptsPresses: Bool = true) {
+    private func apply(_ input: PlatformShortcutEvent, acceptsPresses: Bool = true) {
         if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
             handler?(change)
         }
