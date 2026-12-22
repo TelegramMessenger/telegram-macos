@@ -232,6 +232,19 @@ test "live badges suppress activity and presence even with no ordinary stories" 
     expect(!call("call", [["call": true, "topicIcon": "topic"]]))
 }
 
+test "the auto-delete badge shows a year as twelve months and keeps four-week timers" {
+    expect(timer(["timer": ["seconds": 31536000]]) == "12M")
+    expect(shortTimer(28 * 86400) == "1M")
+    expect(shortTimer(30 * 86400) == "1M")
+    expect(shortTimer(31 * 86400) == "1M")
+    expect(shortTimer(56 * 86400) == "2M")
+    expect(shortTimer(336 * 86400) == "12M")
+    expect(shortTimer(360 * 86400) == "12M")
+    expect(shortTimer(364 * 86400) == "12M")
+    expect(shortTimer(392 * 86400) == "13M")
+    expect(shortTimer(2 * 31536000) == "24M")
+}
+
 test "child topics suppress subscription and timer adornments and opened forums hide reply marks" {
     expect(star(["star": true]))
     expect(!star(["star": true, "topicIcon": "general"]))
