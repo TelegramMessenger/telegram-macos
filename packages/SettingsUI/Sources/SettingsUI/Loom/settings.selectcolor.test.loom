@@ -472,3 +472,16 @@ test "resetting the profile color takes off a worn gift" {
     tap("reset_color_profile")
     expectCall("selectColor.select", args: [["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "", "profileIcon": "", "status": "", "statusGift": ""]], count: 1)
 }
+
+test "clearing channel or group appearance fields does not require boosts" {
+    set(data: [
+        "ready": true, "source": "channel", "boostLevel": 0, "boostReady": true,
+        "selection": ["nameColor": "1", "nameIcon": "", "profileColor": "", "profileIcon": "", "status": ""],
+        "saved": ["nameColor": "1", "nameIcon": "8", "profileColor": "3", "profileIcon": "7", "status": "emoji:9"],
+        "boostLevels": ["channel": ["colors": ["0": 1, "3": 5], "nameIcon": 4, "profileIcon": 7, "emojiStatus": 8]]
+    ])
+    expect(boostForSave() == nil)
+    handle("done")
+    expectCall("selectColor.boost", count: 0)
+    expectCall("selectColor.apply", count: 1)
+}
