@@ -3,7 +3,6 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
-import LoomTelegram
 
 final class PressScaleTests: XCTestCase {
     private var windows: [NSWindow] = []
@@ -15,26 +14,13 @@ final class PressScaleTests: XCTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 200, height: 200))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        try makeButtonTestView(source, windows: &windows, size: NSSize(width: 200, height: 200))
     }
 
     private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
         return found
-    }
-
-    private func mouse(_ type: NSEvent.EventType, at e: Element, in view: LoomView, dx: CGFloat = 0) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.midX + dx, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
     func testPressScaleCompilesAndGivesTheViewItsOwnLayer() throws {

@@ -15,26 +15,13 @@ final class SelectionControlsTests: XCTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        try makeButtonTestView(source, windows: &windows, size: NSSize(width: 300, height: 200))
     }
 
     private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
         return found
-    }
-
-    private func mouse(_ type: NSEvent.EventType, at e: Element, in view: LoomView) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.midX, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
     func testSwitchMatchesSwitchViewGeometry() throws {
@@ -89,41 +76,35 @@ final class SelectionControlsTests: XCTestCase {
         XCTAssertNotNil(layer.slider.animation(forKey: "switchPosition"))
     }
 
-    private func mouse(_ type: NSEvent.EventType, at e: Element, dx: CGFloat, in view: LoomView) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.midX + dx, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-    }
-
     func testDragMovesTheThumbAndSnapsAtTheMiddle() throws {
         let view = try makeView("state on = false\nstate taps = 0\nVStack { Switch(on: on).onTap { on = !on; taps = taps + 1 } }")
         let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
         let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
         view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 2, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: 2))
         XCTAssertFalse(layer.isOn)
         XCTAssertEqual(layer.dragOffset, 0)
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 6, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: 6))
         XCTAssertFalse(layer.isOn)
         XCTAssertEqual(layer.dragOffset, 6 / (6 + 3) * 3, accuracy: 1e-9)
         XCTAssertEqual(layer.knob.transform.m41, layer.dragOffset, accuracy: 1e-9)
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 8, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: 8))
         XCTAssertTrue(layer.isOn)
         XCTAssertEqual(layer.dragOffset, -6 / (6 + 3) * 3, accuracy: 1e-9)
         XCTAssertNotNil(layer.slider.animation(forKey: "switchPosition"))
         XCTAssertEqual(view.runtime.value(of: "on"), .bool(false))
-        view.mouseUp(with: mouse(.leftMouseUp, at: toggle, dx: 30, in: view))
+        view.mouseUp(with: mouse(.leftMouseUp, at: toggle, in: view, dx: 30))
         XCTAssertFalse(layer.lifted)
         XCTAssertEqual(layer.dragOffset, 0)
         XCTAssertEqual(view.runtime.value(of: "on"), .bool(true))
         XCTAssertEqual(view.runtime.value(of: "taps"), .int(1))
         XCTAssertTrue(layer.isOn)
         view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: -10, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: -10))
         XCTAssertFalse(layer.isOn)
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: -2, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: -2))
         XCTAssertTrue(layer.isOn)
-        view.mouseUp(with: mouse(.leftMouseUp, at: toggle, dx: -2, in: view))
+        view.mouseUp(with: mouse(.leftMouseUp, at: toggle, in: view, dx: -2))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "on"), .bool(true))
         XCTAssertEqual(view.runtime.value(of: "taps"), .int(1))
@@ -135,9 +116,9 @@ final class SelectionControlsTests: XCTestCase {
             let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
             let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
             view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
-            view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 12, in: view))
+            view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: 12))
             XCTAssertTrue(layer.isOn)
-            view.mouseUp(with: mouse(.leftMouseUp, at: toggle, dx: 12, in: view))
+            view.mouseUp(with: mouse(.leftMouseUp, at: toggle, in: view, dx: 12))
             XCTAssertEqual(view.runtime.value(of: "on"), .bool(false))
             XCTAssertEqual(layer.isOn, !controlled, "controlled \(controlled)")
         }
@@ -148,7 +129,7 @@ final class SelectionControlsTests: XCTestCase {
         let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
         let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
         view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 12, in: view))
+        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, in: view, dx: 12))
         XCTAssertTrue(layer.isOn)
         XCTAssertTrue(view.cancelToggleDrag())
         XCTAssertFalse(layer.isOn)
