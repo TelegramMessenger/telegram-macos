@@ -167,6 +167,23 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
     }
 
+    func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for character in ["a", "ж", "й", "😀", "👨‍👩‍👧"] {
+            let name = sanitize(String(repeating: character, count: 255) + ".pdf")
+            XCTAssertTrue(name.hasPrefix(character) && name.hasSuffix(character + ".pdf"), name)
+            try Data().write(to: root.appendingPathComponent("-2147483648_" + name))
+            let folder = "ChatExport_" + sanitize(String(repeating: character, count: 255)) + "_999"
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: false)
+        }
+        let fitting = String(repeating: "a", count: 236) + ".pdf"
+        XCTAssertEqual(sanitize(fitting), fitting)
+        XCTAssertEqual(sanitize("a/b: c.txt"), "a_b_ c.txt")
+    }
+
     func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
         XCTAssertEqual(ChatExportHtmlWriter.renderEntities(text: "", entities: []), "")
         XCTAssertTrue(ChatExportHtmlWriter.textEntitiesJSON(text: "", entities: []).isEmpty)
