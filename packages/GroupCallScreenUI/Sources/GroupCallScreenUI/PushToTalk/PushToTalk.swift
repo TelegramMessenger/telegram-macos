@@ -169,25 +169,22 @@ final class KeyboardGlobalHandler {
     }
     
     private func runListener(hasPermission: Bool) {
+        let interrupt: () -> Void = { [weak self] in self?.apply(.interrupted) }
         monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
-            Platform.current.workspace.observe($0) { [weak self] in self?.releaseHeldInput() }
+            Platform.current.workspace.observe($0, interrupt)
         }
         if hasPermission {
-            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] input in
-                self?.apply(input)
-            }
+            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] in self?.apply($0) }
         } else {
             monitors.append(Platform.current.input.monitorLocal(matching: [.keyUp, .keyDown, .flagsChanged, .otherMouseUp, .otherMouseDown], handler: { [weak self] event in
                 self?.process(event)
                 return event
             }))
-            observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main, using: { [weak self] _ in
-                self?.releaseHeldInput()
-            }))
+            let center = NotificationCenter.default
+            let resign = Platform.current.application.notification(.didResignActive)
+            observers.append(center.addObserver(forName: resign, object: nil, queue: .main) { _ in interrupt() })
             if case let .local(window) = mode, let window = window.window {
-                observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
-                    self?.releaseHeldInput()
-                }))
+                observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { _ in interrupt() })
             }
         }
     }
@@ -197,10 +194,6 @@ final class KeyboardGlobalHandler {
         observers.forEach(NotificationCenter.default.removeObserver)
         if let globalSubscription { GlobalKeyboardEventTap.shared.unsubscribe(globalSubscription) }
         disposable.dispose()
-    }
-
-    func releaseHeldInput() {
-        apply(.interrupted)
     }
 
     func process(_ event: NSEvent) {
@@ -216,6 +209,13 @@ final class KeyboardGlobalHandler {
     private func apply(_ input: PushToTalkInput, acceptsPresses: Bool = true) {
         if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
             handler?(change)
+        }
+    }
+
+    func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
+        setHandler(nil) { change in
+            guard case let .ended(value, isCancelled) = change else { return }
+            completion(isCancelled ? nil : value)
         }
     }
 
