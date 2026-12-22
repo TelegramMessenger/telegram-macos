@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -182,6 +183,17 @@ def _tokenize(
             else:
                 append(token_cls(text, start, cursor, "symbol"))
     return tokens, cursor
+
+
+def swift_code_tokens(source: str) -> Iterator[Token]:
+    def walk(tokens: list[Token]) -> Iterator[Token]:
+        for token in tokens:
+            if token.kind in ("word", "symbol"):
+                yield token
+            for expression in token.interpolation:
+                yield from walk(expression)
+
+    return walk(_tokenize(source)[0])
 
 
 def _balanced(tokens: list[Token]) -> dict[int, int]:

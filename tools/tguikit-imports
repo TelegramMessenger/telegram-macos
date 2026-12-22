@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+from l10n_source import swift_code_tokens
+
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ROOTS = ("packages", "Telegram-Mac", "TelegramShare", "tools")
 SKIP = ("packages/Loom/", "packages/TGUIKit/", "packages/SharedCore/", "tools/agent-harness/")
@@ -39,27 +41,18 @@ def tracked():
     return sorted({path for path in output.decode().split("\0") if path and not path.startswith(SKIP)})
 
 
-def code_segments(line):
-    parts = []
-    in_string = False
-    start = 0
-    index = 0
-    while index < len(line):
-        character = line[index]
-        if not in_string and line.startswith("//", index):
-            parts.append((line[start:index], True))
-            parts.append((line[index:], False))
-            return parts
-        if character == "\\" and in_string:
-            index += 2
-            continue
-        if character == "\"":
-            parts.append((line[start:index], not in_string))
-            start = index
-            in_string = not in_string
-        index += 1
-    parts.append((line[start:], not in_string))
-    return parts
+def swift_lines(text):
+    starts = {token.start for token in swift_code_tokens(text) if token.text in ("#", "@", "import", "TGUIKit")}
+    offset = 0
+    for line in text.split("\n"):
+        declaration = line if offset + len(line) - len(line.lstrip()) in starts else ""
+        updated = line
+        if "TGUIKit." in line:
+            updated = QUALIFIED.sub(lambda m: "LoomNative." if offset + m.start() in starts else m[0], line)
+            if SCOPED.match(declaration):
+                updated = SCOPED.sub(r"\1LoomNative.", updated)
+        yield updated, declaration
+        offset += len(line) + 1
 
 
 def import_scopes(lines):
@@ -82,11 +75,11 @@ def import_scopes(lines):
 
 
 def rewrite_swift(text):
-    lines = text.split("\n")
-    scopes = list(import_scopes(lines))
+    lines = list(swift_lines(text))
+    scopes = list(import_scopes(declaration for _, declaration in lines))
     result = []
-    for line, imports in zip(lines, scopes):
-        match = IMPORT.match(line)
+    for (line, declaration), imports in zip(lines, scopes):
+        match = IMPORT.match(declaration)
         if match:
             kind = "testable" if match.group(2) else "plain"
             if kind in imports or "testable" in imports:
@@ -94,9 +87,6 @@ def rewrite_swift(text):
             imports.add(kind)
             result.append(f"{match.group(1)}{match.group(2) or ''}import LoomNative")
             continue
-        line = SCOPED.sub(r"\1LoomNative.", line)
-        if "TGUIKit." in line:
-            line = "".join(QUALIFIED.sub("LoomNative.", part) if code else part for part, code in code_segments(line))
         result.append(line)
     return "\n".join(result)
 
