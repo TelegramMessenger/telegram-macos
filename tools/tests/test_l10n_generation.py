@@ -118,12 +118,40 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen", "--check")
         self.assertIn("0 English keys without", self.run_tool("lint").stdout)
 
+    def test_package_selectors_use_portable_paths(self):
+        self.catalog('"Example.Title" = "Title";\n')
+        source = self.target("Example")
+        (source / "Title.swift").write_text("let title = L.example.title\n")
+        self.assertIn("packages/Example:Example\tpackages/Example/", self.run_tool("list").stdout)
+        self.run_tool("gen", "packages/Example:Example")
+        self.run_tool("gen", "packages/Example", "--check")
+        self.run_tool("gen", str(Path("packages/Example")), "--check")
+
+    def test_crlf_accessors_can_be_updated_but_ordinary_sources_are_preserved(self):
+        self.catalog('"Example.Title" = "Title";\n')
+        source = self.target("Example")
+        (source / "Title.swift").write_text("let title = L.example.title\n")
+        self.run_tool("gen")
+        output = source / "Strings+Example.swift"
+        original = output.read_bytes()
+        output.write_bytes(original.replace(b"\n", b"\r\n"))
+        self.run_tool("gen", "--check")
+        self.catalog('"Example.Title" = "Hello %@";\n')
+        (source / "Title.swift").write_text('let title = L.example.title("Bob")\n')
+        self.run_tool("gen", "--check", expected=1)
+        self.run_tool("gen")
+        self.assertNotEqual(output.read_bytes(), original)
+        ordinary = b"import Foundation\r\n\r\nenum L {\r\n}\r\n"
+        output.write_bytes(ordinary)
+        self.assertIn("ordinary source", self.run_tool("gen", expected=1).stderr)
+        self.assertEqual(output.read_bytes(), ordinary)
+
     def test_generation_removes_old_loom_key_inventory(self):
         self.catalog('"Example.Title" = "Title";\n')
         source = self.target("Example", loom=True)
         (source / "Loom/view.loom").write_text('view { Text(l10n("Example.Title")) }\n')
         output = source / "Strings+Example.swift"
-        output.write_text('private let generatedLoomLocalizationKeys = [\n    "Example.Title",\n]\n')
+        output.write_bytes(b'private let generatedLoomLocalizationKeys = [\r\n    "Example.Title",\r\n]\r\n')
         self.run_tool("gen", "Example", "--check", expected=1)
         self.run_tool("gen", "Example")
         self.assertFalse(output.exists())

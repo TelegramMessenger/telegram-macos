@@ -170,7 +170,7 @@ def nearest_existing(path):
 
 def resolve(argument):
     path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
-    if not os.path.exists(path) and argument.endswith(".swift") and "/" in argument:
+    if not os.path.exists(path) and argument.endswith(".swift") and os.path.dirname(argument):
         existing = nearest_existing(path)
         if existing != ROOT and package_dir_of(existing):
             path = existing
@@ -178,7 +178,7 @@ def resolve(argument):
         package = package_dir_of(path)
         if package is None:
             return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
-        relative = os.path.relpath(os.path.abspath(path), ROOT)
+        relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
         targets = targets_of(package)
         owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
         if not owning and os.path.isdir(path):
@@ -202,27 +202,30 @@ def package_manifests():
     return glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, DICTATOR_PACKAGES, "*", "Package.swift"))
 
 
+def git_swift_paths(checkout, base, *scope):
+    for args in (["diff", "--name-only", "-z", base], ["ls-files", "-z", "--others", "--exclude-standard"]):
+        command = ["git", "-C", checkout, *args, "--", *scope]
+        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        for path in output.split(b"\0"):
+            if path.endswith(b".swift"):
+                yield os.fsdecode(path)
+
+
 def dictator_changed_files(base):
     pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
     checkout = os.path.join(ROOT, DICTATOR)
     if not pin or not os.path.exists(os.path.join(checkout, ".git")):
         return set()
-    names = set()
     folder = os.path.relpath(DICTATOR_PACKAGES, DICTATOR)
-    for command in (["git", "-C", checkout, "diff", "--name-only", pin, "--", folder], ["git", "-C", checkout, "ls-files", "--others", "--exclude-standard", "--", folder]):
-        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
-        names.update(DICTATOR + "/" + line for line in output.split("\n") if line.endswith(".swift") and os.path.isfile(os.path.join(checkout, line)))
-    return names
+    return {DICTATOR + "/" + path for path in git_swift_paths(checkout, pin, folder)
+            if os.path.isfile(os.path.join(checkout, path))}
 
 
 def changed_files(base):
-    names = set()
     if base != "HEAD":
         fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
         base = fork or base
-    for command in (["git", "-C", ROOT, "diff", "--name-only", base, "--"], ["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard"]):
-        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
-        names.update(line for line in output.split("\n") if line.endswith(".swift"))
+    names = set(git_swift_paths(ROOT, base))
     names.update(dictator_changed_files(base))
     return sorted(names)
 

@@ -93,6 +93,10 @@ def agents_table(root):
     return table
 
 
+def repo_path(root, path):
+    return os.path.relpath(path, root).replace(os.sep, "/")
+
+
 def parse_manifest(root, manifest_path):
     text = read(manifest_path) or ""
     package_dir = os.path.dirname(manifest_path)
@@ -154,7 +158,7 @@ def parse_manifest(root, manifest_path):
             for tuple_match in TUPLE_DEP.finditer(text):
                 if tuple_match.group(1) not in target_deps:
                     target_deps.append(tuple_match.group(1))
-        targets.append({"name": target, "type": kind, "path": os.path.relpath(os.path.normpath(os.path.join(package_dir, target_path)), root),
+        targets.append({"name": target, "type": kind, "path": repo_path(root, os.path.join(package_dir, target_path)),
                         "deps": target_deps, "plugin": "LoomScreensPlugin" in chunk})
     products = [m.group(2) for m in PRODUCT_DEF.finditer(text)]
     return {"package": name_match.group(1) if name_match else os.path.basename(package_dir), "deps": deps, "external": external,
@@ -182,7 +186,7 @@ def scan_sources(root, top):
             stamp = max(stamp, os.stat(full).st_mtime_ns)
         except OSError:
             continue
-        path = os.path.relpath(full, root)
+        path = repo_path(root, full)
         text = read(full)
         if text is None:
             continue
@@ -292,7 +296,7 @@ def scan_package(root, package_dir, kind="package"):
     module = {
         "name": os.path.basename(package_dir),
         "kind": kind,
-        "path": os.path.relpath(package_dir, root),
+        "path": repo_path(root, package_dir),
         "package_name": info["package"],
         "deps": info["deps"],
         "external": info["external"],
@@ -300,9 +304,9 @@ def scan_package(root, package_dir, kind="package"):
         "targets": info["targets"],
         "products": info["products"],
         "lab_deps": info["labs"],
-        "readme": os.path.relpath(readme, root) if os.path.isfile(readme) else "",
+        "readme": repo_path(root, readme) if os.path.isfile(readme) else "",
         "readme_purpose": first_paragraph(read(readme) or "") if os.path.isfile(readme) else "",
-        "run_tests": os.path.relpath(os.path.join(package_dir, "Tests/run-tests.sh"), root) if os.path.isfile(os.path.join(package_dir, "Tests/run-tests.sh")) else "",
+        "run_tests": repo_path(root, os.path.join(package_dir, "Tests/run-tests.sh")) if os.path.isfile(os.path.join(package_dir, "Tests/run-tests.sh")) else "",
     }
     module.update(sources)
     return module
@@ -334,7 +338,7 @@ def scan_all(root):
     tools = os.path.join(root, "tools")
     for manifest in sorted(_lab_manifests(tools)):
         lab_dir = os.path.dirname(manifest)
-        lab_name = os.path.relpath(lab_dir, root)
+        lab_name = repo_path(root, lab_dir)
         module = scan_package(root, lab_dir, kind="lab")
         module["name"] = lab_name
         modules[lab_name] = module
@@ -387,7 +391,7 @@ def scan_app(root):
     for top in ("packages-integration", "app", "account"):
         for full in walk_files(os.path.join(app_dir, top), (".swift",)):
             text = read(full) or ""
-            path = os.path.relpath(full, root)
+            path = repo_path(root, full)
             counter = LineCounter(text)
             for match in INSTALL_HOOK.finditer(text):
                 installers.setdefault(match.group(1), [path, counter(match.start())])
@@ -411,7 +415,7 @@ def scan_flow_tests(root, modules):
     quoted = re.compile(r'"([a-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+)"|/Loom/([A-Za-z0-9_.-]+)\.loom')
     for full in walk_files(tests_root, (".swift",)):
         text = read(full) or ""
-        path = os.path.relpath(full, root)
+        path = repo_path(root, full)
         found = set()
         for match in quoted.finditer(text):
             screen = match.group(1) or match.group(2)
@@ -681,7 +685,7 @@ def module_card(root, data, resolved, live=True):
         card["files"] = sorted(os.listdir(os.path.join(root, module["path"])))[:30]
     if module["kind"] == "lab":
         build = os.path.join(root, module["path"], "build.sh")
-        card["build"] = os.path.relpath(build, root) if os.path.isfile(build) else "swift build --package-path %s -c release" % module["path"]
+        card["build"] = repo_path(root, build) if os.path.isfile(build) else "swift build --package-path %s -c release" % module["path"]
     card["notes"] = card_notes(data, module)
     return card
 

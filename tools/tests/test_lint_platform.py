@@ -162,6 +162,27 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertFalse(any(use["path"] == extra for use in filtered))
         self.assertFalse(any(use["path"] == feature for use in filtered))
 
+    @unittest.skipUnless(os.name == "nt", "Windows path casing")
+    def test_path_filter_uses_on_disk_casing_for_matches_and_ceilings(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        alias = feature.replace("Feature.swift", "feature.swift")
+        if not os.path.isfile(os.path.join(self.root, alias)):
+            self.skipTest("case-sensitive checkout")
+        subprocess.run(["git", "-C", self.root, "add", "--", feature], check=True)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.write(feature, FEATURE + "func beep() { NSSound.beep() }\n")
+        code, output = self.run_lint("--json")
+        self.assertEqual(code, 1)
+        full = json.loads(output)
+        platform = "packages/platformmac/Sources/PlatformMac/MacWorkspace.swift"
+        for paths in ([alias], [feature.replace("Feature/", "feature/")], [feature.upper(), alias, platform]):
+            with self.subTest(paths=paths):
+                result, output = self.run_lint("--json", "--paths", *paths)
+                self.assertEqual(result, code)
+                selected = json.loads(output)
+                for key in ("total", "ceiling", "new", "fixed"):
+                    self.assertEqual(selected[key], full[key])
+
     def test_path_filter_skips_other_windows_drives(self):
         feature = "packages/Feature/Sources/Feature/Feature.swift"
         paths = [r"Z:\Outside.swift", feature, r"\\server\share\Other.swift"]
@@ -195,6 +216,29 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(sorted(path for path in full if path != first), [second])
         self.assertEqual(selected, [first])
         self.assertEqual([path for path in selected if path != first], [])
+
+    def test_redirected_diagnostics_preserve_the_lint_result(self):
+        path = "packages/Feature/Буфер.swift"
+        source = 'let label = "📋"; NSPasteboard.general.clearContents()\n'
+        self.write(path, source)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+
+        def run(*args):
+            return subprocess.run([sys.executable, "-B", str(TOOLS / "lint-platform"), "--root", self.root, *args],
+                                  env={**os.environ, "PYTHONIOENCODING": "cp1251:strict"},
+                                  capture_output=True, encoding="cp1251")
+
+        result = run("--paths", path, "--all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'{path}:1: [pasteboard] let label = "\\U0001f4cb"', result.stdout)
+        self.assertIn("platform ok", result.stdout)
+
+        self.write(path, source * 2)
+        result = run("--ci")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "")
+        self.assertIn(f"{path}:2:", result.stdout)
+        self.assertIn(lint.HINT, result.stdout)
 
     def test_path_filter_is_rejected_with_ci_and_baseline_writes(self):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)

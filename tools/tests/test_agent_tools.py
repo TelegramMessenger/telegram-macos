@@ -119,7 +119,7 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(runnable)
 
     def test_runs_on_explicit_paths(self):
-        result = subprocess.run([str(ROOT / "tools/tgprecommit"), "--quick", "docs/HOW_TO.md"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=300)
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "tools/tgprecommit"), "--quick", "docs/HOW_TO.md"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=300)
         text = result.stdout.decode()
         self.assertIn("markdown links", text)
         self.assertEqual(result.returncode, 0, text)
@@ -127,7 +127,7 @@ class PrecommitTests(unittest.TestCase):
 
 class TgcheckTests(unittest.TestCase):
     def test_resolves_files_packages_and_targets(self):
-        owning, problem = tgcheck.resolve("packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostSubject.swift")
+        owning, problem = tgcheck.resolve("packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift")
         self.assertIsNone(problem)
         self.assertEqual([t["name"] for t in owning], ["FeatureScreensUI"])
         owning, problem = tgcheck.resolve("FeatureScreensUI")
@@ -144,9 +144,12 @@ class TgcheckTests(unittest.TestCase):
         self.assertIn("SHARE", targets.get("TelegramThemeShare", {"defines": ["SHARE"]})["defines"])
 
     def test_a_deleted_file_still_names_its_target(self):
-        owning, problem = tgcheck.resolve("packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift")
-        self.assertIsNone(problem)
-        self.assertEqual([t["name"] for t in owning], ["FeatureScreensUI"])
+        deleted = "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift"
+        for path in {deleted, os.path.normpath(deleted)}:
+            with self.subTest(path=path):
+                owning, problem = tgcheck.resolve(path)
+                self.assertIsNone(problem)
+                self.assertEqual([t["name"] for t in owning], ["FeatureScreensUI"])
 
     def test_picks_derived_data_with_every_dependency(self):
         target = {"name": "FeatureScreensUI", "deps": ["LoomCore", "SharedCore", "Loom"], "path": "packages/FeatureScreensUI/Sources/FeatureScreensUI"}
@@ -161,7 +164,7 @@ class TgcheckTests(unittest.TestCase):
             self.assertEqual((chosen, missing), (build, []))
 
     def test_typechecks_a_small_package_when_derived_data_exists(self):
-        result = subprocess.run([str(ROOT / "tools/tgcheck"), "FeatureScreensUI"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=600)
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "tools/tgcheck"), "FeatureScreensUI"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=600)
         if result.returncode == 2:
             self.skipTest(result.stdout.decode().strip())
         self.assertEqual(result.returncode, 0, result.stdout.decode())

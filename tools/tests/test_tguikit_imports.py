@@ -25,6 +25,24 @@ class RewriteSwiftTests(unittest.TestCase):
         source = "@testable import LoomNative\nimport TGUIKit\n"
         self.assertEqual(tool.rewrite_swift(source), "@testable import LoomNative\n")
 
+    def test_imports_in_alternative_branches_do_not_cancel_each_other(self):
+        source = (
+            "#if DEBUG\n@testable import LoomNative\n"
+            "#elseif os(Windows)\nimport TGUIKit\nimport TGUIKit\n"
+            "#else\nimport TGUIKit\n#endif\n"
+        )
+        expected = (
+            "#if DEBUG\n@testable import LoomNative\n"
+            "#elseif os(Windows)\nimport LoomNative\n"
+            "#else\nimport LoomNative\n#endif\n"
+        )
+        self.assertEqual(tool.rewrite_swift(source), expected)
+        self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_nested_import_does_not_hide_an_outer_import(self):
+        source = "#if DEBUG\n    #if os(macOS)\n    import LoomNative\n    #endif\nimport TGUIKit\n#endif\n"
+        self.assertEqual(tool.rewrite_swift(source), source.replace("TGUIKit", "LoomNative"))
+
     def test_scoped_import_and_qualifiers(self):
         source = "import protocol TGUIKit.Identifiable\nlet window = TGUIKit.Window()\n"
         self.assertEqual(tool.rewrite_swift(source), "import protocol LoomNative.Identifiable\nlet window = LoomNative.Window()\n")
