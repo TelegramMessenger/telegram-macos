@@ -130,10 +130,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 93 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
 | 94 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
 | 95 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
-| 96 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 97 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 98 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 99 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
-| 100 | [@Sspozi](https://github.com/Sspozi) | 3 | Newcomer | 1 | 0 | – |
+| 96 | [@Sspozi](https://github.com/Sspozi) | 6 | Newcomer | 2 | 0 | – |
+| 97 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 98 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 99 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
+| 100 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
 | 101 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 102 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
