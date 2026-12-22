@@ -354,4 +354,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    if sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main(sys.argv[1:]))

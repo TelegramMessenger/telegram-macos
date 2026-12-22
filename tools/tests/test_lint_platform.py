@@ -181,6 +181,29 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(selected, [first])
         self.assertEqual([path for path in selected if path != first], [])
 
+    def test_redirected_diagnostics_preserve_the_lint_result(self):
+        path = "packages/Feature/Буфер.swift"
+        source = 'let label = "📋"; NSPasteboard.general.clearContents()\n'
+        self.write(path, source)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+
+        def run(*args):
+            return subprocess.run([sys.executable, "-B", str(TOOLS / "lint-platform"), "--root", self.root, *args],
+                                  env={**os.environ, "PYTHONIOENCODING": "cp1251:strict"},
+                                  capture_output=True, encoding="cp1251")
+
+        result = run("--paths", path, "--all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'{path}:1: [pasteboard] let label = "\\U0001f4cb"', result.stdout)
+        self.assertIn("platform ok", result.stdout)
+
+        self.write(path, source * 2)
+        result = run("--ci")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "")
+        self.assertIn(f"{path}:2:", result.stdout)
+        self.assertIn(lint.HINT, result.stdout)
+
     def test_path_filter_is_rejected_with_ci_and_baseline_writes(self):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
         path = "packages/Feature/Sources/Feature/Feature.swift"
