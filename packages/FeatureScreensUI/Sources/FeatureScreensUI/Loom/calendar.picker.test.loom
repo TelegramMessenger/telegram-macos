@@ -183,3 +183,14 @@ test "opening a leap day preserves the selection on reappearance" {
     handle("appear")
     expect(displayMonth == 1)
 }
+
+test "a limited schedule stops at the last selectable month" {
+    set(onlyFuture: true, initialDate: 1798459200, now: 1798459200, limitDate: 1799064000)
+    handle("appear")
+    expect(displayYear == 2026 && displayMonth == 12)
+    tap("next")
+    expect(displayYear == 2027 && displayMonth == 1)
+    expect(element("next").disabled)
+    handle("key", args: ["right"])
+    expect(displayYear == 2027 && displayMonth == 1)
+}
