@@ -892,12 +892,12 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         case "web_app_request_emoji_status_access": requestEmojiStatusAccess()
         case "web_app_request_file_download":
             if let json, let url = json["url"] as? String, let fileName = json["file_name"] as? String, let bot {
-                if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
-                    downloadFile(url: url, fileName: fileName, fileSize: "", bot: bot, window: window)
-                } else if #available(macOS 10.15, *) {
+                if LockdownMode.effectiveRule(for: .riskyFiles) == .allow, #available(macOS 10.15, *) {
                     _ = (FileDownload.getFileSize(url: url) |> deliverOnMainQueue).start(next: { [weak self] fileSize in
                         self?.downloadFile(url: url, fileName: fileName, fileSize: fileSize.map { " (\($0.prettyNumber))" } ?? "", bot: bot, window: window)
                     })
+                } else {
+                    downloadFile(url: url, fileName: fileName, fileSize: "", bot: bot, window: window)
                 }
             }
         case "web_app_send_prepared_message":
