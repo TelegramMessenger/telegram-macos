@@ -390,6 +390,19 @@ test "only the input editor with a send callback shows the secondary action" {
     expectCall("translate.apply", count: 0)
 }
 
+test "the clipboard row waits for the selected language just like the copy icon" {
+    scenario("standalone")
+    set(data: [...data, "hasTranslateEntireChat": true, "dismissOnly": true, "toCode": "es", "translated": "Hola"])
+    expect(element("copy_translation").exists && element("copy_button").exists)
+    handle("pickTo", args: ["lang:de"])
+    expect(data.isTranslating && element("translate_chat").exists)
+    expect(!element("copy_button").exists && !element("copy_translation").exists)
+    handle("translated", args: [revision, "Hallo", [], false, nil])
+    expect(element("copy_button").exists && element("copy_translation").exists)
+    tap("copy_translation")
+    expectCall("translate.copyTranslation", count: 1)
+}
+
 test "only the latest translation can replace the output" {
     handle("pickTo", args: ["lang:it"])
     handle("pickTo", args: ["lang:de"])
