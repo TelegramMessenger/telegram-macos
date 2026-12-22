@@ -11,6 +11,9 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, "tgdocs"))
+sys.path.insert(0, HERE)
+
+import swift_masking
 
 USAGE = """tgprecommit: the checks a change must pass before it is committed, on the files it touches.
 
@@ -40,7 +43,6 @@ check fails."""
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
 COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
-STRING_LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
 WINDOWS = os.name == "nt"
 
 
@@ -181,13 +183,12 @@ def check_forbidden(change, report):
         report.add("forbidden files (.loomb, symlinks, submodule pointers)", "ok", notes)
 
 
-def comment_problem(text, suffix):
-    stripped = text.strip()
+def comment_problem(code, suffix):
+    stripped = code.strip()
     if not stripped:
         return None
     if stripped.startswith(COMMENT_MARKERS):
         return None
-    code = STRING_LITERAL.sub('""', text)
     if "//" in code:
         position = code.index("//")
         tail = code[position:].strip()
@@ -207,8 +208,13 @@ def check_comments(change, report):
         if path.startswith(("submodules/", "third-party/", "core-xprojects/")) or "/Strings+" in path:
             continue
         suffix = ".swift" if path.endswith(".swift") else ".loom"
+        masker = None
+        previous = None
         for number, text in change.added_lines(path):
-            kind = comment_problem(text, suffix)
+            if masker is None or number != previous + 1:
+                masker = swift_masking.Masker(mask_comments=False)
+            previous = number
+            kind = comment_problem(masker.feed(text), suffix)
             if kind:
                 problems.append("%s:%d: %s: %s" % (path, number, kind, text.strip()[:120]))
     if problems:

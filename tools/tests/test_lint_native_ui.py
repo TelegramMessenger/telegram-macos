@@ -184,6 +184,11 @@ class ScanTests(unittest.TestCase):
         self.assertIn("hex(1)", masked)
         self.assertNotIn('"b"', masked)
 
+    def test_a_regex_literal_does_not_hide_a_menu_after_it(self):
+        repo = Repo(self)
+        repo.write("packages/FeatureUI/Sources/FeatureUI/Regex.swift", "let pattern = #/https://example/#; let menu = NSMenu()\n")
+        self.assertEqual(totals(repo.counts()), {"menu-alert-popover": 1})
+
     def test_tints_needs_only_mask_and_image_calls(self):
         lines = ICONS.split("\n")
         tinted = next(i for i, line in enumerate(lines) if "image.size" in line)
