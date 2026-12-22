@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+#if os(macOS)
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -63,3 +64,10 @@ let package = Package(
             path: "Tests/GalleryUITests"),
     ]
 )
+#else
+let package = Package(name: "GalleryUI", targets: [
+    .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
+            exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
+    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
+])
+#endif
