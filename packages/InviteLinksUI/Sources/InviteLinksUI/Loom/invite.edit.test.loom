@@ -57,8 +57,21 @@ test "an existing link starts from its record and saves only what changed" {
     expect(edits(false, 6) == ["title": nil, "expireDate": nil, "usageLimit": nil, "requestNeeded": nil])
     expect(!hasEdits(edits(false, 6)))
     set(name: "Partners")
-    expect(edits(false, 20) == ["title": "Partners", "expireDate": nil, "usageLimit": 20, "requestNeeded": nil])
+    expect(edits(false, 20) == ["title": "Partners", "expireDate": nil, "usageLimit": 24, "requestNeeded": nil])
     expect(edits(true, 2147483647) == ["title": "Partners", "expireDate": nil, "usageLimit": 0, "requestNeeded": true])
+}
+
+test "a changed count adds the people who already joined to the saved limit" {
+    set(clock: 1765800000, chat: ["id": "100", "username": ""])
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": nil, "limit": 10, "joined": 10, "price": nil])
+    handle("prepare")
+    expect(uses == 0)
+    handle("countPicked", args: [10])
+    expect(edits(false, uses).usageLimit == 20)
+    handle("countPicked", args: [nil])
+    expect(edits(false, uses).usageLimit == 0)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": nil, "limit": 10, "joined": nil, "price": nil])
+    expect(edits(false, 50).usageLimit == 50)
 }
 
 test "a new link sends absolute expiry and nil for no limits" {
