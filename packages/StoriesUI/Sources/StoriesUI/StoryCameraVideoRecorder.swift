@@ -67,11 +67,12 @@ final class StoryCameraVideoRecorder: NSObject, AVCaptureVideoDataOutputSampleBu
             onFinished?(nil)
             return
         }
-        let audioSettings: [String: Any]?
-        if #available(macOS 10.15, *), audioOutput.connection(with: .audio)?.isActive == true {
-            audioSettings = audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mov)
-        } else {
-            audioSettings = nil
+        var audioSettings: [String: Any]?
+        if audioOutput.connection(with: .audio)?.isActive == true {
+            if #available(macOS 10.15, *) {
+                audioSettings = audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mov)
+            }
+            audioSettings = Self.writerAudioSettings(recommended: audioSettings)
         }
         begin(audioSettings: audioSettings, maximumDuration: maximumDuration)
         if let take {
@@ -80,6 +81,15 @@ final class StoryCameraVideoRecorder: NSObject, AVCaptureVideoDataOutputSampleBu
                 self.finish()
             }
         }
+    }
+
+    static func writerAudioSettings(recommended: [String: Any]?) -> [String: Any] {
+        recommended ?? [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 44100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64000
+        ]
     }
 
     func begin(audioSettings: [String: Any]?, maximumDuration: Double) {
