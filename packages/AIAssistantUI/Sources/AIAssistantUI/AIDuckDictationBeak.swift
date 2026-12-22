@@ -1,5 +1,5 @@
 import Foundation
-import QuartzCore
+import Dispatch
 import LocalAgent
 
 final class AIDuckDictationReporter {
@@ -10,10 +10,21 @@ final class AIDuckDictationReporter {
         var screen: CGRect
         var tint: [Double] = []
 
-        static let hidden = State(shown: false, open: false, mouth: .zero, screen: .zero)
+        static let hidden = State(shown: false, open: false, mouth: CGPoint(), screen: CGRect())
+
+        private var screenBounds: (CGFloat, CGFloat, CGFloat, CGFloat) {
+            let width = screen.size.width
+            let height = screen.size.height
+            return (screen.origin.x + min(0, width), screen.origin.y + min(0, height), abs(width), abs(height))
+        }
+
+        static func == (lhs: State, rhs: State) -> Bool {
+            lhs.shown == rhs.shown && lhs.open == rhs.open && lhs.tint == rhs.tint
+                && lhs.mouth.x == rhs.mouth.x && lhs.mouth.y == rhs.mouth.y && lhs.screenBounds == rhs.screenBounds
+        }
 
         func isClose(to other: State) -> Bool {
-            return shown == other.shown && open == other.open && screen == other.screen && tint == other.tint && hypot(mouth.x - other.mouth.x, mouth.y - other.mouth.y) < 0.5
+            return shown == other.shown && open == other.open && screenBounds == other.screenBounds && tint == other.tint && hypot(mouth.x - other.mouth.x, mouth.y - other.mouth.y) < 0.5
         }
     }
 
@@ -41,15 +52,15 @@ final class AIDuckDictationReporter {
     })
     static let longestPause: Double = 60
     var onCue: ((Cue) -> Void)?
-    static let interval: CFTimeInterval = 0.1
-    static let heartbeat: CFTimeInterval = 5
-    static let longestRetry: CFTimeInterval = 30
+    static let interval: TimeInterval = 0.1
+    static let heartbeat: TimeInterval = 5
+    static let longestRetry: TimeInterval = 30
 
     private var states: [ObjectIdentifier: State] = [:]
     private var order: [ObjectIdentifier] = []
     private(set) var sent: State?
-    private var sentAt: CFTimeInterval = 0
-    private var retryAt: CFTimeInterval = 0
+    private var sentAt: TimeInterval = 0
+    private var retryAt: TimeInterval = 0
     private var failures = 0
     private var retry: DispatchWorkItem?
     private let send: (State) -> Bool
@@ -119,7 +130,7 @@ final class AIDuckDictationReporter {
         return shown.first { !$0.open } ?? shown.first ?? .hidden
     }
 
-    func update(_ owner: AnyObject, _ state: State?, now: CFTimeInterval = CACurrentMediaTime()) {
+    func update(_ owner: AnyObject, _ state: State?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let id = ObjectIdentifier(owner)
         if let state {
             if states[id] == nil {
@@ -149,7 +160,7 @@ final class AIDuckDictationReporter {
         post(state)
     }
 
-    func flush(now: CFTimeInterval = CACurrentMediaTime()) {
+    func flush(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard sent == nil else {
             return
         }
@@ -159,7 +170,7 @@ final class AIDuckDictationReporter {
         post(state)
     }
 
-    func finished(_ state: State, delivered: Bool, now: CFTimeInterval = CACurrentMediaTime()) {
+    func finished(_ state: State, delivered: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard !delivered else {
             failures = 0
             return
