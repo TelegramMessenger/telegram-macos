@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 private let linePauseThreshold: Double = 0.7
 private let lineSmallPauseThreshold: Double = 0.2
