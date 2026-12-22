@@ -70,7 +70,7 @@ extension NotificationCenter {
     }
 }
 
-private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
+func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
 extension NSWindow: @retroactive PlatformWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }

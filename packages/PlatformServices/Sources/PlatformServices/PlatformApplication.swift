@@ -105,6 +105,7 @@ public protocol PlatformApplication: AnyObject {
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
 }
 
@@ -112,6 +113,7 @@ public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {

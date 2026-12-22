@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 import LoomCore
 import LoomTelegram
 import LoomTools
@@ -43,8 +42,7 @@ extension LoomDesignReview {
     }
 
     public static func isBlank(_ png: Data) -> Bool {
-        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+        guard let image = LoomImage(data: png)?.cgImage,
               image.bitsPerPixel >= 8, image.bitsPerPixel % 8 == 0,
               let pixels = image.dataProvider?.data as Data? else { return false }
         let bytesPerPixel = image.bitsPerPixel / 8
