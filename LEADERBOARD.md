@@ -89,3 +89,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@Shk337](https://github.com/Shk337) | 3 | Newcomer | 1 | 0 | – |
 | 53 | [@viteax](https://github.com/viteax) | 3 | Newcomer | 1 | 0 | – |
 | 54 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
+| 55 | [@LDY55](https://github.com/LDY55) | 3 | Newcomer | 1 | 0 | – |
