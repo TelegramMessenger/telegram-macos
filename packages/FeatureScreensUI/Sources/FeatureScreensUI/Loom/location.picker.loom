@@ -58,8 +58,8 @@ func listHeight() = expanded() ? min(expandedRowsHeight(), height - barHeight() 
 func mapHeight() = height - listHeight() - barHeight()
 
 func pinLift() = pickKind() == "user" ? "user" : (pickedLocation() == nil ? "lifted" : "dropped")
-func pinBase() = floor(height / 2) - 70
-func pinShift() = expanded() ? 25 - floor(height / 2) : 0
+func pinBase() = height / 2 - 68
+func pinShift() = (mapHeight() - height) / 2
 func locateState() = (locateHidden ?? !initialStoryPick()) ? "hidden" : (expanded() ? "disabled" : (pickKind() == "user" ? "located" : "locate"))
 
 func myTitle() = destination == "chat" ? l10n("Location.Send.MyLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectMyLocation"))
@@ -278,7 +278,7 @@ component MapPin(base, shift, lift, hidden) {
     }.justify(.center).fillWidth().accessibility(role: "none").hitThrough().aboveNatives()
 }
 
-func mapSource() = "locationPicker:\(mode):\(height):\(mapLayer):\(pinShift()):\(pinShift() + floor(height / 2) - 2):0.3"
+func mapSource() = "locationPicker:\(mode):\(height):\(mapLayer):\(pinShift()):\(mapHeight() / 2):0.3"
 func globeIcon(longitude) {
     let america = longitude >= -170 && longitude < -25
     let europe = longitude >= -25 && longitude < 60
