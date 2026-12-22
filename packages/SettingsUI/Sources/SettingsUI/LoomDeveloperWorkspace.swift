@@ -113,12 +113,11 @@ final class LoomDeveloperWorkspace {
     var key: String?
     var path = "plugin.json"
     var skin: SkinProject? { didSet { TelegramSkins.shared.project = skin } }
-    var dirty = false { didSet { skin?.dirty = dirty } }
+    var dirty = false { didSet { skin?.dirty = dirty; window?.isDocumentEdited = dirty } }
     var notice = "" { didSet { noticeRecord = .null } }
     private var noticeRecord: Value = .null
     var assistantKey: String?
     var listeners: [UUID: (Value) -> Void] = [:]
-    var pendingSave: DispatchWorkItem?
     let history: LoomDeveloperHistory
     private static let feedbackDocument = try? LoomScreenSource.bundled(id: "developer.workspace.feedback", bundle: .module).bundledDocument()
     private lazy var feedbackRuntime = Self.feedbackDocument.map {
@@ -175,7 +174,6 @@ final class LoomDeveloperWorkspace {
             guard let self else { return }
             let wasDirty = self.dirty
             self.dirty = true
-            self.window?.isDocumentEdited = true
             self.markChanges(text)
             self.previewEdited(text)
             if !wasDirty { self.publish() }
@@ -187,7 +185,6 @@ final class LoomDeveloperWorkspace {
     }
 
     deinit {
-        pendingSave?.cancel()
         dictatorDisposable.dispose()
         stopObservingTools?()
     }
@@ -302,7 +299,6 @@ final class LoomDeveloperWorkspace {
         markChanges(text)
         previewEdited(text)
         dirty = false
-        window?.isDocumentEdited = false
         syncDiagnostics()
         publish()
     }
@@ -331,20 +327,17 @@ final class LoomDeveloperWorkspace {
     }
 
     func save(announce: Bool = false, then: (() -> Void)? = nil) {
-        guard let key, dirty else {
-            if announce, key != nil {
-                showFlash((path as NSString).lastPathComponent)
-                publish()
-            }
+        guard let key else { return }
+        let name = (path as NSString).lastPathComponent
+        guard dirty else {
+            if announce { showFlash(name); publish() }
             return
         }
-        let name = (path as NSString).lastPathComponent
         do {
             switch kind {
             case .addon:
                 try projects.write(key, path: path, text: editor.text)
                 dirty = false
-                window?.isDocumentEdited = false
                 if runner.runningKey != key { runner.check(key) }
             case .screen:
                 guard let screens else { return }
@@ -352,7 +345,6 @@ final class LoomDeveloperWorkspace {
                 try screens.save(key, text: editor.text)
                 history.recordScreenDraft(undoTitle("saveScreen", .string(LoomDeveloperKind.id(key))), key: key, before: before, after: screens.draftText(key))
                 dirty = false
-                window?.isDocumentEdited = false
             case .skin:
                 guard let skin, editor.isEditable else { return }
                 editor.isEditable = false
@@ -474,11 +466,10 @@ final class LoomDeveloperWorkspace {
 
     func showReadOnly(_ text: String, changesOf title: String) {
         save()
+        guard !dirty else { return }
         editor.setText(text, language: .plain)
         editor.isEditable = false
         editor.changedLines = []
-        dirty = false
-        window?.isDocumentEdited = false
         showNotice("changes", title)
         publish()
     }

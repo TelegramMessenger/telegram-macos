@@ -500,6 +500,14 @@ on tool(id) {
     if id == "save" { loomdev.save() }
 }
 
+exclusive on requestClose() {
+    let project = ws.project
+    let answer = await ui.ask(["title": l10n("LoomDeveloper.Unsaved"), "text": l10n("MediaSender.DiscardChanges.Text"), "ok": l10n("Alert.Discard"), "destructive": true, "cancel": l10n("Plugins.KeepEditing")])
+    if answer.ok && ws.project.key == project.key && ws.project.file == project.file {
+        ui.publish("discardAndClose")
+    }
+}
+
 on shortcut(name) {
     if name == "run" && hasProject() { loomdev.run() }
     if name == "stop" && hasProject() { loomdev.stop() }

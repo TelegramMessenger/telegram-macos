@@ -57,9 +57,11 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
         return window
     }
 
-    static func window(showing workspace: LoomDeveloperWorkspace) -> Window? {
-        guard let current, current.workspace === workspace else { return nil }
-        return current.window
+    static func discardAndClose(_ workspace: LoomDeveloperWorkspace) {
+        guard let current, current.workspace === workspace else { return }
+        LoomModals.closeAll(in: current.window)
+        current.window.closeInterceptor = nil
+        current.window.close()
     }
 
     private static func workspace(for context: any AccountContextProtocol) -> LoomDeveloperWorkspace {
@@ -93,6 +95,14 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
         let host = LoomDeveloperWindow(window: window, screen: screen, workspace: workspace)
         current = host
         window.delegate = host
+        window.closeInterceptor = { [weak host] in
+            guard let host, host.workspace.dirty else { return false }
+            _ = host.screen.handle("requestClose")
+            return true
+        }
+        screen.onPublish = { [weak host] action in
+            if let host, action.asString == "discardAndClose" { discardAndClose(host.workspace) }
+        }
         screen._frameRect = window.contentView?.bounds ?? .zero
         window.contentView = screen.view
         window.initSaver()
