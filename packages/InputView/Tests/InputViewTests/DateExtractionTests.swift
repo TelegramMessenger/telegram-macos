@@ -28,6 +28,14 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
+    func testDimensionLabelsAreNotDayCounts() {
+        XCTAssertTrue(matched("2D animation in 3D.").isEmpty)
+        XCTAssertEqual(matched("💡 Скинь 3D-модель через 5 минут"), ["через 5 минут"])
+        for text in ["2d", "in 3d", "3 D", "3 days", "in 2 DAYS", "13D"] {
+            XCTAssertEqual(matched(text), [text], text)
+        }
+    }
+
     func testGermanSpanishAndUzbekUnitsAreStillDetected() {
         XCTAssertEqual(matched("in 3 Stunden"), ["in 3 Stunden"])
         XCTAssertEqual(matched("in 2 Std."), ["in 2 Std."])
@@ -59,6 +67,44 @@ final class DateExtractionTests: XCTestCase {
             "en minoría", "3 Sektionen", "4 Tagebuch", "5 Kunden",
         ] {
             XCTAssertTrue(matched(text).isEmpty, text)
+        }
+    }
+
+    func testAlphanumericTokensThatStartWithAUnitAreNotDates() {
+        for text in [
+            "convert in 2 H264 passes", "convert in 2 H.264 passes", "after 3 S3 uploads",
+            "in 10 min_read", "in 2 days2go", "in 1.5 H264 passes", "in 10,5 min_read", "in 1h30m",
+        ] {
+            XCTAssertTrue(matched(text).isEmpty, text)
+        }
+    }
+
+    func testNumericRelativeDatesWithPunctuationAndCompactUnits() {
+        for (text, expected) in [
+            ("(in 2 Std.)", "in 2 Std."), ("see you in 3 hours!", "in 3 hours"),
+            ("через 5 мин., если удобно", "через 5 мин."), ("in 2 days...", "in 2 days..."),
+            ("in 2h, please", "in 2h"),
+        ] {
+            XCTAssertEqual(matched(text), [expected], text)
+        }
+    }
+
+    func testNumericRelativeDatesBeforeSentencePunctuationWithoutASpace() {
+        for (text, expected) in [
+            ("in 2 days...then", ["2 days"]), ("2 days...then", ["2 days"]),
+            ("in 2 days…then", ["in 2 days"]), ("in 2 days.See you", ["2 days."]),
+            ("in 2 days...then in 3 hours", ["2 days", "in 3 hours"]),
+            ("in 2 Std. 10 min.", ["in 2 Std.", "10 min"]),
+        ] {
+            XCTAssertEqual(matched(text), expected, text)
+        }
+    }
+
+    func testDecimalRelativeDatesUseTheWholeNumber() {
+        for text in ["in 1.5 hours", "через 1,5 часа"] {
+            let dates = extractDates(from: text, referenceDate: referenceDate)
+            XCTAssertEqual(matched(text), [text])
+            XCTAssertEqual(dates.map { $0.date.timeIntervalSince(referenceDate) }, [5400], text)
         }
     }
 

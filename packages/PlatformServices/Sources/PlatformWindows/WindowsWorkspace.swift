@@ -17,6 +17,7 @@ public protocol WindowsShellBus: AnyObject {
 
 public final class WindowsWorkspace: PlatformWorkspace {
     private let shell: WindowsShellBus
+    private let icons: WindowsFileIcons?
     private let events: WindowsSessionEvents?
     private let base: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
@@ -25,9 +26,11 @@ public final class WindowsWorkspace: PlatformWorkspace {
         shell: WindowsShellBus,
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
+        fileIcons: WindowsFileIconShell? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
+        icons = fileIcons.map(WindowsFileIcons.init)
         self.events = events
         self.base = base
         self.deliver = deliver
@@ -146,8 +149,17 @@ public final class WindowsWorkspace: PlatformWorkspace {
         }
         return base.urlForApplication(toOpen: url)
     }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
+        guard let path = Self.normalizeWindowsPath(path), WindowsFilePath.isLocalItem(path) else { return nil }
+        return icons.image(path: path, size: pixelSize)
+    }
+
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+        return icons.image(fileExtension: ext, size: pixelSize)
+    }
+
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }
@@ -195,17 +207,15 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func parentFolder(of path: String) -> String? {
-        guard let slash = path.lastIndex(of: "\\") else { return nil }
+        let scalars = path.unicodeScalars
+        guard let slash = scalars.lastIndex(of: "\\") else { return nil }
         if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false)
+            let parts = scalars.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count >= 3 else { return path }
-            return String(path[..<slash])
+        } else if slash == scalars.index(scalars.startIndex, offsetBy: 2) {
+            return String(scalars.prefix(3))
         }
-        let driveRootEnd = path.index(path.startIndex, offsetBy: 3)
-        if slash < driveRootEnd {
-            return String(path[..<driveRootEnd])
-        }
-        return String(path[..<slash])
+        return String(scalars[..<slash])
     }
 
     private static func fileURL(from rawPath: String) -> URL? {

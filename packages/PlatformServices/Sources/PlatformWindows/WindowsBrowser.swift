@@ -36,16 +36,7 @@ struct WindowsBrowser {
     static func fileURI(_ url: URL) -> String? {
         guard !url.hasDirectoryPath, !url.absoluteString.contains("%00"),
               let path = WindowsFilePath.windowsPath(from: url),
-              !path.hasPrefix("\\\\"), path.count > 3 else { return nil }
-        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
-        for component in components {
-            guard !component.isEmpty, component.last != ".", component.last != " ",
-                  !component.contains(where: { "<>:\"|?*".contains($0) }) else { return nil }
-            let stem = component.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
-            if ["CON", "PRN", "AUX", "NUL"].contains(stem) { return nil }
-            if stem.count == 4, stem.hasPrefix("COM") || stem.hasPrefix("LPT"),
-               stem.last?.isNumber == true { return nil }
-        }
+              path.count > 3, WindowsFilePath.isLocalItem(path) else { return nil }
         return WindowsFilePath.fileURL(from: path, isDirectory: false)?.absoluteString
     }
 }

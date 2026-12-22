@@ -60,11 +60,13 @@ _STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
 ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
 OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN_TO_CLOSE.values())
-REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
+REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "?", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
 REGEX_PREFIX_WORDS = frozenset((
     "await", "case", "default", "else", "guard", "if", "in", "let", "return",
     "throw", "try", "var", "where", "while",
 ))
+REGEX_ADJACENT_TOKEN = re.compile(r"[A-Za-z_]\w*|[0-9`]")
+REGEX_SUFFIX_KEYWORDS = frozenset(("as", "else", "in", "is", "where"))
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
@@ -150,7 +152,10 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
 
 
 def _regex_literal_end(source: str, start: int) -> int | None:
-    in_character_class = False
+    if start == len(source) or source[start] in " \t":
+        return None
+    character_classes = 0
+    parentheses = 0
     index = start
     while index < len(source):
         character = source[index]
@@ -160,11 +165,24 @@ def _regex_literal_end(source: str, start: int) -> int | None:
             index += 2
             continue
         if character == "[":
-            in_character_class = True
-        elif character == "]":
-            in_character_class = False
-        elif character == "/" and not in_character_class:
-            return index + 1
+            character_classes += 1
+        elif character == "]" and character_classes:
+            character_classes -= 1
+        elif not character_classes:
+            if character == "/":
+                end = index + 1
+                suffix = REGEX_ADJACENT_TOKEN.match(source, end)
+                if suffix and suffix[0] not in REGEX_SUFFIX_KEYWORDS:
+                    return None
+                return end
+            if character == "(":
+                parentheses += 1
+            elif character == ")":
+                if parentheses == 0:
+                    return None
+                parentheses -= 1
+            elif character in " \t" and source.startswith("/", index + 1):
+                return None
         index += 1
     return None
 
@@ -207,7 +225,7 @@ def _tokenize(
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
                     return tokens, cursor
-            if text == "/" and not loom and not interpolation and _regex_can_start(tokens):
+            if text == "/" and not loom and _regex_can_start(tokens):
                 end = _regex_literal_end(source, cursor)
                 if end is not None:
                     append(token_cls("", start, end, "interpolated"))
@@ -244,6 +262,18 @@ def swift_code_tokens(source: str) -> Iterator[Token]:
                 yield from walk(expression)
 
     return walk(_tokenize(source)[0])
+
+
+def comment_starts(source: str, loom: bool = False) -> Iterator[tuple[int, str]]:
+    end = 0
+    line = 1
+    for token in [*_tokenize(source, loom=loom)[0], Token("", len(source), len(source), "symbol")]:
+        for text in source[end:token.start].split("\n"):
+            if text.strip():
+                yield line, text.strip()
+            line += 1
+        line += source.count("\n", token.start, token.end) - 1
+        end = token.end
 
 
 def _balanced(tokens: list[Token]) -> dict[int, int]:
@@ -648,7 +678,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
-        conditional_starts = set()
+        conditional_starts = {}
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
@@ -676,17 +706,22 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if kind == "symbol":
                 text = token.text
                 if index in conditional_starts:
-                    conditional_shadows.append((brace_depth, scopes[-1].get("L")))
+                    conditional_shadows.append((brace_depth, scopes[-1].get("L"), conditional_starts[index]))
                     scopes[-1]["L"] = shadowed_l
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
                     while conditional_shadows and conditional_shadows[-1][0] == brace_depth - 1:
-                        previous = conditional_shadows.pop()[1]
+                        _, previous, condition = conditional_shadows[-1]
+                        if condition == "guard" and not _words(tokens, index - 1, "else"):
+                            break
+                        conditional_shadows.pop()
+                        # A guard keeps the binding after the statement. Its else body sees the outer L.
+                        restored = scopes[-1] if condition == "guard" else scopes[-2]
                         if previous is None:
-                            scopes[-2].pop("L", None)
+                            restored.pop("L", None)
                         else:
-                            scopes[-2]["L"] = previous
+                            restored["L"] = previous
                     if index in parameter_shadows or (
                         _words(tokens, index + 1, "L", "in") if loom
                         else _closure_shadows_l(tokens, index + 1, balanced)
@@ -732,7 +767,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 continue
             scope = scopes[-1]
             if text == "for" and _loop_binds_l(tokens, index, balanced):
-                conditional_shadows.append((brace_depth, scope.get("L")))
+                conditional_shadows.append((brace_depth, scope.get("L"), "for"))
                 scope["L"] = shadowed_l
                 continue
             if text not in interesting and text not in scope:
@@ -740,8 +775,9 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
-                    if _conditional_binding(tokens, index) in ("if", "while"):
-                        conditional_starts.add(_conditional_binding_end(tokens, index + 2, balanced))
+                    condition = _conditional_binding(tokens, index)
+                    if condition:
+                        conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
                         continue
                     scope[alias] = shadowed_l
                 else:

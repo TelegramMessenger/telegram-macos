@@ -3,9 +3,10 @@ import os
 import re
 import select
 import subprocess
+import threading
 import time
 
-from tgdocs_modules import LIBRARIES_PATH
+from tgdocs_modules import LIBRARIES_PATH, bound_classes
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
@@ -36,6 +37,18 @@ def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
 
 def read_grep_lines(process, limit):
     lines = []
+    if os.name == "nt":
+        timer = threading.Timer(GREP_TIMEOUT_SECONDS, process.kill)
+        timer.start()
+        try:
+            for line in process.stdout:
+                lines.append(line.removesuffix(b"\n"))
+                if len(lines) > limit:
+                    break
+        finally:
+            timer.cancel()
+            timer.join()
+        return lines
     buffer = b""
     fd = process.stdout.fileno()
     deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
@@ -233,6 +246,10 @@ def library_result(root, data, query):
         return sections
     lines.append("%s:%d  LoomTelegramLibraries.%s — %s" % (LIBRARIES_PATH, library["line"], library["symbol"], library["summary"][:240]))
     lines.append("functions: " + ", ".join(f[0] for f in library["functions"][:40]))
+    if library.get("binding"):
+        match = bound_classes(data, {library_name: library}, root).get(library_name)
+        if match:
+            lines.append("Bound class: %s (%s)" % (library["binding"], match[1]))
     implementations = sorted({path for module in data["modules"].values() for path in module.get("implemented", {}).get(library_name, [])})
     sections = [{"title": "Loom library %s" % library_name, "lines": lines}]
     if implementations:
@@ -317,7 +334,7 @@ def text_result(root, table, text):
 
 def identifier_result(root, data, name):
     escaped = re.escape(name)
-    declaration = re.compile(r"(?:^|[^\w.])(?:class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+(?:%s\b|`%s`)" % (escaped, escaped))
+    declaration = re.compile(r"(?:^|[^\w.])(?:@interface|NS_(?:ENUM|OPTIONS)\(\w+,|(?<!@)class|struct|enum|protocol|actor|typealias|extension|func|var|let|case)\s+(?:%s\b|`%s`)" % (escaped, escaped))
     mentions, _ = grep(root, ["-w", "-F", name], ["*.swift", "*.m", "*.h", "*.c", "*.mm"], limit=4000, submodules=True)
     lines = [line for line in mentions if declaration.search(line.split(":", 2)[-1])]
     more = len(lines) > 14

@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+let loopTargets: [Target] = [
+    .target(name: "GIFTiming", path: "GIFTiming"),
+    .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
+]
+
+#if os(macOS)
 let package = Package(
     name: "TelegramMedia",
     platforms: [.macOS(.v10_13)],
@@ -27,7 +33,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
+    targets: loopTargets + [
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
         .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
         .target(
@@ -60,6 +66,7 @@ let package = Package(
         .target(
             name: "TelegramMedia",
             dependencies: [
+                "GIFTiming",
                 "AudioFeatureExtraction",
                 "InAppVideoServices",
                 "TGGifConverter",
@@ -99,3 +106,6 @@ let package = Package(
             path: "Tests/TelegramMediaTests"),
     ]
 )
+#else
+let package = Package(name: "TelegramMedia", products: [.library(name: "GIFTiming", targets: ["GIFTiming"])], targets: loopTargets)
+#endif

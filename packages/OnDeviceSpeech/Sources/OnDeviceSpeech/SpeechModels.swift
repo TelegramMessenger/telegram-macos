@@ -1,6 +1,6 @@
 import Foundation
-import Network
 import ApiCredentials
+import PlatformServices
 import Postbox
 @preconcurrency import SwiftSignalKit
 import TelegramCore
@@ -209,7 +209,7 @@ public final class SpeechModels: @unchecked Sendable {
     private var downloadEnabled = false
     private var connected = false
     private var wifi = false
-    private var monitor: AnyObject?
+    private var monitor: PlatformObservation?
     private var revisionValue = 0
     private var keyboardLanguages: () -> [String] = { [] }
 
@@ -240,18 +240,13 @@ public final class SpeechModels: @unchecked Sendable {
         queue.async { [self] in
             self.keyboardLanguages = keyboardLanguages
             guard self.monitor == nil else { return }
-            let monitor = nw_path_monitor_create()
-            self.monitor = monitor
-            nw_path_monitor_set_update_handler(monitor) { [weak self] path in
+            self.monitor = Platform.current.network.observePath(on: self.queue) { [weak self] path in
                 guard let self = self else { return }
-                let connected = nw_path_get_status(path) == nw_path_status_satisfied
-                self.connected = connected
-                self.wifi = connected && !nw_path_is_expensive(path) && !nw_path_is_constrained(path)
+                self.connected = path.isConnected
+                self.wifi = path.isConnected && !path.isMetered
                 self.recheckDownloads()
                 self.refreshIfNeeded()
             }
-            nw_path_monitor_set_queue(monitor, self.queue)
-            nw_path_monitor_start(monitor)
             self.scheduleRefresh()
         }
         accountDisposable.set(accounts.start(next: { [weak self] account in

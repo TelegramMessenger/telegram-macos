@@ -98,6 +98,8 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
         return (sticker.stamp.maxX, sticker.contentTop)
     }
+    hooks.selectManagerIsEmpty = { selectManager.isEmpty }
+    hooks.selectManagerRemoveAll = { selectManager.removeAll() }
     hooks.isSelectManagerFirstResponder = { root in
         root.window?.firstResponder === selectManager
     }

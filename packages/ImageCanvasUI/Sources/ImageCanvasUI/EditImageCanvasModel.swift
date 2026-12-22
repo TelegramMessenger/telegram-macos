@@ -1,5 +1,5 @@
 import LoomCore; import Colors; import CanvasMetrics
-import Cocoa
+import Foundation; import LoomAppKit
 import TelegramCore
 import TelegramTheme
 
@@ -145,9 +145,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case left
         case center
         case right
-
-        private static let nativeAlignments: [NSTextAlignment] = [.left, .center, .right]
-        var nsAlignment: NSTextAlignment { Self.nativeAlignments[rawValue] }
     }
 
     public enum TextFont: Int, CaseIterable, Codable {
@@ -322,7 +319,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     public func transformed(angle: CGFloat, flipped: Bool) -> EditImageCanvasEntity {
         let transform = EditImageCanvasTransform(size: referenceSize, angle: angle, flipped: flipped)
         var result = self
-        result.referenceSize = NSMakeSize(round(transform.size.width), round(transform.size.height))
+        result.referenceSize = CGSize(width: round(transform.size.width), height: round(transform.size.height))
         result.position = transform.apply(position)
         result.rotation = (flipped ? -rotation : rotation) + transform.radians
         result.mirrored = flipped ? !mirrored : mirrored
@@ -534,7 +531,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             let side = max(size.width, size.height)
             size = CGSize(width: side, height: side)
         }
-        return NSMakeRect(-size.width / 2.0, -size.height / 2.0, size.width, size.height)
+        return CGRect(x: -size.width / 2.0, y: -size.height / 2.0, width: size.width, height: size.height)
     }
 
     func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
@@ -563,52 +560,26 @@ public struct EditImageCanvasEntity: Equatable, Codable {
 }
 
 struct EditImageCanvasTransform {
-    let size: CGSize
-    let radians: CGFloat
-    private let original: CGSize
-    private let flipped: Bool
-    private let cosine: CGFloat
-    private let sine: CGFloat
+    private let core: CanvasTransform
+    var size: CGSize { CGSize(width: core.width, height: core.height) }
+    var radians: CGFloat { core.radians }
 
     init(size original: CGSize, angle: CGFloat, flipped: Bool) {
-        let radians = angle * .pi / 180
-        let cosine = cos(radians)
-        let sine = sin(radians)
-        self.radians = radians
-        self.original = original
-        self.flipped = flipped
-        self.cosine = cosine
-        self.sine = sine
-        size = CGSize(width: abs(original.width * cosine) + abs(original.height * sine),
-                      height: abs(original.width * sine) + abs(original.height * cosine))
+        core = CanvasTransform(width: original.width, height: original.height, angle: angle, flipped: flipped)
     }
 
     func apply(_ point: CGPoint) -> CGPoint {
-        let centeredX = (flipped ? original.width - point.x : point.x) - original.width / 2
-        let centeredY = point.y - original.height / 2
-        return CGPoint(x: centeredX * cosine - centeredY * sine + size.width / 2,
-                       y: centeredX * sine + centeredY * cosine + size.height / 2)
+        let mapped = core.apply(x: point.x, y: point.y)
+        return CGPoint(x: mapped.x, y: mapped.y)
     }
 }
 
 func editImageCanvasVectorMidPoint(start: CGPoint, end: CGPoint, mid: CGPoint) -> CGPoint {
-    let distance = hypot(end.x - start.x, end.y - start.y)
-    let angle = atan2(end.y - start.y, end.x - start.x)
-    let p1 = CGPoint(x: start.x + distance * mid.x * cos(angle), y: start.y + distance * mid.x * sin(angle))
-    let perpendicular = angle + .pi * 0.5
-    return CGPoint(x: p1.x + distance * mid.y * cos(perpendicular), y: p1.y + distance * mid.y * sin(perpendicular))
+    let result = CanvasVectorGeometry.midPoint(start: (start.x, start.y), end: (end.x, end.y), mid: (mid.x, mid.y))
+    return CGPoint(x: result.x, y: result.y)
 }
 
 func editImageCanvasVectorMid(start: CGPoint, end: CGPoint, midPoint: CGPoint) -> CGPoint {
-    let distance = max(0.001, hypot(end.x - start.x, end.y - start.y))
-    let dx = end.x - start.x
-    let dy = end.y - start.y
-    let t = ((midPoint.x - start.x) * dx + (midPoint.y - start.y) * dy) / (distance * distance)
-    let pointOnLine = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
-    var height = hypot(midPoint.x - pointOnLine.x, midPoint.y - pointOnLine.y) / distance
-    let cross = dx * (midPoint.y - start.y) - dy * (midPoint.x - start.x)
-    if cross < 0 {
-        height = -height
-    }
-    return CGPoint(x: t, y: height)
+    let result = CanvasVectorGeometry.normalizedMid(start: (start.x, start.y), end: (end.x, end.y), midPoint: (midPoint.x, midPoint.y))
+    return CGPoint(x: result.x, y: result.y)
 }

@@ -281,7 +281,30 @@ def library_declarations(root):
                       function["kind"], function["access"], function["summary"], next(lines)]
                      for function in entry["functions"]]
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
+        if entry.get("binding"):
+            libraries[name]["binding"] = entry["binding"]
     return libraries
+
+
+def bound_classes(data, libraries, root=None, fresh_key=None):
+    wanted = {}
+    for name, library in libraries.items():
+        target, _, cls = library.get("binding", "").partition(".")
+        if cls:
+            wanted.setdefault(target, {}).setdefault(cls, []).append(name)
+    matches = {}
+    for key, module in data["modules"].items():
+        targets = [t for t in module.get("targets", []) if t["name"] in wanted]
+        if targets and root is not None and key != fresh_key:
+            module = refresh_if_stale(root, data, key)
+            targets = [t for t in module.get("targets", []) if t["name"] in wanted]
+        for target in targets:
+            prefix = target["path"].rstrip("/") + "/"
+            for cls, kind, access, path, _ in module.get("types", []):
+                if kind == "class" and access != "private" and path.startswith(prefix):
+                    for name in wanted[target["name"]].get(cls, []):
+                        matches.setdefault(name, set()).add((key, path))
+    return {name: next(iter(paths)) for name, paths in matches.items() if len(paths) == 1}
 
 
 def scan_package(root, package_dir, kind="package"):
@@ -645,6 +668,11 @@ def module_card(root, data, resolved, live=True):
         screens.append({"id": screen_id, "path": info["path"], "imports": info["imports"],
                         "flow_tests": data.get("flow_tests", {}).get(screen_id, [])})
     card["screens"] = screens
+    target_names = {target_name} if target_name else {t["name"] for t in module.get("targets", [])}
+    declared = {name: lib for name, lib in libraries.items() if lib.get("binding", "").partition(".")[0] in target_names}
+    bindings = bound_classes(data, declared, root if live else None, fresh_key=key)
+    card["bound_libraries"] = [{"name": name, "binding": declared[name]["binding"], "path": path}
+                               for name, (owner, path) in sorted(bindings.items()) if owner == key]
     implemented = module.get("implemented", {})
     card["libraries"] = [{"name": lib, "summary": libraries.get(lib, {}).get("summary", ""), "implemented_in": implemented[lib],
                           "declared_at": "%s:%d" % (LIBRARIES_PATH, libraries[lib]["line"]) if lib in libraries else ""}
@@ -785,6 +813,10 @@ def render_card(card):
             lines.append("  %s  %s%s" % (screen["id"], screen["path"], ("  (" + "; ".join(extra) + ")") if extra else ""))
         if len(card["screens"]) > 20:
             lines.append("  … %d more (tgdocs module %s --json)" % (len(card["screens"]) - 20, card["name"]))
+    if card["bound_libraries"]:
+        lines.append("")
+        lines.append("Loom libraries bound to classes here:")
+        lines.extend("  %s: %s (%s)" % (lib["name"], lib["binding"], lib["path"]) for lib in card["bound_libraries"])
     if card["libraries"]:
         lines.append("")
         lines.append("Loom libraries implemented here:")

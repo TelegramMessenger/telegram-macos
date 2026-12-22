@@ -761,7 +761,7 @@ Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 sa
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `TGVideoCameraMovie`, `DetectSpeech`, and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `TGVideoCameraMovie`, and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -1079,7 +1079,6 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 **Findings:** none confirmed. `.stopped` is terminal in every path read.
 
 #### Not machines in practice
-- `DetectSpeech` (`DetectSpeech.m`) has double-start and leak shapes: `setupAudioUnit` at 74 overwrites `_audioUnit`, and the mute property is set on a NULL unit at 71. The package is imported in `Telegram-Mac/app/ApplicationContext.swift:17` but never called, so these are not reachable.
 - `ManagedAudioSession` is vestigial on macOS.
 
 #### MEDIA-M10. Gallery item player retention
@@ -1261,7 +1260,6 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 - **HLS seek during a retry wait:** the retry is not cut short. This is deliberate (telegram-ios `docs/native-hls-player.md:98`).
 - **`HLSPlaybackController.handleFailure` overwriting `retryTimer`:** benign, because the replaced `ConnectedTimer` is cancelled in its `deinit`.
 - **`VideoRecorderPipeline` resume before `didFinishRecording`:** this would append the wrong `currentURL`, but the UI only enables resume after `.paused(info)` (`ChatInputRecordingView.swift:1075-1098`), so it is not reachable.
-- **`DetectSpeech`:** has double-start and leak shapes, but it is never called.
 - **`MediaPlayer` `audioPaused`:** this callback (self-pause on session loss) is never invoked on macOS, so it cannot desynchronise `APController`.
 
 ## Payload and image caches

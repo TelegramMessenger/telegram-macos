@@ -4,9 +4,71 @@ import PlatformServices
 import XCTest
 
 final class LinuxApplicationTests: XCTestCase {
+    func testLauncherTracksHostBadgeAndClearsOnExit() throws {
+        let host = Host()
+        host.badge = "42"
+        var updates: [LinuxLauncherUpdate] = []
+        let launcher = try XCTUnwrap(LinuxLauncherBadge(desktopFile: "org.telegram.desktop") {
+            updates.append($0)
+            return true
+        })
+        let app = LinuxApplication(host: host, launcher: launcher)
+        host.loop = { _, app in
+            app.dockBadgeLabel = "42"
+            app.dockBadgeLabel = nil
+            app.dockBadgeLabel = "2147483647"
+            XCTAssertEqual(app.dockBadgeLabel, "2147483647")
+            launcher.launcherDidRestart()
+        }
+        app.run()
+        XCTAssertEqual(updates.map(\.count), [42, 0, 2147483647, 2147483647, 0])
+        XCTAssertEqual(Set(updates.map(\.uri)), ["application://org.telegram.desktop"])
+    }
+
+    func testLauncherRetriesFailuresAndCoalescesReentrantChanges() throws {
+        var counts: [Int64] = []
+        weak var active: LinuxLauncherBadge?
+        let launcher = try XCTUnwrap(LinuxLauncherBadge(desktopFile: "telegram.desktop") { update in
+            counts.append(update.count)
+            if counts.count == 2 {
+                active?.update("6")
+                active?.update("7")
+            }
+            return counts.count != 1
+        })
+        active = launcher
+        for label in ["5", "5", "007", "-1", "", "abc", "9223372036854775808"] { launcher.update(label) }
+        XCTAssertEqual(counts, [5, 5, 7, 0])
+        for name in [".desktop", "../a.desktop", "foo", "a#b.desktop", String(repeating: "a", count: 248) + ".desktop"] {
+            XCTAssertNil(LinuxLauncherBadge(desktopFile: name) { _ in true })
+        }
+    }
+
+    func testLauncherSignalWireFormat() throws {
+        var messages: [Data] = []
+        let launcher = try XCTUnwrap(LinuxLauncherBadge(desktopFile: "a.desktop") { update in
+            XCTAssertNil(update.message(serial: 0))
+            if let data = update.message(serial: 0x1234) { messages.append(data) }
+            return true
+        })
+        launcher.update("4294967297")
+        launcher.update(nil)
+        let signal = try XCTUnwrap(messages.first)
+        XCTAssertEqual(Array(signal.prefix(12)), [108, 4, 1, 1, 84, 0, 0, 0, 52, 18, 0, 0])
+        XCTAssertTrue(signal.contains(Data("com.canonical.Unity.LauncherEntry\0".utf8)))
+        XCTAssertTrue(signal.contains(Data("sa{sv}\0".utf8)))
+        var properties = Data([5, 0, 0, 0])
+        properties.append(contentsOf: "count\0\u{1}x\0\0\0\0".utf8)
+        properties.append(contentsOf: [1, 0, 0, 0, 1, 0, 0, 0, 13, 0, 0, 0])
+        properties.append(contentsOf: "count-visible\0\u{1}b\0\0\0\0".utf8)
+        properties.append(contentsOf: [1, 0, 0, 0])
+        XCTAssertEqual(signal.suffix(52), properties)
+        XCTAssertEqual(Array(messages.last?.suffix(4) ?? Data()), [0, 0, 0, 0])
+    }
+
     private final class Window: PlatformNamedWindow { let name = "chat" }
 
-    private final class Host: LinuxApplicationHost {
+    final class Host: LinuxApplicationHost {
         var loop: ((Host, LinuxApplication) -> Void)?
         var events: [() -> Void] = []
         var windows: [AnyObject] = [Window()]
@@ -52,7 +114,6 @@ final class LinuxApplicationTests: XCTestCase {
         func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
         func relaunchAfterExit() throws { quits += 1 }
         let deviceModelName = "Linux"
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
         func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
             PlatformColor(red: appearance == .dark ? 0 : 1, green: 0, blue: 0)
         }

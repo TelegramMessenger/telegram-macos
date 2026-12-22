@@ -19,6 +19,7 @@ public protocol PlatformRunningApplication: AnyObject {
 }
 
 public protocol PlatformWorkspace: AnyObject {
+    var defaultDownloadDirectory: String { get }
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication?
     var frontmostApplication: PlatformRunningApplication? { get }
     @discardableResult func open(_ url: URL) -> Bool

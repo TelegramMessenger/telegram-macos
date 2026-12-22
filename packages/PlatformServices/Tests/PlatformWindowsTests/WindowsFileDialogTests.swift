@@ -4,6 +4,29 @@ import PlatformWindows
 import XCTest
 
 final class WindowsFileDialogTests: XCTestCase {
+    func testUnicodeFolderSelectionsRoundTripThroughInitialDirectory() throws {
+        let folders = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: true), host: .modal)
+        let paths = ["C:\\\u{301}album", "D:\\photos\\\u{FE0F}2026", "\\\\server\\\u{301}share\\#100%", "\\\\server\\share\\\u{308}folder"]
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: folders).value)
+        XCTAssertEqual(urls.count, paths.count)
+        for (path, url) in zip(paths, urls) {
+            XCTAssertTrue(url.hasDirectoryPath)
+            XCTAssertFalse(url.absoluteString.contains("%5C"))
+            let reopened = WindowsFileDialogRequest(save: PlatformSavePanelRequest(directoryURL: url), host: .modal)
+            XCTAssertEqual(reopened.initialDirectory.map { Array($0.utf16) }, Array(path.utf16))
+        }
+    }
+
+    func testExtendedUnicodeSelectionsPreserveShareAndFileBoundaries() throws {
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let paths = ["\\\\?\\UNC\\server\\\u{301}share\\a%2F.txt", "\\\\?\\D:\\\u{308}file.txt"]
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        XCTAssertEqual(urls.map(\.absoluteString), ["file://server/%CC%81share/a%252F.txt", "file:///D:/%CC%88file.txt"])
+        for invalid in ["\\\\server\\\u{301}share\\bad\0", "\\\\server\\\\\u{301}file", "\\\\.\\\u{301}share\\file"] {
+            XCTAssertNil(WindowsFileDialogResponse.chosen(paths + [invalid]).files(for: request).value)
+        }
+    }
+
     func testOpenAndSaveOptionsMatchWin32Flags() {
         let openSingle = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
         XCTAssertEqual(openSingle.mode, .open)

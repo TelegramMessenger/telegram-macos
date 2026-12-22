@@ -13,6 +13,7 @@ on:
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
       - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
       - 'packages/LoomTelegramAPI/**'
+      - 'packages/PlatformServices/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
       - 'tools/loom-bindings'

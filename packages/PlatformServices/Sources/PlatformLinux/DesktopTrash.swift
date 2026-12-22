@@ -25,7 +25,6 @@ public final class DesktopTrash {
 
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
         lock.lock()
-        defer { lock.unlock() }
         var moved: [URL: URL] = [:]
         var failure: Error?
         for url in urls {
@@ -35,6 +34,7 @@ public final class DesktopTrash {
                 if failure == nil { failure = error }
             }
         }
+        lock.unlock()
         completion?(moved, failure)
     }
 

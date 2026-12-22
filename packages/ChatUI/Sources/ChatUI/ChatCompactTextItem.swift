@@ -16,7 +16,7 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import Colors; import FoundationUtils
 import InputView
-import Quartz.ImageKit
+import Foundation
 import InputDataUI
 
 final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
@@ -146,7 +146,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private var singleLineBodyMinWidth: CGFloat?
     private var selecting: Bool { isList && chatInteraction.presentation.selectionState != nil }
 
-    init?(_ initialSize: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
+    init?(_ initialSize: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
         let context = interaction.interactionContext
         guard case let .MessageEntry(message, _, isRead, renderType, entryItemType, _, _) = entry else { return nil }
         let isList = renderType == .list
@@ -557,7 +557,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                         .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
-                grouped.measure(NSMakeSize(maxWidth, min(maxWidth, 320.0)), spacing: 2.0)
+                grouped.measure(CGSize(width: maxWidth, height: min(maxWidth, 320.0)), spacing: 2.0)
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
@@ -944,7 +944,10 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         guard let candidate = ChatHostSelectableText(textSpans, width: width, mode: rich ? .textView : .compact, interactions: interactions,
                                                      mayItems: mayItems, alwaysStaticItems: true, selectText: selectText, strokeLinks: strokeLinks,
                                                      spoilerColor: spoilerRevealed ? nil : spoilerColor, highlight: highlight) else { return nil }
-        if let selected = body?.selectedRange { candidate.selectedRange = selected }
+        if let body {
+            candidate.selectedRange = body.selectedRange
+            selectManager.moveSelection(from: body, to: candidate)
+        }
         body = candidate
         return candidate.host
     }
@@ -959,13 +962,18 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private func measureFoldedBody(width: CGFloat, selectText: PlatformColor) -> ChatCompactRowGeometry.Body {
         let activeRanges = foldedBody?.blocks.compactMap { block -> (NSRange, Int)? in
             block.text.hasSelectText ? (block.text.selectedRange.range, block.fold.index) : nil
-        } ?? (richPage == nil ? selectManager.findAll(entry.stableId) : [])
+        } ?? []
         let measured = ChatLoomFoldedText(spans: textSpans, revealed: entry.additionalData.quoteRevealed, interactions: interactions, strokeLinks: strokeLinks,
                                           spoilerColor: spoilerRevealed ? nil : spoilerColor, mayItems: mayItems, selectText: selectText, width: width,
                                           identifiesBlocks: streamWindow == nil && !isThinking, thinking: isThinking)
         for block in measured.blocks {
-            if let range = activeRanges.first(where: { $0.1 == block.fold.index })?.0.intersection(NSRange(location: 0, length: block.text.value.length)) {
+            if foldedBody == nil, richPage == nil {
+                selectManager.adoptSelection(for: entry.stableId, index: block.fold.index, in: block.text)
+            } else if let range = activeRanges.first(where: { $0.1 == block.fold.index })?.0.intersection(NSRange(location: 0, length: block.text.value.length)) {
                 block.text.selectedRange.range = range
+                if let previous = foldedBody?.blocks.first(where: { $0.fold.index == block.fold.index }) {
+                    selectManager.moveSelection(from: previous.text, to: block.text)
+                }
             }
         }
         foldedBody = measured
@@ -1113,6 +1121,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                            selectText: selectText)
         if let previous = richBlocks[id], previous.entry.label.string == entry.label.string, mayItems {
             block.selectedRange = previous.block.selectedRange
+            selectManager.moveSelection(from: previous.block, to: block)
         }
         richBlocksNext[id] = (entry, block)
         blockInteractions.menuItems = { [weak self, weak block] type in

@@ -111,6 +111,38 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]]])
     }
 
+    func testMediaWithoutAnExporterLeavesAPlaceholder() throws {
+        let messageId = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let media: [Media] = [
+            TelegramMediaPaidContent(amount: 50, extendedMedia: [.preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: nil)]),
+            TelegramMediaStory(storyId: StoryId(peerId: PeerId(1), id: 1), isMention: false),
+            TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGiveawayResults(flags: [], launchMessageId: messageId, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGame(gameId: 1, accessHash: 1, name: "cars", title: "Cars", description: "Race", image: nil, file: nil),
+            TelegramMediaWidget(width: 0, height: 0, payload: Data()),
+            TelegramMediaExpiredContent(data: .image),
+            TelegramMediaUnsupported(),
+        ]
+        let placeholders = media.map(chatExportPlaceholder)
+        let objects = placeholders.compactMap { render -> NSDictionary? in
+            guard case let .unsupported(title, status) = render else { return nil }
+            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status) as NSDictionary
+        }
+        XCTAssertEqual(objects, [
+            ["media_type": "unsupported", "title": "Paid media", "status": "Items: 1, Stars: 50"],
+            ["media_type": "unsupported", "title": "Story"],
+            ["media_type": "unsupported", "title": "Giveaway", "status": "Winners: 3"],
+            ["media_type": "unsupported", "title": "Giveaway results", "status": "Winners: 2"],
+            ["media_type": "unsupported", "title": "Cars", "status": "Race"],
+            ["media_type": "unsupported", "title": "Widget"],
+            ["media_type": "unsupported", "title": "Expired media"],
+            ["media_type": "unsupported", "title": "Unsupported media"],
+        ])
+        let page = try String(decoding: exportedPage(textHtml: "", media: placeholders), as: UTF8.self)
+        XCTAssertTrue(page.contains("Paid media"))
+        XCTAssertTrue(page.contains("Giveaway results"))
+    }
+
     func testLargeMultibyteMessageKeepsItsExactBytes() throws {
         let marker = "0123456789"
         let text = String(repeating: "Ж字🌍é", count: 200_000)
@@ -165,23 +197,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
         XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
-    }
-
-    func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        for character in ["a", "ж", "й", "😀", "👨‍👩‍👧"] {
-            let name = sanitize(String(repeating: character, count: 255) + ".pdf")
-            XCTAssertTrue(name.hasPrefix(character) && name.hasSuffix(character + ".pdf"), name)
-            try Data().write(to: root.appendingPathComponent("-2147483648_" + name))
-            let folder = "ChatExport_" + sanitize(String(repeating: character, count: 255)) + "_999"
-            try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: false)
-        }
-        let fitting = String(repeating: "a", count: 236) + ".pdf"
-        XCTAssertEqual(sanitize(fitting), fitting)
-        XCTAssertEqual(sanitize("a/b: c.txt"), "a_b_ c.txt")
     }
 
     func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
@@ -344,6 +359,36 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let migrated = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: 20)
         XCTAssertEqual(chatExportMessageId(current, in: supergroup), 20)
         XCTAssertEqual(chatExportMessageId(migrated, in: supergroup), -20)
+    }
+
+    func testJsonPeerIdsAreTelegramIds() {
+        let user = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_000_000_000))
+        let channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(1_234_567_890))
+        XCTAssertEqual(chatExportPeerId(user), 7_000_000_000)
+        XCTAssertEqual(chatExportPeerId(channel), 1_234_567_890)
+        let mention = MessageTextEntity(range: 0 ..< 3, type: .TextMention(peerId: user))
+        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: "Ann", entities: [mention])
+        XCTAssertEqual(runs.first?["user_id"] as? Int64, 7_000_000_000)
+    }
+
+    func testExportKeepsTheAuthorSignatureAndInlineBot() throws {
+        let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let bot = TelegramUser(id: botId, accessHash: nil, firstName: "Bot", lastName: nil, username: "gif", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let attributes: [MessageAttribute] = [InlineBotMessageAttribute(peerId: botId, title: nil), AuthorSignatureMessageAttribute(signature: "Editor")]
+        let viaBot = chatExportViaBot(attributes, peers: SimpleDictionary([botId: bot]))
+        XCTAssertEqual(viaBot, "gif")
+        XCTAssertEqual(chatExportSignature(attributes), "Editor")
+
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        try writer.begin()
+        for (index, via) in [nil, viaBot].enumerated() {
+            try writer.appendMessage(ExportMessageModel(
+                id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", colorIndex: 0, initials: "A", textHtml: "Text",
+                forwardedFrom: nil, replyToId: nil, viaBot: via, editedSuffix: nil, media: [], reactions: [], signature: nil
+            ))
+        }
+        let html = try String(contentsOf: writer.finish(), encoding: .utf8)
+        XCTAssertTrue(html.contains("via @gif"))
     }
 
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {

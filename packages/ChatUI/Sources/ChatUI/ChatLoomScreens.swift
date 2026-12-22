@@ -204,11 +204,6 @@ public enum ChatLoomScreens {
         FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
             PlayConfetti(for: window, playEffect: playEffect, stars: stars)
         }
-        FeatureSceneEffectsHooks.makePremiumStarSceneViewProvider = { frame in
-            let scene = PremiumStarSceneView(frame: frame)
-            scene.updateLayout(size: frame.size, transition: .immediate)
-            return (scene.sceneView, scene)
-        }
         AppActions.register(.chatMakeEventLogHistory) { context, peer in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
             interaction.update { $0.updatingHeader { $0.peer = peer } }

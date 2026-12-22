@@ -1,6 +1,37 @@
 import AppKit
+import ImageIO
 import PlatformMacSystem
 import PlatformServices
+import WebKit
+
+public extension WKWebViewConfiguration {
+    private static let appLifetimeProcessPool = WKProcessPool()
+
+    static func sharingAppLifetimeProcessPool() -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.processPool = appLifetimeProcessPool
+        return configuration
+    }
+}
+
+extension WKWebViewConfiguration: PlatformWebViewConfiguration {
+    public func enableLockdown(ephemeral: Bool) {
+        if #available(macOS 10.15, *) {
+            let preferences = defaultWebpagePreferences ?? WKWebpagePreferences()
+            if #available(macOS 13.0, *) {
+                preferences.isLockdownModeEnabled = true
+            }
+            let selector = NSSelectorFromString("setSecurityRestrictionMode:")
+            if preferences.responds(to: selector) {
+                preferences.setValue(2, forKey: "securityRestrictionMode")
+            }
+            defaultWebpagePreferences = preferences
+        }
+        if ephemeral {
+            websiteDataStore = .nonPersistent()
+        }
+    }
+}
 
 extension NSImage: PlatformApplicationIcon {
     public func bitmap(pixelSize: CGSize) -> PlatformImage? {
@@ -49,6 +80,11 @@ public extension PlatformApplication {
 final class MacApplication: PlatformApplication, PlatformInput {
     fileprivate var application: NSApplication? {
         return NSApp
+    }
+
+    func restrictImageFormats(to types: [String]) -> Bool {
+        guard #available(macOS 14.2, *) else { return false }
+        return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
     }
 
     var isRightToLeft: Bool { application?.userInterfaceLayoutDirection == .rightToLeft }
@@ -110,6 +146,11 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     var keyWindow: AnyObject? { application?.keyWindow }
+
+    var activeWindowColorSpace: PlatformColorSpace? {
+        let window = application?.keyWindow ?? application?.mainWindow ?? application?.windows.first(where: { $0.isVisible })
+        return window?.colorSpace?.cgColorSpace.flatMap(PlatformColorSpace.init)
+    }
 
     func activate(ignoringOtherApps: Bool) {
         application?.activate(ignoringOtherApps: ignoringOtherApps)
@@ -184,6 +225,16 @@ final class MacApplication: PlatformApplication, PlatformInput {
 
     func hasWindow(named name: String) -> Bool {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true
+    }
+
+    func definitionPoint(_ pointInWindow: CGPoint, in window: NSWindow) -> CGPoint? {
+        window.contentView?.convert(pointInWindow, from: nil)
+    }
+
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {
+        guard !text.isEmpty, let window = window as? NSWindow,
+              let point = definitionPoint(pointInWindow, in: window) else { return }
+        window.contentView?.showDefinition(for: NSAttributedString(string: text), at: point)
     }
 
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {

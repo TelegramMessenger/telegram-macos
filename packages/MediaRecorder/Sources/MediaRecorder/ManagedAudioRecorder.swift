@@ -1,15 +1,15 @@
+import AudioToolbox
+import AVFoundation
 import OpusBinding
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-
 import OnDeviceSpeech
 
 private let kOutputBus: UInt32 = 0
 
 private let opusDecodedSampleRate: Int = 48000
 private let opusFrameSamples: Int = 960
-
 
 public func trimOpusFile(_ path: String, to outputPath: String, start: Double, end: Double) -> Bool {
     guard start.isFinite, end.isFinite, start >= 0, end > start,

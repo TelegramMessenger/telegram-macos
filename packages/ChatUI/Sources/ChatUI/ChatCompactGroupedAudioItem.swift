@@ -11,7 +11,6 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import FoundationUtils; import Colors
 import InputView
-import Quartz.ImageKit
 import ChatModeTypes
 
 final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactListRow, ChatReactionsRow {
@@ -494,7 +493,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         return captions.count == 1 && selected.id == messages.last?.id ? captions.first?.menuText : nil
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         let selected = message(at: location)
         return chatMenuItems(for: selected ?? parent, entry: entry, textLayout: (menuCaption(for: selected), nil), chatInteraction: chatInteraction, useGroupIfNeeded: selected == nil)
     }

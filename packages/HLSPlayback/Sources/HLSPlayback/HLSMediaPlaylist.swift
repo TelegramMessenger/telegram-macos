@@ -261,7 +261,7 @@ public struct HLSMediaPlaylist: Equatable {
         if upperBound == 0 {
             return nil
         }
-        return 0 ..< upperBound
+        return 0 ..< max(upperBound, self.initSegment.upperBound)
     }
     
     // Bytes from the start of the resource to the end of the first segment that holds any media.

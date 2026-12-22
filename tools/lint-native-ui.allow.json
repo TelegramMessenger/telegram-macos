@@ -27,7 +27,7 @@
     {"path": "packages/TelegramTheme/Sources/TelegramTheme/TelegramVectorIcons.swift", "patterns": ["appkit-import"], "reason": "theme icon renderer: rasterises the vector icon table into the NSImages theme.icons hands to native views"},
     {"class": "LoomPluginOverlayView", "patterns": ["view-subclass"], "reason": "input sandbox over untrusted plugin overlay documents: AppKit hit-testing admits only small, still, painted interactive elements and passes the rest to Telegram"},
     {"path": "TelegramShare/SELottiePlayer.swift", "reason": "the share extension's Lottie player"},
-    {"path": "packages/SwiftMath/", "reason": "math typesetting renderer, placed as a native slot"},
+    {"path": "packages/PlatformMac/Sources/PlatformFormulaMac/", "patterns": ["cg-drawing"], "reason": "math formula renderer: draws the PlatformFormulaMark values that SwiftMath lays out"},
     {"path": "packages/LottiePlayer/", "reason": "Lottie and animated sticker player"},
     {"path": "packages/TelegramMedia/Sources/GIFPlayer/", "reason": "GIF and video sample-buffer player"},
     {"path": "packages/TelegramMediaImages/", "patterns": ["generateImage", "cg-drawing"], "reason": "media processing: photo and video thumbnails, blur and rounding of decoded media, not UI drawing"},

@@ -503,7 +503,7 @@ func buildDirectoryBotRows(raw, channelsRevealed) {
     let recAll = dedupPeers(raw.recommendedBots ?? [])
     let recFiltered = filter(recAll, p => !contains(recentSeen, p.id))
     let recSepIdx = count(recentRows)
-    let recSection = count(recAll) > 0
+    let recSection = count(recFiltered) > 0
         ? [makeSeparatorRow("appsPopular", recSepIdx, "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Users", "Presence.bot"), "", false, true, false, false))
         : []
 
@@ -525,7 +525,7 @@ func buildDirectoryChannelRows(raw, channelsRevealed) {
     let recAll = dedupPeers(raw.recommendedChannels ?? [])
     let recFiltered = filter(recAll, p => !contains(localSeen, p.id))
     let recSepIdx = count(localRows)
-    let recSection = count(recAll) > 0
+    let recSection = count(recFiltered) > 0
         ? [makeSeparatorRow("recommended", recSepIdx, "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Subscribers", "Peer.Status.channel"), "", false, false, false, false))
         : []
 

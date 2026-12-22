@@ -114,26 +114,18 @@ extension ChatTextSpans {
     }
 
     public func previewPrefix(lines: Int) -> ChatTextSpans {
+        guard !string.isEmpty else { return self }
         let count = max(1, lines)
-        let length = (string as NSString).length
-        guard length > 0 else { return self }
         let (end, removals) = string.previewBounds(visibleCharacters: count * String.previewCharactersPerLine,
-                                                   markBudget: count * String.previewMarksPerLine) { index in
-            emojis.first { NSLocationInRange(index, $0.range) }?.range
-        }
-        var result = end < length ? slice(NSRange(location: 0, length: end)) : self
-        for removal in removals.reversed() where removal.location < (result.string as NSString).length {
-            result = result.deleting(removal)
-        }
-        return result
+                                                   markBudget: count * String.previewMarksPerLine,
+                                                   embeddedRange: { index in emojis.first { $0.range.contains(index) }?.range })
+        return removals.reversed().reduce(end < string.utf16.count ? slice(NSRange(0..<end)) : self) { $0.deleting($1) }
     }
 
     public func deleting(_ removed: NSRange) -> ChatTextSpans {
-        let text = string as NSString
-        guard let range = Range(removed), let deletion = PreviewDeletion(range, utf16Count: text.length) else { return self }
-        return remapped(to: text.replacingCharacters(in: NSRange(deletion.removed), with: "")) { mark in
-            Range(mark).flatMap(deletion.remap).map { NSRange($0) }
-        }
+        var text = string
+        guard let range = Range(removed), let deletion = PreviewDeletion.remove(range, from: &text) else { return self }
+        return remapped(to: text) { Range($0).flatMap(deletion.remap).map(NSRange.init) }
     }
 
     public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: PlatformColor) -> ChatTextSpans? {

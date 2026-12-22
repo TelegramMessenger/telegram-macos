@@ -24,14 +24,14 @@ public final class PortalFilePanels: PlatformFilePanels {
 
     public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        let token = Self.makeToken()
+        let token = PortalFileChooserRequest.makeToken()
         let request = PortalFileChooserRequest(open: request, host: host, token: token)
         return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        let token = Self.makeToken()
+        let token = PortalFileChooserRequest.makeToken()
         let request = PortalFileChooserRequest(save: request, host: host, token: token)
         return present(request, token: token, host: host, willPresent: willPresent, result: { $0.file(for: request) }, completion: completion)
     }
@@ -59,10 +59,6 @@ public final class PortalFilePanels: PlatformFilePanels {
 
     private func forget(_ panel: PlatformPanel) {
         lock.withLock { active[ObjectIdentifier(panel)] = nil }
-    }
-
-    private static func makeToken() -> String {
-        "tg" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
     }
 }
 

@@ -54,3 +54,27 @@ public struct CallVideoFrame: Equatable {
         }
     }
 }
+
+extension CallVideoFrame {
+    struct I420Layout {
+        let luma: Plane
+        let chroma: Plane
+
+        init?(width: Int, height: Int) {
+            guard width > 0, height > 0, width < Int32.max, height <= Int32.max else { return nil }
+            luma = Plane(width: width, height: height)
+            chroma = Plane(width: width - width / 2, height: height - height / 2)
+        }
+
+        func acceptsNV12(strideY: Int, strideUV: Int) -> Bool {
+            strideY >= luma.width && strideUV >= chroma.width * 2 && strideY <= Int32.max && strideUV <= Int32.max
+        }
+    }
+}
+
+extension CallVideoFrame.Plane {
+    func covers(count: Int, stride: Int) -> Bool {
+        guard width > 0, height > 0, stride >= width, stride <= Int32.max, count >= width else { return false }
+        return (count - width) / stride >= height - 1
+    }
+}

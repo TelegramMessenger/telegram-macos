@@ -13,7 +13,6 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import LoomAppKit; import Colors; import FoundationUtils
-import Quartz.ImageKit
 
 enum ChatServiceClockIcons {
     private static let lock = NSLock()
@@ -274,7 +273,7 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
 
     public var menuText: ChatDrawnSelectableText? { nil }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (menuText, nil), chatInteraction)
     }
     public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }

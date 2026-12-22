@@ -2,6 +2,15 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "ImageDecodeXPC",
+    targets: [
+        .target(name: "ImageDecodeValidation"),
+        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
+    ]
+)
+#else
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
@@ -45,6 +54,7 @@ let package = Package(
         .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeCore",
+            "ImageDecodeValidation",
             "ImageDecodeTransport",
             .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             .product(name: "BoundedMemory", package: "BoundedInflate"),
@@ -59,6 +69,7 @@ let package = Package(
             .linkedFramework("Accelerate"),
         ]),
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
+        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeXPC",
@@ -71,3 +82,5 @@ let package = Package(
         ]),
     ]
 )
+
+#endif

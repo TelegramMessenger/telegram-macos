@@ -41,6 +41,10 @@ class FakeChange:
     def added_lines(self, path):
         return self.added.get(path, [])
 
+    def text(self, path):
+        lines = dict(self.added.get(path, []))
+        return "\n".join(lines.get(number, "") for number in range(1, max(lines, default=0) + 1))
+
 
 class SilentReport(tgprecommit.Report):
     def add(self, name, status, details=()):
@@ -186,7 +190,9 @@ class PrecommitTests(unittest.TestCase):
             self.assertEqual(change.added_lines(path), [(1, "let value = 1 // why")])
 
     def test_comment_detection_ignores_strings_and_markers(self):
-        problem = tgprecommit.comment_problem
+        def problem(text, suffix):
+            return tgprecommit.comment_lines(text, suffix).get(1)
+
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
         self.assertEqual(problem("// a note", ".loom"), "comment")
         self.assertEqual(problem("/* block */ let y = 2", ".swift"), "block comment")
@@ -195,6 +201,26 @@ class PrecommitTests(unittest.TestCase):
         self.assertIsNone(problem("    //TODOLANG", ".swift"))
         self.assertIsNone(problem("    label = \"Pin\" //TODOLOOM(chat.pin)", ".swift"))
         self.assertIsNone(problem("// swift-tools-version:5.9", ".swift"))
+
+    def test_comment_check_reads_multiline_strings_and_block_comments(self):
+        path = "packages/A/Sources/A/Page.swift"
+        before = 'let page = """\nhello\n"""\n/*\nold\n*/\nlet last = 1\n'
+        after = before.replace("hello\n", "hello\nsee https://telegram.org\n").replace("old\n", "old\nnew note\n") + "let pattern = /https?:\\/\\//\n"
+        for mode in ("staged", "worktree"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
+                subprocess.run(["git", "init", "-q", root], check=True)
+                source = Path(root, path)
+                source.parent.mkdir(parents=True)
+                source.write_text(before)
+                subprocess.run(["git", "-C", root, "add", path], check=True)
+                subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base"], check=True)
+                source.write_text(after)
+                if mode == "staged":
+                    subprocess.run(["git", "-C", root, "add", path], check=True)
+                    source.write_text("\n\n" + after)
+                report = SilentReport()
+                tgprecommit.check_comments(tgprecommit.Change(mode, "HEAD", []), report)
+                self.assertEqual(report.rows[0][2], [path + ":7: block comment: new note"])
 
     def test_forbidden_files(self):
         change = FakeChange([
@@ -274,6 +300,42 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("PeerInfoUI: packages/PeerInfoUI/Tests/run-tests.sh") for line in lines), lines)
         self.assertTrue(any("flow tests of the changed screens" in line and "FrozenAccountFlowTests" in line for line in lines), lines)
         self.assertTrue(runnable)
+
+    def test_tests_run_through_the_platform_shell(self):
+        command = "swift test --package-path packages/PeerInfoUI --filter PeerInfoUITests"
+        tgtest_path = os.path.join(tgprecommit.HERE, "tgtest")
+        for windows in (False, True):
+            with self.subTest(windows=windows), mock.patch.object(tgprecommit, "WINDOWS", windows), \
+                    mock.patch.object(tgprecommit, "coordination_tool", return_value=None), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.run_tests([command], SilentReport())
+            self.assertEqual(run.call_args.kwargs, {"timeout": 3600, "missing": "FAIL", "shell": windows})
+            name, invoked = run.call_args.args[:2]
+            self.assertTrue(name.startswith("tests: "), name)
+            if windows:
+                self.assertEqual(invoked, '"%s" "-B" "%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % (sys.executable, tgtest_path))
+            else:
+                self.assertEqual(invoked, ["/bin/bash", "-c", '"%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % tgtest_path])
+
+    def test_a_windows_change_runs_tests_without_the_coordination_cache(self):
+        command = '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter PanelTests'
+        with mock.patch.object(tgprecommit, "WINDOWS", True), \
+                mock.patch.object(tgprecommit, "coordination_tool", return_value=r"C:\coordination\testcache.sh") as tool, \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.run_tests([command], SilentReport())
+        tool.assert_not_called()
+        invoked = run.call_args.args[1]
+        self.assertIsInstance(invoked, str)
+        self.assertNotIn("testcache.sh", invoked)
+        self.assertTrue(invoked.startswith('"%s" "-B" "%s" "PanelTests"' % (sys.executable, os.path.join(tgprecommit.HERE, "tgtest"))), invoked)
+
+    def test_a_missing_test_shell_fails_instead_of_skipping(self):
+        with mock.patch.object(tgprecommit.subprocess, "run", side_effect=FileNotFoundError("/bin/bash")):
+            for missing, status, passed in (("FAIL", "FAIL", False), ("skip", "skip", True)):
+                with self.subTest(missing=missing):
+                    report = SilentReport()
+                    self.assertEqual(tgprecommit.run_tool("tests: x", ["/bin/bash", "-c", "x"], report, missing=missing), passed)
+                    self.assertEqual([row[1] for row in report.rows], [status])
 
     def test_runs_on_explicit_paths(self):
         with tempfile.TemporaryDirectory() as root:

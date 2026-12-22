@@ -1,6 +1,5 @@
-import Cocoa
-import SceneKit
 import FeatureNavigation
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -120,7 +119,7 @@ public enum BoostLoomScreens {
 
 extension LoomCall {
     func window(in context: any AccountContextProtocol) -> Window {
-        (origin as? NSView)?.window as? Window ?? context.window
+        (origin as? PlatformHost)?.hostWindow as? Window ?? context.window
     }
 }
 
@@ -128,19 +127,12 @@ enum BoostPremiumScene {
     static func media(_ image: String, zPosition: CGFloat? = nil, masksToBounds: Bool? = nil) -> LoomNativeControlFactory {
         { element, _ in
             guard element.kind == .media, element.style.image == image,
-                  let (view, renderer) = FeatureSceneEffectsHooks.makePremiumStarSceneView(frame: element.frame.size.bounds) else { return nil }
-            if let zPosition { view.layer?.zPosition = zPosition }
-            if let masksToBounds { view.layer?.masksToBounds = masksToBounds }
-            return SceneView(view, renderer)
+                  let slot = FeatureSceneEffectsHooks.premiumStarSlot(frame: element.frame.size.bounds) else { return nil }
+            slot.hitPolicy = .none
+            if let zPosition { slot.view.layer?.zPosition = zPosition }
+            if let masksToBounds { slot.view.layer?.masksToBounds = masksToBounds }
+            return slot
         }
-    }
-
-    private final class SceneView: LoomNativeControl {
-        private let scene: (SCNView, AnyObject)
-        var view: NSView { scene.0 }
-        var hitPolicy: LoomNativeHitPolicy { .none }
-        init(_ view: SCNView, _ renderer: AnyObject) { scene = (view, renderer) }
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
     }
 }
 

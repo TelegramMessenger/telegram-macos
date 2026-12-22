@@ -163,19 +163,13 @@ public class MTMathAtom: NSObject {
     /** An optional subscript. */
     public var subScript: MTMathList? {
         didSet {
-            if subScript != nil && !self.isScriptAllowed() {
-                subScript = nil
-                NSException(name: NSExceptionName(rawValue: "Error"), reason: "Subscripts not allowed for atom of type \(self.type)").raise()
-            }
+            precondition(subScript == nil || self.isScriptAllowed(), "Subscripts not allowed for atom of type \(self.type)")
         }
     }
     /** An optional superscript. */
     public var superScript: MTMathList? {
         didSet {
-            if superScript != nil && !self.isScriptAllowed() {
-                superScript = nil
-                NSException(name: NSExceptionName(rawValue: "Error"), reason: "Superscripts not allowed for atom of type \(self.type)").raise()
-            }
+            precondition(superScript == nil || self.isScriptAllowed(), "Superscripts not allowed for atom of type \(self.type)")
         }
     }
     
@@ -442,18 +436,12 @@ class MTInner: MTMathAtom {
     var innerList: MTMathList?
     var leftBoundary: MTMathAtom? {
         didSet {
-            if let left = leftBoundary, left.type != .boundary {
-                leftBoundary = nil
-                NSException(name: NSExceptionName(rawValue: "Error"), reason: "Left boundary must be of type .boundary").raise()
-            }
+            precondition(leftBoundary == nil || leftBoundary!.type == .boundary, "Left boundary must be of type .boundary")
         }
     }
     var rightBoundary: MTMathAtom? {
         didSet {
-            if let right = rightBoundary, right.type != .boundary {
-                rightBoundary = nil
-                NSException(name: NSExceptionName(rawValue: "Error"), reason: "Right boundary must be of type .boundary").raise()
-            }
+            precondition(rightBoundary == nil || rightBoundary!.type == .boundary, "Right boundary must be of type .boundary")
         }
     }
 
@@ -839,10 +827,6 @@ class MTMathTable: MTMathAtom {
 
 // MARK: - MTMathList
 
-extension MTMathList {
-    public override var description: String { self.atoms.description }
-}
-
 /** A representation of a list of math objects.
 
     This list can be constructed directly or built with
@@ -853,6 +837,8 @@ extension MTMathList {
     Note: This class is for **advanced** usage only.
  */
 public class MTMathList : NSObject {
+
+    public override var description: String { self.atoms.description }
     
     init?(_ list:MTMathList?) {
         guard let list = list else { return nil }
@@ -933,14 +919,11 @@ public class MTMathList : NSObject {
     
     /// Add an atom to the end of the list.
     /// - parameter atom: The atom to be inserted. This cannot be `nil` and cannot have the type `kMTMathAtomBoundary`.
-    /// - throws NSException if the atom is of type `kMTMathAtomBoundary`
+    /// - precondition: The atom is not of type `kMTMathAtomBoundary`
     public func add(_ atom: MTMathAtom?) {
         guard let atom = atom else { return }
-        if self.isAtomAllowed(atom) {
-            self.atoms.append(atom)
-        } else {
-            NSException(name: NSExceptionName(rawValue: "Error"), reason: "Cannot add atom of type \(atom.type.rawValue) into mathlist").raise()
-        }
+        precondition(self.isAtomAllowed(atom), "Cannot add atom of type \(atom.type.rawValue) into mathlist")
+        self.atoms.append(atom)
     }
     
     /// Inserts an atom at the given index. If index is already occupied, the objects at index and beyond are
@@ -949,18 +932,12 @@ public class MTMathList : NSObject {
     /// - parameter atom: The atom to be inserted. This cannot be `nil` and cannot have the type `kMTMathAtom.boundary`.
     /// - parameter index: The index where the atom is to be inserted. The index should be less than or equal to the
     ///  number of elements in the math list.
-    /// - throws NSException if the atom is of type kMTMathAtomBoundary
+    /// - precondition: The atom is not of type kMTMathAtomBoundary
     public func insert(_ atom: MTMathAtom?, at index: Int) {
-        // NSParamException(atom)
         guard let atom = atom else { return }
         guard self.atoms.indices.contains(index) || index == self.atoms.endIndex else { return }
-        // guard self.atoms.endIndex >= index else { NSIndexException(); return }
-        if self.isAtomAllowed(atom) {
-            // NSIndexException(self.atoms, index: index)
-            self.atoms.insert(atom, at: index)
-        } else {
-            NSException(name: NSExceptionName(rawValue: "Error"), reason: "Cannot add atom of type \(atom.type.rawValue) into mathlist").raise()
-        }
+        precondition(self.isAtomAllowed(atom), "Cannot add atom of type \(atom.type.rawValue) into mathlist")
+        self.atoms.insert(atom, at: index)
     }
     
     /// Append the given list to the end of the current list.

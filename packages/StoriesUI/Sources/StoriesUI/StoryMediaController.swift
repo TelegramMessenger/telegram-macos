@@ -193,7 +193,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
             storyAction: { [weak self] action, key, done in
                 guard let self, let item = self.grid.tiles.items[key] else { return }
                 switch action {
-                case "archive": self.applyProfileStories([item.storyItem.id: item.storyItem], selected: nil, done: done)
+                case "archive": self.applyProfileStories([item.storyItem.id: item.storyItem], pin: !item.storyItem.isPinned, selected: nil, done: done)
                 case "delete": self.applyDeleteStories([item.storyItem.id], completion: nil)
                 default: break
                 }
@@ -554,10 +554,9 @@ public final class StoryMediaSession: LoomBoundLibrary {
         }
     }
 
-    private func applyProfileStories(_ stories: [Int32: EngineStoryItem], selected: Set<StoryId>?, done: @escaping () -> Void) {
+    private func applyProfileStories(_ stories: [Int32: EngineStoryItem], pin: Bool, selected: Set<StoryId>?, done: @escaping () -> Void) {
         guard let source, !stories.isEmpty else { return }
-        let isArchived = self.isArchived
-        storyMutation.run(source.archive(stories, isArchived), pending: pendingAction("archive", story: selected == nil ? stories.keys.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
+        storyMutation.run(source.archive(stories, pin), pending: pendingAction("archive", story: selected == nil ? stories.keys.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
             guard let self else { return }
             if let selected {
                 self.updateState { current in
@@ -625,7 +624,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
             }
             stories[story.storyItem.id] = story.storyItem
         }
-        self.applyProfileStories(stories, selected: selected, done: done)
+        self.applyProfileStories(stories, pin: isArchived, selected: selected, done: done)
     }
 
     private func toggleSelectedStory(_ storyId: StoryId) {

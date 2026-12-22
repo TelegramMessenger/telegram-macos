@@ -18,7 +18,7 @@ import InlineStickerLayer
 import InputTextView
 import LocalAnimations
 import LoomAppKit; import FoundationUtils; import Colors
-import Quartz.ImageKit
+import Foundation
 
 protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
     func serviceLayout(width: CGFloat, textSize: CGSize) -> LoomRecord
@@ -173,7 +173,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         action(in: entry) != nil || lifetimeMessage(in: entry) != nil || storyMentionMessage(in: entry) != nil
     }
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool? = nil, anyAction: Bool = false) -> ChatLoomHistoryServiceItem? {
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool? = nil, anyAction: Bool = false) -> ChatLoomHistoryServiceItem? {
         let actionMedia = action(in: entry) ?? (anyAction ? entry.message.flatMap { $0.media.count == 1 ? $0.media.first as? TelegramMediaAction : nil } : nil)
         let lifetime = actionMedia == nil ? lifetimeMessage(in: entry) : nil
         let storyMention = actionMedia == nil && lifetime == nil ? storyMentionMessage(in: entry) : nil
@@ -333,7 +333,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return PreparedText(layout: withStickers(pillLayout), contours: contours, singleLineMinWidth: singleLineMinWidth)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                  message: Message, sharable: Bool,
                  channelCommentButton: Bool?, walletTransferData: ChatServicePayloads.WalletTransferData?,
                  text: ChatTextSpans, constraints: Value, sizing: LoomRecord, prepared: PreparedText) {
@@ -474,7 +474,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }

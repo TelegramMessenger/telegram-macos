@@ -249,6 +249,28 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.observers, 0)
     }
 
+    func testReleaseBeforeIsolationRunsCompletesAllRequestsOnDeliveryQueue() {
+        var work: [() -> Void] = [], delivery: [() -> Void] = []
+        var owner: DesktopNotificationCenter? = DesktopNotificationCenter(bus: daemon, isolate: { work.append($0) }, deliver: { delivery.append($0) })
+        var results: [String] = []
+        owner?.requestAuthorization { allowed in XCTAssertFalse(allowed); results.append("access") }
+        owner?.authorizationStatus { status in XCTAssertEqual(status, .unsupported); results.append("status") }
+        owner?.soundsEnabled { enabled in XCTAssertFalse(enabled); results.append("sounds") }
+        owner?.post(PlatformNotificationRequest(identifier: "m", title: "", body: "")) { error in
+            XCTAssertEqual(error as? DesktopNotificationError, .cancelled)
+            results.append("post")
+        }
+        owner?.delivered { items in XCTAssertTrue(items.isEmpty); results.append("delivered") }
+        owner?.pending { items in XCTAssertTrue(items.isEmpty); results.append("pending") }
+        owner = nil
+        XCTAssertEqual(daemon.observers, 0)
+        work.forEach { $0() }
+        XCTAssertTrue(daemon.calls.isEmpty)
+        XCTAssertTrue(results.isEmpty)
+        delivery.forEach { $0() }
+        XCTAssertEqual(results, ["access", "status", "sounds", "post", "delivered", "pending"])
+    }
+
     func testReleaseCompletesRequestsWaitingForTheDaemon() {
         for connecting in [true, false] {
             let daemon = FakeDaemon()
@@ -273,6 +295,12 @@ final class DesktopNotificationCenterTests: XCTestCase {
 
     func testConcurrentPostsEachCompleteOnce() {
         let center = DesktopNotificationCenter(bus: daemon)
+        let connected = expectation(description: "connected")
+        center.requestAuthorization {
+            XCTAssertTrue($0)
+            connected.fulfill()
+        }
+        wait(for: [connected], timeout: 10)
         let completed = expectation(description: "completed")
         completed.expectedFulfillmentCount = 200
         completed.assertForOverFulfill = true

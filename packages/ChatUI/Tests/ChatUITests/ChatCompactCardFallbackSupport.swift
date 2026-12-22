@@ -31,7 +31,8 @@ func installChatHistoryTestHooks(
     inAppLink: @escaping () -> ChatHistoryInAppLinkValue = { fatalError() },
     externalLink: @escaping (String) -> ChatHistoryInAppLinkValue = { _ in fatalError() },
     detectLinks: @escaping (NSMutableAttributedString) -> Void = { _ in },
-    plainLink: @escaping (String) -> Any = { $0 }
+    plainLink: @escaping (String) -> Any = { $0 },
+    forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }
 ) {
     var hooks = ChatHistoryUIHooks(
         peerInfoLink: { _, _, _, _, _, _ in plainLink("") },
@@ -54,7 +55,7 @@ func installChatHistoryTestHooks(
         showFragmentAdsInfo: { _, _, _, _ in },
         showTranslateModal: { _, _, _, _, _, _, _, _, _ in },
         makeDownloadSearch: { _ in },
-        makeForwardMessagesObject: { _, _, _, _, _ in fatalError() },
+        makeForwardMessagesObject: { _, _, _, _, _ in forwardObject() },
         antiSpamBotConfiguration: { _ in fatalError() },
         checkForUpdates: {},
         navigateToScheduledChat: { _, _ in },

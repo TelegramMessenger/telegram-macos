@@ -8,14 +8,19 @@ let package = Package(
     products: [
         .library(name: "SwiftMath", targets: ["SwiftMath"]),
     ],
+    dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
     targets: [
         .target(
             name: "SwiftMath",
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/SwiftMath",
             resources: [
                 .copy("Resources/latinmodern-math.otf"),
                 .copy("Resources/latinmodern-math.plist")
             ]
         ),
+        .testTarget(name: "SwiftMathTests", dependencies: ["PlatformServices", "SwiftMath"]),
     ]
 )

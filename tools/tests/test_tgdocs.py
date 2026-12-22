@@ -473,6 +473,25 @@ class TgdocsNestedDocsCacheTests(unittest.TestCase):
                     self.assertEqual(search(query), [])
 
 
+class TgdocsGrepTests(unittest.TestCase):
+    def test_limit_stops_a_live_writer(self):
+        import tgdocs_where
+        code = "import time; print('first'); print('second', flush=True); time.sleep(10)"
+        with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as process:
+            started = time.monotonic()
+            self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [(["first"], True)])
+            self.assertLess(time.monotonic() - started, 5)
+
+    def test_timeout_stops_a_silent_writer(self):
+        import tgdocs_where
+        from unittest.mock import patch
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"], stdout=subprocess.PIPE) as process:
+            with patch.object(tgdocs_where, "GREP_TIMEOUT_SECONDS", 0.2):
+                started = time.monotonic()
+                self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [([], False)])
+                self.assertLess(time.monotonic() - started, 5)
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
@@ -495,6 +514,53 @@ class TgdocsCommandTests(unittest.TestCase):
         self.assertTrue(any("TelegramShare/ShareExtensionLoomLibrary.swift:" in line
                             and ".bind.shareExtension.accounts" in line
                             for line in implementations), implementations)
+
+    def test_where_and_module_identify_declared_bound_classes(self):
+        path = "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift"
+        binding = "SettingsUI.DeveloperPreferences"
+        card = self.run_json("module", "SettingsUI")
+        self.assertIn({"name": "developer", "binding": binding, "path": path}, card["bound_libraries"])
+        lines = [line for section in self.run_json("where", "developer")["sections"] for line in section["lines"]]
+        self.assertIn(f"Bound class: {binding} ({path})", lines)
+        method = self.run_json("where", "developer.set")
+        self.assertFalse(any("Bound class:" in line for section in method["sections"] for line in section["lines"]))
+
+    def test_binding_paths_are_target_qualified_and_unambiguous(self):
+        import tgdocs_modules
+        def module(name, paths):
+            return {"name": name, "targets": [{"name": name, "path": name}],
+                    "types": [("Page", "class", "internal", path, 1) for path in paths]}
+
+        modules = {"First": module("First", ["First/A.swift"]), "Second": module("Second", ["Second/A.swift", "Second/B.swift"])}
+        libraries = {"one": {"binding": "First.Page"}, "two": {"binding": "Second.Page"},
+                     "missing": {"binding": "First.Other"}, "legacy": {}}
+        self.assertEqual(tgdocs_modules.bound_classes({"modules": modules}, libraries), {"one": ("First", "First/A.swift")})
+
+    def test_bound_class_lookup_refreshes_after_source_edits(self):
+        import tgdocs_modules
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            package = Path(root, "packages/SettingsUI")
+            target = package / "Sources/SettingsUI"
+            target.mkdir(parents=True)
+            files = ("Package.swift", "Sources/SettingsUI/DeveloperPreferences.swift", "Sources/SettingsUI/DeveloperAppReset.swift")
+            for name in files:
+                (package / name).write_bytes((ROOT / "packages/SettingsUI" / name).read_bytes())
+            source = target / "DeveloperAppReset.swift"
+            text = source.read_text()
+            path = "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift"
+            data = {"modules": {"SettingsUI": tgdocs_modules.scan_package(root, str(package))},
+                    "libraries": {"developer": {"binding": "SettingsUI.DeveloperPreferences", "line": 1,
+                                                "symbol": "developer", "summary": "", "functions": []}}}
+            for body, expected in [(text, True), (text + "\n// Unrelated edit\n", True),
+                                   (text + "\nclass DeveloperPreferences {}\n", False), (text, True)]:
+                source.write_text(body)
+                previous = data["modules"]["SettingsUI"]["stamp"]
+                os.utime(source, ns=(previous + 1_000_000_000, previous + 1_000_000_000))
+                where = tgdocs_where.library_result(root, data, "developer")
+                self.assertEqual(any(path in line for section in where for line in section["lines"]), expected)
+                card = tgdocs_modules.module_card(root, data, ("SettingsUI", None))
+                self.assertEqual([lib["path"] for lib in card["bound_libraries"]], [path] if expected else [])
 
     def test_where_typed_bindings_use_exact_names_and_keep_legacy_bindings(self):
         import tgdocs_where
@@ -620,6 +686,33 @@ class TgdocsCommandTests(unittest.TestCase):
             result = tgdocs_where.identifier_result(root, {"modules": {}}, "default")
             self.assertEqual(result[0]["title"], "Declarations of default")
             self.assertEqual(result[0]["lines"], ["Example.swift:2:    case `default`"])
+
+    def test_where_objective_c_declarations(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name in ("App", "Kit"):
+                Path(root, name).mkdir()
+            Path(root, "App/Host.m").write_text("@class Missing;\n@class Sample;\n", encoding="utf-8")
+            Path(root, "Kit/Sample.h").write_text(
+                "@interface Sample : NSObject\n@end\ntypedef NS_ENUM(NSInteger, SampleKind) {\n"
+                "typedef NS_OPTIONS(NSUInteger, SampleFlags) {\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "add", "App", "Kit"], cwd=root, check=True)
+            data = {"modules": {name: {"path": name} for name in ("App", "Kit")}}
+            for name, line in (
+                ("Sample", "Kit/Sample.h:1:@interface Sample : NSObject"),
+                ("SampleKind", "Kit/Sample.h:3:typedef NS_ENUM(NSInteger, SampleKind) {"),
+                ("SampleFlags", "Kit/Sample.h:4:typedef NS_OPTIONS(NSUInteger, SampleFlags) {"),
+            ):
+                with self.subTest(name):
+                    result = tgdocs_where.identifier_result(root, data, name)
+                    self.assertEqual(result[0]["title"], "Declarations of " + name)
+                    self.assertEqual(result[0]["lines"], [line])
+                    self.assertEqual(result[1]["lines"][0], "module Kit (tgdocs module Kit)")
+            with self.subTest("Missing"):
+                result = tgdocs_where.identifier_result(root, data, "Missing")
+                self.assertEqual(result[0]["title"], "No declaration found; mentions")
 
     def test_where_literal_flags(self):
         for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:

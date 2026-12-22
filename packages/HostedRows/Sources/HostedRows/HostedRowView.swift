@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import PlatformServices; import FoundationUtils; import TelegramTheme
 import LoomUI
@@ -19,7 +19,7 @@ public final class HostedRowView {
     private var appliedFill: String?
     public private(set) var isShowingMenu = false
 
-    public init?(frame: NSRect) {
+    public init?(frame: CGRect) {
         let theme: LoomTheme = presentation.colors.isDark ? .dark : .light
         let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
         guard let screen = LoomEmbeddedScreen(.bundled(id: "hosted.row", bundle: .module), environment: environment, account: nil, frame: frame,
@@ -72,7 +72,7 @@ public final class HostedRowView {
 
     public func accessibilityPerformShowMenu() -> Bool {
         guard let window = view.window, item != nil else { return false }
-        let point = view.convert(NSMakePoint(view.bounds.midX, view.bounds.midY), to: nil)
+        let point = view.convert(view.bounds.center, to: nil)
         guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
         showContextMenu(event)
         return true

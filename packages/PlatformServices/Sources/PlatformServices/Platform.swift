@@ -19,6 +19,7 @@ public protocol PlatformServicing: AnyObject {
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
     var fonts: PlatformFonts { get }
+    var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
@@ -26,6 +27,7 @@ public protocol PlatformServicing: AnyObject {
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
+    var network: PlatformNetwork { get }
 }
 
 public extension PlatformServicing {
@@ -33,6 +35,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
+    var network: PlatformNetwork { UnknownNetwork() }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()

@@ -57,9 +57,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         .map { NSRegularExpression.escapedPattern(for: $0) }
         .joined(separator: "|")
 
-    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}\.]+)"#
+    let numericAmount = #"(\d++(?:[.,]\d++)?+)\s*"#
+    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)(?!\w)"#
 
-    let patternB = #"(?<!\S)(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}]{1,12}\.?)\b"#
+    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
 
     let articles = ["a", "an", "one", "einer", "eine", "einem", "un", "une", "una", "uno"]
     let escapedArticles = articles.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
@@ -122,8 +123,8 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         }
     }
 
-    if let regexA {
-        for m in regexA.matches(in: text, options: [], range: nsRange) {
+    for case let regex? in [regexA, regexB] {
+        for m in regex.matches(in: text, options: [], range: nsRange) {
             guard m.numberOfRanges >= 3,
                   let fullRange = Range(m.range, in: text),
                   let numRange = Range(m.range(at: 1), in: text),
@@ -132,26 +133,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
             let unitToken = String(text[unitRange])
             guard let unit = unitFromToken(unitToken) else { continue }
-
-            let date = add(number, unit: unit, to: referenceDate)
-
-            let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
-            let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)
-
-            out.append(ExtractedDate(range: start..<end, date: date, format: .relative))
-        }
-    }
-
-    if let regexB {
-        for m in regexB.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 3,
-                  let fullRange = Range(m.range, in: text),
-                  let numRange = Range(m.range(at: 1), in: text),
-                  let unitRange = Range(m.range(at: 2), in: text),
-                  let number = parseNumber(text[numRange]) else { continue }
-
-            let unitToken = String(text[unitRange])
-            guard let unit = unitFromToken(unitToken) else { continue }
+            if unit == .days {
+                let label = text[numRange.lowerBound..<unitRange.upperBound].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if label == "2D" || label == "3D" { continue }
+            }
 
             let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
             let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)

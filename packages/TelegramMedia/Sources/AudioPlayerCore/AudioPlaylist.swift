@@ -95,24 +95,18 @@ public class APChatController: APController {
         self.messages = messages
         super.init(context: context, source: .chat(chatLocationInput, isScheduled: isScheduled, index, messages, voice: voice), streamable: streamable, baseRate: baseRate, volume: volume)
     }
-
-    public required init?(coder _: NSCoder) { nil }
 }
 
 public final class APChatMusicController: APChatController {
     public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1, messages: [Message] = []) {
         super.init(context: context, chatLocationInput: chatLocationInput, isScheduled: isScheduled, index: index, streamable: true, baseRate: baseRate, volume: volume, messages: messages)
     }
-
-    public required init?(coder _: NSCoder) { nil }
 }
 
 public final class APChatVoiceController: APChatController {
     public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1) {
         super.init(context: context, chatLocationInput: chatLocationInput, isScheduled: isScheduled, index: index, streamable: false, baseRate: baseRate, volume: volume, voice: true)
     }
-
-    public required init?(coder _: NSCoder) { nil }
 }
 
 public final class APSingleResourceController: APController {
@@ -122,8 +116,6 @@ public final class APSingleResourceController: APController {
         self.wrapper = wrapper
         super.init(context: context, source: .single(wrapper), streamable: streamable, baseRate: baseRate, volume: volume)
     }
-
-    public required init?(coder _: NSCoder) { nil }
 }
 
 public final class APProfileSavedController: APController {
@@ -135,6 +127,4 @@ public final class APProfileSavedController: APController {
         self.profileMusicContext = profileMusicContext
         super.init(context: context, source: .profile(peer, profileMusicContext, selectedFile), streamable: true, baseRate: baseRate, volume: volume)
     }
-
-    public required init?(coder _: NSCoder) { nil }
 }

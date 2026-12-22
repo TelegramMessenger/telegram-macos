@@ -77,6 +77,24 @@ final class DesktopTrashTests: XCTestCase {
         #endif
     }
 
+    func testCompletionCanRecycleAgainAfterFailure() throws {
+        let missing = URL(fileURLWithPath: root + "/missing")
+        let retry = URL(fileURLWithPath: root + "/home/retry.txt")
+        try write(retry.path)
+        let finished = expectation(description: "nested recycle completed")
+        DispatchQueue.global().async { [trash] in
+            trash.recycle([missing]) { _, error in
+                XCTAssertNotNil(error)
+                trash.recycle([retry]) { moved, error in
+                    XCTAssertNil(error)
+                    XCTAssertNotNil(moved[retry])
+                    finished.fulfill()
+                }
+            }
+        }
+        wait(for: [finished], timeout: 5)
+    }
+
     func testHomeTrashKeepsTheOriginalPathAndDate() throws {
         let path = root + "/home/Отчёт #1% draft.txt"
         try write(path, "hello")

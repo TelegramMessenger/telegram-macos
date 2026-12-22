@@ -17,6 +17,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(Platform.current.application.competingWindow(excluding: nil))
 
         XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
+        Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)

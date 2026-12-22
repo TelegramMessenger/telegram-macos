@@ -2,9 +2,8 @@ import XCTest
 import HistoryPointer
 
 final class HistoryPointerTests: XCTestCase {
-    private let frame = CGRect(x: 20, y: 30, width: 100, height: 200)
-
-    private func hit(_ x: CGFloat, y: CGFloat = 40, height: CGFloat = 400, visible: Bool = true) -> Bool {
+    private func hit(_ x: CGFloat, y: CGFloat = 40, height: CGFloat = 400, visible: Bool = true,
+                     frame: CGRect = CGRect(x: 20, y: 30, width: 100, height: 200)) -> Bool {
         HistoryPointer.contains(CGPoint(x: x, y: y), frame: frame, contentHeight: height, showsIndicator: visible)
     }
 
@@ -14,6 +13,8 @@ final class HistoryPointerTests: XCTestCase {
         XCTAssertTrue(hit(119.9))
         XCTAssertFalse(hit(120))
         XCTAssertFalse(hit(108, y: 29))
+        XCTAssertFalse(hit(108, y: 230))
+        XCTAssertTrue(hit(108, y: 30, frame: CGRect(x: 120, y: 230, width: -100, height: -200)))
         XCTAssertFalse(hit(108, height: 201))
         XCTAssertFalse(hit(108, visible: false))
     }
@@ -31,9 +32,7 @@ final class HistoryPointerTests: XCTestCase {
         XCTAssertNil(send(.pressure, x: 110))
         XCTAssertNil(send(.drag, x: 110))
         XCTAssertEqual(send(.down, x: 110), 7)
-        XCTAssertEqual(send(.pressure, x: 0), 7)
-        XCTAssertEqual(send(.drag, x: 0), 7)
-        XCTAssertEqual(send(.up, x: 0), 7)
+        for phase in [HistoryPointer.pressure, .drag, .up] { XCTAssertEqual(send(phase, x: 0), 7) }
         XCTAssertNil(captured)
         XCTAssertNil(send(.up, x: 110))
         XCTAssertEqual(hits, 1)

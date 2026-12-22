@@ -11,8 +11,10 @@ public protocol PortalWorkspaceBus: AnyObject {
 public final class PortalWorkspace: PlatformWorkspace {
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
+    private let processShell: LinuxProcessShell?
 
-    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace) {
+    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil) {
+        self.processShell = processShell
         self.bus = bus
         self.base = base
     }
@@ -57,8 +59,16 @@ public final class PortalWorkspace: PlatformWorkspace {
         return url.path
     }
 
-    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }
-    public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
+    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        guard let shell = processShell else { return base.runningApplication(processIdentifier: processIdentifier) }
+        return LinuxRunningApplication(pid: processIdentifier, shell: shell)
+    }
+
+    public var frontmostApplication: PlatformRunningApplication? {
+        guard let shell = processShell else { return base.frontmostApplication }
+        return shell.frontmostPID.flatMap { runningApplication(processIdentifier: $0) }
+    }
+
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }

@@ -1,5 +1,4 @@
-import Foundation
-import ImageIO
+import PlatformServices
 
 private var imageFormatsRestricted = false
 
@@ -11,9 +10,7 @@ public extension LockdownMode {
         guard effectiveRule(for: .rareImageFormats) != .allow, !imageFormatsRestricted else {
             return imageFormatsRestricted
         }
-        if #available(macOS 14.2, *) {
-            imageFormatsRestricted = CGImageSourceSetAllowableTypes(allowedImageTypes as CFArray) == noErr
-        }
+        imageFormatsRestricted = Platform.current.application.restrictImageFormats(to: allowedImageTypes)
         return imageFormatsRestricted
     }
 }

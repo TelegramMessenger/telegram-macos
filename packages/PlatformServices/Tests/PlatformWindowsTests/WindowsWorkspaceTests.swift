@@ -5,6 +5,17 @@ import XCTest
 
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
+
+    func testSelectedFilesOpenAndRevealInTheirExactParentFolders() throws {
+        let paths = ["C:\\\u{301}a.txt", "D:\\album\\\u{308}b.txt", "\\\\server\\\u{301}share\\\u{FE0F}c.txt"]
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        for url in urls { XCTAssertTrue(workspace.open(url)) }
+        XCTAssertEqual(shell.files, paths)
+        workspace.activateFileViewerSelecting(urls)
+        XCTAssertEqual(shell.revealed.map(\.folder), ["C:\\", "D:\\album", "\\\\server\\\u{301}share"])
+        XCTAssertEqual(shell.revealed.flatMap(\.paths), paths)
+    }
     private let sessionBus = FakeWorkspaceSessionBus()
     private let base = FakeBaseWorkspace()
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
@@ -13,11 +24,11 @@ final class WindowsWorkspaceTests: XCTestCase {
     func testViewerUsesRegisteredHTTPSHandlerWithEscapedLocalURI() throws {
         let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
         let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
-        let page = try XCTUnwrap(URL(string: "file://localhost/C:/My%20Export/%C3%A9%23%25.html"))
+        let page = try XCTUnwrap(URL(string: "file://localhost/C:/My%20Export/%C3%A9%23%25%7F.html"))
         workspace.open([page, probe], withApplicationAt: browser)
         XCTAssertEqual(shell.schemes, ["https", "https"])
         XCTAssertEqual(shell.handlers, ["FirefoxURL-AB12", "FirefoxURL-AB12"])
-        XCTAssertEqual(shell.items, ["file:///C:/My%20Export/%C3%A9%23%25.html", probe.absoluteString])
+        XCTAssertEqual(shell.items, ["file:///C:/My%20Export/%C3%A9%23%25%7F.html", probe.absoluteString])
         XCTAssertTrue(shell.links.isEmpty && shell.files.isEmpty)
     }
 
@@ -206,7 +217,7 @@ final class WindowsWorkspaceTests: XCTestCase {
     }
 }
 
-private final class FakeShellBus: WindowsBrowserShell {
+final class FakeShellBus: WindowsBrowserShell {
     var progID: String? = "FirefoxURL-AB12"
     var schemes: [String] = []
     var handlers: [String] = []
@@ -264,7 +275,7 @@ private final class FakeWorkspaceSessionBus: WindowsSessionBus {
     func emit(_ signal: WindowsSessionSignal) { handler?(signal, {}) }
 }
 
-private final class FakeBaseWorkspace: PlatformWorkspace {
+final class FakeBaseWorkspace: PlatformWorkspace {
     var observedEvents: [PlatformWorkspaceEvent] = []
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     var frontmostApplication: PlatformRunningApplication? { nil }
@@ -275,8 +286,9 @@ private final class FakeBaseWorkspace: PlatformWorkspace {
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
     func urlForApplication(toOpen url: URL) -> URL? { nil }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { nil }
+    var iconRequests: [String] = []
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
