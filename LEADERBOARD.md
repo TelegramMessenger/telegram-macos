@@ -122,3 +122,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 85 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 3 | Newcomer | 1 | 0 | – |
 | 86 | [@sashcheka](https://github.com/sashcheka) | 3 | Newcomer | 1 | 0 | – |
 | 87 | [@akamevsworld](https://github.com/akamevsworld) | 3 | Newcomer | 1 | 0 | – |
+| 88 | [@Sspozi](https://github.com/Sspozi) | 3 | Newcomer | 1 | 0 | – |
