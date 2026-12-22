@@ -28,6 +28,17 @@ public struct PeerPickerSettings: OptionSet {
     public static let checkInvite = PeerPickerSettings(rawValue: 1 << 7)
     public static let botAdminChannels = PeerPickerSettings(rawValue: 1 << 8)
 
+    enum ChatSource: Equatable {
+        case recent(count: Int)
+        case localChannels(count: Int)
+        case search(String)
+    }
+
+    func chatSource(for query: String) -> ChatSource {
+        if !query.isEmpty { return .search(query.lowercased()) }
+        return contains(.botAdminChannels) ? .localChannels(count: .max) : .recent(count: 100)
+    }
+
     func allows(_ peer: Peer, exclude: Set<PeerId>) -> Bool {
         if exclude.contains(peer.id) { return false }
         if contains(.botAdminChannels), let channel = peer as? TelegramChannel {
@@ -431,7 +442,20 @@ private final class PeerPickerSession {
     }
 
     private func makeItems(query: Signal<String, NoError>) -> Signal<([PickerItem], Bool, String), NoError> {
-        let account = context.account
+        let account = context.account, engine = context.engine
+        func chatPeers(_ query: String, settings: PeerPickerSettings = []) -> Signal<[Peer], NoError> {
+            switch settings.chatSource(for: query) {
+            case let .search(text):
+                return account.postbox.searchPeers(query: text) |> map { $0.compactMap(\.chatMainPeer) }
+            case let .localChannels(count):
+                return engine.messages.getAllLocalChannels(count: count) |> mapToSignal(engine.data.loomReadStoredPeers)
+                    |> map { $0.map { $0._asPeer() } }
+            case let .recent(count):
+                return account.viewTracker.tailChatListView(groupId: .root, count: count) |> map { value in
+                    value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
+                }
+            }
+        }
         let prev = Atomic<String?>(value: nil)
         let emptyIcon: () -> CGImage = { [weak self] in TelegramThemeHooks.shared.image(.iconEmptySearchResults).precomposed((self?.activeTheme ?? theme).colors.grayText) }
         switch source {
@@ -519,12 +543,7 @@ private final class PeerPickerSession {
         case let .chats(settings, excludeIds, premiumBlock, miniappsBlock, topAction):
             let exclude = Set(excludeIds)
             return query |> mapToSignal { q in
-                let peersSignal: Signal<[Peer], NoError> = q.isEmpty
-                    ? account.viewTracker.tailChatListView(groupId: .root, count: 100) |> map { value in
-                        value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
-                    }
-                    : account.postbox.searchPeers(query: q.lowercased()) |> map { $0.compactMap(\.chatMainPeer) }
-                return peersSignal |> deliverOn(prepareQueue) |> map { peers in
+                return chatPeers(q, settings: settings) |> deliverOn(prepareQueue) |> map { peers in
                     var items: [PickerItem] = []
                     if let topAction { items.append(.actionButton(title: topAction.title, icon: topAction.icon, index: 0, color: topAction.color, closes: false, action: { _ in topAction.callback() })) }
                     func addCat(_ cat: ChatListFilterPeerCategories) {
@@ -660,12 +679,7 @@ private final class PeerPickerSession {
             }
         case let .botRequest(peerType, createGroup, createChannel, _, _):
             return query |> mapToSignal { q in
-                let peersSignal: Signal<[Peer], NoError> = q.isEmpty
-                    ? account.viewTracker.tailChatListView(groupId: .root, count: 100) |> map { value in
-                        value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
-                    }
-                    : account.postbox.searchPeers(query: q.lowercased()) |> map { $0.compactMap(\.chatMainPeer) }
-                return peersSignal |> deliverOn(prepareQueue) |> map { peers in
+                return chatPeers(q) |> deliverOn(prepareQueue) |> map { peers in
                     let (req, hasHeader) = Self.botRequirements(peerType)
                     var items: [PickerItem] = peers.filter { Self.matchesBotRequest($0, peerType) }.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
                     if items.isEmpty && q.isEmpty {
