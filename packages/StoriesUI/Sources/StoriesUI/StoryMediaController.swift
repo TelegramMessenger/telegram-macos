@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import FoundationUtils
 import FeatureNavigation
 import LoomAppKit; import ColorEquality
