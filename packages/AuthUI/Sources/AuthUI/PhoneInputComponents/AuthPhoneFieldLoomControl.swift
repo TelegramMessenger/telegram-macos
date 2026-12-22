@@ -80,7 +80,6 @@ public final class AuthPhoneFields {
         }
     }
 
-    // MARK: - Portable event handling
 
     fileprivate func handle(
         _ event: AuthPhoneInputEvent,
@@ -89,8 +88,6 @@ public final class AuthPhoneFields {
 
         let change = model.handle(event, locked: locked)
 
-        // Focus changes requested by a native keyboard command
-        // are applied after AppKit finishes processing that command.
         if afterNativeCommand, change?.focus != nil {
             DispatchQueue.main.async { [weak self] in
                 self?.apply(change)
@@ -141,7 +138,6 @@ private extension AuthPhoneField {
     }
 }
 
-// MARK: - macOS native input adapter
 
 public final class AuthPhoneFieldLoomControl: NSObject,
     LoomNativeTextInput,
@@ -169,7 +165,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
 
     public var onSubmit: ((String) -> Void)?
 
-    // MARK: - Loom environment
 
     public static func environment(
         _ base: LoomUIEnvironment,
@@ -217,7 +212,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         }
     }
 
-    // MARK: - Initialization
 
     private init(
         role: AuthPhoneField,
@@ -251,7 +245,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         sync()
     }
 
-    // MARK: - Updates
 
     public func update(
         _ element: Element,
@@ -281,7 +274,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
 
         field.isEditable = editable
 
-        // NSTextView mutation stays inside the native input slot.
         (field.currentEditor() as? NSTextView)?.isEditable = editable
 
         field.cell?.setAccessibilityLabel(
@@ -312,7 +304,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         sync()
     }
 
-    // MARK: - Synchronization
 
     func sync() {
         applying = true
@@ -353,7 +344,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         }
     }
 
-    // MARK: - Visual feedback
 
     public func shake() {
         field.shake()
@@ -363,7 +353,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         field.shake(beep: !silent)
     }
 
-    // MARK: - Native text editing
 
     public func controlTextDidChange(
         _ notification: Notification
@@ -394,7 +383,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         !fields.locked
     }
 
-    // MARK: - Keyboard commands
 
     public func control(
         _ control: NSControl,
@@ -412,7 +400,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
                 return false
             }
 
-            // Convert AppKit selection into portable model data.
             let range = textView.selectedRange
 
             let selection = AuthPhoneInputSelection(
@@ -435,7 +422,6 @@ public final class AuthPhoneFieldLoomControl: NSObject,
         }
     }
 
-    // MARK: - Focus restoration
 
     private func focusIfPreferred() {
         guard fields.model.preferredField == role else {
