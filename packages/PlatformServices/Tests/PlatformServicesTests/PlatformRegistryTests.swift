@@ -15,6 +15,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(NSClassFromString(Platform.providerClassNames[0]))
         XCTAssertTrue(Platform.current is HeadlessPlatform)
         XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
+        Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)

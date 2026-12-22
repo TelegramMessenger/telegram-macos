@@ -1,21 +1,29 @@
+import Foundation
 import PlatformServices
-import AppKit
+
+struct EditorSelectionActions {
+    var lookUp: (String, CGPoint, AnyObject) -> Void = { text, point, window in
+        Platform.current.application.showDefinition(text, at: point, in: window)
+    }
+    var share: (String, CGPoint, AnyObject) -> Void = { text, point, window in
+        Platform.current.sharing.showPicker(items: [.text(text)], relativeTo: CGRect(origin: point, size: .zero),
+                                            in: window, preferredEdge: .minY, completion: nil)
+    }
+}
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
     func lookUpSelection() {
         let term = text(inGlobalRange: selFrom, selTo)
-        guard !term.isEmpty else { return }
+        guard !term.isEmpty, let window else { return }
         let rect = caretRect(forGlobal: selFrom)
-        view.showDefinition(for: NSAttributedString(string: term),
-                       at: NSPoint(x: rect.minX, y: rect.maxY))
+        let point = windowPoint(fromCanvas: CGPoint(x: rect.minX, y: rect.maxY))
+        selectionActions.lookUp(term, point, window)
     }
 
-    func shareSelection(from event: NSEvent) {
+    func shareSelection(at pointInWindow: CGPoint) {
         let term = text(inGlobalRange: selFrom, selTo)
-        guard !term.isEmpty else { return }
-        guard let window = view.window else { return }
-        Platform.current.sharing.showPicker(items: [.text(term)], relativeTo: CGRect(origin: event.locationInWindow, size: .zero),
-                                            in: window, preferredEdge: .minY, completion: nil)
+        guard !term.isEmpty, let window else { return }
+        selectionActions.share(term, pointInWindow, window)
     }
 }
