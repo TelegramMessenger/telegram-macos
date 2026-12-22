@@ -1,6 +1,10 @@
 import Foundation
 import IOSurface
+#if canImport(CommonCrypto)
 import CommonCrypto
+#else
+import ContentDigest
+#endif
 import BoundedMemory
 import DocumentNative
 import DocumentMessages
@@ -857,6 +861,7 @@ public final class DocumentClient {
         return proxy
     }
 
+    #if canImport(CommonCrypto)
     private static func digest(prefix: String, update: (inout CC_SHA256_CTX) -> Bool) -> Data? {
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
@@ -867,12 +872,42 @@ public final class DocumentClient {
         _ = CC_SHA256_Final(&result, &context)
         return Data(result)
     }
+    #else
+    private static func digest(prefix: String, update: (inout SHA256Digest) -> Bool) -> Data? {
+        var digest = SHA256Digest()
+        digest.update(prefix.utf8CString.map { UInt8(bitPattern: $0) })
+        guard update(&digest) else { return nil }
+        return Data(digest.finalize())
+    }
+    #endif
 
     private static func digest(prefix: String, bytes: Data) -> Data {
+        #if canImport(CommonCrypto)
         let storage = bytes as NSData
         guard let result = digest(prefix: prefix, update: { document_digest_data(&$0, storage as CFData) }) else { preconditionFailure("digest input exceeds CC_LONG") }
+        #else
+        guard bytes.count <= Int(UInt32.max) else { preconditionFailure("digest input exceeds UInt32") }
+        guard let result = digest(prefix: prefix, update: {
+            $0.update(bytes)
+            return true
+        }) else { preconditionFailure("digest update failed") }
+        #endif
         return result
     }
+
+    #if !canImport(CommonCrypto)
+    private static func updateDigest(_ digest: inout SHA256Digest, bitmap context: CGContext, count: Int) -> Bool {
+        let bitmapLength = context.bytesPerRow.multipliedReportingOverflow(by: context.height)
+        guard count >= 0, count <= Int(UInt32.max), !bitmapLength.overflow, count <= bitmapLength.partialValue, let bytes = context.data else { return false }
+        var offset = 0
+        while offset < count {
+            let length = min(1 << 16, count - offset)
+            digest.update(Array(UnsafeRawBufferPointer(start: bytes + offset, count: length)))
+            offset += length
+        }
+        return true
+    }
+    #endif
 
     private func inputDigest(prefix: String, bytes: Data) -> Data {
         #if DEBUG
@@ -922,7 +957,11 @@ public final class DocumentClient {
                 context.draw(image, in: CGRect(x: 0, y: context.height - image.height + top, width: image.width, height: image.height))
                 let size = row * min(context.height, image.height - top)
                 didHashBytes?(size)
+                #if canImport(CommonCrypto)
                 guard document_digest_bitmap(&hash, context, size) else { return false }
+                #else
+                guard updateDigest(&hash, bitmap: context, count: size) else { return false }
+                #endif
             }
             return true
         }
@@ -934,7 +973,11 @@ public final class DocumentClient {
             #if DEBUG
             testDidHashBytes?(length)
             #endif
+            #if canImport(CommonCrypto)
             return Self.digest(prefix: prefix) { document_digest_bitmap(&$0, pixels, length) }
+            #else
+            return Self.digest(prefix: prefix) { updateDigest(&$0, bitmap: pixels, count: length) }
+            #endif
         }
         guard let context else { return nil }
         #if DEBUG
