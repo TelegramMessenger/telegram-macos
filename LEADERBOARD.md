@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1970 | Legend | 297 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1973 | Legend | 298 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 24 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 25 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 26 | [@divefoojewi](https://github.com/divefoojewi) | 46 | Newcomer | 5 | 0 | 10 |
+| 26 | [@divefoojewi](https://github.com/divefoojewi) | 49 | Newcomer | 6 | 0 | 10 |
 | 27 | [@v0id-core](https://github.com/v0id-core) | 40 | Newcomer | 6 | 0 | – |
 | 28 | [@yakushevhk](https://github.com/yakushevhk) | 34 | Newcomer | 4 | 0 | – |
 | 29 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
