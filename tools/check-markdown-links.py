@@ -251,7 +251,7 @@ def main() -> int:
 
     for md_file in files:
         for lineno, raw_target in iter_links(md_file):
-            if not raw_target or SCHEME_RE.match(raw_target):
+            if not raw_target or SCHEME_RE.match(raw_target) or raw_target.startswith("//"):
                 continue
             checked_links += 1
             if "#" in raw_target:

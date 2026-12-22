@@ -60,6 +60,19 @@ class MarkdownLinkTests(unittest.TestCase):
             self.assertIn("missing anchor #foo-3", result.stdout)
             self.assertEqual(result.stdout.count("missing anchor"), 1, result.stdout)
 
+    def test_network_paths_are_not_repository_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text("[external](//example.org/page#section)\n"
+                            "[asset]: //cdn.example.org/image.png\n"
+                            "[local](/missing-local-page.md)\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("missing-local-page.md", result.stdout)
+            self.assertNotIn("example.org", result.stdout)
+            self.assertEqual(result.stdout.count("missing target"), 1, result.stdout)
+
     def test_reference_destinations_with_spaces(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
