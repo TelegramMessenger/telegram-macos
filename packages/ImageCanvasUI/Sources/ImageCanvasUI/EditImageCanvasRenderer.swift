@@ -14,6 +14,11 @@ func editImageCanvasBlurredImage(_ image: CGImage) -> CGImage? {
     editImageCanvasBlurredImage(image, size: image.size, colorSpace: image.colorSpace)
 }
 
+extension EditImageCanvasEntity.TextAlignment {
+    private static let nativeAlignments: [NSTextAlignment] = [.left, .center, .right]
+    var nsAlignment: NSTextAlignment { Self.nativeAlignments[rawValue] }
+}
+
 func editImageCanvasBlurredImage(_ image: CGImage?, size: CGSize, colorSpace sourceSpace: CGColorSpace?) -> CGImage? {
     let fitted = size.fitted(NSMakeSize(256, 256))
     let width = max(1, Int(fitted.width))
