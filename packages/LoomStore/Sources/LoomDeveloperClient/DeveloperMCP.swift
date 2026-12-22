@@ -1,4 +1,10 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import Foundation
 import LoomDeveloperBridge
 
@@ -46,7 +52,7 @@ public final class DeveloperMCP {
         guard data.count <= DeveloperWire.frameLimit, let json = try? JSONSerialization.jsonObject(with: data) else { return error(-32700, "Invalid JSON.") }
         guard let request = json as? [String: Any], request["jsonrpc"] as? String == "2.0", let method = request["method"] as? String else { return error(-32600, "Invalid JSON-RPC request.") }
         guard let value = request["id"] else { return nil }
-        guard value is String || value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID() else { return error(-32600, "Invalid request id.") }
+        guard value is String || Self.jsonNumber(value) != nil else { return error(-32600, "Invalid request id.") }
         id = value
         let params = request["params"] as? [String: Any] ?? [:]
         var result: [String: Any]
@@ -57,7 +63,7 @@ public final class DeveloperMCP {
             let name = info?["name"] as? String ?? "MCP client"
             client.name = configuredName ?? (DeveloperMethod.validName(name) ? name : "MCP client")
             initialized = true
-            result = ["protocolVersion": Self.versions.contains(version) ? version : Self.versions[0], "capabilities": ["tools": [:]],
+            result = ["protocolVersion": Self.versions.contains(version) ? version : Self.versions[0], "capabilities": ["tools": [String: Any]()],
                       "serverInfo": ["name": "loom", "version": "1"], "instructions": Self.instructions]
         case "ping": result = [:]
         case "tools/list" where initialized:
@@ -96,9 +102,35 @@ public final class DeveloperMCP {
         return ["jsonrpc": "2.0", "id": id, "result": result]
     }
 
+    private static func isJSONBool(_ value: Any) -> Bool {
+        #if canImport(CoreFoundation) && !os(Linux)
+        if let number = value as? NSNumber {
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+        }
+        #endif
+        if type(of: value) == Bool.self { return true }
+        if let number = value as? NSNumber {
+            let code = String(cString: number.objCType)
+            return code == "B" || code == "c"
+        }
+        return false
+    }
+
+    private static func jsonNumber(_ value: Any) -> NSNumber? {
+        guard !isJSONBool(value) else { return nil }
+        if let number = value as? NSNumber { return number }
+        if let integer = value as? Int { return NSNumber(value: integer) }
+        if let double = value as? Double { return NSNumber(value: double) }
+        return nil
+    }
+
+    private static func jsonBool(_ value: Any) -> Bool? {
+        guard isJSONBool(value) else { return nil }
+        if let flag = value as? Bool { return flag }
+        return (value as? NSNumber)?.boolValue
+    }
+
     static func wireValue(_ key: String, _ value: Any) -> String? {
-        let number = value as? NSNumber
-        let isBool = number.map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
         switch key {
         case "style", "theme": guard value is [String: Any] else { return nil }
         case "files": guard value is [String: String] else { return nil }
@@ -106,14 +138,14 @@ public final class DeveloperMCP {
             guard let ids = value as? [String], ids.allSatisfy(DeveloperMethod.validScreenID) else { return nil }
             return ids.joined(separator: ",")
         case "since":
-            guard let number, !isBool else { return nil }
+            guard let number = jsonNumber(value) else { return nil }
             return number.stringValue
         case "budget", "seconds", "step", "offset", "to", "points", "color", "steps", "version", "limit", "tokens", "width":
-            guard let number, !isBool, number.doubleValue == number.doubleValue.rounded(), number.doubleValue >= 0, number.doubleValue <= 1_000_000 else { return nil }
+            guard let number = jsonNumber(value), number.doubleValue == number.doubleValue.rounded(), number.doubleValue >= 0, number.doubleValue <= 1_000_000 else { return nil }
             return String(number.intValue)
         case "anonymize", "discard", "dry_run":
-            guard let number, isBool else { return nil }
-            return number.boolValue ? "true" : "false"
+            guard let flag = jsonBool(value) else { return nil }
+            return flag ? "true" : "false"
         case "variants": guard let items = value as? [[String: Any]], (1...12).contains(items.count) else { return nil }
         case "edits":
             if let text = value as? String { return text }
@@ -133,7 +165,7 @@ public final class DeveloperMCP {
         var oversized = false
         var buffer = [UInt8](repeating: 0, count: 32768)
         while true {
-            let received = Darwin.read(input.fileDescriptor, &buffer, buffer.count)
+            let received = read(input.fileDescriptor, &buffer, buffer.count)
             if received < 0 && errno == EINTR { continue }
             guard received > 0 else { return }
             let data = Data(buffer.prefix(received))
