@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import Vision
 import TelegramContext
 import WalletContext
@@ -66,7 +66,7 @@ final class WalletStickerTutorial {
         self.grid = grid
         let size = card.surfaceSize
         sticker = WalletContext.CardSticker(gift: gift, x: Double(offer.spot.center.x / max(1, size.width)), y: Double(offer.spot.center.y / max(1, size.height)), angle: 0, scale: Double(offer.spot.scale), modelFile: nil, geometryVersion: 1)
-        tip?.handle("begin", [.double(CACurrentMediaTime())])
+        tip?.handle("begin", [.double(ProcessInfo.processInfo.systemUptime)])
         if let image = WalletCollectableImages.art(gift.address) {
             walletStickerOutline(image) { [weak self] path in
                 guard let self, let sticker = self.sticker, sticker.gift.address == gift.address, let path else { return }

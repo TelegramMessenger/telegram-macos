@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 
 final class ColdStartLockModel {
     enum Recovery: String {
@@ -14,19 +13,19 @@ final class ColdStartLockModel {
         case unlocked = "lockUnlocked"
     }
 
-    static let failedAttemptHold: CFTimeInterval = 1.0
+    static let failedAttemptHold: TimeInterval = 1.0
     let coldStart: Bool
     private(set) var recovery: Recovery?, retry: (() -> Void)?
     private(set) var isVerifying = false
-    private var verifyingSince: CFTimeInterval = 0, transition = 0
-    private let clock: () -> CFTimeInterval, schedule: (CFTimeInterval, @escaping () -> Void) -> Void
+    private var verifyingSince: TimeInterval = 0, transition = 0
+    private let clock: () -> TimeInterval, schedule: (TimeInterval, @escaping () -> Void) -> Void
     var logoutImpl: () -> Void = {}, quitImpl: () -> Void = {}
     var retryImpl: (() -> Void)?
     var touchIdImpl: () -> Void = {}
     var onValue: (String) -> Void = { _ in }
     var onChange: (() -> Void)?, onEvent: ((Event) -> Void)?
     var isTouchIdVisible = false { didSet { publish() } }
-    init(coldStart: Bool = false, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime, schedule: @escaping (CFTimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
+    init(coldStart: Bool = false, clock: @escaping () -> TimeInterval = CACurrentMediaTime, schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
         (self.coldStart, self.clock, self.schedule) = (coldStart, clock, schedule)
     }
     var isShowingRecovery: Bool { recovery != nil }

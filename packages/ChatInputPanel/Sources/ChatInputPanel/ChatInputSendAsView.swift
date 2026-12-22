@@ -1,5 +1,5 @@
+import Foundation
 import ChatCore
-import QuartzCore
 import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
@@ -79,7 +79,7 @@ public final class ChatInputSendAsModel {
     }
 
     private func push(_ update: Value) {
-        let next = ChatInputRootPlanner.shared.resolve("sendAsPanel", [.record(state), update, .double(CACurrentMediaTime())], document: screen.documentHost, cache: false)
+        let next = ChatInputRootPlanner.shared.resolve("sendAsPanel", [.record(state), update, .double(ProcessInfo.processInfo.systemUptime)], document: screen.documentHost, cache: false)
         guard next != state, next["items"] != nil else { return }
         state = next
         inCATransaction { _ = screen.handle("update", [.record(next)]) }

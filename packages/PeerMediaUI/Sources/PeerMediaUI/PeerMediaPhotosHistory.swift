@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -171,7 +171,7 @@ final class PeerMediaPhotosHistory {
     private var locationValue: ChatHistoryLocation?
     private var pendingLocation: ChatHistoryLocation?
     private var pendingScheduled = false
-    private var lastNavigationTime: CFTimeInterval = 0
+    private var lastNavigationTime: TimeInterval = 0
     private var historyView: MessageHistoryView?
     private var messages: [Message] = []
     private var isLoading = false
@@ -363,11 +363,11 @@ final class PeerMediaPhotosHistory {
     }
 
     private func navigate(to location: ChatHistoryLocation) {
-        let interval: CFTimeInterval = 0.2
-        let elapsed = CACurrentMediaTime() - lastNavigationTime
+        let interval: TimeInterval = 0.2
+        let elapsed = ProcessInfo.processInfo.systemUptime - lastNavigationTime
         if elapsed >= interval {
             pendingLocation = nil
-            lastNavigationTime = CACurrentMediaTime()
+            lastNavigationTime = ProcessInfo.processInfo.systemUptime
             setLocation(location)
             return
         }
@@ -380,7 +380,7 @@ final class PeerMediaPhotosHistory {
             guard let pending = self.pendingLocation else { return }
             self.pendingLocation = nil
             if pending != self.locationValue {
-                self.lastNavigationTime = CACurrentMediaTime()
+                self.lastNavigationTime = ProcessInfo.processInfo.systemUptime
                 self.setLocation(pending)
             }
         }
