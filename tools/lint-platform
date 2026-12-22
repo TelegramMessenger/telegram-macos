@@ -119,7 +119,10 @@ def counted(path):
 
 def repo_path(root, path):
     absolute = path if os.path.isabs(path) else os.path.join(root, path)
-    relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
+    try:
+        relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
+    except ValueError:
+        return None
     if relative == ".." or relative.startswith("../"):
         return None
     return relative

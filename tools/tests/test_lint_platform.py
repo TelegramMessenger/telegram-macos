@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -160,6 +161,14 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertFalse(any(use["path"] == platform for use in filtered))
         self.assertFalse(any(use["path"] == extra for use in filtered))
         self.assertFalse(any(use["path"] == feature for use in filtered))
+
+    def test_path_filter_skips_other_windows_drives(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        paths = [r"Z:\Outside.swift", feature, r"\\server\share\Other.swift"]
+        with patch.object(lint, "os", path=ntpath, sep=ntpath.sep):
+            selected = lint.selected_paths(r"C:\repo", paths)
+        self.assertEqual(selected, [feature])
+        self.assertEqual(lint.scan(self.root, selected), lint.scan(self.root))
 
     def test_path_filter_reads_only_the_selected_file(self):
         first = "packages/Feature/Sources/Feature/Feature.swift"
