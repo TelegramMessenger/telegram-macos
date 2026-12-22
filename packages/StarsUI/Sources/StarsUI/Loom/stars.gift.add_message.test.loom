@@ -130,3 +130,9 @@ test "an oversized message shakes without submitting and a valid retry sends onc
     expectCall("ui.done", count: 1)
     expect(submitted)
 }
+
+test "missing config limit falls back to 200 characters matching gift preview" {
+    set(limit: nil, gift: ["scale": 1, "messageText": "", "messageEntities": []])
+    handle("appear")
+    expect(state("draft").input.limit == 200)
+}
