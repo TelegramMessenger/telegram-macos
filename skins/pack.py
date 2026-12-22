@@ -278,15 +278,15 @@ def validate(folders):
 
 def publish(output, data):
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as stream:
-        path = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=output.parent, delete=False)
+    path = Path(stream.name)
+    try:
+        with stream:
             stream.write(data)
-            stream.flush()
-            path.chmod(0o644)
-            os.replace(path, output)
-        finally:
-            path.unlink(missing_ok=True)
+        path.chmod(0o644)
+        os.replace(path, output)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def refresh(output, data):

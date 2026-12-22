@@ -105,6 +105,19 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue(packer["refresh"](archive, b"[]\n"))
             self.assertFalse(signature.exists())
 
+    def test_failed_refresh_keeps_the_signed_archive_and_removes_the_temporary_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            archive = folder / "sample.tgskin"
+            signature = folder / "sample.tgskin.sig"
+            archive.write_bytes(b"old")
+            signature.write_bytes(b"signature")
+            with patch("os.replace", side_effect=PermissionError("busy")), self.assertRaisesRegex(PermissionError, "busy"):
+                packer["refresh"](archive, b"new")
+            self.assertEqual(archive.read_bytes(), b"old")
+            self.assertEqual(signature.read_bytes(), b"signature")
+            self.assertEqual(set(folder.iterdir()), {archive, signature})
+
     def test_non_contract_components_add_no_contracts_map(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
