@@ -238,15 +238,15 @@ func installChatHistoryUIHooks() {
         let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)
         let cachedData: CodeSyntaxResult?
         if let messageId = message?.id {
-            let key = CodeSyntaxKey(messageId: messageId, range: range, language: language, code: code, theme: .init(dark: theme.dark, textColor: theme.textColor, textFont: theme.textFont, italicFont: theme.italicFont, mediumFont: theme.mediumFont))
+            let key = CodeSyntaxKey(messageId: messageId, range: range, language: language, code: code, theme: .init(dark: theme.dark, textColor: theme.textColor.argb, textFont: .init(name: theme.textFont.fontName, size: Double(theme.textFont.pointSize)), italicFont: .init(name: theme.italicFont.fontName, size: Double(theme.italicFont.pointSize)), mediumFont: .init(name: theme.mediumFont.fontName, size: Double(theme.mediumFont.pointSize))))
             cachedData = codeSyntaxData[key]
             DispatchQueue.main.async { loadCodeSyntax(key, theme) }
         } else {
-            cachedData = .init(highlight: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme))
+            cachedData = .init(highlight: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme).map { ($0.string, $0.spans.map { ($0.range, $0.color.argb) }) })
         }
         var parts: [(range: NSRange, color: NSColor)] = []
         if let highlight = cachedData?.highlight {
-            CodeSyntax.apply(highlight, to: text, offset: range.location) { part, color in
+            CodeSyntax.apply((highlight.string, highlight.spans.map { ($0.range, NSColor(argb: $0.color)) }), to: text, offset: range.location) { part, color in
                 parts.append((part, color))
             }
         }

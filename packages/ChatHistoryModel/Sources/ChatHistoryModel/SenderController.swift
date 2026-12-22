@@ -5,7 +5,6 @@ import ObjcUtils
 import Postbox
 import SwiftSignalKit
 import AVFoundation
-import QuickLook
 import LoomAppKit
 import ImageDecodeXPC
 import InAppSettings

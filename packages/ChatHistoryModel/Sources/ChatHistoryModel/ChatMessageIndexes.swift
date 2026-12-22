@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Strings
 import Postbox
 import TelegramCore
@@ -15,14 +15,24 @@ public struct DetailsMessageIndex: Hashable {
     public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
 }
 
+public struct CodeSyntaxFontKey: Hashable {
+    public let name: String
+    public let size: Double
+
+    public init(name: String, size: Double) {
+        self.name = name
+        self.size = size
+    }
+}
+
 public struct CodeSyntaxThemeKey: Hashable {
     public let dark: Bool
-    public let textColor: NSColor
-    public let textFont: NSFont
-    public let italicFont: NSFont
-    public let mediumFont: NSFont
+    public let textColor: UInt32
+    public let textFont: CodeSyntaxFontKey
+    public let italicFont: CodeSyntaxFontKey
+    public let mediumFont: CodeSyntaxFontKey
 
-    public init(dark: Bool, textColor: NSColor, textFont: NSFont, italicFont: NSFont, mediumFont: NSFont) {
+    public init(dark: Bool, textColor: UInt32, textFont: CodeSyntaxFontKey, italicFont: CodeSyntaxFontKey, mediumFont: CodeSyntaxFontKey) {
         self.dark = dark; self.textColor = textColor; self.textFont = textFont; self.italicFont = italicFont; self.mediumFont = mediumFont
     }
 }
@@ -43,12 +53,12 @@ public struct CodeSyntaxKey: Hashable {
         hasher.combine(range)
         hasher.combine(language)
         hasher.combine(code)
-        hasher.combine(theme.textColor.hexString)
+        hasher.combine(theme.textColor)
     }
 }
 
 public struct CodeSyntaxResult: ValueEquatable {
-    public typealias Highlight = (string: String, spans: [(range: NSRange, color: NSColor)])
+    public typealias Highlight = (string: String, spans: [(range: NSRange, color: UInt32)])
     public let highlight: Highlight?
     public let estimatedBytes: Int
 

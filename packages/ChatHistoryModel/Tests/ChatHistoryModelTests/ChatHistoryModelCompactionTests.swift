@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import Postbox
 import SwiftSignalKit
@@ -37,6 +37,30 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
             peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [],
             associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
         )
+    }
+
+    func testPendingChatRemovalsToastDeadlineAndCodeSyntaxCache() {
+        let theme = CodeSyntaxThemeKey(dark: false, textColor: 0xff000000, textFont: .init(name: "Menlo", size: 13), italicFont: .init(name: "Menlo", size: 13), mediumFont: .init(name: "Menlo", size: 13))
+        var cache = CodeSyntaxCache(maximumCount: 2, maximumBytes: 10_000)
+        let k1 = CodeSyntaxKey(messageId: msgId(1), range: NSRange(location: 0, length: 3), language: "swift", code: "abc", theme: theme)
+        let r1 = CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff112233)]))
+        let r2 = CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff445566)]))
+        XCTAssertEqual(r1, CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff112233)])))
+        XCTAssertNotEqual(r1, r2)
+        cache.insert(r1, for: k1)
+        XCTAssertEqual(cache.values[k1], r1)
+
+        let removals = PendingChatRemovals()
+        var toast: PendingChatRemovalToast?
+        let disp = removals.toast.start(next: { toast = $0 })
+        let before = ProcessInfo.processInfo.systemUptime
+        removals.schedule(peerId: peerId, text: "Deleting") { .complete() }
+        XCTAssertEqual(toast?.peerId, peerId)
+        XCTAssertEqual(toast?.duration, PendingChatRemovals.timeout)
+        XCTAssertGreaterThanOrEqual(toast?.deadline ?? 0, before + PendingChatRemovals.timeout - 0.1)
+        removals.undo()
+        XCTAssertNil(toast)
+        disp.dispose()
     }
 
     func testChatInterfaceStateRoundTripAndTransitions() throws {
@@ -189,12 +213,16 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
     }
 
     func testCacheVoiceTranscriptRemovalsAlbumsAndSpoiler() {
-        let theme = CodeSyntaxThemeKey(dark: false, textColor: .black, textFont: .systemFont(ofSize: 13), italicFont: .systemFont(ofSize: 13), mediumFont: .systemFont(ofSize: 13))
+        let theme = CodeSyntaxThemeKey(dark: false, textColor: 0xff000000, textFont: .init(name: "Menlo", size: 13), italicFont: .init(name: "Menlo", size: 13), mediumFont: .init(name: "Menlo", size: 13))
         var cache = CodeSyntaxCache(maximumCount: 2, maximumBytes: 10_000)
         let k1 = CodeSyntaxKey(messageId: msgId(1), range: NSRange(location: 0, length: 3), language: "swift", code: "abc", theme: theme)
         let k2 = CodeSyntaxKey(messageId: msgId(2), range: NSRange(location: 0, length: 3), language: "swift", code: "def", theme: theme)
         let k3 = CodeSyntaxKey(messageId: msgId(3), range: NSRange(location: 0, length: 3), language: "swift", code: "ghi", theme: theme)
         let r = CodeSyntaxResult(highlight: ("abc", []))
+        let colored = CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff112233)]))
+        XCTAssertEqual(colored, CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff112233)])))
+        XCTAssertNotEqual(colored, CodeSyntaxResult(highlight: ("abc", [(NSRange(location: 0, length: 3), 0xff445566)])))
+        XCTAssertNotEqual(colored, r)
         cache.insert(r, for: k1)
         cache.insert(r, for: k2)
         XCTAssertTrue(cache.touch(k1))
@@ -221,10 +249,19 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         let removals = PendingChatRemovals()
         var committed: [PeerId] = []
         var hidden: Set<PeerId> = []
+        var toast: PendingChatRemovalToast?
         let disp = removals.hiddenPeerIds.start(next: { hidden = $0 })
+        let toastDisp = removals.toast.start(next: { toast = $0 })
+        let before = ProcessInfo.processInfo.systemUptime
         removals.schedule(peerId: peerId, text: "Deleting") { committed.append(self.peerId); return .complete() }
         XCTAssertEqual(hidden, [peerId])
+        XCTAssertNotNil(toast)
+        if let toast {
+            XCTAssertEqual(toast.duration, PendingChatRemovals.timeout)
+            XCTAssertGreaterThanOrEqual(toast.deadline, before + PendingChatRemovals.timeout - 0.1)
+        }
         removals.undo()
+        XCTAssertNil(toast)
         XCTAssertTrue(hidden.isEmpty)
         XCTAssertTrue(committed.isEmpty)
         removals.schedule(peerId: peerId, text: "First") { committed.append(self.peerId); return .complete() }
@@ -232,6 +269,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(committed, [peerId])
         removals.undo()
         disp.dispose()
+        toastDisp.dispose()
 
         let items: [(Int, Int?)] = [(1, 10), (2, 10), (3, nil), (4, 20), (5, 20)]
         XCTAssertEqual(selectedMessagesWithAlbums(from: items, ids: [1], includeAlbums: true, id: \.0, groupId: \.1).map(\.0), [1, 2])

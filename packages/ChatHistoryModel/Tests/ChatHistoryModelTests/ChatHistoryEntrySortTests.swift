@@ -42,15 +42,15 @@ final class ChatHistoryEntrySortTests: XCTestCase {
 
     func testSyntaxKeyIncludesContentAndEveryThemeField() {
         let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
-        let font = NSFont.systemFont(ofSize: 13)
-        let differentFont = NSFont.systemFont(ofSize: 14)
-        func key(code: String = "x", dark: Bool = false, color: NSColor = .black, text: NSFont? = nil, italic: NSFont? = nil, medium: NSFont? = nil) -> CodeSyntaxKey {
+        let font = CodeSyntaxFontKey(name: "Menlo", size: 13)
+        let differentFont = CodeSyntaxFontKey(name: "Menlo", size: 14)
+        func key(code: String = "x", dark: Bool = false, color: UInt32 = 0xff000000, text: CodeSyntaxFontKey? = nil, italic: CodeSyntaxFontKey? = nil, medium: CodeSyntaxFontKey? = nil) -> CodeSyntaxKey {
             let theme = CodeSyntaxThemeKey(dark: dark, textColor: color, textFont: text ?? font, italicFont: italic ?? font, mediumFont: medium ?? font)
             return CodeSyntaxKey(messageId: id, range: NSRange(location: 0, length: 1), language: "swift", code: code, theme: theme)
         }
         let original = key()
         XCTAssertEqual(original, key())
-        for other in [key(code: "y"), key(dark: true), key(color: .white), key(text: differentFont), key(italic: differentFont), key(medium: differentFont)] {
+        for other in [key(code: "y"), key(dark: true), key(color: 0xffffffff), key(text: differentFont), key(italic: differentFont), key(medium: differentFont)] {
             XCTAssertNotEqual(original, other)
         }
     }

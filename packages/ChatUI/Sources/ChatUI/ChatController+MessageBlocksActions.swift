@@ -45,7 +45,7 @@ extension ChatController {
             }
             let signal: Signal<CodeSyntaxResult, NoError> = Signal { subscriber in
                 CodeSyntax.syntax(code: key.code, language: key.language, theme: theme) { highlighted in
-                    subscriber.putNext(.init(highlight: highlighted))
+                    subscriber.putNext(.init(highlight: highlighted.map { ($0.string, $0.spans.map { ($0.range, $0.color.argb) }) }))
                     subscriber.putCompletion()
                 }
                 return EmptyDisposable
