@@ -22,6 +22,7 @@ state newBody = "Hi {{name}}, following up on {{topic}} — {{me}}"
 state notice = ""
 state errMsg = ""
 state toastJob = nil
+state pendingId = nil
 
 state meProfile = "__loading__" from telegram.profile.self()
 state peerProfile = "__loading__" from telegram.profile.peer(id: activePeer)
@@ -97,7 +98,21 @@ on invoke(input) {
     }
 }
 
-on storeError(reason, key) { errMsg = l10n("StoreError", reason) }
+on change(name) {
+    if name == "storedTemplates" && pendingId != nil && first(storedTemplates ?? [], t => t.id == pendingId) != nil {
+        selectedId = pendingId
+        pendingId = nil
+        newTitle = ""
+        newSlug = ""
+        tab = .browse
+        notice = l10n("TemplateSaved")
+    }
+}
+
+on storeError(reason, key) {
+    pendingId = nil
+    errMsg = l10n("StoreError", reason)
+}
 exclusive on grantProfile() { await requestAccess("profile.read") }
 exclusive on grantStore() { await requestAccess("store") }
 exclusive on insertDraft(rendered, title) { await insertDraftConfirmed(rendered, title) }
@@ -205,12 +220,10 @@ ScrollView {
                             let cleanSlug = trim(newSlug) == "" ? "custom" : lower(trim(newSlug))
                             let id = uuid(newTitle + ":" + cleanSlug)
                             let record = ["id": id, "slug": cleanSlug, "title": trim(newTitle), "category": "support", "body": trim(newBody)]
+                            errMsg = ""
+                            notice = ""
+                            pendingId = id
                             store.set("templates", [record] + filter(current, x => x.id != id))
-                            selectedId = id
-                            newTitle = ""
-                            newSlug = ""
-                            tab = .browse
-                            notice = l10n("TemplateSaved")
                         }
                     }.disabled(trim(newTitle) == "" || trim(newBody) == "").id("save-template")
                 }.padding(12).fillWidth().background(.card).cornerRadius(12)
