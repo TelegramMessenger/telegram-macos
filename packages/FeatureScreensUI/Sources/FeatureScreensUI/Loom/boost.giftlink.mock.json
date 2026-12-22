@@ -2,6 +2,9 @@
   "width": 400,
   "height": 600,
   "scenarios": {
+    "refused": {
+      "libraries": {"boosts.applyGiftCode": {"error": "premiumActive"}}
+    },
     "unused": {
       "state": {
         "viewportWidth": 400,

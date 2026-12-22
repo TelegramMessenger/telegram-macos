@@ -257,10 +257,16 @@ on buy() {
             if data.isPremium {
                 ui.toast(l10n("PremiumBoarding.ActivateForFree.Already"))
             } else {
-                boosts.applyGiftCode(giftSlug(data.gift))
-                ui.confetti()
-                ui.toast(l10n("GiftLink.UseSuccess"))
-                emit("closed")
+                accepting = true
+                try {
+                    await boosts.applyGiftCode(giftSlug(data.gift))
+                    ui.confetti()
+                    ui.toast(l10n("GiftLink.UseSuccess"))
+                    emit("closed")
+                } catch err {
+                    accepting = false
+                    ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
+                }
             }
         } else {
             accepting = true

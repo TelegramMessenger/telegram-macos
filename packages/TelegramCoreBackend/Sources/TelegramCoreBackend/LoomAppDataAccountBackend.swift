@@ -2391,7 +2391,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .rateCall: rateCall(requestAction)
         case .renameDevice(let inputName): hooks.renameDevice(inputName, call)
-        case .applyGiftCode(let inputSlug): _ = engine.payments.applyPremiumGiftCode(slug: inputSlug).startStandalone()
         case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
         case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
         case .setStorageExceptionTimeout, .removeStorageExceptions, .addStorageExceptions: storageAction(requestAction)
@@ -3007,6 +3006,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: inputTitle.asString))
         case .uploadNotificationTone: notificationTones.upload(call)
         case .removeNotificationTone(let inputId): notificationTones.remove(inputId, call)
+        case .applyGiftCode(let inputSlug):
+            call.waiveTimeout()
+            _ = (engine.payments.applyPremiumGiftCode(slug: inputSlug) |> deliverOnMainQueue).startStandalone(error: { error in
+                switch error {
+                case .waitForExpiration: call.fail("premiumActive")
+                case .generic: call.fail("generic")
+                }
+            }, completed: { call.reply() })
         case .applyBoosts: applyBoosts(requestWrite, call)
         case .boost: applyFreeBoost(requestWrite, call)
         case .addBotAdmin: addBotAdmin(requestWrite, call)

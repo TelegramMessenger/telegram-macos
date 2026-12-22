@@ -130,8 +130,20 @@ test "unused gift to current account shows link, rows, and applies on primary" {
     tap("copy")
     expectCall("ui.copy", count: 1)
     handle("primary")
+    advance(10)
     expectCall("boosts.applyGiftCode", count: 1)
     expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a gift code the server refuses reports why and does not celebrate" {
+    scenario("refused")
+    set(data: ["ready": true, "linkBase": "t.me/giftcode/", "slug": "abc123", "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2", "months": 12, "date": 1700000000, "usedDate": nil])
+    handle("primary")
+    advance(10)
+    expectCall("boosts.applyGiftCode", count: 1)
+    expectCall("ui.confetti", count: 0)
+    expectCall("ui.toast", args: ["You are already Telegram Premium subscriber."], count: 1)
     expectCall("ui.done", count: 1)
 }
 
