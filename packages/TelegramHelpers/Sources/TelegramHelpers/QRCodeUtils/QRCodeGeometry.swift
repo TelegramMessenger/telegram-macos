@@ -107,6 +107,30 @@ struct QRCodeGeometry: Equatable, Sendable {
         round(value * scale) / scale
     }
 
+    static func finderModuleCount(in matrix: QRCodeMatrix) -> Int {
+        let maximum = (matrix.size - 3) / 2
+        guard maximum >= 5 else {
+            return 0
+        }
+        for candidate in stride(from: maximum, through: 5, by: -1) {
+            var matches = true
+            candidateLoop: for dy in 0 ..< candidate {
+                for dx in 0 ..< candidate {
+                    let onBorder = dx == 0 || dy == 0 || dx == candidate - 1 || dy == candidate - 1
+                    let inCenter = dx >= 2 && dx < candidate - 2 && dy >= 2 && dy < candidate - 2
+                    if matrix[1 + dx, 1 + dy] != (onBorder || inCenter) {
+                        matches = false
+                        break candidateLoop
+                    }
+                }
+            }
+            if matches {
+                return candidate
+            }
+        }
+        return 0
+    }
+
     static func cutoutModuleCount(for size: Int) -> Int {
         var cutoutSize = Int((Double(size) * 0.297).rounded())
         if size == 39 {
@@ -173,15 +197,7 @@ struct QRCodeGeometry: Equatable, Sendable {
             return matrix[x, y]
         }
 
-        var markerSize = 0
-        if size > 1 {
-            for i in 1 ..< size {
-                if !valueAt(x: i, y: 1) {
-                    markerSize = i - 1
-                    break
-                }
-            }
-        }
+        let markerSize = Self.finderModuleCount(in: matrix)
 
         let nearMarkerEnd = markerSize + 1
         let farMarkerStart = size - markerSize - 2

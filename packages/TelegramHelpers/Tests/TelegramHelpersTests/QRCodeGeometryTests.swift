@@ -170,6 +170,38 @@ final class QRCodeGeometryTests: XCTestCase {
         XCTAssertEqual(rightEdge, geometry.padding + Double(matrix.size - 2) * geometry.moduleSize, accuracy: 1e-9)
     }
 
+    func testFinderDetectionIgnoresAdjoiningDataAcrossPatternsAndScales() throws {
+        let patterns: [(name: String, fill: (Int, Int) -> Bool)] = [
+            ("separated", { _, _ in false }),
+            ("dense", { _, _ in true }),
+            ("checker", { x, y in (x + y) % 2 == 0 }),
+        ]
+        for size in [29, 39, 40] {
+            for pattern in patterns {
+                let matrix = makeMatrix(size: size, fillBody: pattern.fill)
+                for scale in [1.0, 2.0, 3.0] {
+                    let label = "size=\(size) pattern=\(pattern.name) scale=\(scale)"
+                    let geometry = try XCTUnwrap(
+                        QRCodeGeometry.build(matrix: matrix, drawingSize: QRCodeSize(width: 300, height: 300), scale: scale, icon: .cutout),
+                        label
+                    )
+                    XCTAssertEqual(geometry.markerSize, 7, label)
+                    XCTAssertEqual(geometry.markers.count, 3, label)
+
+                    let nearEnd = geometry.markerSize + 1
+                    let farStart = size - geometry.markerSize - 2
+                    for cell in geometry.cells {
+                        let inFinder = (cell.y < nearEnd && (cell.x < nearEnd || cell.x > farStart)) || (cell.y > farStart && cell.x < nearEnd)
+                        XCTAssertFalse(inFinder, "cell (\(cell.x),\(cell.y)) overlaps finder region, \(label)")
+                    }
+
+                    let filledProbe = geometry.cells.contains { $0.x == 8 && $0.y == 8 && $0.isFilled }
+                    XCTAssertEqual(filledProbe, pattern.fill(8, 8), "data cell next to finder lost, \(label)")
+                }
+            }
+        }
+    }
+
     func testCenterCutoutClearsCenterModulesWhenEnabledAndPreservesWhenNone() throws {
         let size = 39
         let matrix = makeMatrix(size: size) { _, _ in true }
