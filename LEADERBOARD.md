@@ -62,8 +62,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 26 | [@yakushevhk](https://github.com/yakushevhk) | 31 | Newcomer | 3 | 0 | – |
 | 27 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 28 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 29 | [@starsinc1708](https://github.com/starsinc1708) | 25 | Newcomer | 6 | 0 | – |
+| 28 | [@starsinc1708](https://github.com/starsinc1708) | 28 | Newcomer | 7 | 0 | – |
+| 29 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 30 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
 | 31 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 32 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
