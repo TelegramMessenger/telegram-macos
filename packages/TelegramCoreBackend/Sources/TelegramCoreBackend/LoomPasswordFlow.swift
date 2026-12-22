@@ -17,6 +17,9 @@ public final class LoomPasswordFlow {
         guard let value else { return .null }
         return ["pattern": .string(value.pattern), "codeLength": value.codeLength.map { .int(Int($0)) } ?? .null]
     }
+    static func recoveryEmailUpdate(_ email: String, changesPassword: Bool) -> String? {
+        changesPassword && email.isEmpty ? nil : email
+    }
     static func configuration(_ value: TwoStepVerificationConfiguration) -> Value {
         switch value {
         case let .notSet(pending): return ["set": false, "pendingEmail": email(pending)]
@@ -114,9 +117,7 @@ public final class LoomPasswordFlow {
         case .twoStepReset: run(engine.auth.requestTwoStepPasswordReset(), next: { reply(Self.reset($0)) })
         case .twoStepSetPassword(_, let inputUsesCurrent, let inputHint, let inputEmail):
             let current = inputUsesCurrent && !credentials.current.isEmpty ? credentials.current : nil
-            // An empty email is sent as a new value, nil leaves the recovery email alone.
-            let email = inputUsesCurrent && inputEmail.isEmpty ? nil : inputEmail
-            update(engine.auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: email)))
+            update(engine.auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: Self.recoveryEmailUpdate(inputEmail, changesPassword: inputUsesCurrent))))
         case .twoStepSetEmail(_, let inputEmail): update(engine.auth.updateTwoStepVerificationEmail(currentPassword: credentials.current, updatedEmail: inputEmail))
         default: break
         }
