@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import LoomCore
+import FoundationUtils
 
 public struct ChatMessageAccessibility {
     public struct PollOption {
@@ -199,13 +200,12 @@ public extension ChatMessageAccessibility {
                 let voters = poll.results.voters ?? []
                 let total = Int(poll.results.totalVoters ?? 0)
                 let voted = voters.contains(where: { $0.selected })
-                let options = poll.options.map { option -> PollOption in
-                    let entry = voters.first(where: { $0.opaqueIdentifier == option.opaqueIdentifier })
-                    var percent: Int?
-                    if (voted || poll.isClosed), total > 0, let count = entry?.count {
-                        percent = Int((Double(count) / Double(total) * 100).rounded())
-                    }
-                    return PollOption(text: option.text, selected: entry?.selected ?? false, percent: percent)
+                let entries = poll.options.map { option in voters.first(where: { $0.opaqueIdentifier == option.opaqueIdentifier }) }
+                let percents = countNicePercent(votes: entries.map { Int($0?.count ?? 0) }, total: total)
+                let shown = (voted || poll.isClosed) && !(poll.hideResultsUntilClose && !poll.isClosed) && total > 0
+                let options = zip(poll.options, entries).enumerated().map { index, pair -> PollOption in
+                    let percent = shown && pair.1?.count != nil ? percents[index] : nil
+                    return PollOption(text: pair.0.text, selected: pair.1?.selected ?? false, percent: percent)
                 }
                 return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, options: options, votes: total, closed: poll.isClosed)
             }
