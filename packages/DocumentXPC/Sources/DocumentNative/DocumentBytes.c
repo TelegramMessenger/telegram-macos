@@ -63,6 +63,16 @@ bool document_bitmap_copy_rows(CGContextRef bitmap, CFDataRef source, size_t sou
     return true;
 }
 
+bool document_bitmap_read(CGContextRef bitmap, size_t offset, uint8_t *target, size_t count) {
+    size_t length;
+    uint8_t *bytes = document_bitmap_bytes(bitmap, &length);
+    if (bytes == NULL || target == NULL || offset > length || count > length - offset) {
+        return false;
+    }
+    memcpy(target, bytes + offset, count);
+    return true;
+}
+
 bool document_digest_bitmap(CC_SHA256_CTX *digest, CGContextRef bitmap, size_t count) {
     size_t length;
     uint8_t *bytes = document_bitmap_bytes(bitmap, &length);

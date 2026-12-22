@@ -135,6 +135,12 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(bitmap.makeImage()?.dataProvider?.data) as Data, Data(count: 96))
 
         let small = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        XCTAssertTrue(document_bitmap_fill(small, 0x5a))
+        var bitmapBytes = [UInt8](repeating: 0, count: 32)
+        XCTAssertTrue(document_bitmap_read(small, 0, &bitmapBytes, 32))
+        XCTAssertEqual(Data(bitmapBytes), Data(repeating: 0x5a, count: 32))
+        XCTAssertFalse(document_bitmap_read(small, 1, &bitmapBytes, 32))
+        XCTAssertFalse(document_bitmap_read(small, 33, &bitmapBytes, 0))
         XCTAssertTrue(document_bitmap_fill(small, 0))
         var sha = CC_SHA256_CTX()
         CC_SHA256_Init(&sha)

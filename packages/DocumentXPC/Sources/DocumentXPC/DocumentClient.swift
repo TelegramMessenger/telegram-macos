@@ -898,11 +898,13 @@ public final class DocumentClient {
     #if !canImport(CommonCrypto)
     private static func updateDigest(_ digest: inout SHA256Digest, bitmap context: CGContext, count: Int) -> Bool {
         let bitmapLength = context.bytesPerRow.multipliedReportingOverflow(by: context.height)
-        guard count >= 0, count <= Int(UInt32.max), !bitmapLength.overflow, count <= bitmapLength.partialValue, let bytes = context.data else { return false }
+        guard count >= 0, count <= Int(UInt32.max), !bitmapLength.overflow, count <= bitmapLength.partialValue else { return false }
         var offset = 0
         while offset < count {
             let length = min(1 << 16, count - offset)
-            digest.update(Array(UnsafeRawBufferPointer(start: bytes + offset, count: length)))
+            var bytes = [UInt8](repeating: 0, count: length)
+            guard document_bitmap_read(context, offset, &bytes, length) else { return false }
+            digest.update(bytes)
             offset += length
         }
         return true
