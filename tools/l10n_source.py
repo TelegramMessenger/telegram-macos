@@ -583,35 +583,56 @@ def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int
     return index
 
 
-def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
+def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
+    found = False
     if _words(tokens, start, "[") and start in balanced:
+        for begin, end in _split(tokens, start + 1, balanced[start], balanced):
+            if _words(tokens, begin, "weak") or _words(tokens, begin, "unowned"):
+                begin += 1
+            if _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, "=")):
+                found = True
+                break
         start = balanced[start] + 1
+    shadow_start = start - 1
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
-        if not _words(tokens, closing + 1, "in"):
-            return False
-        return any(
+        found = found or any(
             _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, ":"))
             for begin, end in _split(tokens, start + 1, closing, balanced)
         )
-    found = False
-    while start < len(tokens) and tokens[start].kind == "word":
-        found = found or tokens[start].text == "L"
-        if not _words(tokens, start + 1, ","):
-            return found and _words(tokens, start + 1, "in")
+        start = closing + 1
+    else:
+        while start < len(tokens) and tokens[start].kind == "word" and tokens[start].text != "in":
+            found = found or tokens[start].text == "L"
+            start += 1
+            if not _words(tokens, start, ","):
+                break
+            start += 1
+    if not found:
+        return None
+    if _words(tokens, start, "-", ">"):
         start += 2
-    return False
+        while start < len(tokens) and tokens[start].text not in ("in", "{", "}", ";"):
+            start = balanced.get(start, start) + 1
+    return shadow_start if _words(tokens, start, "in") else None
 
 
 def _loop_header_closure(source: str, tokens: list[Token], opening: int, balanced: dict[int, int]) -> bool:
     closing = balanced.get(opening)
     if closing is None or closing + 1 >= len(tokens):
         return False
+
+    def line_break_after(index):
+        gap = source[tokens[index].end:tokens[index + 1].start]
+        return "\r" in gap or "\n" in gap
+
     following = tokens[closing + 1]
-    if _words(tokens, closing + 1, "where") or _words(tokens, closing + 1, "{"):
+    if _words(tokens, closing + 1, "where"):
         return True
-    gap = source[tokens[closing].end:following.start]
-    if "\r" in gap or "\n" in gap:
+    if _words(tokens, closing + 1, "{"):
+        end = balanced.get(closing + 1)
+        return end is None or not _words(tokens, end + 1, "(") or line_break_after(end)
+    if line_break_after(closing):
         return False
     if following.kind == "word":
         return following.text in ("as", "is")
@@ -744,16 +765,20 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             restored.pop("L", None)
                         else:
                             restored["L"] = previous
-                    if index in parameter_shadows or (
-                        _words(tokens, index + 1, "L", "in") if loom
-                        else _closure_shadows_l(tokens, index + 1, balanced)
-                    ):
-                        scopes[-1]["L"] = shadowed_l
+                    if loom:
+                        if _words(tokens, index + 1, "L", "in"):
+                            scopes[-1]["L"] = shadowed_l
+                    else:
+                        shadow_start = _closure_l_shadow_start(tokens, index + 1, balanced)
+                        if shadow_start is not None:
+                            parameter_shadows.add(shadow_start)
                 elif text == "}" and len(scopes) > 1:
                     while conditional_shadows and conditional_shadows[-1][0] >= brace_depth:
                         conditional_shadows.pop()
                     scopes.pop()
                     brace_depth -= 1
+                if index in parameter_shadows:
+                    scopes[-1]["L"] = shadowed_l
                 continue
             if kind != "word":
                 if token.interpolation:
