@@ -837,6 +837,9 @@ final class AccountContext {
     }
 
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+        #if !SHARE
+        UNUserNotifications.current?.clearNotifies(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        #endif
         switch location {
         case .peer:
             let _ = self.engine.messages.applyMaxReadIndexInteractively(index: messageIndex).start()

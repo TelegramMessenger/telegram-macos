@@ -48,6 +48,19 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(identifiers, ["1 chat read", "1 topic read"])
     }
 
+    func testReadingChatSelectsOnlyNotificationsOfTheReadingAccount() {
+        let peer = testPeerId(Namespaces.Peer.CloudUser, 1), otherPeer = testPeerId(Namespaces.Peer.CloudUser, 2)
+        let reading = AccountRecordId(rawValue: 1)
+        let maxId = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 50)
+        let delivered: [(Int64, PeerId, Int32)] = [(1, peer, 40), (1, peer, 51), (1, otherPeer, 40), (2, peer, 40)]
+        let selected = delivered.map { accountId, peerId, id in
+            var userInfo: [String: Any] = ["accountId": accountId]
+            setNotificationMessageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), for: "reply", in: &userInfo)
+            return notificationIsRead(userInfo, in: peer, upTo: maxId, accountId: reading)
+        }
+        XCTAssertEqual(selected, [true, false, false, false])
+    }
+
     func testBatchPreparationStreamIsolationAndSettings() {
         for primary in [false, true] {
             for notifyAll in [false, true] {
