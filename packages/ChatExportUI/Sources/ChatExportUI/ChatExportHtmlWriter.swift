@@ -14,8 +14,14 @@ public enum ExportMediaRender {
     case contact(name: String, phone: String)
     case location(latitude: Double, longitude: Double, title: String, address: String?)
     case poll(question: String, options: [String], total: String, closed: Bool, anonymous: Bool)
+    case checklist(title: String, items: [(text: String, completed: Bool)])
     case webpage(siteName: String?, title: String?, text: String?, url: String?, photo: String?, accent: String?)
     case unsupported(title: String, status: String?)
+
+    static func checklist(_ todo: TelegramMediaTodo) -> ExportMediaRender {
+        let completed = Set(todo.completions.map { $0.id })
+        return .checklist(title: todo.text, items: todo.items.map { ($0.text, completed.contains($0.id)) })
+    }
 }
 
 struct ExportMessageModel {
@@ -350,6 +356,13 @@ final class ChatExportHtmlWriter {
                 "answers": options.map { "<div class=\"answer\">- \(esc($0))</div>\n" }.joined(),
                 "total": esc(total),
             ])
+        case let .checklist(title, items):
+            return try ExportHTMLTemplate.poll.render([
+                "question": esc(title),
+                "details": "Checklist",
+                "answers": items.map { "<div class=\"answer\">\(Self.richListPrefix($0.completed))\(esc($0.text))</div>\n" }.joined(),
+                "total": "",
+            ])
         case let .webpage(siteName, title, text, url, photo, accent):
             let accentStyle = (accent.flatMap { $0.isEmpty ? nil : $0 }).map { " style=\"border-left-color: \(esc($0))\"" } ?? ""
             var body = ""
@@ -418,6 +431,10 @@ final class ChatExportHtmlWriter {
     }
 
     // MARK: - Text
+
+    static func checklistJSON(title: String, items: [(text: String, completed: Bool)]) -> [String: Any] {
+        return ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
+    }
 
     static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
         var runs: [[String: Any]] = []

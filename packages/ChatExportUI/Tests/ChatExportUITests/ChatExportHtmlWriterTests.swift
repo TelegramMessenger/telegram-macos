@@ -74,6 +74,24 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(page.contains("src=\"stickers/d.tgs\""))
     }
 
+    func testChecklistKeepsTitleItemsAndCompletion() throws {
+        let todo = TelegramMediaTodo(
+            flags: [], text: "Trip <b>&", textEntities: [],
+            items: [.init(text: "Book <b>&", entities: [], id: 5), .init(text: "Pack", entities: [], id: 9)],
+            completions: [.init(id: 5, date: 0, completedBy: PeerId(1))]
+        )
+        let media = ExportMediaRender.checklist(todo)
+        let page = try String(decoding: exportedPage(textHtml: "", media: [media]), as: UTF8.self)
+        XCTAssertTrue(page.contains("<div class=\"question bold\">Trip &lt;b&gt;&amp;</div>\n<div class=\"details\">Checklist</div>"))
+        XCTAssertTrue(page.contains("<div class=\"answer\">&#9745; Book &lt;b&gt;&amp;</div>\n<div class=\"answer\">&#9744; Pack</div>"))
+
+        guard case let .checklist(title, items) = media else { return XCTFail() }
+        let json = ChatExportHtmlWriter.checklistJSON(title: title, items: items)
+        XCTAssertEqual(json as NSDictionary, ["todo_list": ["title": "Trip <b>&", "answers": [
+            ["text": "Book <b>&", "completed": true], ["text": "Pack", "completed": false],
+        ]]])
+    }
+
     func testLargeMultibyteMessageKeepsItsExactBytes() throws {
         let marker = "0123456789"
         let text = String(repeating: "Ж字🌍é", count: 200_000)
@@ -242,12 +260,12 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
     }
 
-    private func exportedPage(textHtml: String) throws -> Data {
+    private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()
         try writer.appendMessage(ExportMessageModel(
             id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: textHtml,
-            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: media, reactions: [], signature: nil
         ))
         return try Data(contentsOf: writer.finish())
     }

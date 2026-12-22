@@ -622,6 +622,8 @@ private final class ChatExportRun {
                 result.append(.location(latitude: map.latitude, longitude: map.longitude, title: title, address: map.venue?.address))
             } else if let poll = media as? TelegramMediaPoll {
                 result.append(.poll(question: poll.text, options: poll.options.map { $0.text }, total: "", closed: poll.isClosed, anonymous: false))
+            } else if let todo = media as? TelegramMediaTodo {
+                result.append(.checklist(todo))
             } else if let webpage = media as? TelegramMediaWebpage {
                 if case let .Loaded(content) = webpage.content {
                     var photoSrc: String?
@@ -1046,6 +1048,8 @@ private final class ChatExportRun {
             return ["location_information": loc]
         case let .poll(question, options, _, closed, _):
             return ["poll": ["question": question, "closed": closed, "answers": options.map { ["text": $0] }]]
+        case let .checklist(title, items):
+            return ChatExportHtmlWriter.checklistJSON(title: title, items: items)
         case let .webpage(siteName, title, text, url, photo, _):
             var web: [String: Any] = [:]
             if let siteName = siteName { web["site_name"] = siteName }
