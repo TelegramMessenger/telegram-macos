@@ -110,9 +110,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
 | 74 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
 | 75 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
-| 76 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
-| 77 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 78 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 76 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 77 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
+| 78 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 79 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 80 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 81 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
@@ -142,3 +142,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 105 | [@set-night](https://github.com/set-night) | 3 | Newcomer | 1 | 0 | – |
 | 106 | [@Asofwar](https://github.com/Asofwar) | 3 | Newcomer | 1 | 0 | – |
 | 107 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 3 | Newcomer | 1 | 0 | – |
+| 108 | [@markovvii](https://github.com/markovvii) | 3 | Newcomer | 1 | 0 | – |
