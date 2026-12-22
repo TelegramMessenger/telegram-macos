@@ -104,9 +104,15 @@ public final class LoomAppDataInviteLinkStore {
         }
     }
     public func revoke(link: String) -> Signal<Never, RevokePeerExportedInvitationError> {
+        revoke(link: link, onCountChanged: nil)
+    }
+    func revoke(link: String, onCountChanged: (() -> Void)?) -> Signal<Never, RevokePeerExportedInvitationError> {
         engine.peers.revokePeerExportedInvitation(peerId: peerId, link: link) |> deliverOnMainQueue
         |> mapToSignal { [weak self] result -> Signal<Never, RevokePeerExportedInvitationError> in
             self?.update { Self.applying(result, to: $0) }
+            if case let .update(invitation)? = result, Self.isLink(invitation) {
+                onCountChanged?()
+            }
             return .complete()
         }
     }
