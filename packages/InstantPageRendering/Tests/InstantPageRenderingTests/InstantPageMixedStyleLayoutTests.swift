@@ -19,7 +19,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
             .superscript(.plain("2")),
             .plain(" along a sentence long enough to wrap across the column more than once at both reader sizes."),
         ])),
-        .heading(.concat([.plain("After the "), .italic(.plain("flood"))]), 3),
+        .heading(text: .concat([.plain("After the "), .italic(.plain("flood"))]), level: 3),
     ]
 
     private func theme(size: CGFloat) -> InstantPageTheme {
