@@ -42,6 +42,14 @@ test "language headers resolve normalized codes and aliases identically to Trans
     expect(element("to_header").text == "To: Chinese (Traditional)")
 }
 
+test "the zh-Hant code is named and checked as Traditional Chinese" {
+    set(data: [...data, "ready": true, "mode": "translate", "fromCode": "zh-Hant", "toCode": "en", "text": "你好", "entities": [], "fromRevealed": true])
+    expect(element("from_header").text == "From: Chinese (Traditional)")
+    set(data: [...data, "toCode": "zh-Hant"])
+    expect(element("to_header").text == "To: Chinese (Traditional)")
+    expect(toMenuItems()[2].id == "lang:zh-TW" && toMenuItems()[2].checked)
+}
+
 test "from language menu opens with selected language first" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,

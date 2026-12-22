@@ -116,7 +116,8 @@ func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh
 func normalizeCode(code) {
     let raw = code ?? ""
     let exact = first(entries(raw), e => matches(e, raw))
-    let base = exact != nil ? raw : (contains(raw, "-") ? split(raw, "-")[0] : raw)
+    let parts = split(lower(raw), "-")
+    let base = exact != nil ? raw : (parts[0] == "zh" && contains(parts, "hant") ? "zh-TW" : (contains(raw, "-") ? split(raw, "-")[0] : raw))
     return base == "nb" ? "no" : base
 }
 
