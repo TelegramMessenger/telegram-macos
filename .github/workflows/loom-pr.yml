@@ -68,7 +68,8 @@ jobs:
                   match = GREW.match(line)
                   if match:
                       sizes[match[1]] = int(match[2])
-                  elif not line.startswith("Swift lines:"):
+                  elif not re.match(r"Swift lines:|lint-deps: \d", line):  # totals, not problems
+                      line = re.sub(r"\bin \d+(?:\.\d+)? s\b", "", line)  # run time
                       lines.add(re.sub(r":\d+(?::\d+)?:", ":", line))
               return sizes, lines
           results = finish({n: start(".", n) for n in names})
@@ -105,8 +106,34 @@ jobs:
           PY
       - name: Localization accessors are up to date
         run: |
-          python3 -B tools/l10n gen
-          git diff --exit-code --ignore-submodules=dirty
+          python3 -I - <<'PY'
+          import os, subprocess, sys
+          base = "../loom-base"
+          def stale(folder):
+              subprocess.run(["python3", "-B", "tools/l10n", "gen"], cwd=folder, check=True)
+              text = subprocess.run(["git", "diff", "-U0", "--no-ext-diff", "--ignore-submodules=all"], cwd=folder, check=True, capture_output=True, text=True).stdout
+              files, path = {}, None
+              for line in text.splitlines():
+                  if line.startswith("diff --git "):
+                      path = line.split(" b/", 1)[1]
+                      files[path] = set()
+                  elif line[:1] in "+-" and not line.startswith(("+++ ", "--- ")):
+                      files[path].add(line)
+              return files
+          found = stale(".")
+          if found and not os.path.isdir(base):
+              subprocess.run(["git", "worktree", "add", "-q", "--detach", base, "origin/loom"], check=True)
+              subprocess.run(["rm", "-rf", base + "/packages/Loom"], check=True)
+              subprocess.run(["cp", "-R", "packages/Loom", base + "/packages/Loom"], check=True)
+          known = stale(base) if found else {}
+          fresh = {path: lines - known.get(path, set()) for path, lines in found.items()}
+          fresh = {path: lines for path, lines in fresh.items() if lines or path not in known}
+          for path, lines in fresh.items():
+              print("FAILED: run tools/l10n gen and commit", path, *sorted(lines)[:20], sep="\n  ")
+          if found and not fresh:
+              print("ok (loom has stale files here, none added)")
+          sys.exit(bool(fresh))
+          PY
 
   loom:
     if: github.event_name == 'push'
