@@ -73,6 +73,29 @@ class LoomBindingsTests(unittest.TestCase):
         self.assertEqual(types[("demo.set", "action")], ["string", "bool"])
         self.assertEqual(types[("demo.open", "action")], ["peerId"])
 
+    def test_codemod_ignores_braces_in_swift_block_comments(self):
+        catalog = {("demo.open", "action"): ("demo", {"parameters": ["id"]})}
+        for comment in ("/* } */", "/* { */", "/* outer /* nested */ } */"):
+            with self.subTest(comment=comment):
+                source = (
+                    'lib.implementAction("demo.open") { args, _ in\n'
+                    f'    {comment}\n'
+                    '    open(args[0].text)\n'
+                    '}\n'
+                )
+                types = {}
+                text, count = codemod.convert(source, catalog, types)
+                self.assertEqual(count, 1)
+                self.assertEqual(text, 'lib.bind.demo.open { id, _ in\n    ' + comment + '\n    open(id)\n}\n')
+                self.assertEqual(types[("demo.open", "action")], ["string"])
+
+    def test_codemod_leaves_unclosed_block_comment_alone(self):
+        catalog = {("demo.open", "action"): ("demo", {"parameters": ["id"]})}
+        source = 'lib.implementAction("demo.open") { args, _ in /* unfinished }'
+        types = {}
+        self.assertEqual(codemod.convert(source, catalog, types), (source, 0))
+        self.assertEqual(types, {})
+
     def test_follow(self):
         source = (
             'libraries.bind.demo.state { emit in\n'
