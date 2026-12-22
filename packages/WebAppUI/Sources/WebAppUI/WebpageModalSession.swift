@@ -899,7 +899,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             if let json, let url = json["url"] as? String, let fileName = json["file_name"] as? String, let bot {
                 if LockdownMode.effectiveRule(for: .riskyFiles) == .allow, #available(macOS 10.15, *) {
                     _ = (FileDownload.getFileSize(url: url) |> deliverOnMainQueue).start(next: { [weak self] fileSize in
-                        self?.downloadFile(url: url, fileName: fileName, fileSize: fileSize.map { " (\($0.prettyNumber))" } ?? "", bot: bot, window: window)
+                        self?.downloadFile(url: url, fileName: fileName, fileSize: webAppDownloadSizeText(fileSize), bot: bot, window: window)
                     })
                 } else {
                     downloadFile(url: url, fileName: fileName, fileSize: "", bot: bot, window: window)
@@ -1533,4 +1533,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         }
         return true
     }
+}
+
+func webAppDownloadSizeText(_ size: Int64?) -> String {
+    size.map { " (\(String.prettySized(with: $0)))" } ?? ""
 }
