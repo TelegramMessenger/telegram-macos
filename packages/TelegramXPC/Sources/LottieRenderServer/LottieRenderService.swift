@@ -1,4 +1,7 @@
+import BoundedInflateNative
 import BoundedMemory
+import LottieRenderCore
+import LottieRenderHelper
 import AppKit
 import IOSurface
 import Security
@@ -101,6 +104,12 @@ struct LottieRenderMarker {
     }
 }
 
+func lottieRenderJSON(_ data: Data, options: LottieRenderOptions) -> String? {
+    prepareLottieInput(data, options: options) {
+        NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1)
+    }
+}
+
 final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     private final class Entry {
         var bridge: TLottieBridge?
@@ -120,9 +129,7 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     private let sandboxed: Bool
     private let watchdog: LottieRenderWatchdog
     private let lock = NSLock()
-    private var entries: [Int64: Entry] = [:]
-    private var opening = 0
-    private var sessionGeneration: UInt64 = 0
+    private var instances = LottieInstances<Entry>()
     private var board: IOSurface?
 
     init(sandboxed: Bool, watchdog: LottieRenderWatchdog = .shared) {
@@ -133,13 +140,13 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     private func entry(_ id: Int64) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
-        return entries[id]
+        return instances[id]
     }
 
     var instanceCount: Int {
         lock.lock()
         defer { lock.unlock() }
-        return entries.count
+        return instances.count
     }
 
     private func free(_ entry: Entry, then completion: (() -> Void)? = nil) {
@@ -154,9 +161,7 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
 
     func closeAll() {
         lock.lock()
-        sessionGeneration &+= 1
-        let all = Array(entries.values)
-        entries.removeAll()
+        let all = instances.closeAll()
         lock.unlock()
         all.forEach { free($0) }
     }
@@ -189,22 +194,20 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
             return
         }
         lock.lock()
-        let full = entries.count + opening >= LottieRenderXPCInterface.maximumInstancesPerConnection
-        let generation = sessionGeneration
-        if !full {
-            opening += 1
-        }
+        let token = instances.beginOpen()
         let marker = LottieRenderMarker(board: board, slot: slot)
         lock.unlock()
-        guard !full else {
+        guard let token else {
             reply(LottieRenderXPCInterface.instanceLimitReached, 0, 0, 0)
             return
         }
         let watchdog = self.watchdog
         LottieRenderSession.workQueue.async { [weak self] in
             var opened: (bridge: TLottieBridge, start: Int32, end: Int32, fps: Int32)? = watchdog.guarded(marker) {
-                guard let string = lottieRenderJSON(json, options: settings) else { return nil }
-                return TLottieBridge(json: string).map { ($0, $0.startFrame(), $0.endFrame(), $0.fps()) }
+                guard let string = lottieRenderJSON(json, options: settings), let bridge = TLottieBridge(json: string) else { return nil }
+                let start = bridge.startFrame(), end = bridge.endFrame(), fps = bridge.fps()
+                guard LottieRenderLimits.isValidTiming(start: start, end: end, fps: fps) else { return nil }
+                return (bridge, start, end, fps)
             }
             guard let self = self else {
                 watchdog.guarded(marker) {
@@ -214,26 +217,17 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
                 return
             }
             self.lock.lock()
-            self.opening -= 1
-            guard self.sessionGeneration == generation else {
-                self.lock.unlock()
+            let id = self.instances.finishOpen(token) {
+                opened.map { Entry(bridge: $0.bridge, marker: marker) }
+            }
+            self.lock.unlock()
+            guard let id, let opened else {
                 watchdog.guarded(marker) {
                     opened = nil
                 }
                 reply(0, 0, 0, 0)
                 return
             }
-            guard let opened = opened else {
-                self.lock.unlock()
-                reply(0, 0, 0, 0)
-                return
-            }
-            var id: Int64 = 0
-            while id == 0 || self.entries[id] != nil {
-                id = Int64.random(in: 1 ... Int64.max)
-            }
-            self.entries[id] = Entry(bridge: opened.bridge, marker: marker)
-            self.lock.unlock()
             reply(id, opened.start, opened.end, opened.fps)
         }
     }
@@ -265,14 +259,14 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     }
 
     func render(_ id: Int64, frame: Int32, count: Int32, step: Int32, width: Int32, height: Int32, bytesPerRow: Int32, reply: @escaping (Int32, Double) -> Void) {
-        guard sandboxed, count >= 1, count <= LottieRenderXPCInterface.maximumBatchFrames, step >= 1, step <= LottieRenderXPCInterface.maximumBatchStep, LottieRenderXPCInterface.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow), let entry = entry(id) else {
+        guard sandboxed, let entry = entry(id),
+              let batch = LottieFrameBatch(frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: bytesPerRow) else {
             reply(0, 0)
             return
         }
-        let frameBytes = LottieRenderXPCInterface.byteCount(height: height, bytesPerRow: bytesPerRow)
         let watchdog = self.watchdog
         entry.queue.async {
-            guard let bridge = entry.bridge, let surface = entry.surface, surface.allocationSize >= frameBytes * Int(count) else {
+            guard let bridge = entry.bridge, let surface = entry.surface, surface.allocationSize >= batch.byteCount else {
                 reply(0, 0)
                 return
             }
@@ -282,15 +276,9 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
             }
             let started = ProcessInfo.processInfo.systemUptime
             let rendered: Int32 = watchdog.guarded(entry.marker) {
-                var rendered: Int32 = 0
-                for index in 0 ..< Int(count) {
-                    let (target, overflow) = frame.addingReportingOverflow(Int32(index) * step)
-                    guard bridge.renderFrame(index: overflow ? frame : target, surface: surface as IOSurfaceRef, offset: index * frameBytes, width: width, height: height, bytesPerRow: bytesPerRow) else {
-                        break
-                    }
-                    rendered += 1
+                batch.render(start: bridge.startFrame(), end: bridge.endFrame()) { target, offset in
+                    bridge.renderFrame(index: target, surface: surface as IOSurfaceRef, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow)
                 }
-                return rendered
             }
             let duration = ProcessInfo.processInfo.systemUptime - started
             surface.unlock(options: [], seed: nil)
@@ -300,7 +288,7 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
 
     func close(_ id: Int64, reply: @escaping () -> Void) {
         lock.lock()
-        let entry = entries.removeValue(forKey: id)
+        let entry = instances.close(id)
         lock.unlock()
         guard let entry = entry else {
             reply()

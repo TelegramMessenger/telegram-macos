@@ -22,6 +22,7 @@ let package = Package(
         .library(name: "CodeHighlightCore", targets: ["CodeHighlightCore"]),
         .library(name: "CodeHighlightXPC", targets: ["CodeHighlightXPC"]),
         .library(name: "CodeHighlightServer", targets: ["CodeHighlightServer"]),
+        .library(name: "LottieRenderCore", targets: ["LottieRenderCore"]),
         .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
         .library(name: "LottieRenderServer", targets: ["LottieRenderServer"]),
         .library(name: "TLottie", targets: ["TLottie"]),
@@ -153,9 +154,12 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("IOSurface"),
             ]),
+        .target(name: "LottieRenderCore"),
+        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore"]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper"]),
         .target(
             name: "LottieRenderXPC",
-            dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")],
+            dependencies: ["LottieRenderCore", .product(name: "BoundedMemory", package: "BoundedInflate")],
             path: "Sources/LottieRenderXPC"),
         .target(
             name: "LottieRenderBootstrap",
@@ -164,6 +168,8 @@ let package = Package(
             name: "LottieRenderServer",
             dependencies: [
                 "LottieRenderXPC",
+                "LottieRenderCore",
+                "LottieRenderHelper",
                 "LottieRenderBootstrap",
                 "TLottie",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),

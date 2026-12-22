@@ -1,6 +1,7 @@
 import BoundedMemory
 import AppKit
 import IOSurface
+import LottieRenderCore
 
 protocol LottieRenderAwaiting: AnyObject {
     var isAnswered: Bool { get }
@@ -1106,7 +1107,7 @@ public final class LottieRemoteRenderer: NSObject {
     }
 
     public func renderFrameWaiting(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
-        guard LottieRenderXPCInterface.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else {
+        guard index >= start, index <= end, LottieRenderXPCInterface.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else {
             return false
         }
         guard !pool.isMainThread() else {
@@ -1131,7 +1132,7 @@ public final class LottieRemoteRenderer: NSObject {
 
     private func render(_ index: Int32, width: Int32, height: Int32, bytesPerRow: Int32, budget: TimeInterval?, deliver: (NSData) -> Void) -> Bool {
         let deadline = budget.map { ProcessInfo.processInfo.systemUptime + $0 }
-        guard LottieRenderXPCInterface.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else {
+        guard index >= start, index <= end, LottieRenderXPCInterface.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else {
             return false
         }
         let frameBytes = LottieRenderXPCInterface.byteCount(height: height, bytesPerRow: bytesPerRow)
@@ -1211,7 +1212,7 @@ public final class LottieRemoteRenderer: NSObject {
         stateLock.lock()
         var count = 1
         let step = sequential ? stride : 1
-        let maxBatch = min(Int(LottieRenderXPCInterface.maximumBatchFrames), max(1, LottieRenderXPCInterface.batchByteBudget / frameBytes))
+        let maxBatch = LottieRenderXPCInterface.batchCapacity(frameBytes: frameBytes)
         if sequential {
             count = Int(index) < Int(end) ? min(maxBatch, (Int(end) - 1 - Int(index)) / step + 1) : 1
             count = max(1, count)
@@ -1302,7 +1303,7 @@ public final class LottieRemoteRenderer: NSObject {
         }
         guard request.colorsVersion == colorsVersion, request.generation == generation,
               request.id == id, surface === request.surface else { return false }
-        guard reply.rendered >= 1, reply.rendered <= request.count else {
+        guard reply.rendered == request.count, reply.duration.isFinite, reply.duration >= 0 else {
             restartCleanLoopLocked()
             if request.freshlyOpened {
                 pool.recordFailure(key, "render refused after open")
@@ -1355,8 +1356,8 @@ public final class LottieRemoteRenderer: NSObject {
               SurfaceBytes.contains(surface, offset: offset, count: count),
               surface.lock(options: .readOnly, seed: nil) == kIOReturnSuccess else { return false }
         defer { surface.unlock(options: .readOnly, seed: nil) }
-        guard let bytes = BMSurfaceCreateBytesNoCopy(surface as IOSurfaceRef, offset, count, false) else { return false }
-        deliver(bytes as NSData)
+        guard let bytes = BMSurfaceCreateBytesNoCopy(surface as IOSurfaceRef, offset, count, false) as NSData?, bytes.length == count else { return false }
+        deliver(bytes)
         return true
     }
 
