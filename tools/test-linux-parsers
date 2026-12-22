@@ -18,6 +18,9 @@ SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+    {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
+    {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
+    {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -77,6 +80,7 @@ def closure(manifest, suite, platform):
 
 
 def portable_manifest(source, targets, products, packages):
+    source = re.sub(r"\A// ?swift-tools-version: ?5\.[0-5]\b", "// swift-tools-version:5.6", source)
     return source + FILTER % tuple(json.dumps(names) for names in (targets, products, packages))
 
 
@@ -100,7 +104,7 @@ def run(entry, scratch, prefix):
     report.unlink(missing_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     try:
-        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"))
+        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         (copy / "Package.swift").write_text(portable_manifest((package / "Package.swift").read_text(encoding="utf-8"), targets, products, packages), encoding="utf-8")
         code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     finally:

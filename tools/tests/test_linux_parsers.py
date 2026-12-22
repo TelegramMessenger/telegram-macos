@@ -36,6 +36,11 @@ class ClosureTests(unittest.TestCase):
         self.assertTrue(text.startswith("let package = 1\n"))
         self.assertIn('let portableTargets: Set<String> = ["A"]', text)
 
+    def test_manifest_can_read_dependency_kinds(self):
+        for version, expected in [("5.5", "5.6"), ("5.6", "5.6"), ("5.9", "5.9"), ("5.10", "5.10")]:
+            text = tool.portable_manifest(f"// swift-tools-version:{version}\n", [], [], [])
+            self.assertTrue(text.startswith(f"// swift-tools-version:{expected}\n"), version)
+
 
 class ReportTests(unittest.TestCase):
     def test_counts_only_executed_tests(self):
