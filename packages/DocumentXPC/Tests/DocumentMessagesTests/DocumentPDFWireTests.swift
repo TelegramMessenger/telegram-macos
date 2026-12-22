@@ -1,14 +1,14 @@
+import DocumentMessages
+import DocumentRecords
 import XCTest
-import AppKit
-@testable import DocumentXPC
 
 final class DocumentPDFWireTests: XCTestCase {
     private let metadata = DocumentPDFMetadata(text: "Résumé 🦆", pageCount: 3, pageSize: CGSize(width: 403.5, height: 601.25), renderedSize: CGSize(width: 134, height: 200))
 
     func testPDFReplyHasFixedScalarOverheadAndExactUnicodeRoundTrip() throws {
-        let data = try XCTUnwrap(DocumentWire.encode(metadata))
+        let data = try XCTUnwrap(DocumentPDFWire.encode(metadata))
         XCTAssertEqual(data.count, 64 + metadata.text.utf8.count)
-        let decoded = try XCTUnwrap(DocumentWire.decode(DocumentPDFMetadata.self, data: data))
+        let decoded = try XCTUnwrap(DocumentPDFWire.decode(data))
         XCTAssertEqual(decoded.text, metadata.text)
         XCTAssertEqual(decoded.pageCount, metadata.pageCount)
         XCTAssertEqual(decoded.pageSize, metadata.pageSize)
@@ -17,11 +17,11 @@ final class DocumentPDFWireTests: XCTestCase {
     }
 
     func testRejectsTruncatedTrailingOrInvalidPDFMetadata() throws {
-        let data = try XCTUnwrap(DocumentWire.encode(metadata))
+        let data = try XCTUnwrap(DocumentPDFWire.encode(metadata))
         for count in 0 ..< data.count {
-            XCTAssertNil(DocumentWire.decode(DocumentPDFMetadata.self, data: data.prefix(count)))
+            XCTAssertNil(DocumentPDFWire.decode(data.prefix(count)))
         }
-        XCTAssertNil(DocumentWire.decode(DocumentPDFMetadata.self, data: data + Data([0])))
+        XCTAssertNil(DocumentPDFWire.decode(data + Data([0])))
         for (offset, bytes) in [
             (0, Data([0])),
             (8, Data([0, 0, 0, 0])),
@@ -32,7 +32,7 @@ final class DocumentPDFWireTests: XCTestCase {
         ] {
             var corrupt = data
             corrupt.replaceSubrange(offset ..< offset + bytes.count, with: bytes)
-            XCTAssertNil(DocumentWire.decode(DocumentPDFMetadata.self, data: corrupt), "offset \(offset)")
+            XCTAssertNil(DocumentPDFWire.decode(corrupt), "offset \(offset)")
         }
     }
 
@@ -44,15 +44,15 @@ final class DocumentPDFWireTests: XCTestCase {
             DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1), renderedSize: CGSize(width: 8193, height: 1)),
             DocumentPDFMetadata(text: String(repeating: "🦆", count: DocumentLimits.maximumTextUnits / 2 + 1), pageCount: 1, pageSize: CGSize(width: 1, height: 1))
         ] {
-            XCTAssertNil(DocumentWire.encode(value))
+            XCTAssertNil(DocumentPDFWire.encode(value))
         }
     }
 
     func testMaximumTextAndNonzeroDataStartIndex() throws {
         let value = DocumentPDFMetadata(text: String(repeating: "🦆", count: DocumentLimits.maximumTextUnits / 2), pageCount: 100000, pageSize: CGSize(width: 1000000, height: 1000000), renderedSize: CGSize(width: 8192, height: 8192))
-        let encoded = try XCTUnwrap(DocumentWire.encode(value))
+        let encoded = try XCTUnwrap(DocumentPDFWire.encode(value))
         let framed = Data([0, 1, 2]) + encoded
-        let decoded = try XCTUnwrap(DocumentWire.decode(DocumentPDFMetadata.self, data: framed.dropFirst(3)))
+        let decoded = try XCTUnwrap(DocumentPDFWire.decode(framed.dropFirst(3)))
         XCTAssertEqual(decoded.text, value.text)
         XCTAssertEqual(decoded.pageCount, value.pageCount)
         XCTAssertEqual(decoded.renderedSize, value.renderedSize)

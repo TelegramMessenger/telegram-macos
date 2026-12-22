@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import CommonCrypto
+import DocumentMessages
 @testable import DocumentXPC
 @testable import DocumentServer
 

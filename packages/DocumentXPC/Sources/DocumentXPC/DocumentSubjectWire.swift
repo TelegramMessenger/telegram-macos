@@ -2,30 +2,13 @@ import QuartzCore
 import IOSurface
 import DocumentRecords
 
-public struct DocumentSubject: Codable {
-    public let width: Int
-    public let height: Int
-    public let rect: CGRect
-
-    public init(width: Int, height: Int, rect: CGRect) {
-        self.width = width
-        self.height = height
-        self.rect = rect
-    }
-
-    public var isValid: Bool {
-        let values = [rect.minX, rect.minY, rect.maxX, rect.maxY]
-        return width > 0 && height > 0 && width <= DocumentSubjectWire.maximumSide && height <= DocumentSubjectWire.maximumSide && values.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 } && rect.width > 0 && rect.height > 0
-    }
-}
-
 public struct DocumentLiftedSubject {
     public let image: CGImage
     public let rect: CGRect
 }
 
 public enum DocumentSubjectWire {
-    public static let maximumSide = 4096
+    public static let maximumSide = DocumentLimits.maximumSubjectSide
     public static let maximumColorSpaceBytes = 1024 * 1024
     private static let device: UInt8 = 0
     private static let named: UInt8 = 1

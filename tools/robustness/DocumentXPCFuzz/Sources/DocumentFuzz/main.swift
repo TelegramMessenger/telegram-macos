@@ -43,8 +43,8 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 7: _ = DocumentNaturalWire.decode(payload); _ = DocumentNaturalWire.diagnostic(payload)
         case 8:
             let (metadata, pixels) = split(payload)
-            _ = DocumentReceivedPDFWire.decode(metadata: metadata, pixels: pixels)
-            _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(metadata: metadata, pixels: pixels)
+            _ = DocumentReceivedPDFWire.decode(metadata: metadata, pixels: pixels as NSData)
+            _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(metadata: metadata, pixels: pixels as NSData)
         case 9:
             let (metadata, _) = split(payload)
             for surface in surfaces {
@@ -137,9 +137,13 @@ func makeSeeds(_ directory: String) {
     write(22, Data([0, 0, 0, 32]) + pdf, into: directory, name: "pdf-render")
     write(23, pdf, into: directory, name: "pdf-parts")
     let metadata = DocumentPDFMetadata(text: "seed text", pageCount: 2, pageSize: CGSize(width: 72, height: 72), renderedSize: CGSize(width: 4, height: 4), imageSize: CGSize(width: 72, height: 72))
-    write(0, DocumentPDFWire.encode(metadata), into: directory, name: "pdf-meta")
-    let pixels = Data(repeating: 0x7f, count: 4 * 4 * 4)
-    write(7, DocumentNaturalWire.encode(metadata: metadata, pixels: pixels), into: directory, name: "natural")
+    write(0, DocumentWire.encode(metadata), into: directory, name: "pdf-meta")
+    let natural = DocumentNaturalWire.encode(metadata: metadata) { context in
+        context.setFillColor(gray: 0.5, alpha: 0.5)
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return true
+    }
+    write(7, natural, into: directory, name: "natural")
     if let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let image = context.makeImage() {
         if let encoded = DocumentReceivedPDFWire.encode(metadata: metadata, image: image) {
             write(7, encoded, into: directory, name: "received")

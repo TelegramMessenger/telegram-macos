@@ -1,11 +1,11 @@
 import Foundation
 import DocumentRecords
 
-enum DocumentImageWire {
+public enum DocumentImageWire {
     private static let inputMagic = Data([68, 79, 67, 73, 78, 80, 0, 1])
     private static let previewMagic = Data([68, 79, 67, 73, 77, 71, 0, 1])
 
-    static func encode(_ value: DocumentFaviconInput) -> Data? {
+    public static func encode(_ value: DocumentFaviconInput) -> Data? {
         guard value.isValid else { return nil }
         var writer = DocumentWireWriter(data: Data(capacity: value.data.count + 40))
         writer.data.append(inputMagic)
@@ -17,7 +17,7 @@ enum DocumentImageWire {
         return writer.data
     }
 
-    static func decodeInput(_ data: Data) -> DocumentFaviconInput? {
+    public static func decodeInput(_ data: Data) -> DocumentFaviconInput? {
         guard data.count <= DocumentLimits.maximumInputBytes, data.starts(with: inputMagic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)
@@ -31,7 +31,7 @@ enum DocumentImageWire {
         } catch { return nil }
     }
 
-    static func encode(_ value: DocumentImagePreview) -> Data? {
+    public static func encode(_ value: DocumentImagePreview) -> Data? {
         guard value.isValid else { return nil }
         var writer = DocumentWireWriter(data: Data(capacity: value.data.count + 36))
         writer.data.append(previewMagic)
@@ -43,7 +43,7 @@ enum DocumentImageWire {
         return writer.data
     }
 
-    static func decodePreview(_ data: Data) -> DocumentImagePreview? {
+    public static func decodePreview(_ data: Data) -> DocumentImagePreview? {
         guard data.count <= DocumentTextAttachment.maximumBytes + 36, data.starts(with: previewMagic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)

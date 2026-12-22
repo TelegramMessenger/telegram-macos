@@ -1,10 +1,10 @@
 import Foundation
 import DocumentRecords
 
-enum DocumentPDFWire {
+public enum DocumentPDFWire {
     private static let magic = Data([68, 79, 67, 80, 68, 70, 0, 2])
 
-    static func encode(_ value: DocumentPDFMetadata) -> Data? {
+    public static func encode(_ value: DocumentPDFMetadata) -> Data? {
         guard value.isValid else { return nil }
         var writer = DocumentWireWriter(data: Data(capacity: 64 + value.text.utf8.count))
         writer.data.append(magic)
@@ -19,7 +19,7 @@ enum DocumentPDFWire {
         return writer.data
     }
 
-    static func decode(_ data: Data) -> DocumentPDFMetadata? {
+    public static func decode(_ data: Data) -> DocumentPDFMetadata? {
         guard data.count <= DocumentLimits.maximumTextUnits * 4 + 64, data.starts(with: magic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)

@@ -4,41 +4,12 @@ import AppKit
 @testable import DocumentServer
 
 final class DocumentFaviconTests: XCTestCase {
-    func testFaviconWireUsesBoundedRawBytesAndRejectsTruncation() throws {
-        let bytes = Data(repeating: 120, count: 4096)
-        let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 20, height: 20), scale: 2, allowSVG: true)
-        let encoded = try XCTUnwrap(DocumentWire.encode(input))
-        XCTAssertLessThanOrEqual(encoded.count, bytes.count + 48)
-        let preview = DocumentImagePreview(data: bytes, width: 32, height: 32, size: CGSize(width: 16, height: 16))
-        let output = try XCTUnwrap(DocumentWire.encode(preview))
-        XCTAssertLessThanOrEqual(output.count, bytes.count + 48)
-        for count in 0 ..< encoded.count {
-            XCTAssertNil(DocumentWire.decode(DocumentFaviconInput.self, data: encoded.prefix(count)))
-        }
-        for count in 0 ..< output.count {
-            XCTAssertNil(DocumentWire.decode(DocumentImagePreview.self, data: output.prefix(count)))
-        }
-        XCTAssertNil(DocumentWire.decode(DocumentImagePreview.self, data: output + Data([0])))
-        XCTAssertEqual(DocumentWire.decode(DocumentImagePreview.self, data: output)?.data, bytes)
-        XCTAssertEqual(DocumentWire.decode(DocumentFaviconInput.self, data: encoded)?.data, bytes)
-        XCTAssertEqual(DocumentWire.decode(DocumentImagePreview.self, data: (Data([0]) + output).dropFirst())?.data, bytes)
-        var invalidFlag = encoded
-        invalidFlag[32] = 2
-        XCTAssertNil(DocumentWire.decode(DocumentFaviconInput.self, data: invalidFlag))
-        var invalidWidth = output
-        invalidWidth.replaceSubrange(8 ..< 12, with: [255, 255, 255, 255])
-        XCTAssertNil(DocumentWire.decode(DocumentImagePreview.self, data: invalidWidth))
-    }
-
     func testFaviconRequestBoundsAndPayloadIdentityIgnorePresentation() throws {
         let data = Data("%PDF-external".utf8)
         let small = DocumentFaviconInput(data: data, size: CGSize(width: 20, height: 20), scale: 2, allowSVG: true)
         let large = DocumentFaviconInput(data: data, size: CGSize(width: 40, height: 40), scale: 1, allowSVG: false)
         XCTAssertEqual(DocumentClient.nativeIdentityData(try XCTUnwrap(DocumentWire.encode(small)), kind: DocumentNativeKind.favicon.rawValue), data)
         XCTAssertEqual(DocumentClient.nativeIdentityData(try XCTUnwrap(DocumentWire.encode(large)), kind: DocumentNativeKind.favicon.rawValue), data)
-        XCTAssertFalse(DocumentFaviconInput(data: data, size: CGSize(width: CGFloat.nan, height: 20), scale: 2, allowSVG: true).isValid)
-        XCTAssertFalse(DocumentFaviconInput(data: data, size: CGSize(width: 8193, height: 20), scale: 2, allowSVG: true).isValid)
-        XCTAssertFalse(DocumentFaviconInput(data: data, size: .zero, scale: .infinity, allowSVG: true).isValid)
     }
 
     func testPDFFaviconMatchesNativePixelsAndHasOnlyRasterOutput() throws {

@@ -257,6 +257,9 @@ TELEGRAM_SWIFT_REFLECTION_DocumentFastService = none
 TELEGRAM_SWIFT_REFLECTION_DocumentRecognitionService = none
 TELEGRAM_SWIFT_REFLECTION_DocumentService = none
 
+TELEGRAM_SWIFT_OPTIMIZATION_DocumentMessages = -O
+TELEGRAM_SWIFT_REFLECTION_DocumentMessages = none
+
 TELEGRAM_SWIFT_OPTIMIZATION_DocumentServer = -O
 TELEGRAM_SWIFT_REFLECTION_DocumentServer = none
 

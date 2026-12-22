@@ -3,24 +3,6 @@ import AppKit
 @testable import DocumentXPC
 
 final class DocumentIngressPerformanceTests: XCTestCase {
-    func testReaderHandlesSlicesAndIncompleteFields() throws {
-        var writer = DocumentWireWriter(data: Data(count: 11))
-        writer.integer(Int(UInt32.max))
-        writer.number(-Double.pi)
-        writer.content(Data([12, 13]))
-        let slice = writer.data.dropFirst(3)
-        var reader = DocumentWireReader(data: slice)
-        XCTAssertEqual(try reader.integer(), Int(UInt32.max))
-        XCTAssertEqual(try reader.number(), -Double.pi)
-        XCTAssertEqual(try reader.content(limit: 2), Data([12, 13]))
-        for n in 0 ..< slice.count {
-            var truncated = DocumentWireReader(data: slice.prefix(n))
-            XCTAssertThrowsError(try [truncated.integer(), Int(truncated.number()), truncated.content(limit: 2).count])
-        }
-        var oversized = DocumentWireReader(data: slice, offset: 8)
-        XCTAssertThrowsError(try oversized.content(limit: Int.max))
-    }
-
     func testNaturalEncoderInitializesOnlyItsBoundedPixelRegion() throws {
         let metadata = DocumentPDFMetadata(text: "unaligned text!", pageCount: 2, pageSize: CGSize(width: 16, height: 8), renderedSize: CGSize(width: 16, height: 8))
         let pixels = Data((0 ..< 16 * 8 * 4).map { UInt8(truncatingIfNeeded: $0) })
