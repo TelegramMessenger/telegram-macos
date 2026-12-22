@@ -67,6 +67,11 @@ test "Japanese auction countdown matches the Swift output" {
     expect(button.subtitle == "24855日 3時間 14分 left")
 }
 
+test "the last round still shows the gifts that are left" {
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 2000, "auctionStart": 0, "totalRounds": 5, "currentRound": 5, "giftsLeft": 10])
+    expect(details(data)[3].value == "10 of 50")
+}
+
 test "Repeated gift action is ignored during lookup" {
     scenario("pending")
     handle("primary")
