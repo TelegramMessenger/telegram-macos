@@ -227,6 +227,16 @@ final class MacApplication: PlatformApplication, PlatformInput {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true
     }
 
+    func definitionPoint(_ pointInWindow: CGPoint, in window: NSWindow) -> CGPoint? {
+        window.contentView?.convert(pointInWindow, from: nil)
+    }
+
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {
+        guard !text.isEmpty, let window = window as? NSWindow,
+              let point = definitionPoint(pointInWindow, in: window) else { return }
+        window.contentView?.showDefinition(for: NSAttributedString(string: text), at: point)
+    }
+
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         switch event {
         case .didBecomeActive: return NSApplication.didBecomeActiveNotification

@@ -104,12 +104,14 @@ public protocol PlatformApplication: AnyObject {
     func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
     var signingCertificateDigest: String? { get }
 }
 
 public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
