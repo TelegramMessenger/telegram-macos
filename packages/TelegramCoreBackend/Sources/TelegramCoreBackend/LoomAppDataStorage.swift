@@ -27,6 +27,11 @@ extension LoomAppDataAccountHooks {
 final class LoomStorageUsageStore {
     var sessions: [ObjectIdentifier: LoomStorageUsageSession] = [:]
     var refs: [ObjectIdentifier: Int] = [:]
+    let statsChanges = ValuePipe<Void>()
+
+    static func stats<T>(changes: ValuePipe<Void>, collect: @escaping () -> Signal<T, NoError>) -> Signal<T, NoError> {
+        Signal<Void, NoError>.single(()) |> then(changes.signal()) |> mapToSignal { _ in collect() }
+    }
 }
 
 final class LoomStorageUsageSession {
@@ -116,15 +121,16 @@ final class LoomStorageUsageSession {
     private let stateValue: Atomic<Snapshot>, statePromise = Promise<Snapshot>(), statsPromise = Promise<AllStorageUsageStats?>()
     private let disposables = DisposableSet()
     private weak var parentSession: LoomStorageUsageSession?
+    private let statsChanges: ValuePipe<Void>
     private var outerCall: LoomCall?, indexedMessages: [String: [String: Message]] = [:]
 
-    init(key: ObjectIdentifier, engine: TelegramEngine, hooks: LoomAppDataAccountHooks, host: LoomAppDataAccountHooks.StorageUsageHost, peerId: PeerId?, parent: LoomStorageUsageSession?) {
-        (self.key, self.engine, self.hooks, self.host, self.parentSession) = (key, engine, hooks, host, parent)
+    init(key: ObjectIdentifier, engine: TelegramEngine, hooks: LoomAppDataAccountHooks, host: LoomAppDataAccountHooks.StorageUsageHost, peerId: PeerId?, parent: LoomStorageUsageSession?, statsChanges: ValuePipe<Void>) {
+        (self.key, self.engine, self.hooks, self.host, self.parentSession, self.statsChanges) = (key, engine, hooks, host, parent, statsChanges)
         var initial = Snapshot()
         initial.peerId = peerId
         self.stateValue = Atomic(value: initial)
         self.statePromise.set(.single(initial))
-        statsPromise.set(engine.resources.collectStorageUsageStats() |> map(Optional.init))
+        statsPromise.set(LoomStorageUsageStore.stats(changes: statsChanges) { engine.resources.collectStorageUsageStats() |> map(Optional.init) })
         let cacheSettings: Signal<CacheStorageSettings, NoError> = hooks.accountManager.map { manager in
             manager.sharedData(keys: [SharedDataKeys.cacheStorageSettings]) |> map {
                 $0.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? .defaultSettings
@@ -162,13 +168,13 @@ final class LoomStorageUsageSession {
     }
 
     private func refresh() {
-        DispatchQueue.main.async { [weak self] in
+        DispatchQueue.main.async { [weak self, statsChanges] in
+            statsChanges.putNext(())
             guard let self else { return }
             let (peerId, cleared) = self.stateValue.with { ($0.peerId, $0.cleared) }
             if let parent = self.parentSession, let peerId, cleared {
                 parent.update { $0.ignorePeerIds.insert(peerId) }
             }
-            self.statsPromise.set(self.engine.resources.collectStorageUsageStats() |> map(Optional.init))
             if let call = self.outerCall { self.host.refreshed(call, cleared) }
         }
     }
@@ -368,7 +374,7 @@ extension LoomAppDataAccountBackend {
             session = existing
         } else {
             let parent = scope.parentKey.flatMap { store.sessions[$0] }
-            session = LoomStorageUsageSession(key: scope.sessionKey, engine: engine, hooks: hooks, host: host, peerId: scope.peerId, parent: parent)
+            session = LoomStorageUsageSession(key: scope.sessionKey, engine: engine, hooks: hooks, host: host, peerId: scope.peerId, parent: parent, statsChanges: store.statsChanges)
             store.sessions[scope.sessionKey] = session
         }
         store.refs[scope.sessionKey, default: 0] += 1
