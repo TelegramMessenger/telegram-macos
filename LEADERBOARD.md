@@ -73,11 +73,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
 | 37 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
 | 38 | [@Vantorrr](https://github.com/Vantorrr) | 111 | Contributor | 13 | 1 | – |
-| 39 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 40 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
-| 41 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 42 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 43 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 100 | Contributor | 3 | 1 | – |
+| 39 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 110 | Contributor | 4 | 1 | – |
+| 40 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 41 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
+| 42 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 43 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 44 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 45 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
 | 46 | [@larrymandes](https://github.com/larrymandes) | 93 | Contributor | 8 | 0 | 20 |
