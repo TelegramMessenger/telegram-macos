@@ -3,18 +3,17 @@ import LoomAppKit; import Colors; import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import RangeSet
-import TelegramMediaImages
 import InAppSettings
-import TelegramTheme
 import TelegramContext
 import TelegramMedia
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
 
 func isMusicPlaybackControllerType(_ type: APController.Type) -> Bool { type is APChatMusicController.Type || type is APProfileSavedController.Type }
 
-private func effectivePlayingRate(for controller: APController) -> Double {
+func effectivePlayingRate(for controller: APController) -> Double {
     isMusicPlaybackControllerType(type(of: controller)) ? FastSettings.playingMusicRate : FastSettings.playingRate
 }
 private func setPlayingRate(_ rate: Double, for controller: APController) {
@@ -44,19 +43,14 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private var isExpanded = false, expansionProgress: CGFloat = 0
     private var expansionAnimator: LoomTween?, windowDidResignKeyObserver: NSObjectProtocol?
     private weak var immovableWindow: NSWindow?
-    private var themeObservation: (() -> Void)?, message: Message?
+    private var publishFacts: LoomEmit?
     private var bufferingStatusDisposable: MetaDisposable = MetaDisposable()
     private weak var observedController: APController?
     private var loom: LoomEmbeddedScreen?
-    private var loomImages = LoomPickedImages()
-    private var chromeSong: ObjectIdentifier?, chromeState: APController.State?
-    private var chromeAvailability: (Bool, Bool, Bool)?, iconKey: (Double, Bool, UInt32, UInt32)?
-    private var rateImage = "", previousImage = "", rateSize = CGSize.zero
     private var loomGeometry: NSSize?
     var loomView: LoomView { loom!.view }
     private var loomShowsPause: Bool?
-    private var playbackFilter = AudioPlayerBarPlaybackFilter()
-    private var lastRanges: [Value]?
+    private var playbackFilter = AudioPlaybackFilter(), ranges: [[Double]] = []
     public static func show(_ object: ContextObject, in navigation: LoomNavigationHost) {
         let player = navigation.headerOwners[.audio] as? InlineAudioPlayerView ?? InlineAudioPlayerView()
         player.navigation = navigation
@@ -111,23 +105,27 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private func mountChrome(account: any AccountContextProtocol) {
         guard loom == nil else { return }
         let frame = NSMakeRect(0, 0, 0, barHeight)
-        loomImages = LoomPickedImages(fallback: (account as? LoomUIContextProviding)?.loomImages)
-        iconKey = nil
+        let libraries = LoomLibraries([LoomTelegramLibraries.app])
+        libraries.bind.app.audioPlayback { [weak self] emit in
+            self?.publishFacts = emit
+            self?.playbackFilter.reset()
+            self?.republish(animated: false)
+            return {}
+        }
         let transport = self.transport
         let layers: LoomHostedLayerFactory = { element in element.style.image == AudioPlayerBarMedia.barTransport ? transport : nil }
         guard let environment = (account as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: account, frame: frame, images: loomImages, layers: layers, prefetchImages: false, rendersInitially: false) else {
+              let screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: account, frame: frame, libraries: libraries, layers: layers, prefetchImages: false, rendersInitially: false) else {
             return
         }
         loom = screen
-        resetPlaybackFilter()
         screen.view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) { screen.view.clipsToBounds = false }
         screen.view.keepsLayoutOnResize = true
         screen.onEvent = { [weak self] event, arguments in
             guard let self else { return }
             switch event {
-            case "message": if let message = self.message, let context = self.context, context.peerId == self.controller?.context.peerId { AudioPlayerUIHooks.shared.gotoMessage(context, message) }
+            case "message": if case let .song(message)? = self.controller?.currentSong?.entry, let context = self.context, context.peerId == self.controller?.context.peerId { AudioPlayerUIHooks.shared.gotoMessage(context, message) }
             case "boostRate":
                 guard let player = self.observedController else { return }
                 self.controlPopover?.close(animated: false)
@@ -136,9 +134,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
             case "control": if let control = arguments.first?.asString { self.performLoomControl(control, restore: arguments.dropFirst().first?.asDouble ?? 1) }
             case "hover": if let id = arguments.first?.asString { self.showControl(id, hover: true) }
             case "seek": if let value = arguments.first?.asDouble, value.isFinite { self.controller?.set(trackProgress: Float(min(max(value, 0), 1))) }
-            case "scrub":
-                let duration = self.controller?.duration ?? 0
-                self.loom?.view.runtime.handle("previewAt", [self.isExpanded ? arguments.first ?? .null : .null, .double(duration.isFinite ? duration : 0)])
+            case "scrub": self.loom?.view.runtime.handle("previewAt", [self.isExpanded ? arguments.first ?? .null : .null])
             default: break
             }
         }
@@ -153,9 +149,8 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
             case .backingProperties: self?.updateSmoothing()
             }
         }
-        themeObservation = screen.view.loomObserveTheme { [weak self] in self?.updateLocalizationAndTheme() }
         updateSmoothing()
-        updateLocalizationAndTheme()
+        layout()
     }
     private var window: NSWindow? { loom?.view.window }
     private var bounds: NSRect { loom?.view.bounds ?? .zero }
@@ -174,64 +169,27 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         case "next" where controller.nextEnabled: controller.next()
         case "close": controller.complete()
         case "repeat" where controller.canMakeRepeat: controller.nextRepeatState(oneFirst: true)
-        case "mode" where controller.canMakeRepeat: if hasPlayerList { showAudioPlayerList() } else { controller.nextRepeatState() }
+        case "mode" where controller.canMakeRepeat: if playbackFilter.last?.track.hasList == true { showAudioPlayerList() } else { controller.nextRepeatState() }
         default: break
         }
     }
     private func update(_ song: APSongItem, controller: APController, animated: Bool) {
         guard observedController === controller, self.controller === controller, controller.currentSong === song else { return }
-        let songID = ObjectIdentifier(song)
-        if chromeSong != songID { playbackFilter.reset() }
-        publishPlayback(animated: animated, AudioPlaybackSnapshot(song, controller: controller))
-        let state = controller.state, previousEnabled = controller.prevEnabled, nextEnabled = controller.nextEnabled
-        let canRepeat = controller.canMakeRepeat
-        if chromeSong == songID, chromeState == state,
-           let availability = chromeAvailability, availability == (previousEnabled, nextEnabled, canRepeat) { return }
-        (chromeSong, chromeState) = (songID, state)
-        chromeAvailability = (previousEnabled, nextEnabled, canRepeat)
-        if case let .song(currentMessage) = song.entry { message = currentMessage } else { message = nil }
-        let showsPause = state.status == .playing
-        if loomShowsPause != showsPause, AudioTransportPlayback.sticker(for: state.status) != nil {
+        publish(song, controller: controller, animated: animated)
+        let status = controller.state.status, showsPause = status == .playing
+        if loomShowsPause != showsPause, AudioTransportPlayback.sticker(for: status) != nil {
             let animateIcon = animated && loomShowsPause != nil
             loomShowsPause = showsPause
-            transport.setStatus(state.status, animated: animateIcon)
+            transport.setStatus(status, animated: animateIcon)
         }
-        let text = theme.colors.text, dim = theme.colors.darkGrayText, rate = effectivePlayingRate(for: controller)
-        let key = (rate, previousEnabled, text.argb, dim.argb)
-        if iconKey.map({ $0 != key }) ?? true {
-            let icon = optionsRateImage(rate: String(format: "%.1fx", rate), color: rate == 1 ? dim : text, isLarge: true)
-            let previous = TelegramThemeHooks.shared.image(.iconInlinePlayerNext).precomposed(previousEnabled ? text : dim, flipHorizontal: true)
-            (rateImage, rateSize) = (loomImages.add(icon), icon.backingSize)
-            previousImage = loomImages.add(previous)
-            iconKey = key
-        }
-        let chrome: [String: Value] = [
-            "title": .string(song.songName), "artist": .string(song.performerName), "animated": .bool(animated),
-            "voice": .bool(song.mediaFile?.isVoice == true), "roundVideo": .bool(song.mediaFile?.isInstantVideo == true),
-            "sentAt": .double(Double(message?.timestamp ?? 0)), "now": .double(Date().timeIntervalSince1970),
-            "artistColor": .string(Self.loomColor(dim)), "playing": .bool(showsPause),
-            "canOpen": .bool(message != nil && context?.peerId == controller.context.peerId),
-            "previousEnabled": .bool(previousEnabled), "nextEnabled": .bool(nextEnabled),
-            "canRepeat": .bool(canRepeat), "hasList": .bool(hasPlayerList), "repeatMode": .string(state.repeatState.loomName),
-            "order": .string(state.orderState.rawValue), "rateValue": .double(rate), "music": .bool(isMusicPlaybackControllerType(type(of: controller))),
-            "muted": .bool(FastSettings.volumeRate == 0), "volumeLevel": .double(Double(FastSettings.volumeRate)), "previousImage": .string(previousImage),
-            "rateImage": .string(rateImage), "rateWidth": .double(rateSize.width), "rateHeight": .double(rateSize.height),
-            "duration": .double(controller.duration.isFinite ? controller.duration : 0),
-            "fetchTint": .string(Self.loomColor(theme.colors.grayTransparent)),
-            "rangeColor": .string(Self.loomColor(text.withAlphaComponent(0.3))),
-            "previewColor": .string(Self.loomColor(text.withAlphaComponent(0.25)))
-        ]
-        if let loom { if bounds.width > 0 { loom.handle("chrome", [.record(chrome)]) } else { loom.view.runtime.handle("chrome", [.record(chrome)]) } }
     }
-    private static func loomColor(_ color: NSColor) -> String { String(format: "#%06x", color.rgb) + "@\(color.alphaComponent)" }
-    private func resetPlaybackFilter() { playbackFilter.reset(); lastRanges = nil }
-    private func publishPlayback(animated: Bool, _ snapshot: AudioPlaybackSnapshot) {
-        if barHeight == 36 { loom?.view.runtime.set("played", snapshot.played.map(Value.int) ?? .null) }
-        guard let runtime = loom?.view.runtime, let update = playbackFilter.next(animated: animated, snapshot: snapshot) else { return }
-        if let animates = update.animates { runtime.set("animates", .bool(animates)) }
-        if let progress = update.progress { runtime.set("progress", .double(progress)) }
-        if let clock = update.clock { runtime.set("clock", clock?.value ?? .null) }
-        if let fetching = update.fetching { runtime.set("fetching", .bool(fetching)) }
+    private func publish(_ song: APSongItem, controller: APController, animated: Bool) {
+        let track = AudioTrackFacts(song, controller: controller, peerId: context?.peerId, volume: FastSettings.volumeRate)
+        let facts = AudioPlaybackFacts(track: track, timeline: AudioTimelineFacts(song, controller: controller, ranges: ranges), animated: animated)
+        if let publishFacts, let next = playbackFilter.next(facts) { publishFacts(next) }
+    }
+    private func republish(animated: Bool) {
+        if let observedController, let song = observedController.currentSong { publish(song, controller: observedController, animated: animated) }
     }
     private func layoutLoom(_ screen: LoomEmbeddedScreen) {
         let size = bounds.size
@@ -243,10 +201,6 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         updateExpansionForCurrentMouseLocation()
     }
 
-    var hasPlayerList: Bool {
-        guard let song = controller?.currentSong else { return false }
-        switch song.entry { case .song, .savedMusic: return true; default: return false }
-    }
     public func presentPlaylist(context: any AccountContextProtocol, native: [String: Any], window: Window) {
         let id = "audio.profileplayer"
         guard barHeight == 36, let view = loom?.view, view.element(id: "track") != nil else {
@@ -268,19 +222,10 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
 
     func updateStatus(_ ranges: RangeSet<Int64>, _ size: Int64) {
         guard barHeight != 36 else { return }
-        let next = audioPlayerBufferingValues(ranges, size: size)
-        guard lastRanges != next else { return }
-        lastRanges = next
-        loom?.view.runtime.set("ranges", .list(next))
-    }
-    private func updateLocalizationAndTheme() {
-        if loom != nil {
-            (chromeSong, loomShowsPause) = (nil, nil)
-            playbackFilter.reset()
-            if let controller, let song = controller.currentSong { update(song, controller: controller, animated: false) }
-            loomGeometry = nil
-            layout()
-        }
+        let next = audioPlayerBufferingRanges(ranges, size: size)
+        guard self.ranges != next else { return }
+        self.ranges = next
+        republish(animated: playbackFilter.last?.animated ?? true)
     }
     func update(with contextObject: ContextObject) -> Bool {
         contextValue = contextObject
@@ -292,11 +237,10 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         mountChrome(account: contextObject.context)
         guard loom != nil else { return false }
         if let loom, bounds.width > 0 { layoutLoom(loom) }
-        chromeSong = nil
-        resetPlaybackFilter()
+        playbackFilter.reset()
         observedController?.remove(listener: self)
         observedController = controller
-        self.updateStatus(RangeSet(), 0)
+        ranges = []
         self.bufferingStatusDisposable.set((controller.bufferingStatus |> deliverOnMainQueue).start(next: { [weak self, weak controller] status in
                 guard let self, let controller, self.observedController === controller, self.controller === controller else { return }
                 if let status { self.updateStatus(status.0, status.1) } else { self.updateStatus(RangeSet(), 0) }
@@ -311,7 +255,6 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     deinit {
         readiness.dispose()
         observedController?.remove(listener: self)
-        themeObservation?()
         if let windowDidResignKeyObserver { NotificationCenter.default.removeObserver(windowDidResignKeyObserver) }
         expansionAnimator?.invalidate()
         bufferingStatusDisposable.dispose()
@@ -355,7 +298,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         guard self.isExpanded != isExpanded else { return }
         self.isExpanded = isExpanded
         setWindowMovable(!isExpanded)
-        if !isExpanded { loom?.view.runtime.handle("previewAt", [.null, .int(0)]) }
+        if !isExpanded { loom?.view.runtime.handle("previewAt", [.null]) }
         expansionAnimator?.invalidate()
         let target: CGFloat = isExpanded ? 1 : 0
         let distance = abs(target - expansionProgress)
@@ -387,7 +330,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         expansionAnimator = nil
         isExpanded = false
         setWindowMovable(true)
-        loom?.view.runtime.handle("previewAt", [.null, .int(0)])
+        loom?.view.runtime.handle("previewAt", [.null])
         if expansionProgress != 0 { applyExpansionProgress(0) }
     }
 
@@ -405,7 +348,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         loom?.view.runtime.handle("cancelRate")
         observedController?.remove(listener: self)
         (observedController, loomShowsPause) = (nil, nil)
-        resetPlaybackFilter()
+        playbackFilter.reset()
         bufferingStatusDisposable.set(nil)
         controlPopover?.close()
         playlistPopover?.close()

@@ -202,7 +202,7 @@ component PerformerLabel(artist) {
 }
 
 component Track(item) {
-    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? playbackData.played : nil, compact)
+    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? playbackData.timeline.played : nil, compact)
     MusicTrackRow(item: row, active: playback.trackId == item.id, playing: playback.playing, palette: shownPalette(palette))
         .id(item.id).moveDisabled(!tracks.movable)
         .accessibility(item.title, role: "button", value: row.subtitle)

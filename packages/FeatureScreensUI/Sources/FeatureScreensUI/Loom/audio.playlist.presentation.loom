@@ -19,13 +19,17 @@ func duration(seconds) {
     return seconds < 0 ? "-" + label : label
 }
 
-func playback(data) = data == nil ? nil : [...data,
-    "hasBars": !data.stopped,
-    "cover": data.cover == nil ? "" : ((data.profileCover ? "profile-artwork:" : "playlist-cover:") + data.cover),
-    "title": data.title == "" ? data.artist : data.title,
-    "played": data.played == nil ? " " : duration(data.played),
-    "remaining": data.remaining == nil ? " " : duration(data.remaining)
-]
+func playback(data) {
+    let track = data.track
+    let timeline = data.timeline
+    return data == nil ? nil : [...track, ...timeline,
+        "hasBars": !track.stopped,
+        "cover": track.cover == nil ? "" : ((track.profileCover ? "profile-artwork:" : "playlist-cover:") + track.cover),
+        "title": track.title == "" ? track.artist : track.title,
+        "played": timeline.played == nil ? " " : duration(timeline.played),
+        "remaining": timeline.remaining == nil ? " " : duration(timeline.remaining)
+    ]
+}
 
 func trackIndex(items, id) = findIndex(items, item => item.id == id)
 
