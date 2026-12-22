@@ -341,15 +341,15 @@ struct InstantPageSource {
     private mutating func appendList(_ items: [InstantPageListItem], ordered: Bool, _ place: Place) -> Bool {
         guard !items.isEmpty else { return false }
         let list = lists.count
-        lists.append(.list(ordered ? items.map { $0.num.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null } : []))
+        lists.append(.list(ordered ? items.map { item in item.taskChecked == nil ? item.num.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null : .null } : []))
         for (index, item) in items.enumerated() {
             var fields: [String: Value] = ["ordered": .bool(ordered), "list": .int(list), "item": .int(index), "items": .int(items.count)]
             switch item {
             case let .blocks(children, _, _) where !children.isEmpty: append(children, in: place.nested("item", fields))
-            case let .text(_, _, checked), let .blocks(_, _, checked):
+            case .text, .blocks:
                 let id = nextId()
                 if case let .text(text, _, _) = item { fields["runs"] = runs(text, id) } else { fields["runs"] = .list([.record(["text": " "])]) }
-                fields["checked"] = checked.map(Value.bool) ?? .null
+                fields["checked"] = item.taskChecked.map(Value.bool) ?? .null
                 row("item", id, place, fields)
             case .unknown: partial = true
             }

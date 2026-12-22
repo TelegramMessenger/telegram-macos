@@ -1573,11 +1573,11 @@ private extension InstantPageListItem {
         }
     }
 
-    var contents: (RichText, [InstantPageBlock], Bool?) {
+    var contents: (RichText, [InstantPageBlock]) {
         switch self {
-        case let .text(text, _, checked): return (text, [], checked)
-        case let .blocks(blocks, _, checked): return (.plain(""), blocks, checked)
-        case .unknown: return (.plain(""), [], nil)
+        case let .text(text, _, _): return (text, [])
+        case let .blocks(blocks, _, _): return (.plain(""), blocks)
+        case .unknown: return (.plain(""), [])
         }
     }
 }
@@ -1649,14 +1649,8 @@ private func layoutListV2(
             contentHeight += context.fitToWidth ? 4.0 : 18.0
         }
 
-        let (textValue, nestedBlocks, itemChecked) = listItem.contents
-        let taskChecked: Bool?
-        switch (itemChecked, listItem.number) {
-        case let (checked?, _): taskChecked = checked
-        case (_, markdownTaskListCheckedNumber): taskChecked = true
-        case (_, markdownTaskListUncheckedNumber): taskChecked = false
-        default: taskChecked = nil
-        }
+        let (textValue, nestedBlocks) = listItem.contents
+        let taskChecked = listItem.taskChecked
 
         var itemContentHeight: CGFloat = 0.0
         var inlineTextItem: InstantPageTextItem? = nil

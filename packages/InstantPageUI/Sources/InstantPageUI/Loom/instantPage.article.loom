@@ -617,7 +617,15 @@ component ArticleBlock(b) {
     } else if b.kind == "item" {
         let font = doc.fonts.paragraph
         HStack(spacing: 0, alignment: .top) {
-            if b.ordered {
+            if b.checked != nil {
+                ArticleListMarker(checked: b.checked, ordered: false, number: "", size: font.size,
+                    design: fontDesign(font, false), ink: font.color,
+                    box: ["top": 0, "height": font.size * 1.32, "baseline": font.size * 0.66],
+                    ascender: 0, descender: 0, xHeight: 0, accent: doc.colors.panelAccent,
+                    foreground: doc.colors.checkboxForeground, outline: doc.colors.checklistBorder)
+                    .frame(width: b.ordered ? b.markerWidth : 18, alignment: .topLeading)
+                    .margin(trailing: b.ordered ? 12 : 2)
+            } else if b.ordered {
                 ArticleListNumber(text: listNumbers(doc.lists[b.list])[b.item], size: font.size, ink: font.color, design: fontDesign(font, false))
                     .frame(width: b.markerWidth)
                     .margin(trailing: 12)
