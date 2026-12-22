@@ -489,9 +489,6 @@ enum StoryViewerLoomLibrary {
         let entertainmentHost: (any StoryEntertainmentHost)?
         private var pages: [StoryViewerPageControl] = []
         private var currentPage: StoryViewerPageControl?
-        private var pageSerial = 0
-        private var cube: (key: Int, outgoing: String, incoming: String, back: Bool, bySwipe: Bool)?
-        private var cubeSerial = 0
         private let stageReady = Promise<Bool>(false)
         private var storyViewList: EngineStoryViewListContext?
         private var makeParabollic = true
@@ -595,7 +592,9 @@ enum StoryViewerLoomLibrary {
                 guard args.count == 2 else { return }
                 interactions.update { $0.stealthMode = .init(activeUntilTimestamp: args[0].asInt.flatMap(Int32.init(exactly:)), cooldownUntilTimestamp: args[1].asInt.flatMap(Int32.init(exactly:))) }
             case "previous", "next": stories.navigate(navigation: .item(action == "previous" ? .previous : .next))
-            case "prevGroup", "nextGroup": openGroupPage(back: action == "prevGroup", bySwipe: false)
+            case "previousPeer", "nextPeer": stories.navigate(navigation: .peer(action == "previousPeer" ? .previous : .next))
+            case "openPage": if let key = args.first?.asString { openPage(key, back: args.last?.isTruthy == true) }
+            case "showPage": if let key = args.first?.asString { showPage(key) }
             case "restart": current?.restart()
             case "resetInput": current?.resetInputView()
             case "closeReactions": closeReactions(reactByFirst: args.first?.isTruthy == true)
@@ -630,11 +629,7 @@ enum StoryViewerLoomLibrary {
                     applyInputFormat(key, to: textView)
                 }
             case "prepareClose": prepareClose()
-            case "swipeStart": openGroupPage(back: args.first?.isTruthy == true, bySwipe: true)
-            case "cubeFinished":
-                finishCube(completed: args.first?.isTruthy == true, value: args.count > 1 ? args[1].asDouble ?? 0 : 0)
-            case "dragStart": interactions.update { $0._inTransition = true }
-            case "dragEnd": interactions.update { $0._inTransition = false }
+            case "transition": interactions.update { $0._inTransition = args.first?.isTruthy == true }
             case "dragStage": dragStage(CGFloat(args.first?.asDouble ?? 0), animated: args.count > 1 && args[1].isTruthy)
             case "focusInput":
                 applyFirstResponder()
@@ -664,7 +659,7 @@ enum StoryViewerLoomLibrary {
                 switch element.style.image {
                 case let name where name.hasPrefix(StoryViewerPageControl.prefix):
                     StoryListView.routeStageHits(in: self.hostScreen?.loomView, pages: { [weak self] in self?.pages.map(\.list) ?? [] }, passes: { [weak self] in self?.shouldPassStageHitThrough(atWindowPoint: $0) ?? false })
-                    return self.pages.first { StoryViewerPageControl.prefix + $0.key == name }
+                    return self.pages.first { $0.key == name }
                 case "storyViewer:reactions": return self.reactionsControl
                 case "storyViewer:likes": return self.likesControl
                 default: return nil
@@ -928,13 +923,12 @@ enum StoryViewerLoomLibrary {
             return StoryViewerLoomLibrary.navigationTakesHit(at: point, in: loomView)
         }
 
-        private func makePage(entry: StoryContentContextState.FocusedSlice?) -> StoryViewerPageControl {
+        private func makePage(_ key: String, entry: StoryContentContextState.FocusedSlice?) -> StoryViewerPageControl {
             let view = StoryListView(frame: viewportSize.bounds)
             view.setArguments(arguments)
             view.update(context: context, entry: entry)
             view.motionHost = { [weak self] in self?.hostScreen?.loomView }
-            pageSerial += 1
-            let page = StoryViewerPageControl(key: String(pageSerial), list: view)
+            let page = StoryViewerPageControl(key: key, list: view)
             page.onSlot = { [weak self, weak page] size in
                 guard let self, let page, page === self.currentPage else { return }
                 if size.width > 0, size.height > 0 { self.viewportSize = size }
@@ -961,7 +955,7 @@ enum StoryViewerLoomLibrary {
                 }
             }
             if currentPage == nil, let entry = state.slice {
-                let page = makePage(entry: entry)
+                let page = makePage(StoryViewerPageControl.prefix + "1", entry: entry)
                 pages = [page]
                 currentPage = page
                 stageReady.set(page.list.getReady)
@@ -976,75 +970,20 @@ enum StoryViewerLoomLibrary {
             }
         }
 
-        private func openGroupPage(back: Bool, bySwipe: Bool) {
-            guard !interactions.presentation.inTransition else { return }
-            let nextGroup = back ? stories.stateValue?.previousSlice : stories.stateValue?.nextSlice
-            guard nextGroup != nil || bySwipe else { return }
+        private func openPage(_ key: String, back: Bool) {
             interactions.update { $0._inTransition = true }
             interactions.flushPauses()
-            let page = makePage(entry: nextGroup)
-            let previous = currentPage
+            let page = makePage(key, entry: back ? stories.stateValue?.previousSlice : stories.stateValue?.nextSlice)
+            pages.append(page)
             currentPage = page
-            if back { pages.insert(page, at: 0) } else { pages.append(page) }
-            if let previous {
-                cubeSerial += 1
-                cube = (cubeSerial, previous.key, page.key, back, bySwipe)
-            }
             publishState()
             hostScreen?.loomView?.updateNow()
-            guard let cube, cube.incoming == page.key else { return }
-            publishState()
-            if !bySwipe {
-                DispatchQueue.main.async { [weak self] in
-                    _ = self?.hostScreen?.handle("cubeRun", [.int(cube.key)])
-                }
-            }
         }
 
-        private func finishCube(completed: Bool, value: Double) {
-            guard let cube else { return }
-            self.cube = nil
-            if completed {
-                if cube.bySwipe {
-                    interactions.update { $0._inTransition = false }
-                    stories.navigate(navigation: .peer(cube.back ? .previous : .next))
-                } else {
-                    stories.navigate(navigation: .peer(cube.back ? .previous : .next))
-                    interactions.update { $0._inTransition = false }
-                }
-                removePage(pages.first { $0.key == cube.outgoing })
-            } else {
-                returnPage(cube.outgoing)
-                _ = hostScreen?.handle("swipeCancelled", [.bool(cube.back), .double(value)])
-            }
-            publishState()
-        }
-
-        private func cubeValue() -> Value {
-            guard let cube, let page = pages.first(where: { $0.key == cube.incoming }) else { return .null }
-            let box = page.list.containerBox
-            return .record([
-                "key": .int(cube.key),
-                "outgoing": .string(cube.outgoing),
-                "incoming": .string(cube.incoming),
-                "direction": .string(cube.back != LoomView.interfaceRightToLeft ? "right" : "left"),
-                "x": .double(Double(box.minX)), "y": .double(Double(box.minY)),
-                "w": .double(Double(box.width)), "h": .double(Double(box.height)),
-            ])
-        }
-
-        private func removePage(_ page: StoryViewerPageControl?) {
-            guard let page, page !== currentPage else { return }
-            pages.removeAll { $0 === page }
-            publishState()
-        }
-
-        private func returnPage(_ key: String) {
+        private func showPage(_ key: String) {
             guard let page = pages.first(where: { $0.key == key }) else { return }
-            let cancelled = currentPage
             currentPage = page
-            pages.removeAll { $0 === cancelled }
-            interactions.update { $0._inTransition = false }
+            pages = [page]
             publishState()
         }
 
@@ -1585,7 +1524,6 @@ enum StoryViewerLoomLibrary {
                 "isReadingText": .bool(p.readingText),
                 "isRecording": .bool(p.inputRecording != nil),
                 "isOwnStory": .bool(isOwnStory),
-                "pages": .list(pages.map { .string($0.key) }),
                 "hasStory": .bool(current?.id != nil && current?.story != nil),
                 "hasInput": .bool(current?.hasInput == true),
                 "ownGroup": .bool(current?.id == context.peerId),
@@ -1594,7 +1532,7 @@ enum StoryViewerLoomLibrary {
                 "nextPreview": previewValue(side: "next", slice: contentState?.nextSlice),
                 "tooltip": currentTooltip,
                 "tooltipDismissal": tooltipDismissal,
-                "cube": cubeValue(),
+                "stageBox": current.map { .list([$0.containerBox.minX, $0.containerBox.minY, $0.containerBox.width, $0.containerBox.height].map { .double(Double($0)) }) } ?? .null,
             ]))
         }
 

@@ -36,19 +36,19 @@ final class StoryViewerScrollTests: XCTestCase {
         page.addSubview(content)
         view.addSubview(page)
 
-        content.scrollWheel(with: try scrollEvent(phase: 1, dx: -30, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -30)
-        content.scrollWheel(with: try scrollEvent(phase: 2, dx: -90, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -120)
-        content.scrollWheel(with: try scrollEvent(phase: 4, dx: 0, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, 0)
-
         content.scrollWheel(with: try scrollEvent(phase: 1, dx: 0, dy: 15))
         XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 15)
         content.scrollWheel(with: try scrollEvent(phase: 2, dx: 0, dy: -30))
         XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 1)
         content.scrollWheel(with: try scrollEvent(phase: 8, dx: 0, dy: 0))
         XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 0)
+
+        content.scrollWheel(with: try scrollEvent(phase: 1, dx: -30, dy: 0))
+        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -30)
+        content.scrollWheel(with: try scrollEvent(phase: 2, dx: -90, dy: 0))
+        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -120)
+        content.scrollWheel(with: try scrollEvent(phase: 4, dx: 0, dy: 0))
+        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, 0)
     }
 
     func testOnlyTheNavigationBandsTakeHitsFromWiderNativeContent() throws {
