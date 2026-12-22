@@ -59,6 +59,25 @@ final class PushToTalkReleaseTests: XCTestCase {
         }
     }
 
+    func testTypingDoesNotStartAHold() {
+        let space = PushToTalkValue(keyCodes: [49], otherMouse: [], modifierFlags: [], string: "")
+        var changes: [PushToTalkHold.Change] = []
+        handler.setHandler(space) { changes.append($0) }
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        window.contentView?.addSubview(field)
+
+        XCTAssertTrue(window.makeFirstResponder(field))
+        press(.keyDown, 49)
+        press(.keyUp, 49)
+        XCTAssertEqual(changes, [])
+
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        press(.keyDown, 49)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        press(.keyUp, 49)
+        XCTAssertEqual(changes, [.began, .ended(space, isCancelled: false)])
+    }
+
     func testHoldEndsOnceInBothModes() {
         func settings(_ mode: VoiceChatInputMode, _ key: UInt16) -> VoiceCallSettings {
             VoiceCallSettings.defaultSettings.withUpdatedMode(mode).withUpdatedPushToTalk(.init(keyCodes: [key], otherMouse: [], modifierFlags: [], string: ""))

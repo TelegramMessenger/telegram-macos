@@ -4,6 +4,7 @@ import Cocoa
 import HotKey
 import SwiftSignalKit
 import LoomAppKit
+import LoomUI
 import InAppSettings
 import Strings
 import TelegramCallsCore
@@ -205,7 +206,8 @@ final class KeyboardGlobalHandler {
     func process(_ event: NSEvent) {
         guard let input = event.pushToTalkInput else { return }
         if case let .local(window) = mode {
-            apply(input, acceptsPresses: window.window?.windowNumber == event.windowNumber)
+            let isTyping = window.window?.hasEditableTextResponder == true
+            apply(input, acceptsPresses: !isTyping && window.window?.windowNumber == event.windowNumber)
         } else {
             apply(input)
         }
