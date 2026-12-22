@@ -76,14 +76,10 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
 func installDataUsageUIHooks() {
     DataUsageHooks.install(DataUsageHooks(
         playOrToggleAudio: { context, message, file, name, performer in
-            if let player = (context as! AccountContext).sharedContext.getAudioPlayer(), player.currentSong?.entry.isEqual(to: message) == true {
-                _ = player.playOrPause()
-                return
-            }
-            let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: APEntryId.message(message))
-            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
-            InlineAudioPlayer(controller: player, context: context).show(in: context.bindings.rootNavigation())
-            player.start()
+            AudioPlayerUIHooks.shared.playOrToggle(message, context) {
+                let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: APEntryId.message(message))
+                return APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
+            }?.start()
         }
     ))
 }

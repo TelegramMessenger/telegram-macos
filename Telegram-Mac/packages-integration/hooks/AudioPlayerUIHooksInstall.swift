@@ -14,6 +14,7 @@ func installAudioPlayerUIHooks() {
     }
     hooks.endInlinePlayer = { context, animated in context?.concrete.sharedContext.endInlinePlayer(animated: animated) }
     hooks.getAudioPlayer = appAudioPlayer
+    hooks.showInlinePlayer = showInlineAudioPlayer
     hooks.focusSearch = { context, text in appDelegate?.activeContext(for: context.account.id)?.bindings.mainViewController.focusSearch(animated: true, text: text) }
     AudioPlayerUIHooks.install(hooks)
 }
