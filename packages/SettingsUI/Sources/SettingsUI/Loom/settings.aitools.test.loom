@@ -1,0 +1,6 @@
+test "Claude Desktop is not marked as added when the setup did not confirm it" {
+    handle("pick", args: ["claude"])
+    advance(1)
+    expectCall("aiTools.addToClaude", count: 1)
+    expect(!isDone("claude"))
+}
