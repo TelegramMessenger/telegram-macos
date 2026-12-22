@@ -51,6 +51,10 @@ public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<N
     } |> ignoreValues
 }
 
+func appUpdateHeaderRange(_ text: String) -> Range<Int>? {
+    text.firstIndex(of: "\n").map { 0 ..< text[..<$0].utf16.count }
+}
+
 public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError> {
     postbox.transaction { transaction in
         var applyText: String?
@@ -64,8 +68,7 @@ public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError
         }
         guard let applyText else { return }
         var attributes: [MessageAttribute] = []
-        if let index = applyText.firstIndex(of: "\n") {
-            let range = 0 ..< index.encodedOffset
+        if let index = applyText.firstIndex(of: "\n"), let range = appUpdateHeaderRange(applyText) {
             attributes.append(TextEntitiesMessageAttribute(entities: [
                 MessageTextEntity(range: range, type: .Bold),
                 MessageTextEntity(range: range, type: .Custom(type: AppUpdateMessage.entityType)),
