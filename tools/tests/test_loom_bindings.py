@@ -45,6 +45,17 @@ class LoomBindingsTests(unittest.TestCase):
         self.assertIn('func size<R: LoomValueConvertible>(_ body: @escaping (_ width: Double?) -> R)', text)
         self.assertIn("var demo: DemoLibrary", text)
 
+    def test_async_only_target_keeps_the_catalog_method_name(self):
+        library = {"name": "ui", "functions": [
+            {"name": "confirm", "kind": "action", "parameterTypes": ["peerId"]},
+            {"name": "confirm", "kind": "async"},
+        ]}
+        text = bindings.render([library], {"ui": {"confirmAsync"}})
+        self.assertIn("func confirmAsync(", text)
+        self.assertIn('libraries.bindAsync("ui.confirm", body)', text)
+        self.assertNotIn("func confirm(", text)
+        self.assertNotIn("import Postbox", text)
+
     def test_codemod(self):
         catalog = {
             ("demo.set", "action"): ("demo", {"name": "set", "parameters": ["key", "on"], "kind": "action"}),
