@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2079 | Legend | 53 | 12 | – |
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1585 | Legend | 36 | 17 | – |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 1318 | Legend | 110 | 0 | – |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 1328 | Legend | 111 | 0 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1196 | Legend | 45 | 7 | 150 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1170 | Legend | 39 | 11 | – |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 614 | Legend | 21 | 2 | – |
