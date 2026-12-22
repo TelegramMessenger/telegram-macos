@@ -92,7 +92,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
 | 56 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
 | 57 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 58 | [@MrJackcall](https://github.com/MrJackcall) | 47 | Newcomer | 11 | 0 | – |
+| 58 | [@MrJackcall](https://github.com/MrJackcall) | 50 | Contributor | 12 | 0 | – |
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 41 | Newcomer | 4 | 0 | – |
 | 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
