@@ -9,6 +9,18 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-markdown-links.py"
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_numbered_headings_share_anchor_names_with_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text("# Foo\n# Foo-1\n# Foo\n# Bar\n# Bar\n# Bar-1\n\n"
+                            "[third Foo](#foo-2)\n[third Bar](#bar-1-1)\n[missing](#foo-3)\n",
+                            encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("missing anchor #foo-3", result.stdout)
+            self.assertEqual(result.stdout.count("missing anchor"), 1, result.stdout)
+
     def test_reference_destinations_with_spaces(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
