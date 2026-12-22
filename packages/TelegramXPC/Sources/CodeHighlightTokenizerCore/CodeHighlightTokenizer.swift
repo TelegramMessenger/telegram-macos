@@ -1,12 +1,12 @@
 import Foundation
+import CodeHighlightCore
 import CodeHighlightNative
-import CodeHighlightXPC
 
-final class CodeHighlightTokenizer {
+public final class CodeHighlightTokenizer {
     private let tokenizer: UInt64
     private let lock = NSLock()
 
-    init?(grammarData: Data) {
+    public init?(grammarData: Data) {
         let tokenizer = CHCreate(Array(grammarData), grammarData.count)
         guard tokenizer != 0 else { return nil }
         self.tokenizer = tokenizer
@@ -14,7 +14,7 @@ final class CodeHighlightTokenizer {
 
     deinit { CHDestroy(tokenizer) }
 
-    func tokenize(language: String, code: String) -> Data? {
+    public func tokenize(language: String, code: String) -> Data? {
         guard CodeHighlightLimits.validInput(code: code, language: language), let language = CodeHighlightLimits.normalizedLanguage(language) else { return nil }
         if code.isEmpty { return Data() }
         let bytes = Array(code.utf8)

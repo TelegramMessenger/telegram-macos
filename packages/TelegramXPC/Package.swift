@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "AudioDecodeXPC", targets: ["AudioDecodeXPC"]),
         .library(name: "AudioDecodeServer", targets: ["AudioDecodeServer"]),
         .executable(name: "AudioDecodeServiceRunner", targets: ["AudioDecodeServiceRunner"]),
+        .library(name: "CodeHighlightCore", targets: ["CodeHighlightCore"]),
         .library(name: "CodeHighlightXPC", targets: ["CodeHighlightXPC"]),
         .library(name: "CodeHighlightServer", targets: ["CodeHighlightServer"]),
         .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
@@ -83,8 +84,14 @@ let package = Package(
             linkerSettings: [.linkedFramework("AVFoundation")]),
 
         .target(
+            name: "CodeHighlightCore",
+            path: "Sources/CodeHighlightCore"),
+        .target(
             name: "CodeHighlightXPC",
-            dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")],
+            dependencies: [
+                "CodeHighlightCore",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ],
             path: "Sources/CodeHighlightXPC",
             linkerSettings: [.linkedFramework("IOSurface")]),
         .target(
@@ -92,21 +99,29 @@ let package = Package(
             path: "Sources/CodeHighlightNative",
             cxxSettings: [.unsafeFlags(["-I" + regexInclude])]),
         .target(
+            name: "CodeHighlightTokenizerCore",
+            dependencies: ["CodeHighlightCore", "CodeHighlightNative"],
+            path: "Sources/CodeHighlightTokenizerCore"),
+        .target(
             name: "CodeHighlightBootstrap",
             path: "Sources/CodeHighlightBootstrap"),
         .target(
             name: "CodeHighlightServer",
             dependencies: [
                 "CodeHighlightXPC",
-                "CodeHighlightNative",
+                "CodeHighlightTokenizerCore",
                 "CodeHighlightBootstrap",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Sources/CodeHighlightServer",
             linkerSettings: [.linkedFramework("Security")]),
         .testTarget(
+            name: "CodeHighlightCoreTests",
+            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
+            path: "Tests/CodeHighlightCoreTests"),
+        .testTarget(
             name: "CodeHighlightXPCTests",
-            dependencies: ["CodeHighlightXPC", "CodeHighlightServer"],
+            dependencies: ["CodeHighlightXPC", "CodeHighlightServer", "CodeHighlightTokenizerCore"],
             path: "Tests/CodeHighlightXPCTests"),
 
         .target(

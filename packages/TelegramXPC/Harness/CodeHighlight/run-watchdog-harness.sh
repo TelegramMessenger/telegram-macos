@@ -11,12 +11,12 @@ if [ -f "$binary_dir/CodeHighlightNative.o" ]; then
     modules="$binary_dir"
     native_map="$scratch/build/out/Intermediates.noindex/GeneratedModuleMaps/CodeHighlightNative.modulemap"
     memory_map="$scratch/build/out/Intermediates.noindex/GeneratedModuleMaps/BoundedMemoryNative.modulemap"
-    objects=("$binary_dir/CodeHighlightNative.o" "$binary_dir/CodeHighlightXPC.o" "$binary_dir/BoundedMemoryNative.o" "$binary_dir/BoundedMemory.o")
+    objects=("$binary_dir/CodeHighlightNative.o" "$binary_dir/CodeHighlightCore.o" "$binary_dir/CodeHighlightXPC.o" "$binary_dir/BoundedMemoryNative.o" "$binary_dir/BoundedMemory.o")
 else
     modules="$binary_dir/Modules"
     native_map="$binary_dir/CodeHighlightNative.build/module.modulemap"
     memory_map="$binary_dir/BoundedMemoryNative.build/module.modulemap"
-    objects=("$binary_dir"/CodeHighlightNative.build/*.o "$binary_dir"/CodeHighlightXPC.build/*.o "$binary_dir"/BoundedMemoryNative.build/*.o "$binary_dir"/BoundedMemory.build/*.o)
+    objects=("$binary_dir"/CodeHighlightNative.build/*.o "$binary_dir"/CodeHighlightCore.build/*.o "$binary_dir"/CodeHighlightXPC.build/*.o "$binary_dir"/BoundedMemoryNative.build/*.o "$binary_dir"/BoundedMemory.build/*.o)
 fi
 swiftc -O -disable-sandbox -module-name CodeHighlightWatchdogHarness -parse-as-library \
     -I "$modules" \
