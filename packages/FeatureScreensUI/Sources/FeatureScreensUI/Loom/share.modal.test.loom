@@ -178,3 +178,16 @@ test "denied destinations leave the picker open for another recipient" {
     expectCall("ui.done", count: 0)
     expectCall("ui.toast", count: 0)
 }
+
+test "return in the comment sends to the recipient picked with the keyboard" {
+    handle("moveHighlight", args: [1])
+    handle("moveHighlight", args: [1])
+    handle("moveHighlight", args: [1])
+    handle("returnPressed")
+    expect(count(tokens) == 1 && tokens[0].id == "300")
+    type("comment", "Have a look")
+    focus("comment")
+    key("return")
+    expect(count(tokens) == 1)
+    expectCall("share.submit", count: 1)
+}
