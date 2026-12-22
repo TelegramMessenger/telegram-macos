@@ -32,6 +32,16 @@ test "opening a leap day preserves the selection on reappearance" {
     expect(displayMonth == 1)
 }
 
+test "reversing the history wheel after a large delta goes back one week" {
+    set(showHeader: false, now: 1733054400)
+    handle("navigateDate", args: [1709208000])
+    handle("wheel", args: [-9, false])
+    expect(historyDays()[0].month == 3)
+    expect(historyDays()[0].day == 11)
+    handle("wheel", args: [1, false])
+    expect(historyDays()[0].day == 4)
+}
+
 test "history wheel keeps correct day numbers when crossing month boundaries" {
     set(showHeader: false, initialDate: 1709208000, now: 1712404800)
     handle("appear")
