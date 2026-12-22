@@ -19,6 +19,22 @@ final class TranslateLanguageCodeTests: XCTestCase {
         XCTAssertEqual(Translate.normalizeLanguageCode("nb"), "no")
     }
 
+    func testTraditionalChineseIsNotSimplified() {
+        for code in ["zh-Hant", "zh-hant", "zh-hant-raw", "zh-Hant-TW"] {
+            XCTAssertEqual(Translate.normalizeLanguageCode(code), "zh-TW", code)
+        }
+        XCTAssertTrue(Translate.supportedTranslationLanguages.contains("zh-TW"))
+        XCTAssertEqual(Translate.find("zh-Hans")?.language, "Chinese (Simplified)")
+    }
+
+    func testDetectedAndSelectedCodesShareOneCanonicalCode() {
+        for (detected, selected) in [("zh-Hans", "zh-CN"), ("zh-Hant", "zh-TW"), ("nb", "no"), ("pt", "pt-br"), ("he", "iw")] {
+            XCTAssertEqual(Translate.canonicalLanguageCode(detected), Translate.canonicalLanguageCode(selected), detected)
+        }
+        XCTAssertNotEqual(Translate.canonicalLanguageCode("zh-Hant"), Translate.canonicalLanguageCode("zh-CN"))
+        XCTAssertEqual(Translate.canonicalLanguageCode("xx"), "xx")
+    }
+
     func testSupportedCodesAreKept() {
         for value in Translate.codes {
             for code in value.code {

@@ -12,8 +12,8 @@ import ColorPalette
 
 func galleryTranslationAvailability(for text: String, context: any AccountContextProtocol) -> (language: String?, isAllowed: Bool) {
     let language = Translate.detectLanguage(for: text)
-    let excluded = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
-    return (language, language.map { !excluded.contains($0) } ?? true)
+    let excluded = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
+    return (language, language.map { !excluded.contains(Translate.canonicalLanguageCode($0)) } ?? true)
 }
 
 public final class GalleryRecognition {
