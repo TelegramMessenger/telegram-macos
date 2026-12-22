@@ -48,6 +48,10 @@ final class LoomAppDataChannelAdminStore {
     var eventLogs: [ObjectIdentifier: ChannelAdminEventLogContext] = [:]
     let requests = DisposableDict<String>()
     deinit { requests.dispose() }
+
+    func setRemoval(_ disposable: Disposable, peerId: PeerId, adminId: PeerId) {
+        requests.set(disposable, forKey: "remove:\(peerId.toInt64()):\(adminId.toInt64())")
+    }
 }
 
 private struct RecentActionsFilter {
@@ -240,10 +244,10 @@ extension LoomAppDataAccountBackend {
         case .channelAdminsRemove(let inputPeerId, let event, let inputId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputId) else { return }
             if id.namespace == Namespaces.Peer.CloudGroup {
-                store.requests.set(engine.peers.removeGroupAdmin(peerId: id, adminId: adminId).start(), forKey: "remove:\(id.toInt64())")
+                store.setRemoval(engine.peers.removeGroupAdmin(peerId: id, adminId: adminId).start(), peerId: id, adminId: adminId)
             } else {
                 let request = hooks.context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: adminId, adminRights: nil, rank: nil) ?? .fail(.generic)
-                store.requests.set((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }), forKey: "remove:\(id.toInt64())")
+                store.setRemoval((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }), peerId: id, adminId: adminId)
             }
         case .channelAdminUpdate(let inputPeerId, let inputAdminId, let inputEvent, let inputRights, let inputRank, let inputGuardBot):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputAdminId) else { return }
