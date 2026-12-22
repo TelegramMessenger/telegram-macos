@@ -7,30 +7,74 @@ public final class CallVideoWindow: CallVideo {
     private var present: ((PlatformImage?) -> Void)?
     private var visible = false
     private var lastImage: PlatformImage?
+    private var pendingFrame = false
+    private var viewport: CallVideoViewport?
     private var watch: PlatformWindowWatch?
 
     public override var isPaused: Bool {
-        didSet { if oldValue != isPaused { updateSubscription() } }
+        didSet {
+            guard oldValue != isPaused else { return }
+            if pendingFrame, wantsFrames, let lastImage { show(lastImage) }
+            updateSubscription()
+        }
     }
 
     public init(window: AnyObject, subscribe: Subscribe? = nil, present: @escaping (PlatformImage?) -> Void) {
         self.subscribe = subscribe
         self.present = present
         super.init()
+        observe(window)
+    }
+
+    public func move(to window: AnyObject, viewport: CallVideoViewport? = nil, present: @escaping (PlatformImage?) -> Void) {
+        guard let clear = self.present else { return }
+        watch?.watch(nil)
+        watch = nil
+        visible = false
+        self.present = present
+        self.viewport = viewport
+        clear(nil)
+        guard self.present != nil, watch == nil else { return }
+        observe(window)
+    }
+
+    private func observe(_ window: AnyObject) {
         let observer = PlatformWindowWatch([.occlusion, .minimization, .close]) { [weak self] event in
             guard let self, let watch = self.watch else { return }
             if event == .close { self.close() } else { self.update(watch.state) }
         }
         watch = observer
         observer.watch(window)
+        guard watch === observer else { return }
+        if !observer.state.showsCallVideo { subscription.stop() }
         update(observer.state)
+    }
+
+    public func resize(to viewport: CallVideoViewport?) {
+        guard self.viewport != viewport else { return }
+        self.viewport = viewport
+        if visible, let lastImage { show(lastImage) }
+    }
+
+    private func show(_ image: PlatformImage) {
+        let result: PlatformImage
+        if let viewport {
+            guard let scaled = viewport.render(image) else { return }
+            result = scaled
+        } else {
+            result = image
+        }
+        let notify = pendingFrame
+        pendingFrame = false
+        present?(result)
+        if notify { notifyFirstFrameIfReady() }
     }
 
     private func update(_ state: PlatformWindowState) {
         let shown = state.showsCallVideo
         guard present != nil, shown != visible else { return }
         visible = shown
-        if shown, let lastImage { present?(lastImage) }
+        if shown, let lastImage { show(lastImage) }
         updateSubscription()
     }
 
@@ -49,16 +93,17 @@ public final class CallVideoWindow: CallVideo {
     }
 
     public func display(_ frame: CallVideoFrame, pixels: CallVideoFrame.Pixels) {
-        guard watch?.window != nil else {
+        guard let watch else { return }
+        guard watch.window != nil else {
             close()
             return
         }
         guard wantsFrames, let image = frame.render(pixels) else { return }
         lastImage = image
+        pendingFrame = true
         videoMetrics = frame.metrics
-        guard wantsFrames, lastImage == image else { return }
-        present?(image)
-        notifyFirstFrameIfReady()
+        guard pendingFrame, wantsFrames, lastImage == image else { return }
+        show(image)
     }
 
     public func close() {
@@ -70,6 +115,7 @@ public final class CallVideoWindow: CallVideo {
         watch?.watch(nil)
         watch = nil
         lastImage = nil
+        pendingFrame = false
         videoMetrics = nil
         clear(nil)
     }
