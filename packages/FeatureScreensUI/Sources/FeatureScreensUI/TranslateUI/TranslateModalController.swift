@@ -96,11 +96,11 @@ private final class TranslateHost: LoomTranslateHost {
     func translateTone(_ tone: String) { origin.withPresentation { onToneChanged?(TranslationTone(rawValue: tone) ?? .neutral) } }
     func translateEntireChat() { origin.withPresentation { entireChat?() } }
     func translateOpenCocoon() { showAboutCocoonModal(context: context, analyticsContext: origin) }
-    func translateEditStyle(_ style: Any?, done: @escaping (Int64?) -> Void) {
+    func translateEditStyle(_ style: Any?, done: @escaping (Int64?, Bool) -> Void) {
         origin.withPresentation { [context, origin] in
             LoomScreens.present("ai.style.edit", context: context, native: ["style": style as Any, "analyticsContext": origin], onResult: { result in
                 guard case let .record(fields) = result, fields["saved"] == .bool(true) else { return }
-                TranslateAnalytics.withPresentation(context, inherited: origin) { _ in done(fields["id"].flatMap { Int64($0.text) }) }
+                TranslateAnalytics.withPresentation(context, inherited: origin) { _ in done(fields["id"].flatMap { Int64($0.text) }, fields["deleted"] == .bool(true)) }
             })
         }
     }

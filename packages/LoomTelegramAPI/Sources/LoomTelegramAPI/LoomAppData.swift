@@ -136,7 +136,7 @@ public protocol LoomTranslateHost: AnyObject {
     func translateTone(_ tone: String)
     func translateEntireChat()
     func translateOpenCocoon()
-    func translateEditStyle(_ style: Any?, done: @escaping (Int64?) -> Void)
+    func translateEditStyle(_ style: Any?, done: @escaping (Int64?, Bool) -> Void)
 }
 
 public enum LoomPasskeyAuthorization {

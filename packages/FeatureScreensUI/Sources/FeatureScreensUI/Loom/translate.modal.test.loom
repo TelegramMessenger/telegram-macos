@@ -418,3 +418,32 @@ test "the initial draft requests an unchanged copy and updates the primary actio
     handle("primary")
     expectCall("translate.apply", args: [false])
 }
+
+test "deleting the selected custom style in its editor returns to the original draft" {
+    scenario("style")
+    handle("stylesLoaded", args: [[["id": "custom_5", "title": "Pirate", "fileId": "7", "isCustom": true, "isAuthor": true, "slug": "pirate", "authorId": ""], ["id": "custom_6", "title": "Poet", "fileId": "8", "isCustom": true, "isAuthor": true, "slug": "poet", "authorId": ""]]])
+    tap("style.custom_5")
+    expect(data.styleId == "custom_5")
+    handle("styleMenu", args: ["edit:custom_6"])
+    expectCall("translate.editStyle", args: ["custom_6"])
+    handle("styleDeleted", args: ["custom_6"])
+    expect(data.styleId == "custom_5" && count(data.styles) == 1)
+    handle("styleMenu", args: ["edit:custom_5"])
+    expectCall("translate.editStyle", args: ["custom_5"])
+    handle("styleDeleted", args: ["custom_5"])
+    expect(data.styleId == "" && count(data.styles) == 0)
+    expectCall("translate.request", args: [3, "original", "en", "es", "", nil, false])
+    expectCall("translate.deleteStyle", count: 0)
+}
+
+test "deleting a restored custom style in its editor clears the restored selection" {
+    scenario("style")
+    handle("restore", args: ["style", nil, false, ["kind": "slug", "slug": "pirate"]])
+    handle("stylesLoaded", args: [[["id": "custom_5", "title": "Pirate", "fileId": "7", "isCustom": true, "isAuthor": true, "slug": "pirate", "authorId": ""]]])
+    expect(data.styleId == "custom_5" && selection() == "restored")
+    handle("styleMenu", args: ["edit:custom_5"])
+    expectCall("translate.editStyle", args: ["custom_5"])
+    handle("styleDeleted", args: ["custom_5"])
+    expect(data.styleId == "" && selection() == "" && count(data.styles) == 0)
+    expectCall("translate.request", args: [2, "original", "en", "es", "", nil, false])
+}
