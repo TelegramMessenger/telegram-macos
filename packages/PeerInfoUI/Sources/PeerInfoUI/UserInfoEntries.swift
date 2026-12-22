@@ -746,8 +746,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
         if let custom {
             photoEditor(confirmation: confirmFromMenu)(.single(custom))
+            return
         }
-        if let event, let anchor = event.window?.contentView, custom == nil {
+        if let event, let anchor = event.window?.contentView {
             let select = picker(confirmation: confirmFromMenu)
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": .string("contact")], event: event, for: anchor, account: context) { id in
                 if id == "select" { select() }
