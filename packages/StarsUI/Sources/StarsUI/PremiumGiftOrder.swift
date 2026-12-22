@@ -72,7 +72,7 @@ public final class PremiumGiftOrder {
                     }),
                     "limits": ["channels": .int(limits.channels_limit_premium), "folders": .int(limits.dialog_filters_limit_premium),
                                "pins": .int(limits.dialog_pinned_limit_premium), "publicLinks": .int(limits.channels_public_limit_premium),
-                               "uploadBytes": .int(limits.upload_max_fileparts_default)]
+                               "uploadBytes": .int(limits.upload_max_fileparts_premium)]
                 ]
             }
         }
