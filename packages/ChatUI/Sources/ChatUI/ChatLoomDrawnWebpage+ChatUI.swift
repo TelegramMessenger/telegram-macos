@@ -110,7 +110,7 @@ extension ChatLoomDrawnWebpage {
                     let size = arguments.boundingSize
                     let rect = CGRect(origin: CGPoint(x: layout.contentRect.width - size.width, y: 0), size: size).offsetBy(dx: container.minX, dy: container.minY)
                     guard ChatLoomDrawnChrome.valid(rect) else { return false }
-                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { NSColor(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
+                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { .init(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
                     chrome.anchor("webpage:media", rect)
                 default:
                     break
