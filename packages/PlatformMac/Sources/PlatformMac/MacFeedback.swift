@@ -1,5 +1,5 @@
 import AppKit
-import CoreAudio
+import AudioToolbox
 import PlatformServices
 
 public extension PlatformCursorShape {
@@ -100,7 +100,47 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
         return (Double(latency) + Double(safetyOffset)) / sampleRate
     }
 
-    func beep() { NSSound.beep() }
+    func isAudible(_ output: PlatformSoundOutput) -> Bool {
+        let outputSelector = output == .system ? kAudioHardwarePropertyDefaultSystemOutputDevice : kAudioHardwarePropertyDefaultOutputDevice
+        func property<Value: BitwiseCopyable>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ element: AudioObjectPropertyElement, _ initial: Value) -> Value? {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
+            var value = initial
+            var size = UInt32(MemoryLayout<Value>.size)
+            let status = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value)
+            guard status == noErr, size == MemoryLayout<Value>.size else { return nil }
+            return value
+        }
+
+        guard let device = property(AudioObjectID(kAudioObjectSystemObject), outputSelector, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain, AudioDeviceID(0)), device != kAudioObjectUnknown else { return false }
+        let scope = kAudioDevicePropertyScopeOutput
+        let main = kAudioObjectPropertyElementMain
+        if property(device, kAudioDevicePropertyMute, scope, main, UInt32(0)) == 1 { return false }
+        if property(device, kAudioDevicePropertyVolumeScalar, scope, main, Float32(1)) == 0 { return false }
+
+        var channels: [UInt32] = [0, 0]
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyPreferredChannelsForStereo, mScope: scope, mElement: main)
+        var size = UInt32(MemoryLayout<UInt32>.size * channels.count)
+        let status = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &channels)
+        if status == noErr, size == MemoryLayout<UInt32>.size * channels.count, channels.allSatisfy({ $0 != main }), channels.allSatisfy({ channel in
+            property(device, kAudioDevicePropertyMute, scope, channel, UInt32(0)) == 1 || property(device, kAudioDevicePropertyVolumeScalar, scope, channel, Float32(1)) == 0
+        }) { return false }
+
+        return true
+    }
+
+    func beep() {
+        NSSound.beep()
+    }
+
+    func playSystemSound(contentsOf url: URL) -> Bool {
+        var sound = SystemSoundID(0)
+        guard AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr else { return false }
+        var followsInterfaceSoundSetting = UInt32(0)
+        AudioServicesSetProperty(kAudioServicesPropertyIsUISound, UInt32(MemoryLayout<SystemSoundID>.size), &sound,
+                                 UInt32(MemoryLayout<UInt32>.size), &followsInterfaceSoundSetting)
+        AudioServicesPlaySystemSoundWithCompletion(sound) { [sound] in AudioServicesDisposeSystemSoundID(sound) }
+        return true
+    }
 
     func sound(named name: String) -> PlatformSound? {
         return (NSSound(named: NSSound.Name(name))?.copy() as? NSSound).map(MacSound.init)
