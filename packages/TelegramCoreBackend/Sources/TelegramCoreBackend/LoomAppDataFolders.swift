@@ -76,6 +76,7 @@ final class FolderEditorSession {
     private struct Draft: Equatable {
         var filter: ChatListFilter, initialFilter: ChatListFilter, isNew: Bool, changedName: Bool, nameAnimation: Bool
         var titleRevision = 0, creatingLink = false, inviteLinks: [ExportedChatFolderLink]?, linkSaving: String? = nil
+        var savedFilter: ChatListFilter? { isNew ? nil : initialFilter }
     }
 
     private let engine: TelegramEngine, hooks: LoomAppDataAccountHooks, host: LoomAppDataAccountHooks.FoldersHost
@@ -247,13 +248,14 @@ final class FolderEditorSession {
             Self.applyDefaultTitleIfNeeded(&draft, defaultTitle: self.host.defaultTitle)
         }
     }
-    private func saveLocal(savedOnServer: Bool) {
-        let filter = stateValue.with { $0.filter }
-        _ = engine.peers.updateChatListFiltersInteractively { filters in
-            var filters = filters
-            if let index = filters.firstIndex(where: { $0.folderId == filter.folderId }) { filters[index] = filter } else { filters.append(filter) }
-            return filters
-        }.start()
+    static func storing(_ filter: ChatListFilter, replacing saved: ChatListFilter?, in filters: [ChatListFilter]) -> [ChatListFilter] {
+        guard filter != saved else { return filters }
+        var filters = filters
+        if let index = filters.firstIndex(where: { $0.folderId == filter.folderId }) { filters[index] = filter } else { filters.append(filter) }
+        return filters
+    }
+    private func saveLocal(_ filter: ChatListFilter, replacing saved: ChatListFilter? = nil, savedOnServer: Bool) {
+        _ = engine.peers.updateChatListFiltersInteractively { Self.storing(filter, replacing: saved, in: $0) }.start()
         if savedOnServer { updateDraft { $0.isNew = false } }
     }
     private func replaceLink(_ link: ExportedChatFolderLink, with updated: ExportedChatFolderLink?) {
@@ -271,7 +273,7 @@ final class FolderEditorSession {
         actionsDisposable.add(signal.start(error: { _ in onError() }, completed: { [weak self] in
             guard let self else { return }
             self.updateDraft { draft in applyOnSync(&draft); draft.initialFilter = filter }
-            self.saveLocal(savedOnServer: true)
+            self.saveLocal(filter, replacing: snapshot.savedFilter, savedOnServer: true)
             completed()
         }))
     }
@@ -310,8 +312,9 @@ final class FolderEditorSession {
                 let updated = draft.filter.replacingData(updatedData)
                 draft.filter = updated; draft.initialFilter = updated
             }
-            self.saveLocal(savedOnServer: false)
-            self.host.openSharedLink(self.stateValue.with { $0.filter }, link, call, updateLink)
+            let saved = self.stateValue.with { $0.filter }
+            self.saveLocal(saved, savedOnServer: false)
+            self.host.openSharedLink(saved, link, call, updateLink)
         }, error: { [weak self] error in
             guard let self else { return }
             self.updateDraft { $0.creatingLink = false }
@@ -345,10 +348,10 @@ final class FolderEditorSession {
     }
     func save(_ call: LoomCall) {
         let snapshot = stateValue.with { $0 }, filter = snapshot.filter
-        guard snapshot.initialFilter != filter else { saveLocal(savedOnServer: false); return call.reply() }
+        guard snapshot.initialFilter != filter else { saveLocal(filter, replacing: snapshot.savedFilter, savedOnServer: false); return call.reply() }
         call.waiveTimeout()
         call.onCancel((engine.peers.requestUpdateChatListFilter(id: filter.folderId, filter: filter) |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { [weak self] in
-            self?.saveLocal(savedOnServer: true)
+            if let self { self.saveLocal(self.stateValue.with { $0.filter }, savedOnServer: true) }
             call.reply()
         }).dispose)
     }
