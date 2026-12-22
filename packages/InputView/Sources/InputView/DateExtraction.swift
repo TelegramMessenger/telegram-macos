@@ -320,6 +320,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
             var components = Calendar.current.dateComponents([.year, .month], from: referenceDate)
             components.month! += 1
+            components.day = 1
+            if let firstOfMonth = Calendar.current.date(from: components), let days = Calendar.current.range(of: .day, in: .month, for: firstOfMonth) {
+                dayOfMonth = min(dayOfMonth, days.count)
+            }
             components.day = dayOfMonth
             components.hour = 12
             components.minute = 0

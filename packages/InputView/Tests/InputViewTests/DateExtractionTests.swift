@@ -21,4 +21,14 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(matched("через 5 годин"), ["через 5 годин"])
         XCTAssertEqual(matched("праз 1 гадзіну"), ["праз 1 гадзіну"])
     }
+
+    func testNextMonthDayIsClampedToTheLengthOfThatMonth() {
+        let calendar = Calendar.current
+        let january = calendar.date(from: DateComponents(year: 2025, month: 1, day: 15))!
+        let dates = extractDates(from: "next month on the 31", referenceDate: january)
+        XCTAssertEqual(dates.count, 1)
+        let components = calendar.dateComponents([.year, .month, .day], from: dates[0].date)
+        XCTAssertEqual(components.month, 2)
+        XCTAssertEqual(components.day, 28)
+    }
 }
