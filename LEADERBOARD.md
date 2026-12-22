@@ -71,4 +71,5 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 35 | [@xOrb1t](https://github.com/xOrb1t) | 3 | Newcomer | 1 | 0 | – |
 | 36 | [@v0id-core](https://github.com/v0id-core) | 3 | Newcomer | 1 | 0 | – |
-| 37 | [@Alkury](https://github.com/Alkury) | 3 | Newcomer | 1 | 0 | – |
+| 37 | [@MAKSIM496](https://github.com/MAKSIM496) | 3 | Newcomer | 1 | 0 | – |
+| 38 | [@Alkury](https://github.com/Alkury) | 3 | Newcomer | 1 | 0 | – |
