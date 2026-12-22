@@ -19,6 +19,7 @@ state filterKind = "files"
 state scopeKind = "everywhere"
 state chatOnly = false
 state cursor = nil
+state rows = []
 state activeSavedId = "preset-specs"
 state tab: SearchTab = .results
 state refreshingCounts = false
@@ -61,13 +62,24 @@ async func removeSaved(id: string, title: string) {
 }
 
 on invoke(input) {
-    if input.peerId != nil { activePeer = input.peerId }
+    if input.peerId != nil && input.peerId != activePeer {
+        activePeer = input.peerId
+        cursor = nil
+    }
     if input.point == "command" && trim(input.arguments ?? "") != "" {
         draftQuery = trim(input.arguments)
         liveQuery = draftQuery
         filterKind = "all"
         cursor = nil
         activeSavedId = ""
+    }
+}
+
+func merged(old, items) = old + filter(items, item => !contains(map(old, row => row.id), item.id))
+
+on change(name) {
+    if name == "searchPage" && searchPage != "__loading__" && searchPage != nil && searchPage.messages != nil {
+        rows = cursor == nil ? searchPage.messages : merged(rows, searchPage.messages)
     }
 }
 
@@ -123,6 +135,7 @@ VStack(spacing: 10, alignment: .leading) {
     let hasMessages = contains(grants, "messages.read")
     let hasStore = contains(grants, "store")
     let savedList = filters.orderedSaved(filters.resolvedSaved(storedSaved))
+    let hits = cursor != nil ? rows : (searchPage != "__loading__" && searchPage != nil ? searchPage.messages ?? [] : [])
     let totalNum = matchCount != "__loading__" && matchCount != nil ? matchCount : 0
 
     ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
@@ -236,17 +249,17 @@ VStack(spacing: 10, alignment: .leading) {
                 if tab == .results {
                     if liveQuery == "" {
                         ui.StateCard(kind: "empty", title: l10n("PromptTitle"), detail: l10n("PromptBody")).id("search-prompt")
-                    } else if searchPage == "__loading__" {
+                    } else if searchPage == "__loading__" && count(hits) == 0 {
                         ui.StateCard(kind: "loading", title: l10n("LoadingTitle"), detail: l10n("LoadingBody")).id("search-loading")
-                    } else if searchPage == nil {
+                    } else if searchPage == nil && count(hits) == 0 {
                         ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorBody")) {
                             Button(l10n("Retry")) { searchPage = "__loading__"; matchCount = "__loading__" }.id("retry-search")
                         }.id("search-error")
-                    } else if count(searchPage.messages ?? []) == 0 {
+                    } else if count(hits) == 0 {
                         ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody", liveQuery)).id("search-empty")
                     } else {
                         List(spacing: 8) {
-                            for msg in searchPage.messages ?? [] key msg.id {
+                            for msg in hits key msg.id {
                                 VStack(spacing: 4, alignment: .leading) {
                                     HStack {
                                         Text(msg.author.title ?? msg.peerId ?? "").font(size: 12, weight: .semibold).lineLimit(1)
@@ -262,7 +275,6 @@ VStack(spacing: 10, alignment: .leading) {
                         if searchPage.isComplete != true && searchPage.nextCursor != nil {
                             Button(l10n("LoadMore")) {
                                 cursor = searchPage.nextCursor
-                                searchPage = "__loading__"
                             }.id("load-more")
                         }
                     }

@@ -131,4 +131,55 @@ final class SamplePluginTests: PluginArchiveTestCase {
         while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
         return condition()
     }
+
+    func testPagedSamplesKeepEarlierRowsWhenLoadingMore() throws {
+        for (slug, row) in [("link-collector", "link-"), ("smart-search", "hit-")] {
+            let folder = pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)
+            let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+            let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+            try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+            let backend = TwoPageBackend()
+            let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+            let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+            let item = try XCTUnwrap(runtime.contributions(context).first)
+            let session = try runtime.open(item, context: context)
+            defer { session.cancel() }
+            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+            func shows(_ id: String) -> Bool {
+                view.updateNow()
+                return view.element(id: id) != nil
+            }
+
+            XCTAssertTrue(waitFor { shows("load-more") }, slug)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "load-more"))), slug)
+            XCTAssertTrue(waitFor { shows(row + "message:2:42:0:1") }, slug)
+            let earlier = try XCTUnwrap(view.element(id: row + "message:2:42:0:2"), slug)
+            let later = try XCTUnwrap(view.element(id: row + "message:2:42:0:1"), slug)
+            XCTAssertLessThan(view.absoluteFrame(earlier).minY, view.absoluteFrame(later).minY, slug)
+        }
+    }
+
+
+private final class TwoPageBackend: TelegramReadBackend {
+    private let fallback = TelegramReadMockBackend(mode: .populated)
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        let cursor: Int
+        switch source {
+        case .messagesMedia: cursor = 3
+        case .searchMessages: cursor = 4
+        default: return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        let first = arguments.string(cursor) == nil
+        let rows = Value.list([TelegramReadRecords.message(
+            id: .string(first ? "message:2:42:0:2" : "message:2:42:0:1"), peerId: .string("peer:2:42"),
+            text: "spec https://example.org", timestamp: 1795342800, isIncoming: true)])
+        emit(.record([
+            "items": rows, "messages": rows, "totalCount": .int(2), "isComplete": .bool(!first),
+            "hasEarlier": .bool(first), "hasLater": .bool(!first), "nextCursor": first ? .string("m:2:42:0:2:1795342800") : .null,
+        ]))
+        return {}
+    }
+}
 }
