@@ -100,6 +100,17 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, 'test "f fixtures 1" {\n    expect(f(1) == "1")\n}\n')
 
+    def test_piped_fixtures_use_utf8_even_with_a_legacy_code_page(self):
+        case = {"fn": "label", "args": ["東京"], "result": "Привет 🐈"}
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "-"],
+            env=dict(os.environ, PYTHONIOENCODING="cp1252"),
+            input=json.dumps(case, ensure_ascii=False).encode("utf-8"),
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('expect(label("東京") == "Привет 🐈")', result.stdout.decode("utf-8"))
+
     def test_a_cut_line_names_the_cause(self):
         result = self.run_script("-", stdin='{"fn": "f", "args": [1], "result": "1Test Case passed\n')
         self.assertEqual(result.returncode, 2)
