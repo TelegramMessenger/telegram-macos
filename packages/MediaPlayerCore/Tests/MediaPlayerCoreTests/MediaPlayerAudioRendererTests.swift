@@ -41,6 +41,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         XCTAssertEqual(perceptualAudioGain(for: 0), 0)
         XCTAssertEqual(perceptualAudioGain(for: 0.5), 0.125, accuracy: 0.0001)
         XCTAssertEqual(perceptualAudioGain(for: 1), 1)
+        XCTAssertEqual(perceptualAudioGain(for: cbrt(0.7)), 0.7, accuracy: 0.0001)
         XCTAssertEqual(perceptualAudioGain(for: -1), 0)
         XCTAssertEqual(perceptualAudioGain(for: 2), 1)
         XCTAssertEqual(perceptualAudioGain(for: .nan), 0)
