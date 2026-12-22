@@ -195,7 +195,7 @@ on primary() {
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
             if custom { ui.done() }
-            navigate.buyStars(bid)
+            navigate.buyStars(bid - data.myBid)
         } else {
             submitting = true
             canClose = false
