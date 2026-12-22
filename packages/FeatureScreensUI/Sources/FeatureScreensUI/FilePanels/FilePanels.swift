@@ -62,10 +62,12 @@ public func selectFolder(for window: NSWindow, presentation: FilePanelPresentati
     }
 }
 
-private func copyFile(_ file: String, to path: String, replacing: Bool, completion: @escaping (String) -> Void) {
+func copyFile(_ file: String, to path: String, completion: @escaping (String) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
-        if replacing { try? FileManager.default.removeItem(atPath: path) }
-        try? MediaBoxContent.copyItem(atPath: file, toPath: path)
+        if file != path {
+            try? FileManager.default.removeItem(atPath: path)
+            try? MediaBoxContent.copyItem(atPath: file, toPath: path)
+        }
         DispatchQueue.main.async { completion(path) }
     }
 }
@@ -86,7 +88,7 @@ public func savePanel(file: String, ext: String, for window: NSWindow, defaultNa
             completion?(nil)
             return
         }
-        copyFile(file, to: path, replacing: true) { saved in
+        copyFile(file, to: path) { saved in
             completion?(saved)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { FeatureFilePanelsHooks.showSavedPathSuccess(saved) }
         }
@@ -97,6 +99,6 @@ public func savePanel(file: String, named: String, for window: NSWindow, complet
     presentPanel(.fileSave, provider: nil, show: { show, finish in
         Platform.current.filePanels.save(PlatformSavePanelRequest(nameFieldStringValue: named), host: .sheet(window: window), willPresent: show, completion: finish)
     }) { response in
-        if let path = response.value?.path { copyFile(file, to: path, replacing: false) { completion?($0) } }
+        if let path = response.value?.path { copyFile(file, to: path) { completion?($0) } }
     }
 }
