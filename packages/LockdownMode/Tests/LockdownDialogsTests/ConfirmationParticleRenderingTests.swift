@@ -189,8 +189,12 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
             var worst = 0
             var differing = 0
             var visible = 0
-            var worstAshCoverage = 0.0
-            var worstAshDistribution = 0.0
+            var ashBeforeTotal = 0.0
+            var ashAfterTotal = 0.0
+            var ashBeforeRows = [Double](repeating: 0, count: 8)
+            var ashAfterRows = [Double](repeating: 0, count: 8)
+            var ashBeforeColumns = [Double](repeating: 0, count: 8)
+            var ashAfterColumns = [Double](repeating: 0, count: 8)
             for (index, value) in progress.enumerated() {
                 let frame = particles.advance(ConfirmationParticleInput(size: size, progress: value, delta: 1 / 60))
                 let values = frame.values.map { SIMD4<Float>($0.x, $0.y, $0.z, $0.w) }
@@ -215,9 +219,7 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                     let after = bytes(updated)
                     var frameDiffering = 0
                     if ash {
-                        let comparison = coverageComparison(before, after, width: width, height: height)
-                        worstAshCoverage = max(worstAshCoverage, comparison.coverage)
-                        worstAshDistribution = max(worstAshDistribution, comparison.distribution)
+                        addCoverage(before, after, width: width, height: height, beforeTotal: &ashBeforeTotal, afterTotal: &ashAfterTotal, beforeRows: &ashBeforeRows, afterRows: &ashAfterRows, beforeColumns: &ashBeforeColumns, afterColumns: &ashAfterColumns)
                         for i in stride(from: 3, to: after.count, by: 4) where after[i] > 0 { visible += 1 }
                     } else {
                         for i in 0..<before.count {
@@ -234,23 +236,24 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                     save(after, width: width, height: height, name: "\(themeName)-\(kind)-\(index)-after")
                 }
             }
-            print("particle comparison theme=\(themeName) trackMaxChannelDifference=\(worst) differingChannels=\(differing) visiblePixels=\(visible) ashCoverageDifference=\(worstAshCoverage) ashDistributionDifference=\(worstAshDistribution)")
+            let ashScale = max(ashBeforeTotal, ashAfterTotal, 1)
+            let ashCoverage = abs(ashBeforeTotal - ashAfterTotal) / ashScale
+            var ashDistribution = 0.0
+            for band in 0..<8 {
+                ashDistribution = max(ashDistribution, abs(ashBeforeRows[band] - ashAfterRows[band]) / ashScale)
+                ashDistribution = max(ashDistribution, abs(ashBeforeColumns[band] - ashAfterColumns[band]) / ashScale)
+            }
+            print("particle comparison theme=\(themeName) trackMaxChannelDifference=\(worst) differingChannels=\(differing) visiblePixels=\(visible) ashCoverageDifference=\(ashCoverage) ashDistributionDifference=\(ashDistribution)")
             XCTAssertGreaterThan(visible, 0)
             XCTAssertLessThanOrEqual(worst, 2, "\(themeName) track differs from the original shader")
-            XCTAssertLessThanOrEqual(worstAshCoverage, 0.15, "\(themeName) ash coverage differs from the original shader")
-            XCTAssertLessThanOrEqual(worstAshDistribution, 0.15, "\(themeName) ash distribution differs from the original shader")
+            XCTAssertLessThanOrEqual(ashCoverage, 0.15, "\(themeName) ash coverage differs from the original shader")
+            XCTAssertLessThanOrEqual(ashDistribution, 0.15, "\(themeName) ash distribution differs from the original shader")
         }
         XCTAssertEqual(compared, themes.count * progress.count * 2)
     }
 
-    private func coverageComparison(_ before: [UInt8], _ after: [UInt8], width: Int, height: Int) -> (coverage: Double, distribution: Double) {
-        let bands = 8
-        var beforeRows = [Double](repeating: 0, count: bands)
-        var afterRows = [Double](repeating: 0, count: bands)
-        var beforeColumns = [Double](repeating: 0, count: bands)
-        var afterColumns = [Double](repeating: 0, count: bands)
-        var beforeTotal = 0.0
-        var afterTotal = 0.0
+    private func addCoverage(_ before: [UInt8], _ after: [UInt8], width: Int, height: Int, beforeTotal: inout Double, afterTotal: inout Double, beforeRows: inout [Double], afterRows: inout [Double], beforeColumns: inout [Double], afterColumns: inout [Double]) {
+        let bands = beforeRows.count
         for y in 0..<height {
             let rowBand = min(bands - 1, y * bands / height)
             for x in 0..<width {
@@ -266,12 +269,5 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                 afterColumns[columnBand] += updated
             }
         }
-        let scale = max(beforeTotal, afterTotal, 1)
-        var distribution = 0.0
-        for band in 0..<bands {
-            distribution = max(distribution, abs(beforeRows[band] - afterRows[band]) / scale)
-            distribution = max(distribution, abs(beforeColumns[band] - afterColumns[band]) / scale)
-        }
-        return (abs(beforeTotal - afterTotal) / scale, distribution)
     }
 }

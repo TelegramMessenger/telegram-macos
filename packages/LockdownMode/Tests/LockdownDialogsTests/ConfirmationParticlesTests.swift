@@ -33,6 +33,9 @@ final class ConfirmationParticlesTests: XCTestCase {
             XCTAssertTrue(frame.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
             XCTAssertEqual(frame.spriteBuffer.count, frame.sprites.count * 8)
             for index in frame.sprites.indices {
+                XCTAssertEqual(frame.spriteBuffer[index * 8], frame.sprites[index].x)
+                XCTAssertEqual(frame.spriteBuffer[index * 8 + 1], frame.sprites[index].y)
+                XCTAssertEqual(frame.spriteBuffer[index * 8 + 2], frame.sprites[index].radius)
                 XCTAssertEqual(frame.spriteBuffer[index * 8 + 3], frame.sprites[index].alpha)
                 XCTAssertEqual(frame.spriteBuffer[index * 8 + 4], frame.sprites[index].shade)
             }
