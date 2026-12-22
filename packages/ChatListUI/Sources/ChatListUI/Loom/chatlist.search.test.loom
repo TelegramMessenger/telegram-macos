@@ -670,6 +670,13 @@ test "five and six joined channels expand and collapse by section" {
     expect(count(state("results")) == 6)
     expect(state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.35")
+
+    handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedChannels": [state("raw").localChannels[5]]])])
+    expect(state("results")[6].section == "recommended" && state("results")[7].id == "recent.36")
+    tap("separator.-1.button")
+    expect(count(state("results")) == 7 && state("results")[6].id == "recent.36")
+    tap("separator.-1.button")
+    expect(state("results")[6].section == "recommended" && state("results")[7].id == "recent.36")
 }
 
 test "five and six recent apps expand and collapse by section" {
@@ -720,6 +727,14 @@ test "five and six recent apps expand and collapse by section" {
     expect(state("channelsRevealed") == false)
     expect(state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.105")
+
+    handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedBots": [state("raw").recentBots[5]]])])
+    expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
+    tap("separator.-1.button")
+    expect(count(state("results")) == 8 && state("results")[6].id == "recent.106")
+    expect(state("results")[7].id == "disclaimer")
+    tap("separator.-1.button")
+    expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
 }
 
 test "worker results emit the Loom section and ignore a stale token after the query changes" {
