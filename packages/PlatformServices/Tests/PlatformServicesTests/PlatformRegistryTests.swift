@@ -14,6 +14,7 @@ final class PlatformRegistryTests: XCTestCase {
     func testWithoutAProviderTheRegistryFallsBackToHeadless() {
         XCTAssertNil(NSClassFromString(Platform.providerClassNames[0]))
         XCTAssertTrue(Platform.current is HeadlessPlatform)
+        XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)

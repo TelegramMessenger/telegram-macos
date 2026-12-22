@@ -171,6 +171,7 @@ final class WindowsFeedbackTests: XCTestCase {
     func testSoundsValidateInputsAndClampVolume() {
         let soundHost = SoundHost()
         let feedback = WindowsFeedback(cursorHost: CursorHost(), soundHost: soundHost, maxSoundDataBytes: 4)
+        XCTAssertEqual(feedback.outputLatency, 0)
 
         feedback.beep()
         XCTAssertEqual(soundHost.beeps, 1)
