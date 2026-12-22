@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 public protocol CaptionStreamSink: AnyObject {
@@ -9,6 +10,7 @@ public protocol CaptionStreamProvider: AnyObject {
     func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink
 }
 
+#if !os(Linux)
 extension LiveCaptionStream: CaptionStreamSink {
 }
 
@@ -17,6 +19,7 @@ extension LiveCaptionsClient: CaptionStreamProvider {
         return self.openStream(languages: languages, handler: handler)
     }
 }
+#endif
 
 public struct CallCaptionLine: Equatable {
     public let id: Int64

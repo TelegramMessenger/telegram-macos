@@ -62,3 +62,14 @@ let package = Package(
             path: "Tests/LiveCaptionsCoreTests"),
     ]
 )
+
+#if os(Linux)
+package.products.removeAll { $0.name != "LiveCaptions" }
+package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
+package.targets.first { $0.name == "LiveCaptions" }?.exclude = ["LiveCaptionsClient.swift", "LiveCaptionsXPCProtocols.swift"]
+package.targets.append(.testTarget(
+    name: "CallCaptionsEngineTests",
+    dependencies: ["LiveCaptions"],
+    path: "Tests/LiveCaptionsCoreTests",
+    exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsXPCTests.swift"]))
+#endif

@@ -1,4 +1,6 @@
+#if canImport(Accelerate)
 import Accelerate
+#endif
 import Foundation
 
 public struct CaptionResampler {
@@ -85,7 +87,13 @@ public struct CaptionResampler {
             }
             let count = (self.pending.count - taps) / self.factor + 1
             var output = [Float](repeating: 0, count: count)
+            #if canImport(Accelerate)
             vDSP_desamp(self.pending, vDSP_Stride(self.factor), self.filter, &output, vDSP_Length(count), vDSP_Length(taps))
+            #else
+            for index in output.indices {
+                output[index] = Self.scalarDot(self.pending, from: index * self.factor, self.filter)
+            }
+            #endif
             self.pending.removeFirst(count * self.factor)
             return output
         }
@@ -111,12 +119,17 @@ public struct CaptionResampler {
 
     static func dot(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
         precondition(start >= 0 && start + filter.count <= signal.count)
+        #if canImport(Accelerate)
         if #available(macOS 10.15, *) {
             return vDSP.dot(signal[start ..< start + filter.count], filter)
         }
         return CaptionResampler.dotThroughWindow(signal, from: start, filter, window: &window)
+        #else
+        return scalarDot(signal, from: start, filter)
+        #endif
     }
 
+    #if canImport(Accelerate)
     static func dotThroughWindow(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
         precondition(start >= 0 && start + filter.count <= signal.count)
         if window.count != filter.count {
@@ -127,13 +140,26 @@ public struct CaptionResampler {
         vDSP_dotpr(window, 1, filter, 1, &result, vDSP_Length(filter.count))
         return result
     }
+    #else
+    private static func scalarDot(_ signal: [Float], from start: Int, _ filter: [Float]) -> Float {
+        var result: Float = 0
+        for index in filter.indices {
+            result += signal[start + index] * filter[index]
+        }
+        return result
+    }
+    #endif
 
     public static func rms(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else {
             return 0
         }
+        #if canImport(Accelerate)
         var result: Float = 0
         vDSP_rmsqv(samples, 1, &result, vDSP_Length(samples.count))
         return result
+        #else
+        return (scalarDot(samples, from: 0, samples) / Float(samples.count)).squareRoot()
+        #endif
     }
 }
