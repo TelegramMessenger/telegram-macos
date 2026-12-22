@@ -29,6 +29,10 @@ public struct Translate {
         if self.codes.contains(where: { $0.code.contains(code) }) {
             return code
         }
+        let components = code.lowercased().components(separatedBy: "-")
+        if components.first == "zh", components.contains("hant") {
+            return "zh-TW"
+        }
         var code = code
         if code.contains("-") {
             code = code.components(separatedBy: "-").first ?? code
@@ -37,6 +41,10 @@ public struct Translate {
             code = "no"
         }
         return code
+    }
+
+    public static func canonicalLanguageCode(_ code: String) -> String {
+        return find(code)?.code.first ?? code
     }
     
     public static var codes: [Value] {
@@ -168,6 +176,7 @@ public struct Translate {
         "ca",
         "ceb",
         "zh",
+        "zh-TW",
         "co",
         "hr",
         "cs",

@@ -171,8 +171,8 @@ class TextAndLabelItem: PeerInfoRowItem {
         let excluded = translationContext?.sharedContext.baseSettings.doNotTranslate ?? []
         let actions = PeerInfoRowPolicy.resolve("textMenu", [
             "canCopy": .bool(canCopy), "canTranslate": .bool(translationContext != nil),
-            "copyTitle": .string(copyMenuText), "language": fromLanguage.map(Value.string) ?? .null,
-            "target": .string(appAppearance.languageCode), "excluded": .list(excluded.map(Value.string)),
+            "copyTitle": .string(copyMenuText), "language": fromLanguage.map { .string(Translate.canonicalLanguageCode($0)) } ?? .null,
+            "target": .string(Translate.canonicalLanguageCode(appAppearance.languageCode)), "excluded": .list(excluded.map { .string(Translate.canonicalLanguageCode($0)) }),
         ])
         let items = LoomMenuHost.items(actions) { [weak self] id in
             switch id.asString {
