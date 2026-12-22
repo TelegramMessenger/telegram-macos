@@ -146,6 +146,10 @@ on key(name) {
     }
 }
 
+on control(part) {
+    audioPlaylist.control(part == "play" ? "playPause" : part, part != "play")
+}
+
 on setVolume(value) {
     audioPlaylist.control("volume", value)
 }
@@ -213,7 +217,7 @@ component Track(item) {
         .onMenu { emit("trackMenu", item.id, item.saveId) }
 }
 
-component Transport() {
+component Transport(view) {
     HStack(spacing: 10, alignment: .center) {
         ZStack {
             MusicToggleButton(image: tracks.mode == "chat" && playback.order != "random" ? "icon.playlist.order." + playback.order : "shuffle", on: playback.order == "random", palette: shownPalette(palette))
@@ -223,20 +227,13 @@ component Transport() {
                 .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
         }.frame(width: 38, height: 36)
         ZStack {
-            MusicSkipButton(previous: true, palette: shownPalette(palette)).id("previous")
-                .disabled(!playback.previous).opacity(playback.previous ? 1 : 0.38)
-                .accessibility(l10n("VoiceOver.Common.Previous"), role: "button").onTap { if playback.previous { audioPlaylist.control("previous", true) } }
+            PlayerTransport(part: "previous", view: view, style: "player", palette: shownPalette(palette)).id("previous")
         }.frame(width: 45, height: 44).offset(x: env.rtl ? -transportX(252.5, 352) : transportX(127.5, 276), y: transportY()).scale(lerp(1, 0.72, transportStep()))
         ZStack {
-            MusicPlayButton(paused: !playback.canPause, palette: shownPalette(palette))
-                .id("playPause").disabled(playback == nil)
-                .accessibility(l10n(playback.canPause ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: "button")
-                .onTap { audioPlaylist.control("playPause", false) }
+            PlayerTransport(part: "play", view: view, style: "player", palette: shownPalette(palette)).id("playPause")
         }.frame(width: 60, height: 60).offset(x: env.rtl ? -transportX(190, 314) : transportX(190, 314), y: transportY()).scale(lerp(1, 0.6, transportStep()))
         ZStack {
-            MusicSkipButton(previous: false, palette: shownPalette(palette)).id("next")
-                .disabled(!playback.next).opacity(playback.next ? 1 : 0.38)
-                .accessibility(l10n("VoiceOver.Common.Next"), role: "button").onTap { if playback.next { audioPlaylist.control("next", true) } }
+            PlayerTransport(part: "next", view: view, style: "player", palette: shownPalette(palette)).id("next")
         }.frame(width: 45, height: 44).offset(x: env.rtl ? -transportX(127.5, 276) : transportX(252.5, 352), y: transportY()).scale(lerp(1, 0.72, transportStep()))
         ZStack {
             MusicToggleButton(image: playback.repeat == "one" ? "repeat.1" : "repeat", on: playback.repeat != "none" && playback != nil, palette: shownPalette(palette))
@@ -248,19 +245,19 @@ component Transport() {
     }.frame(height: 60).layoutDirection(.leftToRight)
 }
 
-component Player() {
+component Player(view) {
     ZStack(alignment: .top) {
         MusicHairline(palette: shownPalette(palette)).frame(width: 340, height: 1).margin(top: 401).id("playerEdge")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
-        MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, compact: true, palette: shownPalette(palette))
+        PlayerTransport(part: "progress", view: view, style: "line", palette: shownPalette(palette))
             .frame(width: 340, height: 6).margin(top: 398)
             .layoutDirection(.leftToRight).id("barProgress").accessibility(role: "none")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
             .opacity(band(collapse(), 0.06, 0.3)).hidden(collapse() < 0.06)
         VStack(spacing: 3) {
-            MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, ranges: playback.ranges ?? [], palette: shownPalette(palette))
+            PlayerTransport(part: "progress", view: view, style: "player", palette: shownPalette(palette))
                 .frame(height: 12)
-                .id("progress").disabled(playback == nil)
+                .id("progress")
             HStack {
                 MusicTime(text: playback.played ?? "00:00", palette: shownPalette(palette)).id("elapsed")
                 Spacer()
@@ -325,12 +322,13 @@ component Player() {
             .margin(top: 21).id("albumCover")
             .offset(x: -113 * coverStep(), y: -79 * coverStep()).scale(coverScale())
             .onTap { if collapsed() { emit("expand") } }
-        Transport().margin(top: 298)
+        Transport(view: view).margin(top: 298)
     }.frame(height: 402).fillWidth()
 }
 
 Surface(role: "card") {
 ZStack(alignment: .top) {
+    let view = playlist.transport(playback, scrubbed ?? playback.progress ?? 0, scrubbed != nil)
     if !compact { MusicBackdrop(source: cover(playback, tracks), palette: shownPalette(palette)) }
     VStack(spacing: 0) {
         if compact && !inlinePanel {
@@ -340,8 +338,8 @@ ZStack(alignment: .top) {
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
             }.padding(leading: 17, trailing: 11).frame(height: 36).fillWidth()
             if !chatQueue && tracks.mode != "chat" && playback != nil {
-                Transport()
-                MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, ranges: playback.ranges ?? [], compact: true)
+                Transport(view: view)
+                PlayerTransport(part: "progress", view: view, style: "line")
                     .frame(height: 6).fillWidth().id("progress")
             }
         } else if !compact {
@@ -379,7 +377,7 @@ ZStack(alignment: .top) {
             .onChange(of: scrollY) { emit("playlistScrolled", oldValue, newValue) }
     }.fillWidth().fillHeight()
     if !compact {
-        Player()
+        Player(view: view)
         VStack {
             HStack {
                 MusicCloseButton(palette: shownPalette(palette)).id("close")

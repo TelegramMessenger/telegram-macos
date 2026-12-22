@@ -7777,6 +7777,23 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "label: \"1.5x\", active: true"
     },
+    "PlayerPlayGlyph": {
+      "family": "music", "version": 1, "protected": false,
+      "summary": "The 34 by 34 play or pause drawing of the full audio player bar in the text colour: two bars that turn into a triangle. since is the media time at which the 26 frame turn to this state began (at 60 frames a second, so a time in the past joins it part way); nil shows the state at rest. The caller adds the button behaviour, id and accessibility.",
+      "parameters": ["paused", "since = nil"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "paused: true",
+      "variants": ["paused: false"]
+    },
+    "PlayerTransport": {
+      "family": "music", "version": 1, "protected": false,
+      "summary": "One part of the playback transport the audio bar, the playlist and the profile player share: previous, play, next or progress. view is the player's track and timeline facts plus position (0 to 1), clock (nil holds the line still), motion (paused and since for PlayerPlayGlyph) and, for the bar's line, lineWidth, preview, expansion and locked (no seeking); nil disables the part. style picks the presentation: bar, player, compact (buttons only) or line (a thin progress line that doesn't seek). Buttons emit control(part) and carry their label; the player's progress emits seek(value), the bar's leaves scrubbing and changes to the caller. The caller places the part and sets its id.",
+      "parameters": ["part", "view", "style = \"bar\"", "palette = nil"],
+      "events": {"control": [1], "seek": [1]}, "ids": [], "roles": [], "sizes": {},
+      "allowedValues": {"part": ["previous", "play", "next", "progress"], "style": ["bar", "compact", "player", "line"]},
+      "sample": "part: \"play\", view: [\"canPause\": true, \"motion\": [\"paused\": false]]",
+      "variants": ["part: \"progress\", view: [\"position\": 0.4, \"ranges\": [[0, 0.6]]], style: \"player\"", "part: \"progress\", view: [\"position\": 0.4], style: \"line\"", "part: \"progress\", view: [\"position\": 0.4, \"fetching\": true]", "part: \"next\", view: [\"next\": true], style: \"compact\"", "part: \"previous\", view: [\"previous\": true], style: \"player\""]
+    },
     "PlayerArtistLine": {
       "family": "music", "version": 1, "protected": false,
       "summary": "One-line 13 pt artist text of the audio player bar, in the given colour, limited to a maximum width. The caller places it and owns the margin, opacity, keyframes, id and accessibility.",

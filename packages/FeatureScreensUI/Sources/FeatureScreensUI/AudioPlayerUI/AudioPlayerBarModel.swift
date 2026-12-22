@@ -1,5 +1,4 @@
 import Foundation
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -10,8 +9,6 @@ import TelegramMedia
 import TelegramMediaImages
 import TelegramMediaResources
 import TelegramUtils
-
-enum AudioPlayerBarMedia { static let barTransport = "playerbar:play" }
 
 struct AudioPlaybackTiming: Equatable { var generationTimestamp, timestamp, baseRate: Double, seekId: Int }
 
@@ -56,7 +53,7 @@ struct AudioPlaybackFacts: Equatable, LoomEncodableRecord {
 struct AudioTrackFacts: Equatable, Encodable {
     let trackId, title, artist: String, cover, saveId: String?
     let profileCover, voice, roundVideo, music, hasList, canOpen: Bool, sentAt: Int
-    let stopped, canPause, previous, next, canRepeat: Bool
+    let stopped, canPause, paused, previous, next, canRepeat: Bool
     let order, `repeat`: String, rate, volume: Double
 }
 
@@ -72,7 +69,7 @@ extension AudioTrackFacts {
         saveId = AudioPlaylistScope.savedReference(song).map { String($0.media.fileId.id) }
         (voice, roundVideo) = (song.mediaFile?.isVoice == true, song.mediaFile?.isInstantVideo == true)
         (music, rate) = (isMusicPlaybackControllerType(type(of: controller)), effectivePlayingRate(for: controller))
-        (stopped, canPause) = (song.state == .stoped, controller.state.status == .playing)
+        (stopped, canPause, paused) = (song.state == .stoped, controller.state.status == .playing, controller.state.status == .paused)
         (previous, next, canRepeat) = (controller.prevEnabled, controller.nextEnabled, controller.canMakeRepeat)
         (order, `repeat`) = (controller.state.orderState.rawValue, controller.state.repeatState.rawValue)
         self.volume = Double(volume)
@@ -123,20 +120,6 @@ struct AudioTimelineFacts: Equatable, Encodable {
         } else {
             self.clock = nil
         }
-    }
-}
-
-enum AudioTransportPlayback {
-    static func sticker(for status: APController.State.Status) -> LocalAnimatedSticker? {
-        switch status {
-        case .playing: return .playlist_play_pause
-        case .paused: return .playlist_pause_play
-        case .waiting, .stopped: return nil
-        }
-    }
-    static func startFrame(animated: Bool, isNewSticker: Bool, currentFrame: Int32, totalFrames: Int32) -> Int32 {
-        guard animated else { return .max }
-        return totalFrames - (isNewSticker ? currentFrame : 0)
     }
 }
 

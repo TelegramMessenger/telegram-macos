@@ -16,7 +16,6 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("LocalAnimations", "../LocalAnimations"),
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
-    ("LottiePlayer", "../LottiePlayer"),
     ("MediaRecorder", "../MediaRecorder"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),

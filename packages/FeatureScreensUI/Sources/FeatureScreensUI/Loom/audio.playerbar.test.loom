@@ -359,3 +359,34 @@ test "playback updates do not move the thumb while it is dragged" {
     handle("change", args: ["player"])
     expect(progress == 0.22)
 }
+
+test "an interrupted turn of the play glyph starts from the mirrored frame" {
+    expect(glyphMotion([:], ["canPause": true], true, 100) == ["paused": false, "since": nil])
+    expect(glyphMotion([:], [:], true, 100) == [:])
+    expect(glyphMotion(["paused": false, "since": 99], [:], true, 100) == ["paused": false, "since": 99])
+    expect(glyphMotion(["paused": true, "since": 99], ["paused": true], true, 100) == ["paused": true, "since": 99])
+    expect(glyphMotion(["paused": true, "since": 99], ["canPause": true], false, 100).since == nil)
+    expect(glyphFrame(glyphMotion(["paused": false, "since": nil], ["paused": true], true, 100), 100) == 1)
+    expect(glyphFrame(glyphMotion(["paused": true, "since": 100 - 0 / 60], ["canPause": true], true, 100), 100) == 26)
+    expect(glyphFrame(glyphMotion(["paused": true, "since": 100 - 5 / 60], ["canPause": true], true, 100), 100) == 22)
+    expect(glyphFrame(glyphMotion(["paused": true, "since": 100 - 12 / 60], ["canPause": true], true, 100), 100) == 15)
+    expect(glyphFrame(glyphMotion(["paused": true, "since": 100 - 26 / 60], ["canPause": true], true, 100), 100) == 1)
+}
+
+test "a pause turns the glyph, a stop between tracks keeps it and a new player shows its state at once" {
+    set(compact: false)
+    handle("size", args: [624, 52, 0])
+    set(player: ["animated": true, "track": ["title": "Track", "canPause": true]])
+    handle("change", args: ["player"])
+    expect(glyph.paused == false && glyph.since == nil)
+    set(player: ["animated": true, "track": ["title": "Track", "paused": true]])
+    handle("change", args: ["player"])
+    expect(glyph.paused && glyph.since > 0)
+    set(player: ["animated": true, "track": ["title": "Next", "stopped": true], "timeline": ["fetching": true]])
+    handle("change", args: ["player"])
+    expect(glyph.paused && glyph.since > 0)
+    handle("playerChanged")
+    set(player: ["animated": true, "track": ["title": "Next", "canPause": true]])
+    handle("change", args: ["player"])
+    expect(glyph.paused == false && glyph.since == nil)
+}

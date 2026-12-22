@@ -48,7 +48,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1.5, seek: 1).continues(c0))
 
         func facts(_ timeline: AudioTimelineFacts, id: String = "t1") -> AudioPlaybackFacts {
-            AudioPlaybackFacts(track: AudioTrackFacts(trackId: id, title: "Song", artist: "Artist", cover: nil, saveId: nil, profileCover: false, voice: false, roundVideo: false, music: true, hasList: true, canOpen: true, sentAt: 5, stopped: false, canPause: true, previous: true, next: false, canRepeat: true, order: "normal", repeat: "none", rate: 1.5, volume: 1), timeline: timeline, animated: true)
+            AudioPlaybackFacts(track: AudioTrackFacts(trackId: id, title: "Song", artist: "Artist", cover: nil, saveId: nil, profileCover: false, voice: false, roundVideo: false, music: true, hasList: true, canOpen: true, sentAt: 5, stopped: false, canPause: true, paused: false, previous: true, next: false, canRepeat: true, order: "normal", repeat: "none", rate: 1.5, volume: 1), timeline: timeline, animated: true)
         }
         var filter = AudioPlaybackFilter(), clocks: [AudioPlaybackClock?] = []
         for step in 0 ..< 600 {
@@ -68,10 +68,6 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         XCTAssertTrue(track["repeat"] == .string("none") && track["rate"] == .double(1.5) && track["cover"] == nil && track["sentAt"] == .int(5) && timeline["duration"] == .double(180) && timeline["played"] == .int(90) && timeline["ranges"] == .list([]))
         XCTAssertEqual([snap(.fetching(0.4), songDuration: 90), snap(.paused(current: 0, duration: .nan, progress: 0))].map(\.duration), [0, 0])
 
-        XCTAssertTrue(AudioTransportPlayback.sticker(for: .playing) == .playlist_play_pause && AudioTransportPlayback.sticker(for: .paused) == .playlist_pause_play && AudioTransportPlayback.sticker(for: .waiting) == nil && AudioTransportPlayback.sticker(for: .stopped) == nil)
-        for (anim, isNew, cur, tot, exp) in [(false, true, 10, 60, Int32.max), (false, false, 0, 20, Int32.max), (true, true, 10, 60, 50), (true, false, 0, 20, 20)] as [(Bool, Bool, Int32, Int32, Int32)] {
-            XCTAssertEqual(AudioTransportPlayback.startFrame(animated: anim, isNewSticker: isNew, currentFrame: cur, totalFrames: tot), exp)
-        }
         var ranges = RangeSet<Int64>(); ranges.insert(contentsOf: 0 ..< 20); ranges.insert(contentsOf: 60 ..< 80)
         XCTAssertEqual(audioPlayerBufferingRanges(ranges, size: 100), [[0, 0.2], [0.6, 0.8]])
         for (r, size) in [(RangeSet<Int64>(), 100), (RangeSet(0 ..< 40), 0), (RangeSet(0 ..< 40), -1), (RangeSet(0 ..< 100), 100)] { XCTAssertEqual(audioPlayerBufferingRanges(r, size: Int64(size)), []) }
