@@ -4,7 +4,7 @@ import AppKit
 @_exported import PlatformLoom
 @_exported import PlatformMac
 @_exported import PlatformServices
-import Strings
+import ColorPalette; import Strings
 import SwiftSignalKit
 
 extension LoomView: @retroactive MacWidgetSurface {}
@@ -146,7 +146,7 @@ public extension Window {
         }
         bridge.setResponder = { w, o, priority, f in if let w = w as? Window, let o = o as? NSObject { w.set(responder: f, with: o, priority: priority) } }
         bridge.applyResponderIfNeeded = { ($0 as? Window)?.applyResponderIfNeeded() }
-        LoomView.windowBridge = bridge
+        LoomView.windowBridge = bridge; CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
         ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }
         NavigationBarStyle.blurEnabled = { Platform.current.glass.blurEnabled }
         NavigationBarStyle.loadBundled = {

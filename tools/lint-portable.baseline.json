@@ -327,7 +327,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 255,
+  "objc_total": 254,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -376,7 +376,6 @@
     "TelegramCoreBackend": 2,
     "TelegramHelpers": 1,
     "TelegramMedia": 5,
-    "TelegramTheme": 1,
     "TelegramUtils": 2,
     "TelegramXPC": 15,
     "WalletUI": 1,

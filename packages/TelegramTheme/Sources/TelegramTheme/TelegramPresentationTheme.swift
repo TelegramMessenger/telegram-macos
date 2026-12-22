@@ -29,7 +29,6 @@ public func updateTheme(_ theme: PresentationTheme) {
     InputViewTheme.current = theme.inputTheme
     LoomView.defaultBackgroundColor = { presentation.colors.background.cgColor }
     LoomView.defaultListBackgroundColor = { presentation.colors.listBackground.cgColor }
-    CGContext.applyContentFilter = { presentation.contentFilter.apply(toNative: $0) }
     presentationThemeUpdates.putNext(theme)
 }
 public extension SearchTheme {
@@ -79,9 +78,7 @@ extension WallpaperSettings {
     public func withUpdatedColor(_ color: UInt32?) -> WallpaperSettings { WallpaperSettings(blur: blur, motion: motion, colors: color != nil ? [color!] : [], intensity: intensity) }
 }
 public func averageColor(of image: LoomImage) -> PlatformColor {
-    let size = CGSize(width: 1, height: 1), context = CGContext.bitmap(size: size, scale: 1, clear: false)
-    context.withFlippedContext { if let image = image.cgImage { $0.draw(image, in: size.bounds) } }
-    return PlatformColor(context.colorAt(.zero))
+    image.cgImage.flatMap { Platform.current.averageColor(of: $0, in: PlatformColorSpace(deviceColorSpace) ?? .sRGB) } ?? .black
 }
 public func getAverageColor(_ image: LoomImage) -> PlatformColor { serviceTint(averageColor(of: image)) }
 public func getAverageColor(_ color: PlatformColor) -> PlatformColor { serviceTint(color.sRGB) }
