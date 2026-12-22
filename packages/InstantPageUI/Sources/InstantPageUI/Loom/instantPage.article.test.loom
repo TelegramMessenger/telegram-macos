@@ -9,6 +9,22 @@ test "a fragment link reveals its target inside collapsed details without openin
     expectCall("ui.publish", args: [["openUrl", "https://example.org/other#part%202", "", "urlProgress"]], count: 1)
 }
 
+test "table references scroll from the first row below the title" {
+    set(doc: ["ready": true, "isComplete": true, "scale": 2, "colors": [:], "lists": [], "links": [:], "storedDetails": [:], "anchor": "",
+        "fonts": ["caption": ["size": 16, "weight": "regular", "factor": 1, "color": "#000000", "serif": false], "paragraph": ["size": 17, "weight": "regular", "factor": 1, "color": "#000000", "serif": false]],
+        "blocks": [["id": "t", "kind": "table", "block": "table", "upper": "", "after": "", "index": 0, "count": 1, "cover": false, "runs": [["text": "Results"]], "path": [["kind": "details", "block": "details", "details": 2, "expanded": false]]]],
+        "anchors": ["ref": ["block": "t", "empty": false], "empty": ["block": "t", "empty": true], "title": ["block": "t", "empty": false]]])
+    set(tables: ["t": ["cells": [], "width": 320, "height": 2400, "border": 0, "anchors": ["ref": 1000.5, "empty": 500]]])
+    handle("scrollToAnchor", args: ["ref", false])
+    expect(state("expanded")["2"] == true)
+    expect(element("t_body").frame.y == element("t_scroll").frame.y)
+    expectCall("scroll.to", args: ["t_body", "top", false, 995.5], count: 1)
+    handle("scrollToAnchor", args: ["empty", false])
+    expectCall("scroll.to", args: ["t_body", "top", false, 490], count: 1)
+    handle("scrollToAnchor", args: ["title", false])
+    expectCall("scroll.to", args: ["t", "top", false, -5], count: 1)
+}
+
 test "mergeDetails fixtures 1" {
     expect(mergeDetails([:], [:]) == [:])
     expect(mergeDetails([:], ["0": true]) == ["0": true])

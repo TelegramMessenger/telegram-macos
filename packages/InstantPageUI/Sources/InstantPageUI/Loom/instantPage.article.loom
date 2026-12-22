@@ -329,7 +329,8 @@ on scrollToAnchor(anchor, animated) {
             for p in find(doc.blocks, b => b.id == info.block)?.path ?? [] {
                 if p.kind == "details" { expanded["\(p.details)"] = true }
             }
-            scroll.to(info.block, "top", animated, info.empty ? (tables[info.block]?.anchors[anchor] ?? 0) - 10 : -5)
+            let row = tables[info.block]?.anchors[anchor]
+            scroll.to(row == nil ? info.block : "\(info.block)_body", "top", animated, (row ?? 0) - (info.empty ? 10 : 5))
         } else if !doc.isComplete {
             pendingAnchor = anchor
         }
@@ -815,6 +816,7 @@ component ArticleBlock(b) {
             if hasText(b.runs) {
                 ArticleText(spans: articleSpans(b.runs, "caption"), style: "caption", align: "center").padding(leading: 17, trailing: 17, bottom: 10)
             }
+            InkRect(ink: "clear").frame(height: 0).fillWidth().id("\(b.id)_body")
             ScrollView(.horizontal, reveal: doc.rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
                 if flat {
                     HList(spacing: 0) {
