@@ -129,7 +129,7 @@ func draftEmoji(reaction, builtins) {
 func initialEmojis() {
     let active = filter(available ?? [], entry => entry.isEnabled != false)
     let builtins = groupBy(filter(active, entry => entry.reaction.builtin != nil), entry => entry.reaction.builtin)
-    let reactions = allowed == "all" || allowed == "empty" || allowed == nil || (count(allowed) == 0 && paid != true) ? map(active, "reaction") : allowed
+    let reactions = allowed == "empty" && paid == true ? [] : allowed == "all" || allowed == "empty" || allowed == nil || (count(allowed) == 0 && paid != true) ? map(active, "reaction") : allowed
     let matches = map(reactions, reaction => draftEmoji(reaction, builtins))
     let star = paid == true ? [["fileId": paidId, "text": "⭐"]] : []
     return star + filter(matches, item => item.fileId != nil && item.text != "")
@@ -237,9 +237,10 @@ on primary() {
         button = ["loading": true]
         try { await ui.request(["closePicker"]) } catch _ {}
         let ids = enabled ? selected() : []
+        let reactions = saveReactions(ids)
         try {
             await peers.setReactions(peerId, [
-                "allowed": enabled ? saveReactions(ids) : "empty",
+                "allowed": count(reactions) > 0 ? reactions : "empty",
                 "maxReactionCount": reactionLimit(),
                 "starsAllowed": paidSetting(ids)
             ])
