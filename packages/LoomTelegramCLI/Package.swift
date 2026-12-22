@@ -9,6 +9,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(path: "../BoundedInflate"),
         .package(path: "../LoomStore"),
         .package(path: "../LoomTelegram"),
         .package(path: "../LoomCompilerXPC"),
@@ -17,6 +18,7 @@ let package = Package(
         .executableTarget(
             name: "loomc-telegram",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
                 .product(name: "LoomCommandLine", package: "Loom"),

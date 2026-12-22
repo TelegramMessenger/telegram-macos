@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 import IOSurface
 
 public final class CodeHighlightClient {
@@ -155,24 +155,13 @@ public final class CodeHighlightClient {
         return key(code: code, language: language)
     }
 
-    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
-
     static func key(code: String, language: String) -> String {
         var bytes = [UInt8]()
         bytes.reserveCapacity(language.utf8.count + 1 + code.utf8.count)
         bytes.append(contentsOf: language.utf8)
         bytes.append(0)
         bytes.append(contentsOf: code.utf8)
-        var hash = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(bytes, CC_LONG(bytes.count), &hash)
-        var encoded = [UInt8](repeating: 0, count: hash.count * 2)
-        var offset = 0
-        for byte in hash {
-            encoded[offset] = hexDigits[Int(byte >> 4)]
-            encoded[offset + 1] = hexDigits[Int(byte & 0x0f)]
-            offset += 2
-        }
-        return String(decoding: encoded, as: UTF8.self)
+        return SHA256Digest.hexadecimal(SHA256Digest.hash(bytes))
     }
 
     private func cached(key: String) -> [CodeHighlightSpan]? {

@@ -36,7 +36,8 @@ let package = Package(
             "DocumentMessages",
             "DocumentNative",
             "DocumentRecords",
-            .product(name: "BoundedMemory", package: "BoundedInflate")
+            .product(name: "BoundedMemory", package: "BoundedInflate"),
+            .product(name: "ContentDigest", package: "BoundedInflate")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentTextCore", "DocumentNative", "Svg", "SwiftMath", "OCR", "TGPassportMRZ", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("PDFKit"), .linkedFramework("Vision"), .linkedFramework("CoreVideo"), .linkedFramework("Security"), .linkedFramework("Contacts"), .linkedFramework("Accelerate")]),

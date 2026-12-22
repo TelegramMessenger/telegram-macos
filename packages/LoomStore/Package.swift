@@ -20,6 +20,7 @@ let package = Package(
         .target(
             name: "LoomStore",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -42,6 +43,7 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "BoundedInflate", package: "BoundedInflate"),
+                .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Sources/LoomUpdates"),
         .testTarget(

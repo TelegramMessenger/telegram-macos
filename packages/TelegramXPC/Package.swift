@@ -109,6 +109,7 @@ let package = Package(
             dependencies: [
                 "CodeHighlightCore",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Sources/CodeHighlightXPC",
             linkerSettings: [.linkedFramework("IOSurface")]),
@@ -206,6 +207,7 @@ let package = Package(
             name: "WidgetEngineXPC",
             dependencies: [
                 "WidgetEngineContract",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),

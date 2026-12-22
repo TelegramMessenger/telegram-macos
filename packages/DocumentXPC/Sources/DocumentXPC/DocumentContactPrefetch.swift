@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 import DocumentRecords
 
 public final class DocumentContactPreview {
@@ -88,9 +88,7 @@ final class DocumentContactPrefetcher {
             guard let preview, !preview.cancellation.isCancelled else { return }
             let count = vCard.utf8.prefix(DocumentLimits.maximumContactBytes + 1).count
             guard count > 0, count <= DocumentLimits.maximumContactBytes else { return }
-            var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-            _ = CC_SHA256(Array(vCard.utf8), CC_LONG(count), &digest)
-            let key = Key(message: message, digest: Data(digest))
+            let key = Key(message: message, digest: Data(SHA256Digest.hash(Array(vCard.utf8))))
             guard self.observerCount < self.maximumQueued else { return }
             let job: Job
             if let existing = self.jobs[key] {
