@@ -176,6 +176,23 @@ struct SelectColorState: Equatable {
         .string(id.map(String.init) ?? "")
     }
 
+    func unownedNameGift(by peerId: PeerId) -> StarGift.UniqueGift? {
+        selected_Gift.flatMap { $0.owner == .peerId(peerId) ? nil : $0 }
+    }
+
+    func unownedStatusGift(by peerId: PeerId) -> StarGift.UniqueGift? {
+        guard emojiStatus != peer.emojiStatus, case let .starGift(id, _, _, _, _, _, _, _, _)? = emojiStatus?.content,
+              let gift = emojiStatusGift, gift.id == id, (gift.owner?.peerId ?? gift.hostPeerId) != peerId else { return nil }
+        return gift
+    }
+
+    mutating func purchased(_ id: Int64, as bought: StarGift.UniqueGift?) {
+        guard selected_Gift?.id == id || emojiStatusGift?.id == id else { return }
+        selectedCollectionId = nil
+        if selected_Gift?.id == id { selected_Gift = bought }
+        if emojiStatusGift?.id == id, let bought { emojiStatusGift = bought }
+    }
+
     func previewProfilePeer() -> Peer {
         switch peer {
         case let .channel(channel): return channel.withUpdatedEmojiStatus(emojiStatus)
@@ -757,9 +774,17 @@ final class SelectColorSession: LoomAppDataHost {
         }
     }
 
+    private func unownedGift() -> (session: SelectColorSession, gift: StarGift.UniqueGift)? {
+        if let gift = state.unownedNameGift(by: peerId) { return (self, gift) }
+        let holder = profile ?? self
+        return holder.state.unownedStatusGift(by: peerId).map { (holder, $0) }
+    }
+
     func prepareBuy(call: LoomCall) {
-        guard let context, let gift = state.selected_Gift ?? state.emojiStatusGift, !gift.isListedOnchain, let collectionId = state.selectedCollectionId,
-              SelectColorHooks.shared.giftHasResellStars(gift, context), let resaleContext = resaleContexts[collectionId] else {
+        let unowned = unownedGift()
+        let holder = unowned?.session ?? self
+        guard let context, let gift = unowned?.gift ?? state.selected_Gift ?? state.emojiStatusGift, !gift.isListedOnchain, let collectionId = holder.state.selectedCollectionId,
+              SelectColorHooks.shared.giftHasResellStars(gift, context), let resaleContext = holder.resaleContexts[collectionId] else {
             return call.reply(.null)
         }
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
@@ -825,7 +850,8 @@ final class SelectColorSession: LoomAppDataHost {
         purchaseOffer = nil
         purchaseHeader = nil
         let selected: CurrencyAmount.Currency = currency == "ton" ? .ton : .stars
-        let myBalance = (selected == .stars ? state.myBalance : state.myTonBalance) ?? StarsAmount(value: 0, nanos: 0)
+        let balances = (unownedGift()?.session ?? self).state
+        let myBalance = (selected == .stars ? balances.myBalance : balances.myTonBalance) ?? StarsAmount(value: 0, nanos: 0)
         let form = selected == .stars ? offer.starsForm : offer.tonForm
         let fullAmount = form.invoice.prices.first?.amount ?? 0
         if fullAmount > myBalance.value {
@@ -867,10 +893,10 @@ final class SelectColorSession: LoomAppDataHost {
             context.tonContext.load(force: true)
             context.starsSubscriptionsContext.load(force: true)
             purchase.resaleContext.removeStarGift(gift: .unique(gift))
-            self.currentGiftsContext()?.insertStarGifts(gifts: uniqueStarGift.flatMap { [$0] } ?? [])
-            self.mutateState { current in
-                current.selectedCollectionId = nil
-                current.selected_Gift = uniqueStarGift?.gift.unique
+            let holder = self.profile.flatMap { $0.state.emojiStatusGift?.id == gift.id ? $0 : nil } ?? self
+            holder.currentGiftsContext()?.insertStarGifts(gifts: uniqueStarGift.flatMap { [$0] } ?? [])
+            for session in [self, self.profile].compactMap({ $0 }) {
+                session.mutateState { $0.purchased(gift.id, as: uniqueStarGift?.gift.unique) }
             }
             call.reply([
                 "gift": .string(gift.title),
@@ -899,8 +925,7 @@ final class SelectColorSession: LoomAppDataHost {
         if profile != nil || source.key == "account" {
             guard state.peer.id == context.peerId, state.peer._asPeer() is TelegramUser else { return call.reply(.string("none")) }
         }
-        if case .peerId(peerId) = state.selected_Gift?.owner {
-        } else if state.selected_Gift != nil {
+        if unownedGift() != nil {
             return call.reply(.string("gift"))
         }
 
