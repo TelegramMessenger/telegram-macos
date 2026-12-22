@@ -82,8 +82,12 @@ ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             if shown == "select" {
                 HStack(spacing: 0, alignment: .center) {
-                    SelectionButton(icon: "icon.storyMediaPin", action: "pin", title: l10n("VoiceOver.Common.Pin"))
-                        .id("pin").onTap { if mutation == nil { emit("pinSelection") } }
+                    if panel.archived {
+                        Spacer().frame(width: 40)
+                    } else {
+                        SelectionButton(icon: "icon.storyMediaPin", action: "pin", title: l10n("VoiceOver.Common.Pin"))
+                            .id("pin").onTap { if mutation == nil { emit("pinSelection") } }
+                    }
                     Spacer()
                     TintedAction(variant: .toolbar, title: l10n(panel.archived ? "StoryMedia.Unarchive" : "StoryMedia.Archive"), ink: panel.ink, tint: panel.tint, loading: mutation.action == "archive" && mutation.story == nil)
                         .id("archive").onTap { if mutation == nil { stories.mediaArchiveSelected(session, "archived") } }

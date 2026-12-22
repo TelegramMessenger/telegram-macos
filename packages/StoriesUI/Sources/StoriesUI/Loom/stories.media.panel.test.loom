@@ -13,3 +13,12 @@ test "The panel leaves when the selection empties and comes back with it" {
     set(panel: ["selection": [2], "onStage": true, "ink": "text", "archived": false])
     expect(element("panel").exists)
 }
+
+test "The archive selection has no pin button" {
+    scenario("done")
+    expect(element("pin").exists)
+    set(panel: ["selection": [2], "onStage": true, "ink": "text", "archived": true])
+    expect(!element("pin").exists)
+    expect(element("archive").exists)
+    expect(element("delete").exists)
+}
