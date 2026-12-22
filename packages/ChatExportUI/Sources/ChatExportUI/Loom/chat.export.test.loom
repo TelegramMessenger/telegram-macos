@@ -1,3 +1,11 @@
+test "the selected range follows the Telegram language" {
+    set(appLocale: ["language": "en"])
+    handle("untilPicked", args: [["start": 1709955600, "next": 1710042000]])
+    expect(contains(element("until").text, formatDate(1709955600, "medium", "en")))
+    set(appLocale: ["language": "ru"])
+    expect(contains(element("until").text, formatDate(1709955600, "medium", "ru")))
+}
+
 test "rangeDateTitle formats timestamps as medium dates and rejects nil or out-of-range values" {
     expect(rangeDateTitle(nil) == nil)
     expect(rangeDateTitle(253402300800) == nil)

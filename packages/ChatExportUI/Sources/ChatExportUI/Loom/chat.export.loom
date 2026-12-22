@@ -5,9 +5,11 @@ meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "export.chat"
 
+import app
 import ui
 import "./export.settings.format.loom"
 
+state appLocale = nil from app.locale()
 state folder = nil
 state expanded = false
 state excluded = []
@@ -29,7 +31,7 @@ func media() = [
 ]
 
 func selected() = filter(media(), item => !contains(excluded, item.id))
-func rangeDateTitle(seconds) = formatDate(seconds, "medium")
+func rangeDateTitle(seconds) = formatDate(seconds, "medium", appLocale.language)
 func dateMenu(label, day) = [
     ["title": l10n(label), "id": "clear", "checked": day == nil],
     ["title": l10n("ChatExport.Controller.ChooseDate"), "id": "choose"]

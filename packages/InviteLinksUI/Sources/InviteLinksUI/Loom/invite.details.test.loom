@@ -1,3 +1,12 @@
+test "join date follows the Telegram language" {
+    set(appLocale: ["language": "en"])
+    expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime", "en"))
+    set(appLocale: ["language": "ru"])
+    expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime", "ru"))
+    set(appLocale: nil)
+    expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime"))
+}
+
 test "peerTitle matches Swift Peer.displayTitle fixtures 1" {
     expect(peerTitle(["user": ["anonymous": false, "firstName": nil, "lastName": nil, "phone": nil]]) == "Deleted Account")
     expect(peerTitle(["user": ["anonymous": false, "firstName": nil, "lastName": nil, "phone": ""]]) == "Deleted Account")
