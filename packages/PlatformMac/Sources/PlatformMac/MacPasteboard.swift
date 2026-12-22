@@ -70,10 +70,12 @@ final class MacPasteboard: PlatformPasteboard {
         return pasteboard.writeObjects(urls.map { $0 as NSURL })
     }
 
-    func write(fileURLs: [URL], images: [CGImage]) -> Bool {
+    func write(fileURLs: [URL], images bitmaps: [PlatformBitmap]) -> Bool {
+        let images = bitmaps.compactMap { $0.nativeBitmap }
+        guard images.count == bitmaps.count else { return false }
         pasteboard.clearContents()
-        let images = images.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-        return pasteboard.writeObjects(fileURLs.map { $0 as NSURL } + images)
+        let nativeImages = images.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+        return pasteboard.writeObjects(fileURLs.map { $0 as NSURL } + nativeImages)
     }
 }
 
@@ -85,6 +87,10 @@ extension PlatformPasteboardItem {
 }
 
 public extension PlatformPasteboard {
+    @discardableResult func write(fileURLs: [URL], images: [CGImage]) -> Bool {
+        write(fileURLs: fileURLs, images: images.map(MacBitmap.init))
+    }
+
     @discardableResult func write(fileURL: URL, image: NSImage) -> Bool {
         if let board = (self as? MacPasteboard)?.pasteboard {
             board.clearContents()

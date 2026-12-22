@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformWorkspaceEvent: CaseIterable {
     case willSleep
@@ -29,8 +28,8 @@ public protocol PlatformWorkspace: AnyObject {
     func activateFileViewerSelecting(_ urls: [URL])
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
     func urlForApplication(toOpen url: URL) -> URL?
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage?
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage?
+    func iconBitmap(forFile path: String, pixelSize: CGSize) -> PlatformBitmap?
+    func iconBitmap(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformBitmap?
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation

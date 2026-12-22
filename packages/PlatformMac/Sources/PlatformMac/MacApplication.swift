@@ -2,13 +2,17 @@ import AppKit
 import PlatformServices
 
 extension NSImage: PlatformApplicationIcon {
-    public func bitmap(pixelSize: CGSize) -> CGImage? {
+    public func platformBitmap(pixelSize: CGSize) -> PlatformBitmap? {
         var rect = CGRect(origin: .zero, size: pixelSize)
-        return cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        return cgImage(forProposedRect: &rect, context: nil, hints: nil).map(MacBitmap.init)
     }
 }
 
 public extension PlatformApplicationIcon {
+    func bitmap(pixelSize: CGSize) -> CGImage? {
+        platformBitmap(pixelSize: pixelSize)?.nativeBitmap
+    }
+
     var nativeImage: NSImage? {
         if let image = self as? NSImage { return image }
         return bitmap(pixelSize: size).map { NSImage(cgImage: $0, size: size) }

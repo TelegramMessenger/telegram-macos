@@ -1,6 +1,3 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Dispatch
 import Foundation
 import PlatformServices
@@ -131,8 +128,8 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func iconBitmap(forFile path: String, pixelSize: CGSize) -> PlatformBitmap? { base.iconBitmap(forFile: path, pixelSize: pixelSize) }
+    public func iconBitmap(forFileExtension ext: String, pixelSize: CGSize) -> PlatformBitmap? { base.iconBitmap(forFileExtension: ext, pixelSize: pixelSize) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }

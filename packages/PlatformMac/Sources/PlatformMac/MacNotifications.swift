@@ -99,7 +99,7 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
             notification.informativeText = request.body
             notification.soundName = request.soundName == PlatformNotificationRequest.defaultSoundName ? NSUserNotificationDefaultSoundName : request.soundName
             notification.userInfo = request.userInfo
-            notification.contentImage = request.image.flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))
+            notification.contentImage = request.image?.nativeBitmap.flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))
             notification.hasReplyButton = hasReply(request.categoryIdentifier)
             notification.hasActionButton = request.hasActionButton
             if let title = request.dismissButtonTitle {
@@ -127,7 +127,7 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         if !request.userInfo.isEmpty {
             content.userInfo = request.userInfo
         }
-        if let data = request.image.flatMap(MacNotifications.imageData), let attachment = MacNotifications.imageAttachment(data) {
+        if let data = request.image?.nativeBitmap.flatMap(MacNotifications.imageData), let attachment = MacNotifications.imageAttachment(data) {
             content.attachments = [attachment]
         }
         let nativeRequest = UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil)

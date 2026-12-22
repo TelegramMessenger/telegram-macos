@@ -3,7 +3,7 @@ import ImageDecodeXPC
 import DocumentXPC
 import ImageIO
 import QuickLookThumbnailing
-import PlatformServices
+import PlatformMac
 import TelegramTheme
 import ChatModeTypes
 import TelegramCore

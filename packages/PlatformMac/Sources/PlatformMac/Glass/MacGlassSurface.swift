@@ -197,10 +197,10 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         hasShadow = style.hasShadow
         hasBorder = style.hasBorder
         tintAlpha = style.tintAlpha
-        customTint = style.customTint.flatMap { NSColor(cgColor: $0) }
+        customTint = style.customTint.flatMap { NSColor(cgColor: $0.cgColor) }
         forceBlur = style.forceBlur
         forceAppearance = style.forceAppearance ?? (style.dark ? .forceDark : .forceLight)
-        background = style.background
+        background = style.background.cgColor
         darkBorder = style.darkBorder
         super.init(frame: .zero)
         rebuildEffectView()
@@ -208,13 +208,13 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
 
     public func update(_ style: PlatformGlassStyle) {
         forceBlur = style.forceBlur
-        background = style.background
+        background = style.background.cgColor
         darkBorder = style.darkBorder
         cornerRadius = style.cornerRadius
         hasShadow = style.hasShadow
         hasBorder = style.hasBorder
         tintAlpha = style.tintAlpha
-        let tint = style.customTint.flatMap { NSColor(cgColor: $0) }
+        let tint = style.customTint.flatMap { NSColor(cgColor: $0.cgColor) }
         if customTint != tint { customTint = tint }
         let appearance = style.forceAppearance ?? (style.dark ? PlatformGlassAppearance.forceDark : .forceLight)
         if forceAppearance != appearance { forceAppearance = appearance }
@@ -456,5 +456,16 @@ enum GlassLayoutEngineHost {
         }
         view.setValue(true, forKey: "wantsToHostAutolayoutEngine")
         #endif
+    }
+}
+
+public extension PlatformGlassColor {
+    init?(_ color: CGColor) {
+        guard let rgba = NSColor(cgColor: color)?.usingColorSpace(.extendedSRGB) else { return nil }
+        self.init(red: rgba.redComponent, green: rgba.greenComponent, blue: rgba.blueComponent, alpha: rgba.alphaComponent)
+    }
+
+    var cgColor: CGColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha).cgColor
     }
 }

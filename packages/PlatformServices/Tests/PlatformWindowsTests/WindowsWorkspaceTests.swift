@@ -1,6 +1,3 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Foundation
 import PlatformServices
 import PlatformWindows
@@ -198,8 +195,8 @@ private final class FakeBaseWorkspace: PlatformWorkspace {
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
     func urlForApplication(toOpen url: URL) -> URL? { nil }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? { nil }
+    func iconBitmap(forFile path: String, pixelSize: CGSize) -> PlatformBitmap? { nil }
+    func iconBitmap(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformBitmap? { nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {

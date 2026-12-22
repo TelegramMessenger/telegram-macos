@@ -43,7 +43,7 @@ private extension PlatformGlassStyle {
          _ force: PlatformGlassAppearance?, _ tint: CGColor?, _ blur: Bool) {
         let background = force == .forceDark ? palette.darkBackground : force == .forceLight ? palette.lightBackground : palette.background
         self.init(cornerRadius: radius, hasShadow: shadow, hasBorder: border, tintAlpha: alpha,
-                  forceAppearance: force, customTint: tint, forceBlur: blur, background: background.cgColor,
+                  forceAppearance: force, customTint: tint.flatMap(PlatformGlassColor.init), forceBlur: blur, background: PlatformGlassColor(background.cgColor) ?? PlatformGlassColor(red: 0, green: 0, blue: 0, alpha: 0),
                   dark: palette.appearance.glassAppearance == .forceDark, darkBorder: palette.isDark)
     }
 

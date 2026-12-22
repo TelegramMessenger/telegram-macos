@@ -30,9 +30,9 @@ public struct WindowsDisplayLayout: Equatable {
         index(for: window).map { index in
             let monitor = monitors[index]
             let screen = screens[index].frame
-            let x = screen.minX + CGFloat(window.left - monitor.bounds.left) / monitor.scale
-            let y = screen.maxY - CGFloat(window.bottom - monitor.bounds.top) / monitor.scale
-            return CGRect(x: x, y: y, width: CGFloat(window.width) / monitor.scale, height: CGFloat(window.height) / monitor.scale)
+            let x = NSMinX(screen) + CGFloat(window.left - monitor.bounds.left) / monitor.scale
+            let y = NSMaxY(screen) - CGFloat(window.bottom - monitor.bounds.top) / monitor.scale
+            return NSMakeRect(x, y, CGFloat(window.width) / monitor.scale, CGFloat(window.height) / monitor.scale)
         }
     }
 
@@ -70,15 +70,15 @@ public struct WindowsDisplayLayout: Equatable {
 
     private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, primaryHeight: CGFloat) -> CGRect {
         let y = origin.y + CGFloat(rect.bottom - monitor.bounds.top) / monitor.scale
-        return CGRect(x: origin.x + CGFloat(rect.left - monitor.bounds.left) / monitor.scale, y: primaryHeight - y,
-                      width: CGFloat(rect.width) / monitor.scale, height: CGFloat(rect.height) / monitor.scale)
+        return NSMakeRect(origin.x + CGFloat(rect.left - monitor.bounds.left) / monitor.scale, primaryHeight - y,
+                      CGFloat(rect.width) / monitor.scale, CGFloat(rect.height) / monitor.scale)
     }
 
     /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.
     private static func origins(_ monitors: [WindowsMonitor]) -> [CGPoint] {
         guard let primary = monitors.first else { return [] }
         var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = .zero
+        origins[0] = CGPoint()
         var reached = [0]
         var deferredCorners: [(index: Int, origin: CGPoint)] = []
         var next = 0

@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformPanelHost {
     case sheet(window: AnyObject)

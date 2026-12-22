@@ -2,6 +2,10 @@ import AppKit
 import PlatformServices
 
 public extension PlatformScreen {
+    var colorSpace: CGColorSpace? {
+        colorProfile.flatMap { CGColorSpace(iccData: $0 as CFData) } ?? nativeScreen?.colorSpace?.cgColorSpace
+    }
+
     var nativeScreen: NSScreen? { MacScreens.screen(for: self) }
 }
 
@@ -36,7 +40,7 @@ final class MacScreens: PlatformScreens {
         }
         return PlatformScreen(displayID: displayID(of: screen), frame: screen.frame, visibleFrame: screen.visibleFrame,
                               backingScaleFactor: screen.backingScaleFactor, safeAreaInsets: insets, maximumFramesPerSecond: framesPerSecond,
-                              maximumPotentialExtendedDynamicRangeColorComponentValue: headroom, colorSpace: screen.colorSpace?.cgColorSpace)
+                              maximumPotentialExtendedDynamicRangeColorComponentValue: headroom, colorProfile: screen.colorSpace?.iccProfileData)
     }
 
     static func screen(for value: PlatformScreen) -> NSScreen? {

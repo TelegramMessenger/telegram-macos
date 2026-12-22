@@ -2,7 +2,7 @@ import CoreGraphics
 import Emoji
 import Foundation
 import FoundationUtils
-import PlatformServices
+import PlatformMac
 import HiddenChats
 import InAppSettings
 import ChatModeTypes
@@ -376,7 +376,7 @@ public final class NotificationListener {
                             notification.title = title
                             notification.body = text as String
                             notification.subtitle = subText
-                            notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked)
+                            notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked).map(MacBitmap.init)
                             notification.categoryIdentifier = hasReplyButton ? "reply" : nil
                             notification.hasActionButton = !message.wasScheduled
                             notification.dismissButtonTitle = L.notification.markAsRead
@@ -497,7 +497,7 @@ public final class NotificationListener {
                 if self.activeAccounts.accounts.count > 1 && !screenIsLocked { title += " → \(accountPeer.addressName ?? accountPeer.displayTitle)" }
                 var notification = PlatformNotificationRequest(identifier: NotificationKey.deliveredStory(story.peer.id, accountId: account.id), title: title,
                                                                body: hidden ? L.notification.storyHidden : L.notification.storyPosted,
-                                                               image: hidden ? nil : images[story.peer.id], hasActionButton: false)
+                                                               image: hidden ? nil : images[story.peer.id].map(MacBitmap.init), hasActionButton: false)
                 if #available(macOS 10.14, *), !screenIsLocked {
                     switch inAppSettings.tone {
                     case .none: notification.soundName = nil

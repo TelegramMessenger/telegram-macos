@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformWindowEvent: CaseIterable { case focus, occlusion, minimization, close }
 

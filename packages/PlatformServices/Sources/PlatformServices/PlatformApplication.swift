@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformAttentionRequest: Hashable { case informational, critical }
 public enum PlatformAppearance: Hashable { case light, dark }
@@ -8,7 +7,7 @@ public typealias PlatformDeviceRGBA = (red: CGFloat, green: CGFloat, blue: CGFlo
 
 public protocol PlatformApplicationIcon: AnyObject {
     var size: CGSize { get }
-    func bitmap(pixelSize: CGSize) -> CGImage?
+    func platformBitmap(pixelSize: CGSize) -> PlatformBitmap?
 }
 
 public protocol PlatformStatusItem: AnyObject {

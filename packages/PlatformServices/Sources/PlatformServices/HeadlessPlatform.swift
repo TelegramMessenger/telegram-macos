@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 final class HeadlessPlatform: PlatformServicing {
     let workspace: PlatformWorkspace = HeadlessWorkspace()
@@ -44,8 +43,8 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
     func urlForApplication(toOpen url: URL) -> URL? { return nil }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { return nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? { return nil }
+    func iconBitmap(forFile path: String, pixelSize: CGSize) -> PlatformBitmap? { return nil }
+    func iconBitmap(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformBitmap? { return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], CocoaError(.featureUnsupported)) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
@@ -136,7 +135,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
         return !urls.isEmpty
     }
 
-    public func write(fileURLs: [URL], images: [CGImage]) -> Bool { writeFileURLs(fileURLs) }
+    public func write(fileURLs: [URL], images: [PlatformBitmap]) -> Bool { writeFileURLs(fileURLs) }
 }
 
 private final class HeadlessScreens: PlatformScreens {
@@ -275,10 +274,10 @@ public final class HeadlessWindows {
 
     fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
-        for surface in surfaces where surface.frame.contains(point) {
+        for surface in surfaces where platformContains(surface.frame, point) {
             guard let window = surface.window else { return nil }
             guard state(of: window).isOrderedIn else { continue }
-            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
+            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - NSMinX(surface.frame), y: point.y - NSMinY(surface.frame)))
         }
         return nil
     }
@@ -340,7 +339,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
-    var mouseLocation: CGPoint { return .zero }
+    var mouseLocation: CGPoint { return CGPoint() }
     var pressedMouseButtons: Int { return 0 }
 }
 
