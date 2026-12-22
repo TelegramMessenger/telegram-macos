@@ -14,7 +14,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let filePanels: PlatformFilePanels
     public let sharing: PlatformSharing
     public let mediaControls: PlatformMediaControls
-    public let location: PlatformLocation
+    public let location: PlatformLocation = MacLocation()
     public let application: PlatformApplication
     public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -33,7 +33,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         self.filePanels = MacFilePanels()
         self.sharing = MacSharing()
         self.mediaControls = MacMediaControls()
-        self.location = MacLocation()
         self.application = application
         self.input = application
         super.init()
