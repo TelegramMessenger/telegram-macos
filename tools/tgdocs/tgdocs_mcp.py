@@ -186,6 +186,8 @@ def serve(stdin=None):
 
 if __name__ == "__main__":
     try:
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
         serve()
     except (BrokenPipeError, KeyboardInterrupt):
         pass

@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import statistics
 import subprocess
@@ -238,7 +239,6 @@ class TgdocsIosEvalTests(unittest.TestCase):
 
 class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def run_without_ios(self, query):
-        import os
         environment = dict(os.environ, TGDOCS_IOS="none")
         return subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
 
@@ -252,6 +252,24 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def test_feature_words_still_find_macos_screens(self):
         text = self.run_without_ios("story privacy").stdout.decode()
         self.assertIn("stories.privacy.loom", text)
+
+
+class TgdocsPipeTests(unittest.TestCase):
+    def run_piped(self, script, *args, data=b""):
+        return subprocess.run([sys.executable, "-B", str(script), *args], cwd=ROOT, input=data,
+                              env=dict(os.environ, PYTHONIOENCODING="ascii:strict"),
+                              stdout=subprocess.PIPE, check=True, timeout=120).stdout.decode("utf-8")
+
+    def test_search_json_preserves_unicode_query(self):
+        query = "flow test Привет 📋"
+        result = self.run_piped(TGDOCS, "search", query, "--json")
+        self.assertEqual(json.loads(result)["query"], query)
+
+    def test_mcp_round_trips_unicode_id(self):
+        request = {"jsonrpc": "2.0", "id": "Привет 📋", "method": "ping"}
+        data = (json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8")
+        result = self.run_piped(TGDOCS.with_name("tgdocs_mcp.py"), data=data)
+        self.assertEqual(json.loads(result), {"jsonrpc": "2.0", "id": request["id"], "result": {}})
 
 
 class TgdocsMcpServerTests(unittest.TestCase):
