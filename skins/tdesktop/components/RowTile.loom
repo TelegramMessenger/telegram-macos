@@ -2,7 +2,7 @@ component RowTile(name, fill = "accent", variant = "icon") {
     if variant == "symbol" {
         ZStack {
             Image(name == "eye.slash.fill" ? "eye.slash" : name).symbol(size: 17, weight: .regular).tint("rowText")
-        }.frame(width: 24, height: 24).offset(x: name == "eye.slash.fill" ? 2 : -2).margin(trailing: 14)
+        }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14)
     } else if variant == "plated" {
         let mapped = [
             "theme:Icon_Passkey_Settings": "td_admin_permissions",
@@ -15,7 +15,7 @@ component RowTile(name, fill = "accent", variant = "icon") {
             } else {
                 Image(name).tint("rowText").frame(width: 24, height: 24)
             }
-        }.frame(width: 24, height: 24).offset(x: glyph != nil ? 2 : -2).margin(trailing: 14)
+        }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
     } else {
         let glyph = name == "icon.storageUsage.stories" ? "td_profile_row_media_stories" : ""
         ZStack {
@@ -24,6 +24,6 @@ component RowTile(name, fill = "accent", variant = "icon") {
             } else {
                 Image(name).tint("rowText").frame(width: 24, height: 24)
             }
-        }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 4)
+        }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 4)
     }
 }
