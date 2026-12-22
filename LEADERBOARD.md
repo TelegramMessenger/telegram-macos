@@ -69,3 +69,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
 | 33 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
 | 34 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 35 | [@xOrb1t](https://github.com/xOrb1t) | 3 | Newcomer | 1 | 0 | – |
