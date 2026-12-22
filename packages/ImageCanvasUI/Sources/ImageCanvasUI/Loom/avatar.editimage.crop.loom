@@ -116,6 +116,8 @@ func handleY(dir, hh) = anchorY(dir) == 1 ? 0 : (anchorY(dir) == 0.5 ? round((hh
 
 func handleCursor(dir) = anchorX(dir) == 0.5 ? "resizeUpDown" : (anchorY(dir) == 0.5 ? "resizeLeftRight" : (anchorX(dir) == anchorY(dir) ? "resizeNorthWestSouthEast" : "resizeNorthEastSouthWest"))
 
+let smallestItemSide = 20
+
 func resizedItem(start, dir, dx, dy, aspect) {
     let ax = anchorX(dir)
     let ay = anchorY(dir)
@@ -125,8 +127,9 @@ func resizedItem(start, dir, dx, dy, aspect) {
     let lockedW = ax == 0.5 ? start.w + heightChange * ratio : (ay == 0.5 ? start.w + widthChange : start.w + (dir == "tr" ? max(widthChange, heightChange) : min(widthChange, heightChange)))
     let freeW = ax != 0.5 ? start.w + widthChange : start.w
     let freeH = ay == 0.5 ? start.h - widthChange * ratio : start.h + heightChange
-    let sw = max(0, aspect ? lockedW : freeW)
-    let sh = max(0, aspect ? lockedW / ratio : freeH)
+    let least = min(1, smallestItemSide / min(start.w, start.h))
+    let sw = aspect ? max(start.w * least, lockedW) : max(min(start.w, smallestItemSide), freeW)
+    let sh = aspect ? sw / ratio : max(min(start.h, smallestItemSide), freeH)
     return rect(start.x + (start.w - sw) * ax, start.y + (start.h - sh) * ay, sw, sh)
 }
 

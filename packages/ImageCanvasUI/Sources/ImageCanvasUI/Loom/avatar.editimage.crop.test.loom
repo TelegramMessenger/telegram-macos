@@ -263,6 +263,26 @@ test "pasted item resize keeps the legacy anchors" {
     expect(resizedItem(["x": 17.0, "y": 23.0, "w": 60.0, "h": 40.0], "mr", -12.0, 9.0, true) == ["x": 17.0, "y": 27.0, "w": 48.0, "h": 32.0])
 }
 
+test "a pasted image dragged past its other side stays visible and can grow back" {
+    set(w: 300, h: 200, cw: 340, ch: 240, items: [["id": "2", "image": "", "x": 100, "y": 50, "w": 80, "h": 40]], selectedItem: "2")
+    handle("itemResizePress", args: ["2", "br"])
+    handle("itemResizeDrag", args: ["2", "br", -200, -200, true, false])
+    expect(items[0].x == 100 && items[0].y == 50 && items[0].w == 40 && items[0].h == 20)
+    handle("itemResizeDrag", args: ["2", "br", -200, -200, true, true])
+    expect(element("item-2").visible)
+    handle("itemResizePress", args: ["2", "br"])
+    handle("itemResizeDrag", args: ["2", "br", 40, 40, true, true])
+    expect(items[0].x == 100 && items[0].y == 50 && items[0].w == 80 && items[0].h == 40)
+    handle("itemResizePress", args: ["2", "tl"])
+    handle("itemResizeDrag", args: ["2", "tl", 200, 200, false, true])
+    expect(items[0].x == 160 && items[0].y == 70 && items[0].w == 20 && items[0].h == 20)
+}
+
+test "a pasted image smaller than the limit keeps its size when dragged inwards" {
+    expect(resizedItem(["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0], "br", -90.0, -90.0, true) == ["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0])
+    expect(resizedItem(["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0], "br", -90.0, -90.0, false) == ["x": 10.0, "y": 10.0, "w": 20, "h": 6.0])
+}
+
 test "pasted images land centred at half the photo with a tenth of jitter" {
     set(w: 392, h: 262)
     handle("placeItem", args: [800, 600, 0, 0])
