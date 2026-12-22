@@ -1,8 +1,15 @@
 import importlib.machinery
 import importlib.util
+import io
+import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -130,6 +137,140 @@ class LoomBindingsTests(unittest.TestCase):
             '}\n'
         )
         self.assertIn("return emit.observe(signal) { value in .int(value) }", codemod.follow(source))
+
+    def _write_lf(self, path, text):
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def _non_utf8_env(self):
+        env = dict(os.environ)
+        env["PYTHONCOERCECLOCALE"] = "0"
+        env["LC_ALL"] = "C"
+        env["LANG"] = "C"
+        env.pop("PYTHONUTF8", None)
+        return env
+
+    def test_cli_check_and_app_data_handle_utf8_without_utf8_mode(self):
+        env = self._non_utf8_env()
+        check = subprocess.run(
+            [sys.executable, "-X", "utf8=0", "-B", str(TOOLS / "loom-bindings"), "--check"],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertIn("Loom bindings are current", check.stdout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "LoomAppData.generated.swift"
+            app_data = subprocess.run(
+                [sys.executable, "-X", "utf8=0", "-B", str(TOOLS / "loom-bindings"), "--app-data", str(bindings.CATALOG), str(output)],
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(app_data.returncode, 0, app_data.stdout + app_data.stderr)
+            raw = output.read_bytes()
+            self.assertNotIn(b"\r\n", raw)
+            self.assertIn("public enum LoomAppDataRead", raw.decode("utf-8"))
+
+    def test_gen_and_check_emit_posix_paths_and_lf_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            pkg = root / "packages/Demo"
+            src = pkg / "Sources/Demo"
+            src.mkdir(parents=True)
+            self._write_lf(
+                pkg / "Package.swift",
+                'import PackageDescription\nlet package = Package(name: "Demo", targets: [.target(name: "Demo")])\n',
+            )
+            swift = src / "Demo.swift"
+            self._write_lf(swift, 'libraries.bind.demo.open { id, call in _ = (id, call) }\n')
+            catalog = root / "TelegramLibraries.json"
+            self._write_lf(
+                catalog,
+                json.dumps([{"name": "demo", "doc": "UTF-8 — 🚀", "functions": [{"name": "open", "parameters": ["id"], "parameterTypes": ["string"], "kind": "action"}]}], ensure_ascii=False),
+            )
+            expected_rel = "packages/Demo/Sources/Demo/LoomBindings+Demo.generated.swift"
+            generated = root / expected_rel
+
+            def run_cli(*argv):
+                buf = io.StringIO()
+                with mock.patch.object(bindings, "ROOT", root), mock.patch.object(bindings, "CATALOG", catalog), mock.patch.object(sys, "argv", ["loom-bindings", *argv]), redirect_stdout(buf):
+                    code = bindings.main()
+                return code, buf.getvalue()
+
+            code, out = run_cli("--check")
+            self.assertEqual(code, 1)
+            self.assertIn(expected_rel, out)
+            self.assertNotIn("\\", out)
+
+            code, out = run_cli("gen")
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"wrote {expected_rel}", out)
+            self.assertTrue(generated.exists())
+            self.assertNotIn(b"\r\n", generated.read_bytes())
+
+            code, out = run_cli("--check")
+            self.assertEqual(code, 0, out)
+
+            self._write_lf(swift, "let unused = 1\n")
+            code, out = run_cli("--check")
+            self.assertEqual(code, 1)
+            self.assertIn(f"{expected_rel} (no longer used)", out)
+            self.assertNotIn("\\", out)
+
+            code, out = run_cli("gen")
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"removed {expected_rel}", out)
+            self.assertFalse(generated.exists())
+
+    def test_codemod_handles_utf8_catalog_and_writes_lf(self):
+        env = self._non_utf8_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            swift = root / "Sample.swift"
+            self._write_lf(
+                swift,
+                'let greeting = "Привет — 🚀"\n'
+                'libraries.implementAction("ui.toast") { args, _ in\n'
+                '    show(args[0].text)\n'
+                '}\n',
+            )
+            dry = subprocess.run(
+                [sys.executable, "-X", "utf8=0", "-B", str(TOOLS / "loom-bindings-codemod"), "--dry-run", str(swift)],
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+
+            catalog = root / "TelegramLibraries.json"
+            self._write_lf(
+                catalog,
+                '[\n'
+                '  {\n'
+                '    "name": "demo",\n'
+                '    "doc": "UTF-8 — 🚀",\n'
+                '    "functions": [\n'
+                '      {"name":"open","parameters":["id"],"kind":"action"}\n'
+                '    ]\n'
+                '  }\n'
+                ']\n',
+            )
+            with mock.patch.object(codemod, "CATALOG", catalog):
+                codemod.write_types({("demo.open", "action"): ["string"]})
+            raw = catalog.read_bytes()
+            self.assertNotIn(b"\r\n", raw)
+            decoded = raw.decode("utf-8")
+            self.assertIn("UTF-8 — 🚀", decoded)
+            self.assertIn('"parameterTypes":["string"]', decoded)
 
 
 if __name__ == "__main__":

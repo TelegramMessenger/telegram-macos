@@ -133,7 +133,7 @@ def generated_path(target):
 
 def plan(root):
     from l10n_source import find_targets
-    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text())}
+    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text(encoding="utf-8"))}
     outputs = {}
     stale = []
     for target in find_targets(root):
@@ -170,20 +170,23 @@ def main():
     outputs, stale = plan(ROOT)
     problems = []
     for path, text in sorted(outputs.items()):
-        current = path.read_text() if path.exists() else None
+        current = path.read_text(encoding="utf-8") if path.exists() else None
         if current == text:
             continue
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)))
+            problems.append(relative)
         else:
-            path.write_text(text)
-            print("wrote", path.relative_to(ROOT))
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            print("wrote", relative)
     for path in stale:
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)) + " (no longer used)")
+            problems.append(relative + " (no longer used)")
         else:
             path.unlink()
-            print("removed", path.relative_to(ROOT))
+            print("removed", relative)
     if problems:
         print("Stale Loom bindings; run python3 -B tools/loom-bindings gen:\n  " + "\n  ".join(problems))
         return 1
