@@ -1020,7 +1020,10 @@ public class GalleryViewer: NSResponder {
                         showInFinder(file, account: context.account)
                         self?.close(false)
                     }
-                    _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then(showSaveModal(for: self.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0))).start()
+                    let window = self.window
+                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+                        LoomAppUI.toast(L.unscoped.unknownError, for: window)
+                    }).start()
                     return
                 }
             }
