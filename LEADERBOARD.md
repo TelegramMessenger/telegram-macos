@@ -62,10 +62,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 26 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 27 | [@v0id-core](https://github.com/v0id-core) | 40 | Newcomer | 6 | 0 | – |
-| 28 | [@yakushevhk](https://github.com/yakushevhk) | 34 | Newcomer | 4 | 0 | – |
-| 29 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
-| 30 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 31 | [@larrymandes](https://github.com/larrymandes) | 30 | Newcomer | 3 | 0 | – |
+| 28 | [@larrymandes](https://github.com/larrymandes) | 40 | Newcomer | 4 | 0 | – |
+| 29 | [@yakushevhk](https://github.com/yakushevhk) | 34 | Newcomer | 4 | 0 | – |
+| 30 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
+| 31 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 32 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 33 | [@polikhronidi](https://github.com/polikhronidi) | 29 | Newcomer | 5 | 0 | – |
 | 34 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
