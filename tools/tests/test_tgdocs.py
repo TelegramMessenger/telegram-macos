@@ -291,6 +291,20 @@ class TgdocsMcpServerTests(unittest.TestCase):
         self.assertNotIn('"hits"', replies[3]["result"]["content"][0]["text"])
 
 
+class TgdocsPageTests(unittest.TestCase):
+    def test_long_lines_keep_their_tail_and_fit_the_byte_limit(self):
+        limit = tgdocs_core.PAGE_BYTES
+        for line in ("a" * (2 * limit) + "tail", "猫" * 4000, "x" * (limit - 1) + "🐈end", " " * limit + "end"):
+            with self.subTest(length=len(line)):
+                pages = tgdocs_core.page_split(line)
+                self.assertEqual("".join(pages), line)
+                self.assertTrue(all(len(page.encode("utf-8")) <= limit for page in pages))
+
+    def test_long_line_between_short_lines(self):
+        line = "x" * tgdocs_core.PAGE_BYTES
+        self.assertEqual(tgdocs_core.page_split("before\n" + line + "\nafter"), ["before", line, "after"])
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)

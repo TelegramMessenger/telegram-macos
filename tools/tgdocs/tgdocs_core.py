@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 9
+INDEX_VERSION = 10
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -209,13 +209,20 @@ def page_split(text, limit=PAGE_BYTES):
             size = 0
         if psize > limit:
             for line in paragraph:
-                encoded = len(line.encode("utf-8")) + 1
-                if size + encoded > limit and current:
+                encoded = line.encode("utf-8")
+                if size + len(encoded) + 1 > limit and current:
                     pages.append("\n".join(current).strip("\n"))
                     current = []
                     size = 0
-                current.append(line[: limit - 200] if encoded > limit else line)
-                size += min(encoded, limit)
+                start = 0
+                while len(encoded) - start > limit:
+                    chunk = encoded[start:start + limit].decode("utf-8", "ignore")
+                    if not chunk:
+                        raise ValueError("Page limit is too small for a UTF-8 character")
+                    pages.append(chunk)
+                    start += len(chunk.encode("utf-8"))
+                current.append(encoded[start:].decode("utf-8") if start else line)
+                size += len(encoded) - start + 1
         else:
             current.extend(paragraph)
             size += psize
@@ -232,7 +239,7 @@ def page_split(text, limit=PAGE_BYTES):
     flush_paragraph()
     if current:
         pages.append("\n".join(current).strip("\n"))
-    return [page for page in pages if page.strip()] or [text[:limit]]
+    return [page for page in pages if page] or [text[:limit]]
 
 
 def markdown_sections(text, base_id, path, kind, prior, topic=None):
