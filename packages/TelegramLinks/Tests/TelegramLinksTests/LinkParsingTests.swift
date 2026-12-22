@@ -689,6 +689,12 @@ final class LinkParsingTests: XCTestCase {
         guard case .nothing = parse("tg://resolve") else { return XCTFail("Missing required arguments") }
     }
 
+    func testChannelsWhoseNamesStartWithBoostAreNotBoostLinks() {
+        assertPeer("https://t.me/boosty/123", username: "boosty", post: 123)
+        assertPeer("https://t.me/boostchannel/45", username: "boostchannel", post: 45)
+        assertPeer("https://t.me/boost_news/7?single", username: "boost_news", post: 7)
+    }
+
     func testFeatureRoutePayloads() {
         let cases: [(String, (ParsedInAppLink) -> Bool)] = [
             ("tg://confirmphone?phone=123&hash=abc", { if case .confirmPhone(_, "123", "abc") = $0 { return true }; return false }),
