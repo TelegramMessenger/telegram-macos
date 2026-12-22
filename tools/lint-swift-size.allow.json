@@ -1,6 +1,4 @@
 {
- "packages/Svg:sources": "Declare the portable prepared SVG playback product separately from the CoreGraphics renderer",
- "packages/Svg:tests": "Verify prepared drawing commands, operand truncation and invalid inputs on Linux and macOS",
  "packages/LoomWidgets:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "Telegram-Mac": "Owner 2026-12-21: ported community fix #555 (Mini App proxy links) needs three lines in the app hooks",
  "packages/ImageDecodePortable:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
