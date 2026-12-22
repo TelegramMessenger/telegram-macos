@@ -20,7 +20,8 @@ state bar = ["title": "Affiliate.Start", "enabled": true]
 func lifetime() = 2147483647
 func durations() = [1, 3, 6, 12, 24, 36, lifetime()]
 func durationTitle(v) = v == lifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
-func commission() = data.commission ?? (data.hasProgram ? ceil((100 / 890) * (data.minCommission - 10)) : 102)
+func minPosition() = max(0, min(1000, ceil((data.minCommission - 10) * 1000 / 890)))
+func commission() = data.commission ?? (data.hasProgram ? minPosition() : 102)
 func percent() = floor((10 + commission() / 1000 * 890) / 10)
 func permille() = floor(10 + commission() * 890 / 1000)
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
@@ -35,7 +36,7 @@ on change(name) {
         bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": true]
     }
     if name == "data" { bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": true] } }
-on update(id, value) { if id == "commission" { data["commission"] = max(data.minCommission, floor(value * 1000)) } }
+on update(id, value) { if id == "commission" { data["commission"] = max(minPosition(), floor(value * 1000)) } }
 on select(id, index) { if id == "duration" { data["duration"] = max(data.minDuration, durations()[index]) } }
 on done() {
     if pendingEnd() != nil {
