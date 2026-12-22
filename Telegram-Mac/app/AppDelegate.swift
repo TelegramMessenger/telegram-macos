@@ -271,10 +271,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         FFMpegGlobals.initializeGlobals()
         mw = window
         telegramUIDeclareEncodables()
-        let bundleId = Bundle.main.bundleIdentifier
-        if let bundleId = bundleId {
-            LSSetDefaultHandlerForURLScheme("tg" as CFString, bundleId as CFString)
-        }
+        Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         #if DEBUG
         LaunchTimeline.mark("app.launchInterface")
         #endif

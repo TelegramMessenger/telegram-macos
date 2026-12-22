@@ -164,6 +164,8 @@ public final class WindowsWorkspace: PlatformWorkspace {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }
 
+    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) { base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+
     private static func validExternalURI(from url: URL) -> String? {
         let string = url.absoluteString
         guard !string.isEmpty,

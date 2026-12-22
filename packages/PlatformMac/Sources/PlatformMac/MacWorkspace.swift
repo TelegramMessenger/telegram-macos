@@ -77,6 +77,11 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         }
     }
 
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
+        LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
+    }
+
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         workspace.notificationCenter.observe([MacWorkspace.name(of: event)], handler)
     }
