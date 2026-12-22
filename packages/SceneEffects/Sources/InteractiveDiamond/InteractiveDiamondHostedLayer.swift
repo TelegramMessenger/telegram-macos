@@ -1,23 +1,21 @@
-import QuartzCore
-import LoomCore
-import LoomUI
+import Foundation
+import LoomAppKit
+import SceneSimulation
 
-public final class InteractiveDiamondHostedLayer: LoomHostedLayer {
+public final class InteractiveDiamondHostedLayer: LoomPlaybackSurface {
     private let diamond = InteractiveDiamondLayer()
-    private var dragTranslation: CGPoint = .zero
+    private var translation = DiamondTranslation()
 
-    public init() {}
+    public init() { super.init(layer: diamond) }
 
-    public var layer: CALayer { diamond }
-    public var playsMedia: Bool { true }
-
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard diamond.lightBackground == theme.isDark else { return }
-        diamond.lightBackground = !theme.isDark
+    public override func setDark(_ dark: Bool) {
+        guard diamond.lightBackground == dark else { return }
+        diamond.lightBackground = !dark
         diamond.setNeedsUpdate()
     }
 
-    public func setPlayable(_ playable: Bool) {
+    public override func setPlayable(_ playable: Bool) {
+        if !playable, translation.cancel() { diamond.updateDrag(state: .cancelled) }
         diamond.isInHierarchy = playable
     }
 
@@ -26,14 +24,9 @@ public final class InteractiveDiamondHostedLayer: LoomHostedLayer {
     }
 
     public func drag(dx: Double, dy: Double, vx: Double, vy: Double, began: Bool, ended: Bool) {
-        let point = CGPoint(x: dx, y: dy)
-        let velocity = CGPoint(x: vx, y: vy)
-        if began {
-            dragTranslation = .zero
-            diamond.pan(state: .began, translation: .zero, velocity: .zero)
-        }
-        let previous = dragTranslation
-        dragTranslation = point
-        diamond.pan(state: ended ? .ended : .changed, translation: CGPoint(x: point.x - previous.x, y: point.y - previous.y), velocity: velocity)
+        guard let delta = translation.delta(CGPoint(x: dx, y: dy), began: began, ended: ended) else { return }
+        if began { diamond.updateDrag(state: .began) }
+        diamond.updateDrag(state: ended ? .ended : .changed, translation: delta, velocity: CGPoint(x: vx, y: vy),
+                           scale: min(diamond.bounds.width, diamond.bounds.height))
     }
 }

@@ -63,7 +63,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     }
 
     deinit {
-        diamond.setRenderingContainer(nil)
+        diamond.mount.place(in: nil)
     }
 
     var view: NSView { diamond.slot.view }
@@ -119,10 +119,10 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
         let inWindow = diamond.slot.view.window != nil
         if !inWindow {
             container = nil
-            diamond.setRenderingContainer(nil)
+            diamond.mount.place(in: nil)
         } else if container !== visuals.layer {
             container = visuals.layer
-            diamond.setRenderingContainer(container?.diamondContainer)
+            diamond.mount.place(in: container?.diamondContainer)
         }
         position()
         diamond.update(size: cutout.size, diamondWidth: diamondWidth, isVisible: inWindow, lightBackground: lightBackground, animationMode: .continuous)
@@ -165,7 +165,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
             return
         }
         let rect = snapshot.rect.offsetBy(dx: -cutout.midX, dy: -(cutout.midY + lift))
-        diamond.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+        diamond.updateRefractionSource(.init(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
     }
 }
 #endif

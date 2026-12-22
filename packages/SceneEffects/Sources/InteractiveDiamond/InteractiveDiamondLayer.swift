@@ -1,4 +1,6 @@
-import Cocoa
+import Foundation
+import SceneSimulation
+import LoomAppKit
 import Metal
 import MetalEngine
 import FoundationUtils; import TelegramTheme
@@ -97,7 +99,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     public var lightBackground = false
     var interactionScale: Float = 1
     var starOffset: CGPoint = .zero
-    var refractionSource: InteractiveDiamondView.RefractionSource?
+    var refractionSource: LoomTextureRegion?
     var refractionStrength: Float = 0
     var highlightBoost: Float = 0
     private var appliedHighlightBoost: Float = 0
@@ -531,11 +533,6 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         }
     }
 
-    @objc public func handleTap(_ gesture: NSClickGestureRecognizer) {
-        guard gesture.state == .ended, let view = gesture.view else { return }
-        self.tap(horizontalOffset: gesture.location(in: view).x - view.bounds.midX)
-    }
-
     public func tap(horizontalOffset: CGFloat) {
         guard self.isInHierarchy, self.isRenderingEnabled, !self.motion.isDragging,
               !self.reduceMotion, !Platform.current.accessibility.reduceMotion else { return }
@@ -588,24 +585,8 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         self.starBursts.removeAll(where: { $0.isFromTap })
     }
 
-    @objc public func handlePan(_ gesture: NSPanGestureRecognizer) {
-        guard self.isInHierarchy && self.isRenderingEnabled else { return }
-        self.pan(state: gesture.state, translation: gesture.translation(in: gesture.view), velocity: gesture.velocity(in: gesture.view))
-        switch gesture.state {
-        case .began, .changed, .ended:
-            gesture.setTranslation(.zero, in: gesture.view)
-        default:
-            break
-        }
-    }
-
-    public func pan(state: NSGestureRecognizer.State, translation: CGPoint, velocity: CGPoint) {
-        guard self.isInHierarchy && self.isRenderingEnabled else { return }
-        self.updateDrag(state: state, translation: translation, velocity: velocity, scale: min(self.bounds.width, self.bounds.height))
-    }
-
-    func updateDrag(state: NSGestureRecognizer.State, translation: CGPoint = .zero, velocity: CGPoint = .zero, scale: CGFloat = 100.0, releaseImpulse: Float? = nil, allowsFlingBurst: Bool = false, tapSpinDirection: Float? = nil) {
-        if state != .cancelled && state != .failed {
+    func updateDrag(state: DiamondDragPhase, translation: CGPoint = .zero, velocity: CGPoint = .zero, scale: CGFloat = 100.0, releaseImpulse: Float? = nil, allowsFlingBurst: Bool = false, tapSpinDirection: Float? = nil) {
+        if state != .cancelled {
             guard self.isInHierarchy && self.isRenderingEnabled else { return }
         }
         let now = diamondFrameTime()
@@ -631,13 +612,11 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
                 }
                 self.onHold?(false)
             }
-        case .cancelled, .failed:
+        case .cancelled:
             if self.motion.isDragging {
                 self.motion.end(at: now, cancelled: true)
                 self.onHold?(false)
             }
-        default:
-            break
         }
         self.motion.step(dt: 0, speed: self.diamondStyle.rotationSpeed, reduceMotion: self.reduceMotion, mode: self.diamondStyle.animationMode, time: self.elapsed, appearance: self.diamondStyle.appearance)
         self.onPoseUpdated?(self.pose)

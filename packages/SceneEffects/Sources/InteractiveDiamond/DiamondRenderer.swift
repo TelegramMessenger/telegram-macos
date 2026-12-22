@@ -1,3 +1,4 @@
+import LoomAppKit
 import Foundation
 import Metal
 import MetalEngine
@@ -218,7 +219,7 @@ final class DiamondRenderer: ComputeState {
         return try device.makeRenderPipelineState(descriptor: descriptor)
     }
 
-    private func lens(source: InteractiveDiamondView.RefractionSource?, strength: Float, yaw: Float, pipeline: MTLRenderPipelineState?,
+    private func lens(source: LoomTextureRegion?, strength: Float, yaw: Float, pipeline: MTLRenderPipelineState?,
                       uniforms: Uniforms, pixelsPerPoint: Float, lightBackground: Bool) -> Lens? {
         guard let source, let pipeline else { return nil }
         let vertices = self.lensVertices
@@ -338,7 +339,7 @@ final class DiamondRenderer: ComputeState {
                         referenceCrownFlash: flashes.0, referencePavilionFlash: flashes.1, tint: style.tint)
     }
 
-    func encode(encoder: MTLRenderCommandEncoder, size: CGSize, time: Float, starBursts: [DiamondStarBurst], starOffset: CGPoint, motion: DiamondMotion, style: DiamondStyle, grow: Float, pixelsPerPoint: Float, reduceMotion: Bool, lightBackground: Bool, refractionSource: InteractiveDiamondView.RefractionSource?, refractionStrength: Float, highlightBoost: Float, colorPixelFormat: MTLPixelFormat) {
+    func encode(encoder: MTLRenderCommandEncoder, size: CGSize, time: Float, starBursts: [DiamondStarBurst], starOffset: CGPoint, motion: DiamondMotion, style: DiamondStyle, grow: Float, pixelsPerPoint: Float, reduceMotion: Bool, lightBackground: Bool, refractionSource: LoomTextureRegion?, refractionStrength: Float, highlightBoost: Float, colorPixelFormat: MTLPixelFormat) {
         guard let pipelines = colorPixelFormat == .rgba16Float ? self.hdrPipelines : self.sdrPipelines else { return }
         let sparklePipeline = pipelines.sparkle
         let referenceHighlightPipeline = pipelines.referenceHighlight
