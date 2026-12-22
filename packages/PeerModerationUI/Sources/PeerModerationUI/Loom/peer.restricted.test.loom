@@ -118,3 +118,63 @@ test "the restriction editor presents exactly one duration control" {
     expect(element("timeout").exists != state("durationChoices"))
     expect(element("duration_custom").exists == state("durationChoices"))
 }
+
+test "the media switch follows a saved ban on all media and one tap allows it" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true], banFlags: 167248376, banUntil: 2147483647)
+    expect(!allowed(4))
+    expect(element("right_4").text == "Send Media 0/10")
+
+    tap("toggle_right_4")
+    expect(allowed(4))
+    expect(element("right_4").text == "Send Media 10/10")
+
+    tap("toggle_right_4")
+    expect(!allowed(4))
+    expect(element("right_4").text == "Send Media 0/10")
+
+    tap("toggle_right_4")
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 0, "until": 2147483647]])
+}
+
+test "the media switch turns off with one media type and on with the last one" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true], banFlags: 0, banUntil: 2147483647)
+    expect(allowed(4))
+    tap("right_4")
+    tap("right_524288")
+    expect(!allowed(4))
+    expect(element("right_4").text == "Send Media 9/10")
+    tap("right_524288")
+    expect(allowed(4))
+    expect(element("right_4").text == "Send Media 10/10")
+
+    set(banFlags: 524292, editedFlags: nil)
+    expect(!allowed(4))
+    tap("right_524288")
+    expect(state("editedFlags") == 4)
+    expect(allowed(4))
+    expect(element("right_4").text == "Send Media 10/10")
+}
+
+test "media banned for the whole group stays locked and does not hold the switch" {
+    expect(allowed(4))
+    expect(element("right_4").text == "Send Media 9/10")
+    tap("toggle_right_4")
+    expect(!allowed(4))
+    expect(element("right_4").text == "Send Media 0/10")
+    tap("toggle_right_4")
+    expect(allowed(4))
+    expect(element("right_4").text == "Send Media 9/10")
+
+    set(chat: ["defaults": 8388612, "isForum": false, "isGroup": true, "isChannel": true], editedFlags: nil)
+    expect(allowed(4))
+    tap("toggle_right_4")
+    expect(!allowed(4))
+
+    set(chat: ["defaults": 167248376, "isForum": false, "isGroup": true, "isChannel": true], editedFlags: nil)
+    expect(!allowed(4))
+    expect(element("right_4").text == "Send Media 0/10")
+    tap("right_4")
+    expectCall("ui.toast", count: 1)
+    expect(state("editedFlags") == nil)
+}
