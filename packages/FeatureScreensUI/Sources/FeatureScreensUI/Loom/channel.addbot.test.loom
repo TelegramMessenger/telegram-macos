@@ -15,3 +15,14 @@ test "manage chat alone requests no additional rights" {
     handle("change", args: ["info"])
     expect(state("setup").rights == ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages"])
 }
+
+test "a requested direct messages right has a channel switch that turns it off" {
+    set(adminId: "17", requestedRights: "manage_direct_messages", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(contains(order(), "manageDirect"))
+    handle("toggle", args: ["manageDirect"])
+    expect(current() == [])
+    set(requestedRights: "post_messages")
+    handle("change", args: ["info"])
+    expect(!contains(order(), "manageDirect"))
+}
