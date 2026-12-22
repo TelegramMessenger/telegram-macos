@@ -25,7 +25,7 @@ let package = Package(
         .target(name: "SceneSimulation", path: "Simulation"),
         .target(
             name: "RadialDust",
-            dependencies: ["SceneSimulation", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["SceneSimulation"],
             path: "Sources/DustLayer/RadialDust"),
         .target(
             name: "SceneEffects",
@@ -49,7 +49,7 @@ let package = Package(
         .testTarget(
             name: "SceneEffectsTests",
             dependencies: [
-                "SceneEffects", "SceneSimulation",
+                "SceneEffects", "SceneSimulation", "RadialDust",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
