@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2872 | Legend | 446 | 1 | 20 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2897 | Legend | 447 | 1 | 20 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 56 | 20 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1510 | Legend | 86 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -74,11 +74,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
 | 38 | [@elaylama](https://github.com/elaylama) | 122 | Contributor | 8 | 1 | – |
 | 39 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
-| 40 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 41 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
-| 42 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 43 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 44 | [@larrymandes](https://github.com/larrymandes) | 99 | Contributor | 10 | 0 | 20 |
+| 40 | [@larrymandes](https://github.com/larrymandes) | 102 | Contributor | 11 | 0 | 20 |
+| 41 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 42 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
+| 43 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 44 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 45 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 46 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
 | 47 | [@viteax](https://github.com/viteax) | 89 | Contributor | 7 | 0 | 10 |
