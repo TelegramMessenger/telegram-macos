@@ -54,3 +54,14 @@ test "the protected fallback uses the host grouping and exposes platform options
     tap("advanced")
     expect(element("cloudDraft").exists && element("hiddenChats").exists)
 }
+
+test "the grouped auto-delete row names the months chosen in the timer list" {
+    set(groupedSecurity: true, defaultTimer: ["seconds": 30 * 86400])
+    expect(globalTimer() == "1 month")
+    set(defaultTimer: ["seconds": 90 * 86400])
+    expect(globalTimer() == "3 months")
+    set(defaultTimer: ["seconds": 180 * 86400])
+    expect(globalTimer() == "6 months")
+    set(defaultTimer: ["seconds": 365 * 86400])
+    expect(globalTimer() == "1 year")
+}
