@@ -49,6 +49,8 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -66,6 +68,8 @@ let package = Package(
             name: "NewsUITests",
             dependencies: [
                 "NewsUI",
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),

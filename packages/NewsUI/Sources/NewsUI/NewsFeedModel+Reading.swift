@@ -36,8 +36,7 @@ extension NewsFeedModel {
     func trackAddedReading(activity: Bool = false) {
         trackNewsReading(activity: activity)
         guard isShown, isAttached, searchLink == nil, !addedAwaitingReposition, !FastSettings.newsSkipReadHistory, let feed = addedFeed,
-              Platform.current.application.isActive, context.window.isKeyWindow, context.window.occlusionState.contains(.visible),
-              stateValue.with(\.tab) == .added else { return }
+              windowActivity.isReading, stateValue.with(\.tab) == .added else { return }
         let tableView = visibleReaderList ?? addedList.feed
         let viewport = visibleViewport(of: tableView).insetBy(dx: 0, dy: -0.5)
         var newest: EngineFeedPosition?
@@ -57,7 +56,7 @@ extension NewsFeedModel {
     }
 
     func updateTimeTimer() {
-        if isShown && context.window.occlusionState.contains(.visible) {
+        if isShown && windowActivity.isVisible {
             guard timeTimer == nil else { return }
             let timer = SwiftSignalKit.Timer(timeout: 1, repeat: true, completion: { [weak self] in self?.updateVisibleTimes() }, queue: .mainQueue())
             timeTimer = timer

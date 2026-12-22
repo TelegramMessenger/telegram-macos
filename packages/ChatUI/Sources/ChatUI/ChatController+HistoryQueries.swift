@@ -1,4 +1,3 @@
-import PlatformServices
 import Cocoa
 import TelegramCore
 import Postbox
@@ -89,28 +88,6 @@ extension ChatController {
             }
         }
         self.subscribedToPeerId = peerId
-    }
-
-    func setImageDecodeVisible(_ visible: Bool) {
-        imageDecodeVisible = visible
-        imageDecodeVisibilityObservers.forEach { NotificationCenter.default.removeObserver($0) }
-        imageDecodeVisibilityObservers.removeAll()
-        if visible, let window = self.window {
-            for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
-                imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    self?.updateImageDecodeVisibility()
-                })
-            }
-            imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                self?.setImageDecodeVisible(false)
-            })
-            for name in [Platform.current.application.notification(.didHide), Platform.current.application.notification(.didUnhide)] {
-                imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    self?.updateImageDecodeVisibility()
-                })
-            }
-        }
-        updateImageDecodeVisibility()
     }
 
     func anchorMessageInCurrentHistoryView() -> Message? {

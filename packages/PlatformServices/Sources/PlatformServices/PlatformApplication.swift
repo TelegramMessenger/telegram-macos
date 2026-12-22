@@ -30,6 +30,8 @@ public protocol PlatformApplication: AnyObject {
     func run()
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name
     func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation
+    func windowState(_ window: AnyObject) -> PlatformWindowState
+    func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
     var isActive: Bool { get }
     var isHidden: Bool { get }
     func activate(ignoringOtherApps: Bool)

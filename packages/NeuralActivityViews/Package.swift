@@ -8,14 +8,25 @@ let package = Package(
     products: [
         .library(name: "NeuralActivityViews", targets: ["NeuralActivityViews"]),
     ],
-    dependencies: [],
+    dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
     targets: [
         .target(
             name: "NeuralActivityViews",
-            dependencies: [],
+            dependencies: [
+                .product(name: "PlatformMac", package: "PlatformMac"),
+            ],
             path: "Sources/NeuralActivityViews",
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),
+            ]),
+        .testTarget(
+            name: "NeuralActivityViewsTests",
+            dependencies: [
+                "NeuralActivityViews",
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
     ]
 )

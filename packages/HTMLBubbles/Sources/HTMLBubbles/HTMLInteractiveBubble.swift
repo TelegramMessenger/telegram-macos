@@ -19,6 +19,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     private var observer: Int?
     private var releaseObserver: NSObjectProtocol?
     private var windowObservers: [NSObjectProtocol] = []
+    private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.state?.twidgetNeedsUpdate() }
     private weak var renderer: NSView?
     private var rendererVersion = 0
     private var rendererKey = ""
@@ -103,7 +104,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     public var isHTMLBubbleVisible: Bool {
-        guard let window = view.window, window.occlusionState.contains(.visible) else { return false }
+        guard let window = view.window, Platform.current.application.windowState(window).isVisible else { return false }
         if let clip = view.enclosingScrollView?.contentView {
             return view.bounds.intersects(view.convert(clip.bounds, from: clip))
         }
@@ -259,12 +260,14 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
 
     private func observeWindow(_ window: NSWindow?) {
         removeWindowObservers()
+        windowWatch.watch(nil)
         if let state, state.twidgetHostChangedOwner === self, !isWidgetHostDisplayed {
             NotificationCenter.default.post(name: HTMLBubbleView.twidgetReleased, object: state)
         }
         observeStats()
         observeRelease()
         if let window {
+            windowWatch.watch(window)
             let notifications = NotificationCenter.default
             let visibilityChanged: @Sendable (Notification) -> Void = { [weak self] _ in self?.state?.twidgetNeedsUpdate() }
             windowObservers = [
@@ -279,8 +282,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
                 },
                 notifications.addObserver(forName: TwidgetRemoteRendering.serviceStateChanged, object: nil, queue: nil) { [weak self] _ in
                     self?.updateServiceState()
-                },
-                notifications.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: nil, using: visibilityChanged)
+                }
             ]
             if let clip = view.enclosingScrollView?.contentView {
                 windowObservers.append(notifications.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))

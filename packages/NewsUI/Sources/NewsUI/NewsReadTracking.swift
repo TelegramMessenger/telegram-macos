@@ -2,19 +2,17 @@ import CoreGraphics
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramContext
-import PlatformServices
 
 final class NewsReadTracking {
-    private let context: any AccountContextProtocol
+    private let window: NewsWindowActivity
     private let service: any NewsFeedService
     private let tracker: MessageReadMetricsTracker
     private let subscription = MetaDisposable()
     private var pending: [TelegramMessageReadMetric] = []
     private var timer: SwiftSignalKit.Timer?
 
-    init(context: any AccountContextProtocol, service: any NewsFeedService, surface: EngineFeedSurface) {
-        self.context = context
+    init(window: NewsWindowActivity, service: any NewsFeedService, surface: EngineFeedSurface) {
+        self.window = window
         self.service = service
         self.tracker = MessageReadMetricsTracker(surface: surface)
         self.subscription.set(self.tracker.completedMetrics.start(next: { [weak self] metric in
@@ -51,7 +49,7 @@ final class NewsReadTracking {
     }
 
     func update(visible: (() -> NewsFeedRows.Visible?)?, activity: Bool = false) {
-        let active = visible != nil && Platform.current.application.isActive && self.context.window.isKeyWindow && self.context.window.occlusionState.contains(.visible)
+        let active = visible != nil && self.window.isReading
         self.tracker.setIsActive(active)
         guard active, let current = visible?() else { return }
         if activity {

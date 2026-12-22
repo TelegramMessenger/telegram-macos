@@ -43,6 +43,10 @@ public enum Platform {
         }
     }
 
+    public static func headless(windows: HeadlessWindows) -> PlatformServicing {
+        HeadlessPlatform(windows: windows)
+    }
+
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
     }

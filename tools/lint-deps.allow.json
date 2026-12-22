@@ -1,4 +1,5 @@
 {
+  "NeuralActivityViews -> PlatformMac": "Dictator hosts these views without installing a platform provider; the link lets the native window observer resolve there, so its effects keep running",
   "WebAppUI -> InlineStickerLayer": "Resolve inline emoji and render peer status with the shared controls.",
   "GroupCallScreenUI -> ChatModeTypes": "Read available reactions from the shared account provider in the group call session",
   "TelegramCoreBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",

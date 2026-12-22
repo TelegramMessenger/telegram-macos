@@ -117,4 +117,73 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)
         XCTAssertEqual(MacWorkspace().iconImage(forFileExtension: "txt", pixelSize: CGSize(width: 60, height: 60)).flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))?.size, NSSize(width: 50, height: 50))
     }
+
+    private final class FakeWindow: NSWindow {
+        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
+        override var isKeyWindow: Bool { state.isKey }
+        override var occlusionState: NSWindow.OcclusionState { state.isVisible ? .visible : [] }
+        override var isMiniaturized: Bool { state.isMinimized }
+        override var isVisible: Bool { state.isOrderedIn }
+
+        convenience init() {
+            self.init(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: .borderless, backing: .buffered, defer: true)
+            isReleasedWhenClosed = false
+        }
+
+        func post(_ name: Notification.Name, _ change: (inout PlatformWindowState) -> Void = { _ in }) {
+            change(&state)
+            NotificationCenter.default.post(name: name, object: self)
+        }
+    }
+
+    func testWindowNotificationsBecomePortableStateChanges() {
+        _ = NSApplication.shared
+        let application = MacApplication(), first = FakeWindow(), second = FakeWindow()
+        var trace: [String] = []
+        let observation = application.observeWindow(first, PlatformWindowEvent.allCases) { event in
+            let state = application.windowState(first)
+            trace.append("\(event) key \(state.isKey) visible \(state.isVisible) minimized \(state.isMinimized) ordered \(state.isOrderedIn)")
+        }
+        first.post(NSWindow.didResignKeyNotification) { $0.isKey = false }
+        first.post(NSWindow.didMiniaturizeNotification) { $0.isMinimized = true; $0.isOrderedIn = false }
+        first.post(NSWindow.didChangeOcclusionStateNotification) { $0.isVisible = false }
+        first.post(NSWindow.didDeminiaturizeNotification) { $0.isMinimized = false; $0.isOrderedIn = true }
+        first.post(NSWindow.didChangeOcclusionStateNotification) { $0.isVisible = true }
+        first.post(NSWindow.didBecomeKeyNotification) { $0.isKey = true }
+        first.post(NSWindow.willCloseNotification)
+        second.post(NSWindow.didResignKeyNotification)
+        first.post(NSWindow.didMoveNotification)
+        let expected = [
+            "focus key false visible true minimized false ordered true",
+            "minimization key false visible true minimized true ordered false",
+            "occlusion key false visible false minimized true ordered false",
+            "minimization key false visible false minimized false ordered true",
+            "occlusion key false visible true minimized false ordered true",
+            "focus key true visible true minimized false ordered true",
+            "close key true visible true minimized false ordered true",
+        ]
+        XCTAssertEqual(trace, expected)
+        observation.cancel()
+        observation.cancel()
+        first.post(NSWindow.didResignKeyNotification)
+        XCTAssertEqual(trace, expected)
+        XCTAssertEqual(application.windowState(NSObject()), PlatformWindowState())
+    }
+
+    func testALateNotificationFromTheOldWindowIsDroppedAfterRebinding() {
+        let first = FakeWindow(), second = FakeWindow(), posted = expectation(description: "posted")
+        var events = 0
+        let watch = PlatformWindowWatch([.occlusion]) { _ in events += 1 }
+        watch.watch(first)
+        DispatchQueue.global().async {
+            NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: first)
+            posted.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.2)
+        watch.watch(second)
+        wait(for: [posted], timeout: 5)
+        XCTAssertEqual(events, 0)
+        second.post(NSWindow.didChangeOcclusionStateNotification)
+        XCTAssertEqual(events, 1)
+    }
 }
