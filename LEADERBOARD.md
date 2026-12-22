@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@oviron](https://github.com/oviron) | 85 | Contributor | 8 | 0 | – |
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 80 | Contributor | 12 | 0 | – |
 | 26 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
-| 27 | [@tazhate](https://github.com/tazhate) | 66 | Contributor | 22 | 0 | – |
+| 27 | [@tazhate](https://github.com/tazhate) | 69 | Contributor | 23 | 0 | – |
 | 28 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 29 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
 | 30 | [@TheStalin1](https://github.com/TheStalin1) | 51 | Contributor | 17 | 0 | – |
