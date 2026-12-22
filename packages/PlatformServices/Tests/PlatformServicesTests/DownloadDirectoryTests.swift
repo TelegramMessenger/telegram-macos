@@ -22,8 +22,11 @@ final class DownloadDirectoryTests: XCTestCase {
 
     func testExplicitConfigAndLastAssignment() throws {
         try write(#"XDG_DOWNLOAD_DIR="$HOME/Default""#)
-        try write("XDG_DOWNLOAD_DIR=\"/first\"\n" + #"XDG_DOWNLOAD_DIR="/mnt/a\"b\$c\\d""#, in: "custom")
-        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: home.path + "/custom"), #"/mnt/a"b$c\d"#)
+        let relative = "custom #1"
+        try write("XDG_DOWNLOAD_DIR=\"/first\"\n" + #"XDG_DOWNLOAD_DIR="/mnt/a\"b\$c\\d""#, in: relative)
+        let absolute = try XCTUnwrap(URLComponents(url: home.appendingPathComponent(relative), resolvingAgainstBaseURL: true)?.path)
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: relative), home.path + "/Default")
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: absolute), #"/mnt/a"b$c\d"#)
     }
 
     func testDisabledDirectoryUsesHome() throws {
