@@ -349,6 +349,13 @@ on selectTab(id) {
     if id == "featured" {
         emit("toggleSearch")
     } else {
+        if searching() {
+            stickers.cancelSearch()
+            generation += 1
+            category = nil
+            query = ""
+            search = nil
+        }
         emit("scrollToSection", id)
     }
 }
@@ -454,12 +461,7 @@ on addPack(packId) {
             let added = await stickers.installSet(packId)
             packPending = filter(packPending, p => p != packId)
             if added != nil && searching() {
-                stickers.cancelSearch()
-                generation += 1
-                category = nil
-                query = ""
-                search = nil
-                emit("scrollToSection", "pack." + added)
+                emit("selectTab", "pack." + added)
             }
         } catch e {
             packPending = filter(packPending, p => p != packId)
