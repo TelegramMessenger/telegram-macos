@@ -1,4 +1,3 @@
-import ui
 import playlist from "./audio.playlist.presentation.loom"
 
 meta presentation = "popover"
@@ -10,11 +9,14 @@ meta background = "clear"
 
 state volume = 0.8
 state compact = compactPlayer == 1
+state placement = ["x": -5, "y": compactPlayer == 1 ? -1 : -50, "animation": "classic"]
 state panelHover = compactPlayer == 1 ? ["margin": 8.5, "top": 6, "bottom": 10, "delay": 0.3] : nil
+
+on sync(value) { volume = value }
 
 on setVolume(value) {
     volume = value
-    ui.publish(value)
+    emit("control", "setVolume", value)
 }
 
 on volumeWheel(dx, dy, precise) {

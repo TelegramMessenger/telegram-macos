@@ -50,6 +50,8 @@ struct AudioPlaybackFacts: Equatable, LoomEncodableRecord {
     let animated: Bool
 }
 
+struct AudioControlFacts: LoomEncodableRecord { let control, order: String, rate, volume: Double }
+
 struct AudioTrackFacts: Equatable, Encodable {
     let trackId, title, artist: String, cover, saveId: String?
     let profileCover, voice, roundVideo, music, hasList, canOpen: Bool, sentAt: Int

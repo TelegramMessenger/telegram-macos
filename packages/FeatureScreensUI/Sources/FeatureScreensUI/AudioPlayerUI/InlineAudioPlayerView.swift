@@ -59,46 +59,44 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
             navigation.showHeader(.audio, view: player.loomView, height: player.barHeight)
         }))
     }
-    private func showControl(_ control: String, hover: Bool = false) {
-        guard let context, let controller, control != "order" || controller.canMakeRepeat, let view = loom?.view, view.element(id: control) != nil,
-              panelControl != control || controlPopover?.isActive != true else { return }
-        let volume = control == "volume", compact = barHeight == 36
-        let data: Value = .record(LoomRecord(control == "order" ? ["order": .string(controller.state.orderState.rawValue)] : ["rate": .double(effectivePlayingRate(for: controller))]))
-        let apply: (Value) -> Void = { [weak self, weak controller] value in
-            guard let self, let controller, self.controller === controller else { return }
-            if let mode = value.asString.flatMap(APController.State.OrderState.init(rawValue:)), controller.canMakeRepeat { return controller.setOrder(mode) }
-            guard let rate = value.asString == "reset" ? 1.0 : value.asDouble, rate.isFinite else { return }
-            if volume { return self.setVolume(rate, fromPanel: true) }
-            setPlayingRate(rate, for: controller)
+    private func showControl(_ control: String, _ id: String, menu: Bool) {
+        guard let context, let controller, observedController === controller, let view = loom?.view,
+              panelControl != control || controlPopover?.isActive != true,
+              case let .record(facts) = AudioControlFacts(control: control, order: controller.state.orderState.rawValue, rate: effectivePlayingRate(for: controller), volume: Double(FastSettings.volumeRate)).loomValue else { return }
+        let perform: (String, [Value]) -> Void = { [weak self, weak controller] event, args in
+            guard event == "control", let self, let controller, self.controller === controller, let command = args.first?.asString else { return }
+            self.performLoomControl(command, args.dropFirst().first)
         }
-        if !hover {
+        if menu {
             guard let event = view.menuEvent ?? Platform.current.input.nativeEvent else { return }
-            LoomMenuHost.show("audio.rate.menu", bundle: .module, data: data, event: event, for: view, account: context) { _, args in if let value = args.first { apply(value) } }
+            LoomMenuHost.show(id, bundle: .module, data: .record(facts), event: event, for: view, account: context, pick: perform)
             return
         }
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let panel = LoomScreens.controller(volume ? "media.volume" : "audio.rate.menu", environment: environment, account: context,
-                state: volume ? ["volume": .double(Double(FastSettings.volumeRate))] : [:]) as? LoomScreenController else { return }
-        if !volume { panel.loadViewIfNeeded(.zero); _ = panel.handle("panel", [data]) }
-        panel.onResult = apply
+        guard let panel = LoomScreens.controller(id, context: context, state: facts.dictionary) as? LoomScreenController else { return }
+        panel.onEvent = perform
         controlPopover?.close()
         panelControl = control
-        let inset = volume ? NSMakePoint(-5, compact ? -1 : -50) : NSMakePoint(21 - panel.frame.width, -8)
-        controlPopover = LoomPopovers.show(panel, in: view, element: control, edge: .maxY, inset: inset, animation: volume ? .classic : .bottomRight)
-        if compact, controlPopover?.isActive == true {
-            loom?.handle("volumeVisibility", [.bool(true)])
-            panel.afterDisappear = { [weak self] in
-                if self?.controlPopover?.isActive != true { self?.loom?.handle("volumeVisibility", [.bool(false)]) }
-            }
+        controlPopover = showPopover(panel, in: view, element: control)
+        guard controlPopover?.isActive == true else { return }
+        loom?.handle("popoverVisibility", [.bool(true)])
+        panel.afterDisappear = { [weak self] in
+            if self?.controlPopover?.isActive != true { self?.loom?.handle("popoverVisibility", [.bool(false)]) }
         }
     }
-    private func setVolume(_ value: Double, fromPanel: Bool = false) {
+    private func showPopover(_ panel: LoomScreenController, in view: LoomView, element: String) -> LoomPopoverHandle? {
+        panel.loadViewIfNeeded(.zero)
+        guard case let .record(place)? = panel.loomView?.runtime.value(of: "placement") else { return nil }
+        let inset = NSMakePoint(place["x"]?.asDouble ?? 0, place["y"]?.asDouble ?? 0)
+        return LoomPopovers.show(panel, in: view, element: element, edge: .maxY, inset: inset, animation: place["animation"]?.asString == "bottomRight" ? .bottomRight : .classic)
+    }
+    private func syncPopover(_ control: String, _ value: Double) {
+        if panelControl == control { _ = (controlPopover?.controller as? LoomScreenController)?.handle("sync", [.double(value)]) }
+    }
+    private func setVolume(_ value: Double) {
         guard value.isFinite else { return }
-        if !fromPanel, panelControl == "volume", let screen = controlPopover?.controller as? LoomScreenController { _ = screen.handle("setVolume", [.double(value)]) }
-        else {
-            FastSettings.setVolumeRate(Float(min(1, max(0, value))))
-            controller?.volume = FastSettings.volumeRate
-        }
+        FastSettings.setVolumeRate(Float(min(1, max(0, value))))
+        controller?.volume = FastSettings.volumeRate
+        syncPopover("volume", value)
     }
     private func mountChrome(account: any AccountContextProtocol) {
         guard loom == nil else { return }
@@ -127,8 +125,8 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
                 self.controlPopover?.close(animated: false)
                 let rate = arguments.first?.asDouble ?? effectivePlayingRate(for: player)
                 if rate.isFinite { player.baseRate = min(2.5, max(0.2, rate)) }
-            case "control": if let control = arguments.first?.asString { self.performLoomControl(control, restore: arguments.dropFirst().first?.asDouble ?? 1) }
-            case "hover": if let id = arguments.first?.asString { self.showControl(id, hover: true) }
+            case "control": if let control = arguments.first?.asString { self.performLoomControl(control, arguments.dropFirst().first) }
+            case "menu", "popover": if let control = arguments.first?.asString, let id = arguments.last?.asString { self.showControl(control, id, menu: event == "menu") }
             case "seek": if let value = arguments.first?.asDouble, value.isFinite { self.controller?.set(trackProgress: Float(min(max(value, 0), 1))) }
             case "scrub": self.loom?.view.runtime.handle("previewAt", [self.isExpanded ? arguments.first ?? .null : .null])
             default: break
@@ -151,21 +149,22 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private var window: NSWindow? { loom?.view.window }
     private var bounds: NSRect { loom?.view.bounds ?? .zero }
     private func updateSmoothing() { loom?.view.runtime.set("smooth", .bool((window?.backingScaleFactor ?? System.backingScale) == 1)) }
-    private func performLoomControl(_ control: String, restore: Double) {
+    private func performLoomControl(_ control: String, _ argument: Value?) {
         guard let controller, observedController === controller else { return }
+        let value = argument?.asDouble ?? 1
         switch control {
         case "play": _ = controller.playOrPause()
-        case "volume": setVolume(FastSettings.volumeRate > 0 ? 0 : restore)
-        case "setVolume": setVolume(restore)
-        case "setRate" where restore.isFinite && (0.2 ... 2.5).contains(restore):
-            setPlayingRate(restore, for: controller)
-            if panelControl == "rate" { _ = (controlPopover?.controller as? LoomScreenController)?.handle("syncRate", [.double(restore)]) }
-        case "rate", "order": showControl(control)
+        case "volume": setVolume(FastSettings.volumeRate > 0 ? 0 : value)
+        case "setVolume": setVolume(value)
+        case "setRate" where value.isFinite && (0.2 ... 2.5).contains(value):
+            setPlayingRate(value, for: controller)
+            syncPopover("rate", value)
+        case "setOrder" where controller.canMakeRepeat: if let mode = argument?.asString.flatMap(APController.State.OrderState.init(rawValue:)) { controller.setOrder(mode) }
         case "previous" where controller.prevEnabled: controller.prev()
         case "next" where controller.nextEnabled: controller.next()
         case "close": controller.complete()
-        case "repeat" where controller.canMakeRepeat: controller.nextRepeatState(oneFirst: true)
-        case "mode" where controller.canMakeRepeat: if playbackFilter.last?.track.hasList == true { showAudioPlayerList() } else { controller.nextRepeatState() }
+        case "repeat" where controller.canMakeRepeat: controller.nextRepeatState(oneFirst: argument?.isTruthy == true)
+        case "playlist" where controller.canMakeRepeat: showAudioPlayerList()
         default: break
         }
     }
@@ -199,7 +198,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         }
         guard playlistPopover?.isActive != true,
               let list = LoomScreens.controller(id, context: context, state: ["inlinePanel": true], native: native) as? LoomScreenController else { return }
-        playlistPopover = LoomPopovers.show(list, in: view, element: "track", edge: .maxY, inset: NSMakePoint(-7, -5), animation: .bottomRight)
+        playlistPopover = showPopover(list, in: view, element: "track")
     }
     private func showAudioPlayerList() {
         guard let window = window as? Window else { return }

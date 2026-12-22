@@ -10,17 +10,21 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 state compact = compactPlayer == 1
+state placement = ["x": 21 - 184, "y": -8, "animation": "bottomRight"]
 state panelHover = ["margin": 0, "top": 1, "bottom": 0, "delay": 0.3]
 state panelHeight = 0
-state panelData = nil
+state control = nil
+state order = nil
+state rate = 1
 state slide = nil
+state chosen = nil
 
 func speedRows(rate) = map([
     [0.5, l10n("PlaybackSpeed.Slow")], [1, l10n("PlaybackSpeed.Normal")], [1.2, l10n("PlaybackSpeed.Medium")],
     [1.5, l10n("PlaybackSpeed.Fast")], [1.7, l10n("PlaybackSpeed.VeryFast")], [2, l10n("PlaybackSpeed.SuperFast")]
 ], point => ["title": point[1], "icon": "menu_speed", "sliderPreset": point[0], "id": point[0], "checked": point[0] == rate])
 
-func resetRows(rate) = rate != 1 ? [["separator": true], ["title": l10n("PlaybackSpeed.SetToDefault"), "icon": "menu_reset", "id": "reset"]] : []
+func resetRows(rate) = rate != 1 ? [["separator": true], ["title": l10n("PlaybackSpeed.SetToDefault"), "icon": "menu_reset", "id": 1]] : []
 
 export func rateMenuItems(data) = [
     ["title": l10n("VoiceOver.Common.PlaybackSpeed"), "icon": "menu_speed", "slider": ["min": compact ? 0.5 : 0.2, "max": 2.5, "mid": 1, "value": data.rate, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]]
@@ -31,63 +35,62 @@ func orderItems(order) = [
     ["title": l10n("VoiceOver.Common.Shuffle"), "icon": "menu_music", "checked": order == "random", "id": order == "random" ? "normal" : "random"]
 ]
 
-on orderPicked(id) {
-    if contains(["normal", "random", "reversed"], id) { emit("order", id) }
-}
+func menuItems(data) = data.control == "order" ? orderItems(data.order) : rateMenuItems(data)
 
 on menu(data) {
-    if data.order != nil { ui.menu("orderPicked", orderItems(data.order)) }
-    else { ui.menu("picked", rateMenuItems(data)) }
+    ui.menu("picked", menuItems(data))
 }
 
 on rate(value, final) {
-    emit("rate", compact ? round(value * 10) / 10 : value)
+    emit("picked", compact ? round(value * 10) / 10 : value)
 }
 
 on picked(id) {
-    if compact && id != nil {
-        emit("rate", id)
-    } else if id != nil {
-        emit("pick", id)
+    if id != nil {
+        chosen = id
+        emit("control", contains(["normal", "random", "reversed"], id) ? "setOrder" : "setRate", id)
     }
 }
 
-func panelRows(data) {
-    let speed = data.order == nil
-    let rows = speed ? rateMenuItems(data) : orderItems(data.order)
-    let rowHeight = speed ? 34 : 38
-    return map(rows, item => item.separator == true ? item : [
+func panelRows() {
+    let rowHeight = control == "order" ? 38 : 34
+    return map(menuItems(["control": control, "order": order, "rate": rate]), item => item.separator == true ? item : [
         "title": item.title, "lottie": item.icon, "id": item.id, "height": rowHeight,
         "checked": item.checked, "sliderPreset": item.sliderPreset, "slider": item.slider,
         "row": item.slider != nil ? "slider" : "", "pick": 0, "lottieOn": item.icon, "label": item.title
     ])
 }
 
-on panel(data) {
-    panelData = data
-    let rows = panelRows(data)
-    panelHeight = 12 + (data.order == nil ? 34 + 15 + (count(rows) - 2) * 34 : count(rows) * 38)
+on appear() {
+    let rows = count(panelRows())
+    panelHeight = 12 + (control == "order" ? rows * 38 : 34 + 15 + (rows - 2) * 34)
 }
 
-on syncRate(value) {
-    slide = nil
-    panelData = ["rate": value]
+on sync(value) {
+    if value != chosen {
+        slide = nil
+        rate = value
+    }
+    chosen = nil
 }
 
 on menuSlide(pick, value) {
     let level = round(value * 10) / 10
     slide = ["pick": pick, "value": level]
-    ui.publish(level)
+    emit("picked", level)
 }
 
 on menuPick(index) {
-    let choice = panelRows(panelData)[index]
-    if choice.id != nil { ui.done(choice.id) }
+    let choice = panelRows()[index]
+    if choice.id != nil {
+        emit("picked", choice.id)
+        ui.done()
+    }
 }
 
-if panelData != nil {
+if control != nil {
     Surface(role: .card) {
-        Menu(items: panelRows(panelData), slide: slide, padding: 6, ink: "text", iconInk: "text")
+        Menu(items: panelRows(), slide: slide, padding: 6, ink: "text", iconInk: "text")
     }.fillWidth()
 } else {
     Spacer().frame(width: 0, height: 0)
