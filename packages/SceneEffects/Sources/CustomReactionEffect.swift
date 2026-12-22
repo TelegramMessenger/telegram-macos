@@ -1,6 +1,7 @@
 import Foundation
 import QuartzCore
 import FoundationUtils
+import LoomAppKit
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -25,7 +26,7 @@ public final class CustomReactionEffect {
     private let fileId: Int64
     private let disposable = MetaDisposable()
     private let lottie = CustomReactionLottieLayer()
-    private let strike = CustomReactionStrikeLayer()
+    private let strike = LoomParticleHost()
     private var file: TelegramMediaFile?
     private var finished = false
     private var zoomToken = 0

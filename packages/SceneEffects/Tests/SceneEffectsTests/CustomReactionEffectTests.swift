@@ -154,10 +154,10 @@ final class CustomReactionEffectTests: XCTestCase {
     }
 
     func testStrikeAppearsOverTheFormerEaseInOutScale() {
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0), 0.1, accuracy: 1e-6)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.05), 0.55, accuracy: 1e-4)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.1), 1)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.5), 1)
-        XCTAssertLessThan(CustomReactionStrikeLayer.appearance(time: 0.02), 0.1 + 0.9 * 0.2)
+        XCTAssertEqual(BurstSimulation.appearance(time: 0), 0.1, accuracy: 1e-6)
+        XCTAssertEqual(BurstSimulation.appearance(time: 0.05), 0.55, accuracy: 1e-4)
+        XCTAssertEqual(BurstSimulation.appearance(time: 0.1), 1)
+        XCTAssertEqual(BurstSimulation.appearance(time: 0.5), 1)
+        XCTAssertLessThan(BurstSimulation.appearance(time: 0.02), 0.1 + 0.9 * 0.2)
     }
 }

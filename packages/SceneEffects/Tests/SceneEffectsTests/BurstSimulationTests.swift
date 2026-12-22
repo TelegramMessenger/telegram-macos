@@ -1,0 +1,37 @@
+import XCTest
+@testable import SceneEffects
+
+final class BurstSimulationTests: XCTestCase {
+    private let size = CGSize(width: 720, height: 480)
+
+    func testSeededBurstsReplayUntilCompletion() {
+        for effect in [BurstSimulation.Effect.confetti, .strike] {
+            var a = BurstSimulation(effect, size: size, reduceMotion: false, seed: 42)
+            var b = BurstSimulation(effect, size: size, reduceMotion: false, seed: 42)
+            XCTAssertEqual(a.particles.count, effect == .strike ? 7 : 150)
+            XCTAssertEqual(a.particles, b.particles)
+            var finished = false
+            for _ in 0..<600 {
+                finished = a.advance(1.0 / 60, boundsHeight: 480, frameHeight: 480, reduceMotion: false)
+                XCTAssertEqual(finished, b.advance(1.0 / 60, boundsHeight: 480, frameHeight: 480, reduceMotion: false))
+                XCTAssertEqual(a.particles, b.particles)
+                XCTAssertTrue(a.particles.allSatisfy { $0.position.x.isFinite && $0.position.y.isFinite && (0...1).contains($0.opacity) })
+                if finished { break }
+            }
+            XCTAssertTrue(finished)
+        }
+    }
+
+    func testEmissionAndMotionPolicy() {
+        var burst = BurstSimulation(.confetti, size: size, reduceMotion: false, seed: 17)
+        XCTAssertTrue(burst.particles.prefix(70).allSatisfy { $0.position.y < 0 })
+        XCTAssertTrue(burst.particles[70..<110].allSatisfy { $0.position.x < 0 && $0.velocity.x > 0 })
+        XCTAssertTrue(burst.particles.suffix(40).allSatisfy { $0.position.x > size.width && $0.velocity.x < 0 })
+        let initial = burst.particles
+        XCTAssertFalse(burst.advance(0, boundsHeight: 480, frameHeight: 480, reduceMotion: false))
+        XCTAssertTrue(burst.advance(0.1, boundsHeight: 480, frameHeight: 480, reduceMotion: true))
+        XCTAssertEqual(burst.particles, initial)
+        XCTAssertTrue(BurstSimulation(.strike, size: size, reduceMotion: true, seed: 0).particles.isEmpty)
+        XCTAssertTrue(BurstSimulation(.confetti, size: .zero, reduceMotion: false, seed: 0).particles.isEmpty)
+    }
+}

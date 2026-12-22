@@ -30,6 +30,7 @@ let package = Package(
             name: "SceneEffects",
             dependencies: [
                 "RadialDust",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
