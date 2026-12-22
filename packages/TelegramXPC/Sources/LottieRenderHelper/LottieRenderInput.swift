@@ -1,20 +1,18 @@
 import Foundation
-import LottieRenderXPC
-import BoundedInflateNative
+import LottieRenderCore
 
 private let lottieColorKeyRegex = try? NSRegularExpression(pattern: "\"k\":\\[[\\d\\.]+\\,[\\d\\.]+\\,[\\d\\.]+\\,[\\d\\.]+\\]")
 
-func lottieRenderJSON(_ data: Data, options: LottieRenderOptions) -> String? {
-    guard options.isValid else { return nil }
+package func prepareLottieInput(_ data: Data, options: LottieRenderOptions, inflateGzip: (Data, Int) -> Data?) -> String? {
+    guard !data.isEmpty, data.count <= LottieRenderLimits.maximumJSONSize, options.isValid else { return nil }
     let decoded: Data
     if data.starts(with: [0x1f, 0x8b]) {
-        guard let inflated = NativeBoundedInflate.decompress(data, format: .gzip, maximumOutputSize: options.maximumOutputSize) else { return nil }
+        guard let inflated = inflateGzip(data, options.maximumOutputSize) else { return nil }
         decoded = inflated
     } else {
-        guard data.count <= options.maximumOutputSize else { return nil }
         decoded = data
     }
-    guard var string = String(data: decoded, encoding: .utf8) else { return nil }
+    guard decoded.count <= options.maximumOutputSize, var string = String(data: decoded, encoding: .utf8) else { return nil }
     guard options.color != nil || options.fitzModifier != nil else { return string }
     string = string.replacingOccurrences(of: " ", with: "")
     let originals = [0xf77e41, 0xffb139, 0xffd140, 0xffdf79]
@@ -53,12 +51,15 @@ func lottieRenderJSON(_ data: Data, options: LottieRenderOptions) -> String? {
                     }
                 }
                 if let replacement {
-                    output.append(contentsOf: string[cursor ..< range.lowerBound])
+                    let prefix = string[cursor ..< range.lowerBound]
+                    guard prefix.utf8.count + replacement.utf8.count <= options.maximumOutputSize - output.utf8.count else { return nil }
+                    output.append(contentsOf: prefix)
                     output.append(replacement)
                     cursor = range.upperBound
                 }
             }
             if cursor != string.startIndex {
+                guard string[cursor...].utf8.count <= options.maximumOutputSize - output.utf8.count else { return nil }
                 output.append(contentsOf: string[cursor...])
                 string = output
             }

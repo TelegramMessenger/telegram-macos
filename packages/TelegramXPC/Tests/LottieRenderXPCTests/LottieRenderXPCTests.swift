@@ -123,6 +123,37 @@ final class LottieRenderXPCTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(remoteFrame(plain, frame: 12, 1440, 5920, 5760)), localFrame(try XCTUnwrap(TLottieBridge(json: bookJson)), frame: 12, 1440, 5920, 5760))
     }
 
+    func testBatchStaysWithinItsSessionAndLifetime() throws {
+        let session = LottieRenderSession(sandboxed: true)
+        let other = LottieRenderSession(sandboxed: true)
+        let opened = expectation(description: "animation opened")
+        var id: Int64 = 0
+        let json = Data(try LottieTestAssets.animation("fragment_username").utf8)
+        session.open(json, slot: LottieRenderXPCInterface.untrackedSlot) { handle, _, _, _ in
+            id = handle
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 5)
+        XCTAssertGreaterThan(id, 0)
+        let surface = try XCTUnwrap(LottieRenderXPCInterface.makeSurface(byteCount: 4096 * Int(LottieRenderXPCInterface.maximumBatchFrames + 1), rowBytes: 128))
+        func check(_ target: LottieRenderSession, count: Int32, expected: Int32, reason: String) {
+            let done = expectation(description: reason)
+            target.attach(id, surface: surface)
+            target.render(id, frame: 0, count: count, step: 1, width: 32, height: 32, bytesPerRow: 128) { rendered, _ in
+                XCTAssertEqual(rendered, expected, reason)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+        }
+        check(other, count: 2, expected: 0, reason: "foreign session")
+        check(session, count: LottieRenderXPCInterface.maximumBatchFrames + 1, expected: 0, reason: "excessive batch")
+        check(session, count: 2, expected: 2, reason: "valid batch after rejection")
+        let closed = expectation(description: "animation closed")
+        session.close(id) { closed.fulfill() }
+        wait(for: [closed], timeout: 5)
+        check(session, count: 2, expected: 0, reason: "closed handle")
+    }
+
     func testSessionLifecycleIdsCloseAllPendingTimeoutAndCleanup() throws {
         let json = Data(try LottieTestAssets.animation("fragment_username").utf8)
         let session = LottieRenderSession(sandboxed: true)

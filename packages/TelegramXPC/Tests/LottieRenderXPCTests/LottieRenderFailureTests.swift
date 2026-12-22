@@ -3,7 +3,7 @@ import IOSurface
 @testable import LottieRenderXPC
 
 private final class ScriptedLottieService: NSObject, NSXPCListenerDelegate {
-    enum RenderMode { case answer(duration: Double, delay: TimeInterval), hold(mark: UInt32?), refuse }
+    enum RenderMode { case answer(duration: Double, delay: TimeInterval), hold(mark: UInt32?), partial, refuse }
 
     final class Session: NSObject, LottieRenderServiceXPC {
         let index: Int
@@ -44,6 +44,7 @@ private final class ScriptedLottieService: NSObject, NSXPCListenerDelegate {
             case let .answer(duration, delay):
                 if delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + delay) { reply(count, duration) } } else { reply(count, duration) }
             case let .hold(value): if let value { mark(id, value) }
+            case .partial: reply(count - 1, 0)
             case .refuse: reply(0, 0)
             }
         }
@@ -319,6 +320,28 @@ final class LottieRenderFailureTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5); XCTAssertTrue(mon.isMonitorArmed)
         service.update { $0.held.forEach { $0(1, 0) }; $0.held = [] }
         XCTAssertTrue(service.waitUntil(3) { _ in !mon.isMonitorArmed })
+    }
+
+    func testRejectedFramesDoNotReachTheHelper() throws {
+        service.update { $0.openTiming = (3, 10, 30) }
+        let pool = service.makePool()
+        let renderer = try XCTUnwrap(pool.makeRenderer(json: "bounded animation"))
+        for frame: Int32 in [.min, 2, 11, .max] {
+            XCTAssertFalse(render(renderer, frame: frame))
+        }
+        XCTAssertTrue(render(renderer, frame: 3))
+        XCTAssertEqual(service.read { $0.requests.map { $0.0 } }, [3])
+    }
+
+    func testPartialBatchNeverReachesPlayback() throws {
+        let pool = service.makePool()
+        let renderer = try XCTUnwrap(pool.makeRenderer(json: "partial batch"))
+        XCTAssertTrue(render(renderer, frame: 0))
+        let id = renderer.id
+        service.update { $0.renderModes[id] = .partial }
+        XCTAssertFalse(render(renderer, frame: 1))
+        XCTAssertGreaterThan(try XCTUnwrap(service.read { $0.requests.last?.1 }), 1)
+        XCTAssertTrue(service.waitUntil { $0.closed.contains(id) })
     }
 
     func testCleanPassPlaybackRulesAndBatchBounds() throws {
