@@ -40,7 +40,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     private var icon: PlatformStatusIcon?
     private var tooltip: String?
     private var menu: [PlatformStatusMenuItem]
-    private var available = false
+    private var pendingRegistration: UUID?
     private var removed = false
     private var registered: StatusNotifierItemDescriptor?
     private var observation: PlatformObservation?
@@ -67,7 +67,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     public var isAvailable: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return available
+        return registered != nil
     }
 
     public func setIcon(_ icon: PlatformStatusIcon?) {
@@ -98,7 +98,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
             return
         }
         removed = true
-        available = false
+        pendingRegistration = nil
         registered = nil
         let observation = self.observation
         self.observation = nil
@@ -113,39 +113,34 @@ public final class LinuxStatusItem: PlatformStatusItem {
 
     private func registerCurrent() {
         lock.lock()
-        guard !removed else {
+        guard !removed, registered == nil else {
             lock.unlock()
             return
         }
+        let attempt = UUID()
+        pendingRegistration = attempt
         let descriptor = self.descriptor()
         lock.unlock()
         bus.register(descriptor) { [weak self] accepted in
-            self?.registrationReplied(accepted, descriptor: descriptor)
+            self?.registrationReplied(attempt, accepted: accepted, descriptor: descriptor)
         }
     }
 
-    private func registrationReplied(_ accepted: Bool, descriptor: StatusNotifierItemDescriptor) {
+    private func registrationReplied(_ attempt: UUID, accepted: Bool, descriptor: StatusNotifierItemDescriptor) {
         lock.lock()
-        guard !removed else {
+        guard pendingRegistration == attempt else {
             lock.unlock()
             return
         }
-        available = accepted
+        pendingRegistration = nil
         registered = accepted ? descriptor : nil
-        let current = self.descriptor()
-        let needsUpdate = accepted && current != descriptor
         lock.unlock()
-        if needsUpdate {
-            bus.update(current)
-            lock.lock()
-            registered = current
-            lock.unlock()
-        }
+        if accepted { syncDescriptor() }
     }
 
     private func syncDescriptor() {
         lock.lock()
-        guard !removed, available, let previous = registered else {
+        guard let previous = registered else {
             lock.unlock()
             return
         }
@@ -179,13 +174,10 @@ public final class LinuxStatusItem: PlatformStatusItem {
                 onMenuAction?(id)
             }
         case .watcherAvailable:
-            lock.lock()
-            let shouldRegister = !removed && !available
-            lock.unlock()
-            if shouldRegister { registerCurrent() }
+            registerCurrent()
         case .watcherLost:
             lock.lock()
-            available = false
+            pendingRegistration = nil
             registered = nil
             lock.unlock()
         }
