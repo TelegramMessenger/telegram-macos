@@ -377,6 +377,46 @@ class TgdocsCommandTests(unittest.TestCase):
         self.assertEqual(problems, [])
 
 
+class TgdocsShowPathTests(unittest.TestCase):
+    def show(self, target):
+        return subprocess.run([sys.executable, "-X", "utf8", "-B", str(TGDOCS), "show", target, "--json"],
+                              cwd=ROOT / "docs", capture_output=True, encoding="utf-8")
+
+    def test_show_editor_paths(self):
+        path = Path("docs/START_HERE.md")
+        heading = "## 9. Common bugs and how to avoid them"
+        line = (ROOT / path).read_text(encoding="utf-8").splitlines().index(heading) + 1
+        sections = (
+            ("", "START_HERE", 1),
+            (f":{line}", "START_HERE/9-common-bugs-and-how-to-avoid-them", line),
+        )
+        for spelling in (str(ROOT / path), "./" + path.as_posix(), "docs/../" + path.as_posix()):
+            for suffix, section_id, expected_line in sections:
+                target = spelling + suffix
+                with self.subTest(target=target):
+                    result = self.show(target)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    value = json.loads(result.stdout)
+                    self.assertEqual(value["id"], section_id)
+                    self.assertEqual(Path(value["path"]), path)
+                    self.assertEqual(value["line"], expected_line)
+
+    def test_show_unknown_path_keeps_original_spelling(self):
+        target = "./docs/../docs/NOT_INDEXED.md:5"
+        result = self.show(target)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"Unknown id {target!r}.", result.stderr)
+
+    @unittest.skipUnless(ROOT.drive, "requires Windows drive paths")
+    def test_show_path_on_another_drive(self):
+        drive = "D:" if ROOT.drive.upper() == "C:" else "C:"
+        path = Path(drive + "\\") / ROOT.relative_to(ROOT.anchor) / "docs/START_HERE.md"
+        target = f"{path}:5"
+        result = self.show(target)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"Unknown id {target!r}.", result.stderr)
+
+
 if __name__ == "__main__":
     if "--report" in sys.argv:
         rows = evaluate()
