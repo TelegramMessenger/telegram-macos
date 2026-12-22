@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import LoomCore
 import SwiftSignalKit
@@ -71,14 +71,14 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
             page.setRefresh(.pull(gap: gap))
         case "loadFeed":
             Platform.current.haptics.perform(.alignment, performanceTime: .drawCompleted)
-            page.setRefresh(.loading(at: CACurrentMediaTime()))
+            page.setRefresh(.loading(at: ProcessInfo.processInfo.systemUptime))
             refresh(page.feed)
             loadingDisposable.set((refreshing(page.feed) |> deliverOnMainQueue).startStrict(next: { [weak self] active in
                 _ = self?.runtime.handle("refreshingChanged", [key, .bool(active)])
             }))
         case "finishDrop":
             loadingDisposable.set(nil)
-            page.setRefresh(.finishing(at: CACurrentMediaTime()))
+            page.setRefresh(.finishing(at: ProcessInfo.processInfo.systemUptime))
         case "landDrop":
             page.setRefresh(.idle)
             impact(page.feed)
