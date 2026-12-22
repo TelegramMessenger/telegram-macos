@@ -39,14 +39,14 @@ test "duration and active speaker updates keep mute and leave geometry stable" {
     expect(element("leave").frame.x == 329)
 }
 
-test "elapsed call presentation preserves the hour boundary and skips unchanged text" {
+test "elapsed call presentation shows hours from the first full hour and skips unchanged text" {
     handle("call", args: [["phase": "active", "start": 1000], false, 4599.8])
     expect(state("clockText") == "59:59")
     handle("callVisibility", args: [true])
     handle("callTick", args: [4599.9])
     expect(clockText == "59:59")
     handle("callTick", args: [4600])
-    expect(clockText == "00:00")
+    expect(clockText == "01:00:00")
     handle("callTick", args: [4601])
     expect(clockText == "01:00:01")
     handle("callVisibility", args: [false])
