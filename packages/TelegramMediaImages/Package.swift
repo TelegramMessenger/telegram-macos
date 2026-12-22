@@ -29,6 +29,7 @@ let package = Package(
             dependencies: [
                 "TelegramMediaImages",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
             ]),
     ]
 )
