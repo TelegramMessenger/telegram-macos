@@ -42,7 +42,7 @@ extension LinkResolver {
             guard let bot else { return }
             let payload: String = if case let .start(data, _) = action { data } else { "" }
             let title = isChannel ? L.selectPeers.titleSelectChannel : (payload.isEmpty ? L.selectPeers.titleSelectGroupOrChannel : L.selectPeers.titleSelectGroup)
-            let peerSettings: PeerPickerSettings = isChannel ? [.channels, .checkInvite] : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
+            let peerSettings: PeerPickerSettings = isChannel ? .botAdminChannels : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
             let picked: Signal<[PeerId], NoError> = LoomPeerPicker.present(window: window, context: context, title: title, source: .chats(settings: peerSettings), limit: 1)
             let loadedPair: Signal<(dest: Peer, source: Peer), NoError> = picked |> filter { !$0.isEmpty } |> mapToSignal { ids in
                 let sourceId = ids[0]
@@ -70,12 +70,8 @@ extension LinkResolver {
                         })
                     }
                 }
-                let canPromote: Bool
-                switch values.source {
-                case let channel as TelegramChannel: canPromote = channel.groupAccess.isCreator || channel.adminRights?.rights.contains(.canAddAdmins) == true
-                case let group as TelegramGroup: canPromote = if case .creator = group.role { true } else { false }
-                default: return
-                }
+                guard values.source is TelegramChannel || values.source is TelegramGroup else { return }
+                let canPromote = (values.source as? TelegramChannel)?.hasPermission(.addAdmins) ?? values.source.groupAccess.isCreator
                 if canPromote {
                     LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(values.source.id.toInt64())), "adminId": .string(String(values.dest.id.toInt64())), "requestedRights": .string(rights ?? "")], window: window, onResult: { if let id = $0.asString.flatMap(Int64.init) { add(PeerId(id), true) } })
                 } else {

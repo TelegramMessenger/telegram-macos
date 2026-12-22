@@ -26,6 +26,19 @@ public struct PeerPickerSettings: OptionSet {
     public static let channels = PeerPickerSettings(rawValue: 1 << 5)
     public static let bots = PeerPickerSettings(rawValue: 1 << 6)
     public static let checkInvite = PeerPickerSettings(rawValue: 1 << 7)
+    public static let botAdminChannels = PeerPickerSettings(rawValue: 1 << 8)
+
+    func allows(_ peer: Peer, exclude: Set<PeerId>) -> Bool {
+        if exclude.contains(peer.id) { return false }
+        if contains(.botAdminChannels), let channel = peer as? TelegramChannel {
+            return channel.isChannel && channel.participationStatus == .member && channel.hasPermission(.addAdmins)
+        }
+        if peer.isGroup || peer.isSupergroup || peer.isGigagroup, contains(.groups) { return !contains(.checkInvite) || peer.canInviteUsers }
+        if peer.isUser, !peer.isBot, contains(.contacts) { return true }
+        if peer.isChannel, contains(.channels) { return !contains(.checkInvite) || peer.canInviteUsers }
+        if peer.isBot, contains(.bots) { return true }
+        return false
+    }
 }
 
 public struct PeerPickerBlock {
@@ -417,15 +430,6 @@ private final class PeerPickerSession {
         return true
     }
 
-    private static func filterPeer(_ peer: Peer, settings: PeerPickerSettings, exclude: Set<PeerId>) -> Bool {
-        if exclude.contains(peer.id) { return false }
-        if peer.isGroup || peer.isSupergroup || peer.isGigagroup, settings.contains(.groups) { return !settings.contains(.checkInvite) || peer.canInviteUsers }
-        if peer.isUser, !peer.isBot, settings.contains(.contacts) { return true }
-        if peer.isChannel, settings.contains(.channels) { return !settings.contains(.checkInvite) || peer.canInviteUsers }
-        if peer.isBot, settings.contains(.bots) { return true }
-        return false
-    }
-
     private func makeItems(query: Signal<String, NoError>) -> Signal<([PickerItem], Bool, String), NoError> {
         let account = context.account
         let prev = Atomic<String?>(value: nil)
@@ -530,7 +534,7 @@ private final class PeerPickerSession {
                     }
                     if premiumBlock { addCat(.premiumUsers) }
                     if miniappsBlock { addCat(.miniApps) }
-                    for p in peers where Self.filterPeer(p, settings: settings, exclude: exclude) {
+                    for p in peers where settings.allows(p, exclude: exclude) {
                         items.append(.peer(peer: p, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil))
                     }
                     if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
