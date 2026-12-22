@@ -154,7 +154,7 @@ public final class GiftCardsLoom {
     }
 
     private func inlineMarker(_ id: String, size: CGSize) -> LoomInlineMedia? {
-        guard id.hasPrefix(Self.starPrefix), size.width > 10, let context, let tint = Self.starColor(id.dropFirst(Self.starPrefix.count)) else { return nil }
+        guard id.hasPrefix(Self.starPrefix), size.width > 10, let context, let tint = Self.hexColor(id.dropFirst(Self.starPrefix.count)) else { return nil }
         let file = starsBundleStickerFile("star_currency_mono")
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                              tintedEmoji: file, size: size, playPolicy: .loop, tint: tint)
@@ -163,7 +163,7 @@ public final class GiftCardsLoom {
 
     fileprivate func image(_ name: String, size: CGSize, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         let prefix = "emoji:" + Self.starPrefix
-        guard name.hasPrefix(prefix), let context, let tint = Self.starColor(name.dropFirst(prefix.count)) else { return nil }
+        guard name.hasPrefix(prefix), let context, let tint = Self.hexColor(name.dropFirst(prefix.count)) else { return nil }
         let file = starsBundleStickerFile("star_currency_mono")
         let holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .loop, tint: tint, contentDidUpdate: { image in
             update(image, false)
@@ -177,9 +177,9 @@ public final class GiftCardsLoom {
 
     private static let starPrefix = "giftStar."
 
-    private static func starColor(_ hex: Substring) -> CGColor? {
+    static func hexColor(_ hex: Substring) -> CGColor? {
         guard let rgba = UInt32(hex, radix: 16) else { return nil }
-        return CGColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255)
+        return NSColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255).cgColor
     }
 }
 
