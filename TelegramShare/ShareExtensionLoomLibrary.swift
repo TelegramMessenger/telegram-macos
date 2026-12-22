@@ -506,7 +506,7 @@ final class ShareExtensionLoomLibrary {
     private func updateSelection(_ peerIds: [Int64], threadIds: LoomRecord) {
         selectedPeerIds = peerIds.map { PeerId($0) }
         share.threadIds = threadIds.reduce(into: [:]) { result, entry in
-            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value) {
+            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value), images.peer(PeerId(peerId))?.isMonoForum != true {
                 result[PeerId(peerId)] = Int32(clamping: threadId)
             }
         }
