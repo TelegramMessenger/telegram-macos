@@ -208,6 +208,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/42?t=90&option=AQ", username: "alice", post: 42, action: .pollOption(Data([1])))
     }
 
+    func testSlashesAndQuestionMarksInTheQueryDoNotChangeTheTarget() {
+        for text in ["24/7", "Why?"] {
+            assertPeer("https://t.me/alice?text=\(text)", username: "alice", action: .inputText(text: text, behavior: .automatic))
+        }
+        assertPeer("https://t.me/alice/42?x=a/b", username: "alice", post: 42)
+        assertPeer("https://t.me/c/123/42?x=a/b?", username: "_private_123", post: 42)
+    }
+
     func testSchemeMessageLinksKeepThePollOption() {
         for query in ["option=AQ", "option=AQ&t=90"] {
             assertPeer("tg://resolve?domain=alice&post=42&\(query)", username: "alice", post: 42, action: .pollOption(Data([1])))
@@ -939,6 +947,7 @@ final class LinkParsingTests: XCTestCase {
             ("https://t.me/s/alice", nil, { if case .external(_, false) = $0 { return true }; return false }),
             ("https://t.me/iv?url=https://example.com", nil, { if case .external(_, false) = $0 { return true }; return false }),
             ("https://t.me/share/url?url=https%3A%2F%2Fexample.com&text=hi+there", nil, { if case .shareUrl(_, "https://example.com", "hi there") = $0 { return true }; return false }),
+            ("https://t.me/share?url=https%3A%2F%2Fexample.com", nil, { if case .shareUrl(_, "https://example.com", nil) = $0 { return true }; return false }),
             ("https://t.me/alice?startgroup=p&admin=ban", nil, { if case .inviteBotToGroup(_, "alice", .start(parameter: "p", behavior: .automatic), "ban", false) = $0 { return true }; return false }),
             ("https://t.me/alice?startchannel&admin=post", nil, { if case .inviteBotToGroup(_, "alice", nil, "post", true) = $0 { return true }; return false }),
             ("https://t.me/alice?profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
