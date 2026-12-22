@@ -67,7 +67,7 @@ func period(t) = t <= 59 ? l10n("Timer.Seconds_other", t) :
     t <= 3599 ? l10n("Timer.Minutes_other", units(t, 60)) :
     t <= 86399 ? l10n("Timer.Hours_other", units(t, 3600)) :
     t <= 604799 ? l10n("Timer.Days_other", units(t, 86400)) :
-    units(t, 604800) >= 4 ? l10n("Timer.Months_other", units(units(t, 604800), 4)) : l10n("Timer.Weeks_other", units(t, 604800))
+    t < 2592000 ? l10n("Timer.Weeks_other", units(t, 604800)) : l10n("Timer.Months_other", units(t, 2592000))
 func periodTitle(v) = v == never() ? "∞" : period(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func centsText(digits) = digits == "" || digits == "0" || digits == "00" ? "" : "." + (substring(digits, 1, 2) == "0" ? substring(digits, 0, 1) : digits)
