@@ -186,7 +186,7 @@ public final class PortalSharing: PlatformSharing {
         case "http", "https":
             return url.host?.isEmpty == false
         case "mailto", "tel":
-            return !url.path.isEmpty
+            return URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false
         default:
             return false
         }

@@ -51,7 +51,7 @@ final class PortalSharingTests: XCTestCase {
         XCTAssertFalse(check("ftp://example.com/file"))
         XCTAssertFalse(check("javascript:alert(1)"))
         XCTAssertFalse(check("https://example.com/%00"))
-        XCTAssertFalse(check("mailto:"))
+        for link in ["mailto:", "mailto:?subject=Test", "tel:?context=Office"] { XCTAssertFalse(check(link), link) }
     }
 
     func testFileSanitizationRequiresCleanLocalAbsoluteFileURLs() {

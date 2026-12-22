@@ -51,7 +51,7 @@ final class WindowsWorkspaceTests: XCTestCase {
         shell.links.removeAll()
 
         let rejectedURLs = try [
-            "relative",
+            "relative", "mailto:?subject=Test", "tel:?context=Office",
             "javascript:alert(1)",
             "ms-msdt:/id",
             "search-ms:query=test",
