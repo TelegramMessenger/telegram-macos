@@ -55,6 +55,7 @@ on panelVisibility(visible) {
 
 state mutation = nil from stories.mediaPending(session)
 state pendingDelete = ""
+state savedToProfile = false
 state data = ["standalone": false, "transparent": true, "albums": false, "isMy": false, "archive": false, "album": false, "isChannel": false, "pinnedIds": [], "pinLimit": 3, "selecting": false, "selected": [:], "loading": false, "plain": false, "theme": nil, "items": []] from stories.mediaGrid(session)
 
 func card() = min(600, width - 40)
@@ -118,7 +119,7 @@ func tilePrivacy(item) = !item.own || item.audience == nil || data.selecting ? n
     : (item.pinned ? "theme:Icon_PeerStory_Pinned:white" : privacyIcon(item.audience))
 func durationText(item) = item.seconds == nil ? "" : padStart(format.duration(item.seconds), 5, "0")
 
-func archiveToast() = data.archive
+func archiveToast() = savedToProfile
     ? l10n(data.isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
     : l10n(data.isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile")
 func togglePinned(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : ids + [id]
@@ -131,7 +132,7 @@ func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [["title": l10n
     + map(menu.albums, a => ["title": a.title, "id": ["album", menu.id, a.id], "checked": a.contains, "image": a.image])
 
 func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
-    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id], "icon": "menu_save_to_profile"]]
+    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id, false], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id, true], "icon": "menu_save_to_profile"]]
     + (data.archive ? [] : [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]])
     + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
     + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
@@ -149,6 +150,7 @@ on storyPick(pick) {
         pendingDelete = pick[1]
         ui.confirm("deleteConfirmed", nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
     } else if pick[0] == "archive" {
+        savedToProfile = pick[2]
         stories.mediaStoryAction(session, "archive", pick[1])
     } else {
         storyGrid.perform(["action": pick[0], "key": pick[1]])
@@ -180,7 +182,7 @@ on unpinned() {
 }
 
 on archived() {
-    ui.toast(archiveToast(), l10n(data.archive ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
+    ui.toast(archiveToast(), l10n(savedToProfile ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
 }
 
 on albumAdded(title) {
