@@ -24,6 +24,7 @@ SUITES = [
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
+    {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -53,6 +54,12 @@ WEBP_CONFIG = """#if defined(__SSE2__)
 #elif defined(__aarch64__)
 #define WEBP_HAVE_NEON 1
 #endif
+"""
+
+APP_DATA = ROOT / "packages" / "LoomTelegramAPI"
+WITHOUT_PLUGINS = """
+package.targets.removeAll { $0.type == .plugin || $0.type == .test }
+for target in package.targets { target.plugins = nil }
 """
 
 FILTER = """
@@ -133,6 +140,17 @@ def build_webp(scratch, prefix):
     return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
 
 
+def generate_app_data():
+    copy = sibling_keeping_relative_paths(APP_DATA)
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(APP_DATA, copy, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
+    manifest = (APP_DATA / "Package.swift").read_text(encoding="utf-8")
+    (copy / "Package.swift").write_text(manifest + WITHOUT_PLUGINS, encoding="utf-8")
+    catalog = ROOT / "packages" / "LoomTelegram" / "Sources" / "LoomTelegram" / "Resources" / "TelegramLibraries.json"
+    subprocess.run([sys.executable, "-X", "utf8", "-B", str(ROOT / "tools" / "loom-bindings"), "--app-data", str(catalog), str(copy / "Sources" / "LoomTelegramAPI" / "AppData.swift")], check=True)
+    return copy
+
+
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
     dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
@@ -145,10 +163,14 @@ def run(entry, scratch, prefix):
     shutil.rmtree(copy, ignore_errors=True)
     try:
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
-        (copy / "Package.swift").write_text(portable_manifest((package / "Package.swift").read_text(encoding="utf-8"), targets, products, packages), encoding="utf-8")
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
+        manifest = (package / "Package.swift").read_text(encoding="utf-8")
+        if entry.get("app_data"):
+            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data().name}"')
+        (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
+        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     finally:
         shutil.rmtree(copy, ignore_errors=True)
+        shutil.rmtree(sibling_keeping_relative_paths(APP_DATA), ignore_errors=True)
     count = executed(report)
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result

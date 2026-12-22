@@ -10,8 +10,13 @@ on:
       - 'packages/BoundedInflate/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
+      - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
+      - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
+      - 'packages/LoomTelegramAPI/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
+      - 'tools/loom-bindings'
+      - 'tools/loom_app_data.py'
       - 'tools/test-linux-parsers'
       - '.github/workflows/isolated-parsers-linux.yml'
 

@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import LoomCore
 
@@ -21,3 +22,4 @@ public enum LoomColorHex {
         return ColorRef.rgba(rgba).string
     }
 }
+#endif
