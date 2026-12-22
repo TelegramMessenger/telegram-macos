@@ -252,7 +252,8 @@ final class LoomShareSession {
             let (user, rawTop, rawRecent, visibility) = values
             let recent = rawRecent.filter { visibility.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer] = if case let .peers(peers) = rawTop { peers.filter { visibility.allowsActivity(from: $0.id) } } else { [] }
-            var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = [(user, RenderedPeer(peer: user), "")]
+            var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
+            if session.host?.shareExcludedPeerIds.contains(user.id.toInt64()) != true { entries.append((user, RenderedPeer(peer: user), "")) }
             for peer in top where session.host?.shareCanDisplayPeer(peer) == true && seen.insert(peer.id).inserted { entries.append((peer, RenderedPeer(peer: peer), "popular")) }
             var recentIds: Set<PeerId> = [user.id]
             for rendered in recent {
