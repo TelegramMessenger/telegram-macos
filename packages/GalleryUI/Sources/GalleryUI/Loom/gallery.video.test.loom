@@ -250,3 +250,13 @@ test "dragging the controls clamps both axes and resizing restores the default p
     expect(element("controlsPanel").frame.x == controlsX())
     expect(element("controlsPanel").frame.y == controlsY())
 }
+
+test "dragging the controls after a resize starts from the restored position" {
+    set(viewWidth: 640, viewHeight: 360)
+    handle("dragControls", args: [500, 500, true])
+    set(viewWidth: 700, viewHeight: 400)
+    handle("dragControls", args: [-10, -5, false])
+    handle("dragControls", args: [-20, -10, true])
+    expect(element("controlsPanel").frame.x == controlsX() - 20)
+    expect(element("controlsPanel").frame.y == controlsY() - 10)
+}
