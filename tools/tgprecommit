@@ -122,7 +122,9 @@ class Change:
             if hunk:
                 number = int(hunk.group(1))
                 continue
-            if line.startswith("+") and not line.startswith("+++"):
+            if line.startswith("diff --git "):
+                number = 0
+            elif number and line.startswith("+"):
                 lines.append((number, line[1:]))
                 number += 1
         return lines
