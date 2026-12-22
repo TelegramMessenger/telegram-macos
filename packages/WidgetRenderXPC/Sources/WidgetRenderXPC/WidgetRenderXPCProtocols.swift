@@ -33,16 +33,14 @@ import LoomAssetWire
 public enum WidgetRenderXPCInterface {
     public static let bundleName = "WidgetService.xpc"
     public static let openTimeout: TimeInterval = 15
-    public static let slots = WidgetRenderLimits.slots
     public static let initialSlots = WidgetRenderLimits.initialSlots
-    public static let maxMessageBytes = 4 << 20
+    public static let maxMessageBytes = WidgetRenderLimits.maxMessageBytes
     public static let maxStateBytes = 2 << 20
     public static let maxSelectedText = 1 << 20
-    public static let maxPixels = WidgetRenderLimits.maxPixels
     public static let maxRegions = 256
     public static let maxSurfaces = 8
     public static let maxHeight = WidgetRenderLimits.maxHeight
-    public static var windowThreshold: Double = 1536
+    public static var windowThreshold: Double = WidgetRenderLimits.windowThreshold
 
     public static func service() -> NSXPCInterface {
         return NSXPCInterface(with: WidgetRenderServiceXPC.self)
@@ -197,41 +195,6 @@ public struct WidgetRenderState: Codable, Equatable {
         copy.horizontalScrollRegions = Array(copy.horizontalScrollRegions.prefix(WidgetRenderXPCInterface.maxRegions))
         copy.verticalScrollRegions = Array(copy.verticalScrollRegions.prefix(WidgetRenderXPCInterface.maxRegions))
         return copy
-    }
-}
-
-public struct WidgetRemoteInput: Codable, Equatable {
-    public enum Kind: String, Codable {
-        case down
-        case drag
-        case up
-        case move
-        case exit
-        case scroll
-    }
-
-    public var kind: Kind
-    public var x: Double
-    public var y: Double
-    public var clickCount: Int
-    public var modifiers: UInt
-    public var deltaX: Double
-    public var deltaY: Double
-    public var precise: Bool
-    public var phase: UInt
-    public var momentumPhase: UInt
-
-    public init(kind: Kind, x: Double, y: Double, clickCount: Int = 1, modifiers: UInt = 0, deltaX: Double = 0, deltaY: Double = 0, precise: Bool = false, phase: UInt = 0, momentumPhase: UInt = 0) {
-        self.kind = kind
-        self.x = x
-        self.y = y
-        self.clickCount = clickCount
-        self.modifiers = modifiers
-        self.deltaX = deltaX
-        self.deltaY = deltaY
-        self.precise = precise
-        self.phase = phase
-        self.momentumPhase = momentumPhase
     }
 }
 
