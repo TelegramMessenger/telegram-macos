@@ -100,11 +100,3 @@ func qrStudioSpriteLayer(side: CGFloat) -> SimpleLayer {
 func qrStudioSpriteTransform(scale: CGFloat, degrees: Double) -> CATransform3D {
     CATransform3DRotate(CATransform3DMakeScale(scale, scale, 1.0), CGFloat(degrees * .pi / 180.0), 0.0, 0.0, 1.0)
 }
-
-func qrStudioDrawGiftGradient(inner: QrStudioColor, outer: QrStudioColor, center: CGPoint, radius: CGFloat, in bounds: CGRect, context: CGContext) {
-    context.setFillColor(outer.cgColor)
-    context.fill(bounds)
-    if let gradient = CGGradient(colorsSpace: qrStudioSRGB, colors: [inner.cgColor, outer.cgColor] as CFArray, locations: [0.0, 1.0]) {
-        context.drawRadialGradient(gradient, startCenter: center, startRadius: 0.0, endCenter: center, endRadius: radius, options: [.drawsAfterEndLocation])
-    }
-}

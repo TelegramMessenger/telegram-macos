@@ -89,7 +89,11 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
             }
         case let .gift(inner, outer, symbol, model, items):
             let center = QrStudioExportLayout.map(CGPoint(x: scene.screenSize.width * 0.5, y: scene.screenSize.height * 0.5), screenCard: scene.screenCard, card: card)
-            qrStudioDrawGiftGradient(inner: inner, outer: outer, center: center, radius: 500.0 * k, in: bounds, context: context)
+            context.setFillColor(outer.cgColor)
+            context.fill(bounds)
+            if let disc = qrStudioGiftDisc(inner: inner, outer: outer) {
+                qrStudioDrawFlipped(disc, in: qrStudioGiftDiscRect(center: center, scale: k), context: context)
+            }
             if let symbol {
                 for item in items where item.content == .symbol { draw(item, image: symbol) }
             }

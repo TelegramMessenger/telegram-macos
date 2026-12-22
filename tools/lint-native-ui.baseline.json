@@ -1,5 +1,5 @@
 {
-  "total": 666,
+  "total": 665,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -10,7 +10,7 @@
     "menu-alert-popover": 0,
     "appkit-import": 589,
     "appkit-value": 0,
-    "cg-drawing": 77
+    "cg-drawing": 76
   },
   "files": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"appkit-import": 1},
@@ -455,7 +455,7 @@
     "packages/PrivateCallScreen/Sources/PeerCallAction.swift": {"appkit-import": 1},
     "packages/PrivateCallScreen/Sources/PeerCallScreen.swift": {"appkit-import": 1},
     "packages/PrivateCallScreen/Sources/PeerCallSurface.swift": {"appkit-import": 1},
-    "packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift": {"appkit-import": 1, "cg-drawing": 5},
+    "packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift": {"appkit-import": 1, "cg-drawing": 4},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioCodeView.swift": {"appkit-import": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioController.swift": {"appkit-import": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioEmojiPatternView.swift": {"appkit-import": 1},

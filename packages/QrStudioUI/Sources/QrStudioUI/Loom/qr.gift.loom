@@ -1,0 +1,4 @@
+state inner = "#8fb4ff"
+state outer = "#1b2a55"
+
+QrStudioGiftGradient(colors: [inner, outer], side: 512).id("gradient")

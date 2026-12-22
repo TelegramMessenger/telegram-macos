@@ -38,16 +38,24 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
         }
     }
 
+    private static func pose(_ cell: QrStudioLattice.Cell, time: Double) -> (point: CGPoint, side: CGFloat, degrees: Double) {
+        let phase = cell.hash * 2.0 * .pi
+        return (
+            CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(3.0 * sin(time * 0.45 + phase))),
+            CGFloat((cell.r.isMultiple(of: 2) ? 1.3 : 0.9) * (0.92 + 0.16 * cell.hash)),
+            (cell.hash - 0.5) * 26.0 + 4.0 * sin(time * 0.3 + phase)
+        )
+    }
+
     static func canonicalExportItems(size: CGSize, fileCount: Int) -> [QrStudioExportPatternItem] {
         let squeeze = QrStudioEdgeSqueeze(size: size)
         return lattice.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin, drift: QrStudioDrift(), tilt: SIMD2(0.0, 0.0)).map { cell in
-            let phase = cell.hash * 2.0 * .pi
-            let side = CGFloat((cell.r.isMultiple(of: 2) ? 1.3 : 0.9) * (0.92 + 0.16 * cell.hash)) * nodeSide
+            let pose = pose(cell, time: 0.0)
             return QrStudioExportPatternItem(
                 content: .sticker(qrStudioEmojiIndex(r: cell.r, c: cell.c, count: fileCount)),
-                point: CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(3.0 * sin(phase))),
-                side: side,
-                degrees: (cell.hash - 0.5) * 26.0 + 4.0 * sin(phase),
+                point: pose.point,
+                side: pose.side * nodeSide,
+                degrees: pose.degrees,
                 hash: cell.hash
             )
         }
@@ -139,8 +147,8 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
             for node in self.nodes.values { node.isUsed = false }
 
             for cell in cells {
-                let phase = cell.hash * 2.0 * .pi
-                let (point, k) = squeeze.apply(CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(3.0 * sin(time * 0.45 + phase))))
+                let resting = Self.pose(cell, time: time)
+                let (point, k) = squeeze.apply(resting.point)
                 let alpha = squeeze.alpha(k), enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
                 guard alpha > 0.0, enter > 0.01 else { continue }
 
@@ -177,11 +185,10 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
                         self.animation(for: file).attach(node.layer, group: node.group)
                     }
                 }
-                let scale = CGFloat((cell.r.isMultiple(of: 2) ? 1.3 : 0.9) * (0.92 + 0.16 * cell.hash) * Double(k) * enter * pop)
-                let degrees = (cell.hash - 0.5) * 26.0 + 4.0 * sin(time * 0.3 + phase)
+                let scale = resting.side * CGFloat(Double(k) * enter * pop)
                 node.layer.position = point
                 node.layer.opacity = Float(alpha)
-                node.layer.transform = qrStudioSpriteTransform(scale: scale, degrees: degrees)
+                node.layer.transform = qrStudioSpriteTransform(scale: scale, degrees: resting.degrees)
             }
 
             for (key, node) in self.nodes where !node.isUsed {
