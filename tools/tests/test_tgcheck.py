@@ -20,6 +20,16 @@ def git(root, *args):
 
 
 class OptionTests(unittest.TestCase):
+    def test_equals_options_reach_layout_and_target_checks(self):
+        main = tgcheck["main"]
+        target = {"path": "packages/Demo"}
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.dict(main.__globals__, changed_files=lambda base: ["Demo.swift"],
+                           resolve=lambda arg: ([target], None) if arg == "Demo.swift" else ([], "missing"),
+                           typecheck=lambda target, dd, *args: (0 if dd == "build=a" else 2, [])):
+            self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
+            self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
+
     def test_missing_values_stop_before_changed_checks(self):
         main = tgcheck["main"]
         with patch.object(subprocess, "run") as run, patch("sys.stderr", new_callable=StringIO) as errors:
@@ -30,7 +40,7 @@ class OptionTests(unittest.TestCase):
                         errors.truncate()
                         self.assertEqual(main(["--changed", option, *suffix]), 2)
                         self.assertIn(option, errors.getvalue())
-            for option in ("--flavour=", "--flavor="):
+            for option in ("--base=", "--dd=", "--flavour=", "--flavor=", "--bsae=HEAD"):
                 self.assertEqual(main(["--changed", option]), 2)
             run.assert_not_called()
 

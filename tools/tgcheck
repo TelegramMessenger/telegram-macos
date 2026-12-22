@@ -577,7 +577,7 @@ def main(argv):
     flavour_value = None
     iterator = iter(argv)
     for argument in iterator:
-        if argument in ("--dd", "--base", "--flavour", "--flavor") or argument.startswith(("--flavour=", "--flavor=")):
+        if argument.partition("=")[0] in ("--dd", "--base", "--flavour", "--flavor"):
             option, separator, value = argument.partition("=")
             if not separator:
                 value = next(iterator, None)
@@ -603,6 +603,9 @@ def main(argv):
             return 0
         elif argument in ("--warnings", "--verbose"):
             continue
+        elif argument.startswith("--"):
+            print("unknown option %s" % argument, file=sys.stderr)
+            return 2
         else:
             arguments.append(argument)
     scratch = os.path.join(ROOT, ".build", "tgcheck")

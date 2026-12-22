@@ -49,6 +49,14 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_invalid_precommit_options_stop_before_change_selection(self):
+        with mock.patch.object(tgprecommit, "Change") as change, contextlib.redirect_stdout(io.StringIO()):
+            change.return_value.entries = []
+            for args in (["--base="], ["--base", "--quick"], ["--bsae=HEAD"]):
+                with self.subTest(args=args):
+                    self.assertEqual(tgprecommit.main(args), 2)
+            change.assert_not_called()
+
     def test_missing_base_is_not_a_clean_change(self):
         with tempfile.TemporaryDirectory() as root:
             tool = Path(root, "tools", "tgprecommit")
