@@ -701,6 +701,24 @@ class SourceScanTests(unittest.TestCase):
         text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])
 
+    def test_block_comment_anywhere_in_a_line_hides_imports(self):
+        text = 'let x = 1 /* import Gone */\nlet y = 2 /* note\n#if DEBUG\nimport Hidden\n*/\nimport Visible\n'
+        entries = lint_deps.swift_imports(text)
+        self.assertEqual([entry[2] for entry in entries if entry[2]], ["Visible"])
+        self.assertEqual([entry[0] for entry in entries if entry[0]], [])
+
+    def test_nested_block_comments_hide_imports_until_the_outer_close(self):
+        text = '/* outer\n/* inner */\nimport Hidden\n*/\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
+
+    def test_line_comment_text_is_never_a_comment_or_string_opener(self):
+        text = '// /* note\n// """\nlet s = "x /* y"\nlet t = #"/* raw */"#\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
+
+    def test_raw_multiline_string_hides_imports(self):
+        text = 'let s = #"""\nimport Hidden\n"""#\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
+
     def test_joined_imports_count_and_other_statements_do_not(self):
         text = 'import A; import B; @testable import C\nlet s = "x; import Fake"\n// note; import Commented\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "B", "C"])
