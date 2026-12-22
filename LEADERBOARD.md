@@ -105,4 +105,5 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
 | 69 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 70 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 71 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
+| 71 | [@TheStalin1](https://github.com/TheStalin1) | 3 | Newcomer | 1 | 0 | – |
+| 72 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
