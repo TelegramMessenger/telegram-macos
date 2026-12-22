@@ -2,6 +2,13 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(name: "AvatarEditorUI", targets: [
+    .target(name: "AvatarEditorUI", path: "Sources/AvatarEditorUI/FrameSequence"),
+    .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"],
+                path: "Tests/AvatarEditorUITests/FrameSequence"),
+])
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -42,3 +49,4 @@ let package = Package(
             ]),
     ]
 )
+#endif
