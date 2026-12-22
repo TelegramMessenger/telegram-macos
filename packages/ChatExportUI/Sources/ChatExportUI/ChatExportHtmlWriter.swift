@@ -653,7 +653,7 @@ final class ChatExportHtmlWriter {
         case let .textCustomEmoji(_, alt):
             return richEscape(alt)
         case let .textAutoUrl(inner):
-            guard let href = safeHref(inner.plainText) else {
+            guard let href = safeHref(normalizeUrl(inner.plainText)) else {
                 return richToHtml(inner)
             }
             return "<a href=\"\(escapePlain(href, convertNewlines: false))\">\(richToHtml(inner))</a>"

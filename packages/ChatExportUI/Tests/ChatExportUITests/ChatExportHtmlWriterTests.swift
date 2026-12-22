@@ -242,6 +242,21 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
     }
 
+    func testAutoDetectedLinksWithoutASchemeGetOne() {
+        let page = InstantPage(
+            blocks: [.paragraph(.concat([
+                .textAutoUrl(text: .plain("example.com/x")),
+                .textAutoUrl(text: .plain("example.com:8080/x")),
+                .textAutoUrl(text: .plain("https://t.me/a")),
+            ]))],
+            media: [:], isComplete: true, rtl: false, url: "", views: nil
+        )
+        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        XCTAssertTrue(html.contains("<a href=\"http://example.com/x\">example.com/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"http://example.com:8080/x\">example.com:8080/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/a\">https://t.me/a</a>"))
+    }
+
     private func exportedPage(textHtml: String) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()
