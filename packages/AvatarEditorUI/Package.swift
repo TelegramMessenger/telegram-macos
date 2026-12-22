@@ -2,7 +2,7 @@
 
 import PackageDescription
 
-#if os(Linux)
+#if !os(macOS)
 let package = Package(name: "AvatarEditorUI", targets: [
     .target(name: "AvatarEditorUI", path: "Sources/AvatarEditorUI/FrameSequence"),
     .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"],

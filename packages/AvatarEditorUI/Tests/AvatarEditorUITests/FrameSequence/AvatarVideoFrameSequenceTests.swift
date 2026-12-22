@@ -14,6 +14,7 @@ final class AvatarVideoFrameSequenceTests: XCTestCase {
             (7, 8, 60, [7], 30),
             (10, 14, 24, [10, 11, 12, 13], 24),
             (10, 17, 60, [10, 12, 14, 16], 30),
+            (.max - 4, .max, 60, [.max - 4, .max - 2], 30),
             (5, 11, 50, [5, 6, 8, 10], 30),
         ]
         for item in cases {
