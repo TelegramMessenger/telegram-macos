@@ -4,6 +4,52 @@ import XCTest
 @testable import ImageCanvasUI
 
 final class EditVideoStreamingWriterTests: XCTestCase {
+    func testTrimAfterTheAudioEndsKeepsTheVideo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let picture = folder.appendingPathComponent("picture.mov"), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
+
+        let writer = try AVAssetWriter(outputURL: picture, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &pixels)
+        XCTAssertTrue(adaptor.append(try XCTUnwrap(pixels), withPresentationTime: .zero))
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 2, timescale: 1))
+        let written = expectation(description: "written")
+        writer.finishWriting { written.fulfill() }
+        wait(for: [written], timeout: 20)
+
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000))
+        buffer.frameLength = buffer.frameCapacity
+        try AVAudioFile(forWriting: sound, settings: format.settings).write(from: buffer)
+
+        let source = AVMutableComposition()
+        for file in [picture, sound] {
+            let asset = AVURLAsset(url: file)
+            let track = try XCTUnwrap(asset.tracks.first)
+            try source.addMutableTrack(withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)?.insertTimeRange(track.timeRange, of: track, at: .zero)
+        }
+        let export = try XCTUnwrap(AVAssetExportSession(asset: source, presetName: AVAssetExportPresetPassthrough))
+        export.outputURL = movie
+        export.outputFileType = .mov
+        let merged = expectation(description: "merged")
+        export.exportAsynchronously { merged.fulfill() }
+        wait(for: [merged], timeout: 20)
+
+        for (start, end, audio) in [(0.5, 1.5, 0.5), (1, 2, nil), (1.5, 2, nil)] as [(Double, Double, Double?)] {
+            let result = try XCTUnwrap(EditVideoExport.trimmedComposition(EditVideoRenderSpec(url: movie, trimStart: start, trimEnd: end, isMuted: false)))
+            XCTAssertEqual(try XCTUnwrap(result.tracks(withMediaType: .video).first).timeRange.duration.seconds, end - start, accuracy: 0.01)
+            XCTAssertEqual(result.tracks(withMediaType: .audio).first?.timeRange.duration.seconds, audio)
+        }
+    }
+
     func testStreamingReencodeWritesTheTrimmedRangeAsH264() throws {
         let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
         for (name, muted) in [("h264.mp4", false), ("hevc.mp4", false), ("h264.mp4", true)] {
