@@ -1,12 +1,11 @@
 import Foundation
-import DocumentMessages
 import DocumentRecords
 
-enum DocumentContactWire {
+public enum DocumentContactWire {
     private static let magic = Data([68, 79, 67, 67, 65, 82, 68, 1])
     private static let kinds: [DocumentContact.Field.Kind] = [.phone, .email, .url, .postal, .social, .instantMessage]
 
-    static func encode(_ value: DocumentContact) -> Data? {
+    public static func encode(_ value: DocumentContact) -> Data? {
         guard value.isValid else { return nil }
         var writer = DocumentWireWriter(data: magic)
         for name in [value.givenName, value.familyName, value.middleName, value.namePrefix, value.nameSuffix, value.organizationName, value.jobTitle] {
@@ -30,7 +29,7 @@ enum DocumentContactWire {
         return writer.data.count <= DocumentContactLimits.maximumReplyBytes ? writer.data : nil
     }
 
-    static func decode(_ data: Data) -> DocumentContact? {
+    public static func decode(_ data: Data) -> DocumentContact? {
         guard data.count <= DocumentContactLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)
