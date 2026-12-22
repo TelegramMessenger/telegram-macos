@@ -441,7 +441,7 @@ final class ShareExtensionLoomLibrary {
     }
 
     func makeLibraries() -> LoomLibraries {
-        let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension]).merged(with: .standard)
+        let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
 
         libraries.bind.shareExtension.accounts { [weak self] emit in
             self?.subscribeAccounts(emit.update) ?? {}
