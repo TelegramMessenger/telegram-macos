@@ -61,6 +61,57 @@ let visible = L.alert.ok
             [(4, "chat.title"), (5, "chat.title"), (6, "alert.ok")],
         )
 
+    def test_swift_optional_binding_shadows_l_only_inside_the_if_body(self):
+        source = """func demo(_ x: Int?) {
+    if let L = x { print(L.demo.title) }
+    print(L.alert.ok)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(3, "alert.ok")],
+        )
+
+    def test_swift_optional_binding_ends_with_the_if_block(self):
+        source = """func demo(_ x: Int?) {
+    if let number = x { print(number) }
+    print(L.demo.title)
+}
+"""
+        for name in ("number", "L"):
+            with self.subTest(binding=name):
+                self.assertEqual(
+                    [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source.replace("number", name))],
+                    [(3, "demo.title")],
+                )
+
+    def test_swift_conditional_binding_chain_and_while_shadow_only_their_body(self):
+        source = """func render(_ x: Int?, _ y: Int?) {
+    if x != nil, let L = y { print(L.demo.title) }
+    while let L = x { print(L.alert.ok) }
+    if case let L? = x { print(L.peerDeletedUser) }
+    print(L.chat.title)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(5, "chat.title")],
+        )
+
+    def test_swift_guard_binding_shadows_l_for_the_rest_of_the_scope(self):
+        source = """func demo(_ x: Int?) {
+    guard let L = x else { return }
+    print(L.demo.title)
+}
+func other() {
+    print(L.alert.ok)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(6, "alert.ok")],
+        )
+
     def test_metatype_alias_removal_requires_all_uses(self):
         path = Path("Swift.swift")
         start = "func text() -> String {\n    let s = Localization.strings()\n"
