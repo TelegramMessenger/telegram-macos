@@ -4,7 +4,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import BuildConfig
-import LocalAuthentication
 import InputDataUI
 import TelegramTheme
 import PlatformServices
@@ -19,7 +18,7 @@ public final class PasscodeLock: PasscodeLockSession {
     private let deviceKeyRecovery = DeviceKeyRecovery(log: { Logger.shared.log("DeviceKeyRecovery", $0) })
     private var passcodeCheckGeneration: UInt64 = 0
     private let passcodeVerificationQueue = Queue(name: "PasscodeLockController.verification", qos: .userInitiated)
-    private let laContext = LAContext()
+    private var verification: PlatformObservation?
     private let logoutImpl: () -> Signal<Bool, NoError>
     private var started = false
     private var keyObserver: NSObjectProtocol?
@@ -134,19 +133,17 @@ public final class PasscodeLock: PasscodeLockSession {
             }
         }))
     }
-    private static var biometricPolicy: LAPolicy {
-        if #available(macOS 10.15, *) { return .deviceOwnerAuthenticationWithBiometricsOrWatch } else { return .deviceOwnerAuthentication }
-    }
     func callTouchId(tryAnotherWay: Bool = false) {
-        laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason) { [weak self] (success, evaluateError) in
-            if (success) {
-                Queue.mainQueue().async {
-                    self?.deviceKeyRecovery.cancel()
-                    self?.passcodeCheckGeneration &+= 1
-                    self?.legacyCheckDisposable.set(nil)
-                    self?.unlock()
-                }
-            } else if evaluateError != nil, !tryAnotherWay { self?.callTouchId(tryAnotherWay: true) }
+        verification = Platform.current.userVerification.verify(tryAnotherWay ? .deviceOwner : .biometrics, reason: L.passcode.unlockTouchIdReason) { [weak self] result in
+            guard let self else { return }
+            guard case .success = result else {
+                if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) }
+                return
+            }
+            self.deviceKeyRecovery.cancel()
+            self.passcodeCheckGeneration &+= 1
+            self.legacyCheckDisposable.set(nil)
+            self.unlock()
         }
     }
 

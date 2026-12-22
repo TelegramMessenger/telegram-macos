@@ -6,10 +6,10 @@ import Foundation
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import LocalAuthentication
 import LockdownMode
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -33,12 +33,11 @@ private func webAppOrigin(securityOrigin: WKSecurityOrigin) -> String? {
     WebAppBridgeSecurity.origin(scheme: securityOrigin.protocol, host: securityOrigin.host, port: securityOrigin.port == 0 ? nil : securityOrigin.port)
 }
 
-private func webAppBiometricTypeString(_ context: LAContext) -> String {
-    guard #available(macOS 10.13.2, *) else { return "finger" }
-    switch context.biometryType {
-    case .faceID: return "face"
-    case .touchID: return "finger"
-    default: return "unknown"
+func webAppBiometricTypeString(_ kind: PlatformBiometryKind?) -> String {
+    switch kind {
+    case .face?: return "face"
+    case .fingerprint?: return "finger"
+    case nil: return "unknown"
     }
 }
 
@@ -269,7 +268,6 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     private let appearanceDisposable = MetaDisposable()
     private let backDisposable = MetaDisposable()
 
-    private let laContext = LAContext()
     private var biometryState: TelegramBotBiometricsState? = TelegramBotBiometricsState.create()
     private let biometryOperation = WebAppBiometricOperation()
     private var biometryTokenStore: WebAppBiometricTokenStore {
@@ -837,7 +835,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             if let biometryState { sendBiometricInfo(biometryState: biometryState) }
         case "web_app_biometry_request_access":
             guard let botPeer = requestData?.bot, var biometryState = self.biometryState else { return }
-            var string = webAppBiometricTypeString(laContext) == "finger" ? L.webApp.biometryConfirmTouchId(botPeer.displayTitle) : L.webApp.biometryConfirmFaceId(botPeer.displayTitle)
+            var string = webAppBiometricTypeString(Platform.current.userVerification.biometry.kind) == "finger" ? L.webApp.biometryConfirmTouchId(botPeer.displayTitle) : L.webApp.biometryConfirmFaceId(botPeer.displayTitle)
             if let reason = json?["reason"] as? String { string += "\n\n" + reason }
             let accountId = context.peerId
             guard !biometryState.accessGranted, let operation = biometryOperation.begin() else {
@@ -1292,12 +1290,10 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         let reason = L.webpage.modalControllerAccessMiniAppToken(bot.displayTitle)
         DispatchQueue.global().async { [weak self] in
             let result: Result<Data?, Swift.Error> = Result {
-                let authentication = LAContext()
-                authentication.localizedReason = reason
                 if importLegacy {
                     return try store.importLegacy(accountId: accountId, botId: botId, reason: reason, accessGranted: true, userConfirmed: true, isCurrent: { biometryOperation.isCurrent(operation) })
                 }
-                return try store.read(accountId: accountId, botId: botId, accessGranted: true, authentication: authentication)
+                return try store.read(accountId: accountId, botId: botId, accessGranted: true, reason: reason)
             }
             DispatchQueue.main.async {
                 guard let self, self.biometryOperation.isCurrent(operation) else { return }
@@ -1338,8 +1334,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     }
 
     private func sendBiometricInfo(biometryState: TelegramBotBiometricsState) {
-        let type = webAppBiometricTypeString(laContext)
-        let available = laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        let biometry = Platform.current.userVerification.biometry
+        let type = webAppBiometricTypeString(biometry.kind), available = biometry.isAvailable
         let tokenSaved = requestData.map {
             biometryTokenStore.tokenSaved(accountId: context.peerId.toInt64(), botId: $0.bot.id.toInt64(), legacyOwner: biometryState.opaqueToken != nil)
         } ?? false

@@ -12,6 +12,7 @@ public protocol PlatformServicing: AnyObject {
     var filePanels: PlatformFilePanels { get }
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
+    var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
