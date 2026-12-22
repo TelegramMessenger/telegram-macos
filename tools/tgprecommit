@@ -98,6 +98,9 @@ class Change:
         for entry in self.entries:
             if entry["status"] == "D" and not include_deleted:
                 continue
+            if include_deleted and entry["status"] == "R":
+                if suffixes is None or entry["old_path"].endswith(suffixes):
+                    out.append(entry["old_path"])
             if suffixes is None or entry["path"].endswith(suffixes):
                 out.append(entry["path"])
         return out
