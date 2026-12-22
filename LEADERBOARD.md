@@ -84,10 +84,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 48 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 49 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
-| 50 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 51 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 52 | [@morodima465-droid](https://github.com/morodima465-droid) | 13 | Newcomer | 2 | 0 | – |
-| 53 | [@Devilumen](https://github.com/Devilumen) | 12 | Newcomer | 4 | 0 | – |
+| 50 | [@Devilumen](https://github.com/Devilumen) | 15 | Newcomer | 5 | 0 | – |
+| 51 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 52 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 53 | [@morodima465-droid](https://github.com/morodima465-droid) | 13 | Newcomer | 2 | 0 | – |
 | 54 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 55 | [@MrJackcall](https://github.com/MrJackcall) | 12 | Newcomer | 4 | 0 | – |
 | 56 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
