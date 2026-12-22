@@ -1,4 +1,4 @@
-import Darwin
+import Foundation
 import XCTest
 @testable import AIAssistantUI
 
@@ -101,15 +101,58 @@ final class AIDuckWireTests: XCTestCase {
         XCTAssertTrue(broken.broken)
     }
 
+    private static func rightsControl(passing descriptors: [Int32], declaredLength: Int? = nil) -> [UInt8] {
+        let length = MemoryLayout<cmsghdr>.size + descriptors.count * MemoryLayout<Int32>.size
+        let mask = MemoryLayout<cmsghdr>.alignment - 1
+        var control: [UInt8] = []
+        func append<Word: FixedWidthInteger>(_ word: Word) {
+            for index in 0 ..< MemoryLayout<Word>.size {
+                control.append(UInt8(truncatingIfNeeded: word.littleEndian >> (index * 8)))
+            }
+        }
+        var header = cmsghdr()
+        header.cmsg_len = numericCast(declaredLength ?? length)
+        append(header.cmsg_len)
+        append(SOL_SOCKET)
+        append(Int32(SCM_RIGHTS))
+        descriptors.forEach { append($0) }
+        control.append(contentsOf: repeatElement(0, count: ((length + mask) & ~mask) - length))
+        return control
+    }
+
+    static func sendDescriptors(_ socket: Int32, _ data: Data, _ descriptors: [Int32]) -> Bool {
+        let rights = rightsControl(passing: descriptors)
+        let space = rights.count
+        let control = UnsafeMutableRawPointer.allocate(byteCount: space, alignment: 8)
+        defer { control.deallocate() }
+        memcpy(control, rights, space)
+        var bytes = [UInt8](data)
+        return bytes.withUnsafeMutableBytes { raw -> Bool in
+            var vector = iovec(iov_base: raw.baseAddress, iov_len: raw.count)
+            return withUnsafeMutablePointer(to: &vector) { pointer -> Bool in
+                var message = msghdr()
+                message.msg_iov = pointer
+                message.msg_iovlen = 1
+                message.msg_control = control
+                message.msg_controllen = numericCast(space)
+                return sendmsg(socket, &message, 0) == raw.count
+            }
+        }
+    }
+
     func testRightsControlHasTheKernelLayout() {
-        XCTAssertEqual(DuckWire.rightsControl(passing: [7]), [16, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
-        XCTAssertEqual(DuckWire.rightsControl(passing: []), [12, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0])
-        XCTAssertEqual(DuckWire.rightsControl(passing: [3, -1]), [20, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF])
-        XCTAssertEqual(DuckWire.rightsControl(passing: [7]).count, MemoryLayout<cmsghdr>.size + MemoryLayout<Int32>.size)
+        #if os(Linux)
+        XCTAssertEqual(Self.rightsControl(passing: [7]).count, MemoryLayout<cmsghdr>.size + MemoryLayout<cmsghdr>.alignment)
+        #else
+        XCTAssertEqual(Self.rightsControl(passing: [7]), [16, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
+        XCTAssertEqual(Self.rightsControl(passing: []), [12, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0])
+        XCTAssertEqual(Self.rightsControl(passing: [3, -1]), [20, 0, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF])
+        XCTAssertEqual(Self.rightsControl(passing: [7]).count, MemoryLayout<cmsghdr>.size + MemoryLayout<Int32>.size)
+        #endif
     }
 
     func testOneDescriptorIsAccepted() {
-        let control = DuckWire.rightsControl(passing: [7])
+        let control = Self.rightsControl(passing: [7])
         let parsed = DuckWire.passedDescriptors(in: control, length: control.count, truncated: false)
         XCTAssertEqual(parsed.descriptors, [7])
         XCTAssertTrue(parsed.valid)
@@ -119,7 +162,7 @@ final class AIDuckWireTests: XCTestCase {
     }
 
     func testTruncatedOversizedAndMalformedControlIsRefused() {
-        let control = DuckWire.rightsControl(passing: [7])
+        let control = Self.rightsControl(passing: [7])
         func parse(_ bytes: [UInt8], _ length: Int, truncated: Bool = false) -> [Int32]? {
             let parsed = DuckWire.passedDescriptors(in: bytes, length: length, truncated: truncated)
             return parsed.valid ? parsed.descriptors : nil
@@ -134,35 +177,46 @@ final class AIDuckWireTests: XCTestCase {
         for length in 1 ..< MemoryLayout<cmsghdr>.size {
             XCTAssertEqual(refused(Array(control.prefix(length)), length), [])
         }
-        XCTAssertEqual(refused(Array(control.prefix(12)), 12), [])
-        XCTAssertEqual(refused(Array(control.prefix(15)), 15), [])
+        let header = MemoryLayout<cmsghdr>.size
+        XCTAssertEqual(refused(Array(control.prefix(header)), header), [])
+        XCTAssertEqual(refused(Array(control.prefix(header + 3)), header + 3), [])
         XCTAssertEqual(refused(control, 4096), [7])
-        XCTAssertEqual(refused(control + [UInt8](repeating: 0, count: 2032), 2048), [7])
-        XCTAssertEqual(refused(DuckWire.rightsControl(passing: [7, 8]), 20), [7, 8])
-        XCTAssertEqual(refused(DuckWire.rightsControl(passing: []), 12), [])
+        XCTAssertEqual(refused(control + [UInt8](repeating: 0, count: 2048), 2048), [7])
+        let two = Self.rightsControl(passing: [7, 8])
+        XCTAssertEqual(refused(two, two.count), [7, 8])
+        let second = Self.rightsControl(passing: [9])
+        XCTAssertEqual(refused(control + second, control.count * 2), [7, 9])
+        XCTAssertEqual(refused(Self.rightsControl(passing: []), header), [])
         var wrongLevel = control
-        wrongLevel[4] = 0
-        XCTAssertEqual(refused(wrongLevel, 16), [])
+        wrongLevel[header - 8] ^= 1
+        XCTAssertEqual(refused(wrongLevel, control.count), [])
         var wrongType = control
-        wrongType[8] = 2
-        XCTAssertEqual(refused(wrongType, 16), [])
-        var longer = control
-        longer[0] = 0
-        longer[1] = 8
-        XCTAssertEqual(refused(longer, 16), [7])
-        var shorter = control
-        shorter[0] = 13
-        XCTAssertEqual(refused(shorter, 16), [])
-        XCTAssertEqual(parse(control, 16), [7])
+        wrongType[header - 4] ^= 1
+        XCTAssertEqual(refused(wrongType, control.count), [])
+        XCTAssertEqual(refused(wrongType + control, control.count * 2), [7])
+        XCTAssertEqual(refused(Self.rightsControl(passing: [7], declaredLength: 2048), header + 4), [7])
+        XCTAssertEqual(refused(Self.rightsControl(passing: [7], declaredLength: header + 1), control.count), [])
+        XCTAssertEqual(parse(control, control.count), [7])
+    }
+
+    private func sockets() throws -> [Int32] {
+        var pair: [Int32] = [-1, -1]
+        #if os(Linux)
+        let stream = Int32(SOCK_STREAM.rawValue)
+        #else
+        let stream = SOCK_STREAM
+        #endif
+        let result = socketpair(AF_UNIX, stream, 0, &pair)
+        return try XCTUnwrap(result == 0 ? pair : nil)
     }
 
     func testFramesAndDescriptorsCrossARealSocket() throws {
-        var pair: [Int32] = [-1, -1]
-        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        let pair = try sockets()
         defer {
             close(pair[0])
             close(pair[1])
         }
+        XCTAssertEqual(fcntl(pair[1], F_SETFL, O_NONBLOCK), 0)
         XCTAssertTrue(DuckWire.send(pair[0], Data()))
         XCTAssertTrue(DuckWire.send(pair[0], DuckWire.encode(messages[3])))
         var framer = DuckWire.Framer()
@@ -175,21 +229,58 @@ final class AIDuckWireTests: XCTestCase {
         let file = mkstemp(&template)
         unlink(String(cString: template))
         defer { close(file) }
-        XCTAssertTrue(AIDuckRemoteTests.sendDescriptors(pair[0], DuckWire.encode(messages[1]), [file]))
+        XCTAssertTrue(Self.sendDescriptors(pair[0], DuckWire.encode(messages[1]), [file]))
         XCTAssertGreaterThan(DuckWire.receive(pair[1], into: &framer, descriptors: &descriptors), 0)
         XCTAssertEqual(framer.next(), messages[1])
         XCTAssertEqual(descriptors.count, 1)
         var sent = stat()
         var received = stat()
         XCTAssertEqual(fstat(file, &sent), 0)
-        XCTAssertEqual(fstat(try XCTUnwrap(descriptors.first), &received), 0)
+        let descriptor = try XCTUnwrap(descriptors.first)
+        XCTAssertEqual(fstat(descriptor, &received), 0)
         XCTAssertEqual(sent.st_ino, received.st_ino)
+        #if os(Linux)
+        XCTAssertEqual(fcntl(descriptor, F_GETFD), FD_CLOEXEC)
+        #endif
         descriptors.forEach { close($0) }
         descriptors = []
 
-        XCTAssertTrue(AIDuckRemoteTests.sendDescriptors(pair[0], DuckWire.encode(messages[1]), [file, file]))
+        XCTAssertTrue(Self.sendDescriptors(pair[0], DuckWire.encode(messages[1]), [file, file]))
         XCTAssertEqual(DuckWire.receive(pair[1], into: &framer, descriptors: &descriptors), -1)
         XCTAssertEqual(descriptors, [])
         XCTAssertNil(framer.next())
     }
+
+    #if os(Linux)
+    func testUnexpectedCredentialsDoNotLeakFollowingRights() throws {
+        let pair = try sockets()
+        defer { pair.forEach { close($0) } }
+        var enabled: Int32 = 1
+        XCTAssertEqual(setsockopt(pair[1], SOL_SOCKET, SO_PASSCRED, &enabled, socklen_t(MemoryLayout<Int32>.size)), 0)
+        XCTAssertEqual(fcntl(pair[1], F_SETFL, O_NONBLOCK), 0)
+
+        let pipe = Pipe()
+        let writer = pipe.fileHandleForWriting
+        let reader = pipe.fileHandleForReading
+        XCTAssertEqual(fcntl(reader.fileDescriptor, F_SETFL, O_NONBLOCK), 0)
+        XCTAssertTrue(Self.sendDescriptors(pair[0], DuckWire.encode(messages[1]), [writer.fileDescriptor]))
+        writer.closeFile()
+
+        var framer = DuckWire.Framer()
+        var descriptors: [Int32] = []
+        defer { descriptors.forEach { close($0) } }
+        XCTAssertEqual(DuckWire.receive(pair[1], into: &framer, descriptors: &descriptors), -1)
+        XCTAssertTrue(descriptors.isEmpty)
+        XCTAssertNil(framer.next())
+        var byte: UInt8 = 0
+        XCTAssertEqual(read(reader.fileDescriptor, &byte, 1), 0)
+    }
+
+    func testSendToClosedPeerReturnsFailure() throws {
+        let pair = try sockets()
+        defer { close(pair[0]) }
+        close(pair[1])
+        XCTAssertFalse(DuckWire.send(pair[0], DuckWire.encode(messages[0])))
+    }
+    #endif
 }

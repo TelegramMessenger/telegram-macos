@@ -204,10 +204,10 @@ final class AIDuckRemoteTests: XCTestCase {
                     ftruncate(file, off_t(slotBytes * hello.slots))
                     let welcome = DuckWire.encode(.welcome(DuckWire.Welcome(status: .ok, slots: hello.slots, width: hello.width, height: hello.height, slotBytes: slotBytes)))
                     if behavior == .extraDescriptors {
-                        _ = AIDuckRemoteTests.sendDescriptors(fd, welcome, [file, file, file])
+                        _ = AIDuckWireTests.sendDescriptors(fd, welcome, [file, file, file])
                         close(file)
                     } else {
-                        _ = AIDuckRemoteTests.sendDescriptors(fd, welcome, [file])
+                        _ = AIDuckWireTests.sendDescriptors(fd, welcome, [file])
                         if memory >= 0 {
                             close(memory)
                         }
@@ -378,26 +378,6 @@ final class AIDuckRemoteTests: XCTestCase {
         XCTAssertEqual(state.phase, .idle)
         XCTAssertFalse(state.watching)
         XCTAssertEqual(notify, 1)
-    }
-
-    static func sendDescriptors(_ socket: Int32, _ data: Data, _ descriptors: [Int32]) -> Bool {
-        let rights = DuckWire.rightsControl(passing: descriptors)
-        let space = rights.count
-        let control = UnsafeMutableRawPointer.allocate(byteCount: space, alignment: 8)
-        defer { control.deallocate() }
-        memcpy(control, rights, space)
-        var bytes = [UInt8](data)
-        return bytes.withUnsafeMutableBytes { raw -> Bool in
-            var vector = iovec(iov_base: raw.baseAddress, iov_len: raw.count)
-            return withUnsafeMutablePointer(to: &vector) { pointer -> Bool in
-                var message = msghdr()
-                message.msg_iov = pointer
-                message.msg_iovlen = 1
-                message.msg_control = control
-                message.msg_controllen = socklen_t(space)
-                return sendmsg(socket, &message, 0) == raw.count
-            }
-        }
     }
 
     private static func openDescriptors() -> Set<Int32> {
