@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2293 | Legend | 399 | 0 | 10 |
 | 2 🥈 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1285 | Legend | 74 | 11 | 3 |
+| 4 | [@null-nick](https://github.com/null-nick) | 1288 | Legend | 75 | 11 | 3 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
@@ -57,7 +57,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
 | 21 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 22 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 23 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
+| 23 | [@starsinc1708](https://github.com/starsinc1708) | 88 | Contributor | 27 | 0 | – |
 | 24 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 71 | Contributor | 9 | 0 | – |
 | 26 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
