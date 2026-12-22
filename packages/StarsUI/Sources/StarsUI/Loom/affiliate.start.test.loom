@@ -140,8 +140,17 @@ test "the bot's program sets the floors once" {
     handle("change", args: ["source"])
     expect(state("data").minCommission == 250)
     expect(state("data").minDuration == 2147483647)
-    expect(state("data").duration == 3)
+    expect(state("data").duration == 2147483647)
     expect(state("data").hasProgram)
+}
+
+test "a commission change keeps a lifetime program lifetime" {
+    set(prepared: false, source: ["program": ["commission": 250, "months": nil, "endDate": nil]])
+    handle("change", args: ["source"])
+    handle("update", args: ["commission", 0.5])
+    handle("done")
+    handle("applyConfirmed")
+    expectCall("peers.setStarRefProgram", args: ["", 455, nil], count: 1)
 }
 
 test "an ending program delays a new start" {
