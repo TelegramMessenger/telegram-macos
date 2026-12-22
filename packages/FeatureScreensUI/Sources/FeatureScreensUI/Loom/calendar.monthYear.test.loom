@@ -15,3 +15,9 @@ test "wheel clamps month to both bounds when year changes" {
     handle("wheelDelta", args: ["years", 1, false])
     expect(year == 2025)
 }
+
+test "wheel month names use the Telegram language" {
+    set(appLocale: ["language": "ru"], year: 2026, month: 12, first: ["year": 2013, "month": 8], last: ["year": 2026, "month": 12])
+    expect(months()[0].title == "Январь")
+    expect(months()[11].title == "Декабрь")
+}
