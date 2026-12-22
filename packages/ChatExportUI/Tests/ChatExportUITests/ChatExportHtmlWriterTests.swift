@@ -145,41 +145,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertThrowsError(try writer.finish()) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
     }
 
-    func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
-        let directory = try makeDirectory()
-        let colors = ExportThemeColors(
-            background: "#010101", text: "#020202", secondaryText: "#030303", accent: "#040404",
-            link: "#050505", surface: "#060606", border: "#070707"
-        )
-        let writer = ExportOverviewWriter(baseURL: directory, themeColors: colors)
-        try writer.writeAssets()
-        writer.writeIndex(
-            fileName: "export_results.html", title: "Export <", accountName: "A & B",
-            accountAvatarSrc: nil, accountColorIndex: 2, accountInitials: "A &",
-            menu: [.init(title: "Chats", counter: "1", href: "chats.html?a=1&b=2")],
-            chatsHeader: "Recent <", chats: [.init(colorIndex: 2, initials: "A", title: "{{body}}", subtitle: "Private", info: ["1 message"])]
-        )
-        writer.writeChatsPane(
-            fileName: "chats.html", title: "Chats <",
-            chats: [.init(colorIndex: 1, initials: "C", title: "Chat & test", subtitle: nil, messagesHref: "chat/messages.html", photoSrc: nil)]
-        )
-
-        let index = try String(contentsOf: directory.appendingPathComponent("export_results.html"), encoding: .utf8)
-        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
-        let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
-        let script = try String(contentsOf: directory.appendingPathComponent("js/script.js"), encoding: .utf8)
-        XCTAssertTrue(index.contains("<title>Export &lt;</title>"))
-        XCTAssertTrue(index.contains("chats.html?a=1&amp;b=2"))
-        XCTAssertTrue(index.contains("<div class=\"name bold\">{{body}}</div>"))
-        XCTAssertTrue(chats.contains("class=\"dialog clearfix active\""))
-        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chat/messages.html\""))
-        XCTAssertTrue(chats.contains("Chat &amp; test"))
-        XCTAssertTrue(css.contains("html, body { background-color: #010101; }"))
-        XCTAssertTrue(css.contains(".webpage_preview { border-left-color: #040404; }"))
-        XCTAssertTrue(script.contains("function GoToMessage("))
-        XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
-    }
-
     func testLocalLinksEncodeHashAndPercentInNames() throws {
         let directory = try makeDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat")
@@ -196,36 +161,10 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             reactions: [], signature: nil
         ))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-        let overview = ExportOverviewWriter(baseURL: directory)
-        overview.writeChatsPane(
-            fileName: "chats.html", title: "Chats",
-            chats: [.init(colorIndex: 0, initials: "C", title: "C#", subtitle: nil, messagesHref: "chats/C#/messages.html", photoSrc: "chats/C#/photos/avatar.jpg")]
-        )
-        overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#.mp4")])
-        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
-        let other = try String(contentsOf: directory.appendingPathComponent("other_data.html"), encoding: .utf8)
-
         XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520.pdf\""))
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
         XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
-        XCTAssertTrue(chats.contains("data-src=\"chats/C%23/messages.html\""))
-        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chats/C%23/messages.html\""))
-        XCTAssertTrue(chats.contains("src=\"chats/C%23/photos/avatar.jpg\""))
-        XCTAssertTrue(other.contains("href=\"other/1_%23.mp4\""))
-    }
-
-    func testOverviewKeepsTheFirstPageWriteError() throws {
-        let directory = try makeDirectory()
-        let writer = ExportOverviewWriter(baseURL: directory)
-        writer.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: [])
-        XCTAssertNil(writer.writeError)
-        try FileManager.default.createDirectory(at: directory.appendingPathComponent("export_results.html"), withIntermediateDirectories: false)
-        writer.writeIndex(fileName: "export_results.html", title: "Export", accountName: nil, accountAvatarSrc: nil, accountColorIndex: 0, accountInitials: "", menu: [], chatsHeader: nil, chats: [])
-        let first = try XCTUnwrap(writer.writeError as NSError?)
-        XCTAssertEqual(first.domain, NSCocoaErrorDomain)
-        writer.writeListPage(fileName: "missing/contacts.html", title: "Contacts", about: nil, entries: [])
-        XCTAssertTrue(writer.writeError as NSError? === first)
     }
 
     func testEntitiesHtmlAndJsonSegmentationAndEscaping() {

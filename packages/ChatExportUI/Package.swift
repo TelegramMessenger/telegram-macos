@@ -2,6 +2,16 @@
 
 import PackageDescription
 
+#if !os(macOS)
+let package = Package(name: "ChatExportUI", targets: [
+    .target(name: "ChatExportUI", exclude: [
+        "Loom", "ChatExportController.swift", "ChatExportHtmlWriter.swift", "ChatExportLoomScreens.swift",
+        "ChatExportManager.swift", "ChatExportSelection.swift", "EncryptedExport.swift", "EncryptedExportSupport.swift",
+        "ExportJsonWriter.swift", "RunningExport.swift", "Strings+ChatExportUI.swift",
+    ], resources: [.copy("Templates")]),
+    .testTarget(name: "ChatExportUITests", dependencies: ["ChatExportUI"], path: "Tests/ChatExportUITests/Overview"),
+])
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ApiCredentials", "../ApiCredentials"),
@@ -53,3 +63,4 @@ let package = Package(
             path: "Tests/ChatExportUITests"),
     ]
 )
+#endif
