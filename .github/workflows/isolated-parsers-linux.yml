@@ -1,0 +1,43 @@
+name: Isolated parsers on Linux
+
+# Runs untrusted pull request code: hosted runner, no secrets, read-only token,
+# no persisted credentials. The covered suites are listed in tools/test-linux-parsers.
+on:
+  pull_request:
+    branches: [loom]
+    paths:
+      - 'packages/*XPC/**'
+      - 'packages/Loom'
+      - 'submodules/*'
+      - 'tools/test-linux-parsers'
+      - '.github/workflows/isolated-parsers-linux.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-parsers-linux-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Parser sources
+        run: |
+          mapfile -t modules < <(tools/test-linux-parsers --submodules)
+          for try in 1 2 3 4; do
+            git submodule update --init --depth 1 -- "${modules[@]}" && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
+      - name: Build and test
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-parsers --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"

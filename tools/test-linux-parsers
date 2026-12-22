@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+SUITES = [
+    {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+]
+
+FILTER = """
+let linuxTargets: Set<String> = %s
+let linuxProducts: Set<String> = %s
+let linuxPackages: Set<String> = %s
+package.products = []
+package.dependencies.removeAll {
+    guard case let .fileSystem(name, path) = $0.kind else { return false }
+    return !linuxPackages.contains(name ?? String(path.split(separator: "/").last ?? ""))
+}
+package.targets.removeAll { !linuxTargets.contains($0.name) }
+for target in package.targets {
+    target.dependencies.removeAll {
+        switch $0 {
+        case let .productItem(name, _, _, _): return !linuxProducts.contains(name)
+        case let .targetItem(name, _), let .byNameItem(name, _): return !linuxTargets.contains(name) && !linuxProducts.contains(name)
+        @unknown default: return false
+        }
+    }
+}
+"""
+
+
+def on_linux(condition):
+    platforms = (condition or {}).get("platformNames") or []
+    return not platforms or "linux" in platforms
+
+
+def closure(manifest, suite):
+    targets = {target["name"]: target for target in manifest["targets"]}
+    if targets.get(suite, {}).get("type") != "test":
+        raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
+    found, products, packages, pending = set(), set(), set(), [suite]
+    while pending:
+        name = pending.pop()
+        if name in found:
+            continue
+        found.add(name)
+        for dependency in targets[name]["dependencies"]:
+            kind, value = next(iter(dependency.items()))
+            if not on_linux(value[-1]):
+                continue
+            if kind == "product":
+                products.add(value[0])
+                packages.add(value[1])
+            elif value[0] in targets:
+                pending.append(value[0])
+            else:
+                products.add(value[0])
+                packages.add(value[0])
+    return sorted(found), sorted(products), sorted(packages)
+
+
+def linux_manifest(source, targets, products, packages):
+    return source + FILTER % tuple(json.dumps(names) for names in (targets, products, packages))
+
+
+def executed(report):
+    if not report.exists():
+        return 0
+    return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
+
+
+def run(entry, scratch, prefix):
+    package = ROOT / "packages" / entry["package"]
+    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
+    targets, products, packages = closure(json.loads(dump.stdout), entry["suite"])
+    print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
+    # The copy sits next to the package, because manifests, sources and fixtures use paths relative to the repository.
+    copy = package.with_name(package.name + ".linux")
+    report = scratch / (entry["suite"] + ".xml")
+    report.unlink(missing_ok=True)
+    shutil.rmtree(copy, ignore_errors=True)
+    try:
+        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"))
+        (copy / "Package.swift").write_text(linux_manifest((package / "Package.swift").read_text(), targets, products, packages))
+        # Optimized and one at a time, as in the app: parsers have time limits. Only --parallel writes a report.
+        options = ["-c", "release", "-Xswiftc", "-enable-testing", "--parallel", "--num-workers", "1", "--xunit-output", str(report)]
+        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *options]).returncode
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+    count = executed(report)
+    result = "failed" if code else "passed" if count else "failed: no tests ran"
+    return targets, count, result
+
+
+def sandbox():
+    status = Path("/proc/self/status").read_text()
+    lsm = Path("/sys/kernel/security/lsm")
+    namespaces = subprocess.run(["unshare", "--user", "--map-root-user", "true"], capture_output=True).returncode == 0 if shutil.which("unshare") else False
+    return {
+        "bubblewrap": shutil.which("bwrap") is not None,
+        "unprivileged user namespaces": namespaces,
+        "Landlock": lsm.exists() and "landlock" in lsm.read_text().split(","),
+        "seccomp": re.search(r"^Seccomp:", status, re.M) is not None,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build and test the portable parser targets on Linux.")
+    parser.add_argument("suites", nargs="*", help="only these suites")
+    parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
+    parser.add_argument("--submodules", action="store_true", help="print the submodules the suites need")
+    options = parser.parse_args()
+    entries = [entry for entry in SUITES if not options.suites or entry["suite"] in options.suites]
+    if unknown := set(options.suites) - {entry["suite"] for entry in entries}:
+        parser.error(f"unknown suite: {', '.join(sorted(unknown))}")
+    if options.submodules:
+        print("\n".join(sorted({path for entry in entries for path in entry["submodules"]})))
+        return 0
+    versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", "clang")]
+    lines = ["## Isolated parsers on Linux", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]
+    print("\n".join(versions), flush=True)
+    scratch, failed = ROOT / ".build" / "linux-parsers", False
+    scratch.mkdir(parents=True, exist_ok=True)
+    for entry in entries:
+        started = time.time()
+        targets, count, result = run(entry, scratch, options.prefix)
+        failed |= result != "passed"
+        lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
+    lines += ["", "The sandboxed helper smoke test does not run yet (#761). Prerequisites in this job:", ""]
+    lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
+    print("\n".join(lines))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a") as file:
+            file.write("\n".join(lines) + "\n")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
