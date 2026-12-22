@@ -97,11 +97,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@Vantorrr](https://github.com/Vantorrr) | 9 | Newcomer | 3 | 0 | – |
 | 61 | [@Reitar0](https://github.com/Reitar0) | 9 | Newcomer | 3 | 0 | – |
 | 62 | [@MrJackcall](https://github.com/MrJackcall) | 9 | Newcomer | 3 | 0 | – |
-| 63 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
-| 64 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
-| 65 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
-| 66 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
-| 67 | [@niikmynick](https://github.com/niikmynick) | 6 | Newcomer | 2 | 0 | – |
+| 63 | [@niikmynick](https://github.com/niikmynick) | 9 | Newcomer | 3 | 0 | – |
+| 64 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
+| 65 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
+| 66 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
+| 67 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
 | 68 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
 | 69 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
 | 70 | [@Zeosp](https://github.com/Zeosp) | 6 | Newcomer | 2 | 0 | – |
