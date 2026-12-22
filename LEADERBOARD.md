@@ -41,9 +41,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@DanyXC01](https://github.com/DanyXC01) | 579 | Core | 19 | 2 | – |
 | 6 | [@c1osed1](https://github.com/c1osed1) | 349 | Core | 12 | 1 | – |
 | 7 | [@kremnyi](https://github.com/kremnyi) | 160 | Regular | 10 | 0 | – |
-| 8 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 9 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 10 | [@fondton](https://github.com/fondton) | 133 | Contributor | 8 | 0 | – |
+| 8 | [@fondton](https://github.com/fondton) | 158 | Regular | 9 | 0 | – |
+| 9 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
+| 10 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 11 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 | – |
 | 12 | [@oviron](https://github.com/oviron) | 63 | Contributor | 3 | 0 | – |
 | 13 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
