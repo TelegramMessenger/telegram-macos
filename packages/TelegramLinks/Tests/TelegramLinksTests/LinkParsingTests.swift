@@ -76,6 +76,25 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/c/123/45/", username: "_private_123", post: 45)
     }
 
+    func testTelegramHostIgnoresCase() {
+        for value in ["T.me/Alice", "T.ME/Alice", "https://T.me/Alice", "HTTPS://T.ME/Alice", "Telegram.me/Alice", "https://Telegram.Dog/Alice", "Alice.T.me", "https://Alice.T.Me"] {
+            assertPeer(value, username: "Alice")
+        }
+        assertPeer("https://T.me/Alice/42", username: "Alice", post: 42)
+        guard case let .joinchat(link, hash) = parse("T.me/+AbCdEf") else {
+            return XCTFail("Expected an invite link")
+        }
+        XCTAssertEqual(link, "t.me/+AbCdEf")
+        XCTAssertEqual(hash, "AbCdEf")
+        for value in ["https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice"] {
+            guard case let .external(link, _) = parse(value) else {
+                XCTFail("Expected an external link: \(value)")
+                continue
+            }
+            XCTAssertEqual(link, value)
+        }
+    }
+
     func testFreeMessageLinks() {
         let cases = [
             ("t.me/user?free=AAAA", "user", "AAAA"),
