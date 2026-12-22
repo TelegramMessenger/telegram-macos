@@ -388,6 +388,26 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(runs.first?["user_id"] as? Int64, 7_000_000_000)
     }
 
+    func testExportKeepsTheAuthorSignatureAndInlineBot() throws {
+        let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let bot = TelegramUser(id: botId, accessHash: nil, firstName: "Bot", lastName: nil, username: "gif", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let attributes: [MessageAttribute] = [InlineBotMessageAttribute(peerId: botId, title: nil), AuthorSignatureMessageAttribute(signature: "Editor")]
+        let viaBot = chatExportViaBot(attributes, peers: SimpleDictionary([botId: bot]))
+        XCTAssertEqual(viaBot, "gif")
+        XCTAssertEqual(chatExportSignature(attributes), "Editor")
+
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        try writer.begin()
+        for (index, via) in [nil, viaBot].enumerated() {
+            try writer.appendMessage(ExportMessageModel(
+                id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", colorIndex: 0, initials: "A", textHtml: "Text",
+                forwardedFrom: nil, replyToId: nil, viaBot: via, editedSuffix: nil, media: [], reactions: [], signature: nil
+            ))
+        }
+        let html = try String(contentsOf: writer.finish(), encoding: .utf8)
+        XCTAssertTrue(html.contains("via @gif"))
+    }
+
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()

@@ -78,6 +78,7 @@ final class ChatExportHtmlWriter {
     private var handle: FileHandle?
 
     private var lastAuthorId: PeerId?
+    private var lastViaBot: String?
     private var lastTimestamp: Int32 = 0
     private var lastDayKey: String = ""
 
@@ -218,6 +219,7 @@ final class ChatExportHtmlWriter {
 
         let joined = message.authorId != nil
             && message.authorId == lastAuthorId
+            && message.viaBot == lastViaBot
             && (message.timestamp - lastTimestamp) < 15 * 60
 
         var avatarHtml = ""
@@ -288,6 +290,7 @@ final class ChatExportHtmlWriter {
         ]))
 
         lastAuthorId = message.authorId
+        lastViaBot = message.viaBot
         lastTimestamp = message.timestamp
         messagesInCurrentPage += 1
     }

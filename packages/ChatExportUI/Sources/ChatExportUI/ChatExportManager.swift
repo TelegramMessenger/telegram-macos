@@ -169,6 +169,15 @@ func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
     }
 }
 
+func chatExportViaBot(_ attributes: [MessageAttribute], peers: SimpleDictionary<PeerId, Peer>) -> String? {
+    let peerId = attributes.compactMap { ($0 as? InlineBotMessageAttribute)?.peerId }.first
+    return peerId.flatMap { peers[$0]?.addressName }
+}
+
+func chatExportSignature(_ attributes: [MessageAttribute]) -> String? {
+    return attributes.compactMap { ($0 as? AuthorSignatureMessageAttribute)?.signature }.first
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
@@ -654,7 +663,7 @@ final class ChatExportRun {
         let media = buildMedia(message, colorIndex: colorIndex)
         let replyPeerId = chatExportReplyPeerId(replyTo, in: message.id.peerId)
 
-        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
+        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: editedSuffix, media: media, reactions: reactions, signature: chatExportSignature(message.attributes), avatarSrc: authorAvatarSrc(authorPeer))
         if format.includesHtml {
             try writer.appendMessage(model)
         }
@@ -1014,6 +1023,12 @@ final class ChatExportRun {
         }
         if let forwarded = model.forwardedFrom {
             object["forwarded_from"] = forwarded
+        }
+        if let viaBot = model.viaBot {
+            object["via_bot"] = viaBot
+        }
+        if let signature = model.signature {
+            object["signature"] = signature
         }
         if let replyToId = model.replyToId {
             object["reply_to_message_id"] = Int(replyToId)
