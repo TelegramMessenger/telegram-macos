@@ -27,6 +27,18 @@ final class StarGiftTransferTests: XCTestCase {
         XCTAssertEqual(outcomes(.fail(.disallowedStarGift)), [.failed(.disallowedStarGift)])
     }
 
+    func testOriginalDetailsAreRemovedOnlyAfterThePaymentCompletes() {
+        func outcomes(_ removal: Signal<Never, DropStarGiftOriginalDetailsError>) -> [Bool] {
+            var values: [Bool] = []
+            _ = starGiftOriginalDetailsRemovalOutcome(removal).start(next: { values.append($0) })
+            return values
+        }
+        let pending = ValuePipe<Never>()
+        XCTAssertEqual(outcomes(pending.signal() |> castError(DropStarGiftOriginalDetailsError.self)), [])
+        XCTAssertEqual(outcomes(.complete()), [true])
+        XCTAssertEqual(outcomes(.fail(.generic)), [false])
+    }
+
     func testFreeTransfersSkipThePaymentForm() {
         XCTAssertTrue(starGiftTransferIsPrepaid(nil))
         XCTAssertTrue(starGiftTransferIsPrepaid(0))
