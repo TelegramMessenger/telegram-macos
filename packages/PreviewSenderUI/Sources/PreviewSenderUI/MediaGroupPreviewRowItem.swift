@@ -1,9 +1,7 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomTelegram
 import Postbox
-import TelegramContext
 
 final class MediaGroupPreviewRowItem: PreviewSenderItem {
     struct Tile: Encodable {
@@ -29,7 +27,7 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     let items: [String: MediaPreviewRowItem]
     var height: CGFloat { dimensions.height }
 
-    init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, renderingPreviews: [URL: CGImage], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void, context: any AccountContextProtocol) {
+    init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, previewNames: [URL: String], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void) {
         let layout = PreviewSenderChatHooks.shared.makeGroupedLayout(messages)
         layout?.measure(CGSize(width: initialSize.width, height: initialSize.width), preview: true)
         dimensions = layout?.dimensions ?? .zero
@@ -43,8 +41,8 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
                 let url = urls[i]
                 let frame = layout.frame(at: index)
                 let key = keyForURL(url)
-                let item = MediaPreviewRowItem(frame.size, media: media, context: context, isSpoiler: spoilers[i] || payAmount != nil,
-                    payAmount: nil, renderingPreview: renderingPreviews[url], edit: { edit(url) }, paint: { paint(url) }, delete: { delete(url) })
+                let item = MediaPreviewRowItem(frame.size, media: media, isSpoiler: spoilers[i] || payAmount != nil,
+                    payAmount: nil, previewName: previewNames[url], edit: { edit(url) }, paint: { paint(url) }, delete: { delete(url) })
                 items[key] = item
                 tiles.append(Tile(key: key, facts: item.facts, x: frame.minX, y: frame.minY, w: frame.width, h: frame.height))
             }

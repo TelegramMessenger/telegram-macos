@@ -1,7 +1,5 @@
-import CoreGraphics
 import Foundation
 import Postbox
-import TelegramContext
 import TelegramCore
 import TelegramMediaResources
 struct PreviewAttachmentRow: Encodable {
@@ -15,24 +13,20 @@ struct PreviewAttachmentRow: Encodable {
 protocol PreviewSenderItem: AnyObject {}
 final class MediaPreviewRowItem: PreviewSenderItem {
     let media: Media
-    private let context: any AccountContextProtocol
     private let initialSize: CGSize
     private let parameters: (any PreviewSenderMediaParametersHost)?
     let edit: () -> Void
     let paint: () -> Void
     let delete: (() -> Void)?
-    let renderingPreview: CGImage?
     let previewName: String?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
-        self.renderingPreview = renderingPreview
-        previewName = renderingPreview.map { _ in "previewRendering:" + UUID().uuidString }
+    init(_ initialSize: CGSize, media: Media, isSpoiler: Bool, payAmount: Int64?, previewName: String? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
+        self.previewName = previewName
         self.maxSingleHeight = maxSingleHeight
         self.edit = edit
         self.paint = paint
         self.delete = delete
         self.media = media
-        self.context = context
         self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, isSpoiler, payAmount)
         self.initialSize = initialSize
     }
@@ -60,10 +54,6 @@ final class MediaPreviewRowItem: PreviewSenderItem {
                      probablySticker: media.probablySticker, sticker: file?.isSticker == true || file?.isAnimatedSticker == true,
                      image: media is TelegramMediaImage, video: canEditPreviewVideo(media), videoFile: file?.isVideo == true,
                      voice: file?.isVoice == true, music: file?.isMusic == true, fileName: file?.fileName, documentBytes: file.flatMap { $0.previewRepresentations.isEmpty ? nil : $0.size ?? $0.resource.size ?? 0 }, preview: previewName, deletable: delete != nil)
-    }
-
-    func makeContent() -> (any PreviewSenderMediaContentViewHost)? {
-        PreviewSenderChatHooks.shared.makeMediaContentView(media, context)
     }
 
     func update(_ content: any PreviewSenderMediaContentViewHost, size: CGSize, thumbnail: Bool = false) {

@@ -340,7 +340,7 @@ private final class PreviewSenderRowControl: LoomNativeControl {
     init?(key: String, session: PreviewSenderSession, thumbnail: Bool = false) {
         self.thumbnail = thumbnail
         guard let item = session.rowItem(forKey: key) else { return nil }
-        if let single = item as? MediaPreviewRowItem, let host = single.makeContent() {
+        if let single = item as? MediaPreviewRowItem, let host = PreviewSenderChatHooks.shared.makeMediaContentView(single.media, session.context) {
             content = host
             album = nil
             view = host.view
@@ -562,6 +562,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
     private(set) var composerHeight: CGFloat = 40
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowItemsByKey: [String: any PreviewSenderItem] = [:]
+    private var renderingImages: [String: CGImage] = [:]
     private var rowControls: [String: WeakBox<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private(set) weak var loomView: LoomView?
@@ -719,14 +720,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
     }
 
     lazy var images = LoomChainedImageSource(.prefix("previewRendering:"), fallback: (context as? LoomUIContextProviding)?.loomImages) { [weak self] name, _, _, _, update in
-        update(self?.image(name), false)
-        return nil
-    }
-
-    func image(_ name: String) -> CGImage? {
-        for case let item as MediaPreviewRowItem in rowItemsByKey.values where item.previewName == name {
-            return item.renderingPreview
-        }
+        update(self?.renderingImages[name], false)
         return nil
     }
 
@@ -925,7 +919,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
         if let appFile {
             let height = decidePresentation("singleHeight", previewWindowHeight, .double(composerHeight)).asDouble.map { CGFloat($0) }
-            let item = MediaPreviewRowItem(NSMakeSize(320, 300), media: appFile, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: height)
+            let item = MediaPreviewRowItem(NSMakeSize(320, 300), media: appFile, isSpoiler: false, payAmount: nil, maxSingleHeight: height)
             let entry = PreviewSenderRowEntry(key: "appFile", item: item)
             rowEntries = [entry]
             rowItemsByKey = [entry.key: item]
@@ -1109,10 +1103,17 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         let showsRenderingPreview = plan["showsRenderingPreview"] == .bool(true)
         let initialSize = NSMakeSize(CGFloat(plan["previewWidth"]?.asDouble ?? 320), 300)
         var nextEntries: [PreviewSenderRowEntry] = []
+        var previewNames: [URL: String] = [:]
+        var nextImages: [String: CGImage] = [:]
+        for (url, image) in mediaState.renderingPreviews {
+            let name = "previewRendering:" + UUID().uuidString
+            previewNames[url] = name
+            nextImages[name] = image
+        }
 
         if kind == "archive" {
             if count > 0, let media = mediaState.medias.first {
-                let item = MediaPreviewRowItem(initialSize, media: media, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: maxHeight, delete: {})
+                let item = MediaPreviewRowItem(initialSize, media: media, isSpoiler: false, payAmount: nil, maxSingleHeight: maxHeight, delete: {})
                 nextEntries.append(PreviewSenderRowEntry(key: "archive", item: item))
             }
         } else if kind == "album" {
@@ -1126,13 +1127,12 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                     initialSize,
                     messages: messages,
                     urls: urls, keyForURL: attachmentEdits.key,
-                    renderingPreviews: mediaState.renderingPreviews,
+                    previewNames: previewNames,
                     spoilers: indices.map { isAttachmentSpoiler(state, mediaState.urls[$0], mediaState.medias[$0]) },
                     payAmount: state.payAmount,
                     edit: { [weak self] url in self?.runEditor(url, paint: false) },
                     paint: { [weak self] url in self?.runEditor(url, paint: true) },
-                    delete: { [weak self] url in self?.deleteUrl(url) },
-                    context: context
+                    delete: { [weak self] url in self?.deleteUrl(url) }
                 )
                 let key = "group_\(row)"
                 nextEntries.append(PreviewSenderRowEntry(key: key, item: item))
@@ -1144,10 +1144,9 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 let item = MediaPreviewRowItem(
                     initialSize,
                     media: media,
-                    context: context,
                     isSpoiler: isAttachmentSpoiler(state, url, media),
                     payAmount: state.payAmount,
-                    renderingPreview: showsRenderingPreview ? mediaState.renderingPreviews[url] : nil,
+                    previewName: showsRenderingPreview ? previewNames[url] : nil,
                     maxSingleHeight: maxHeight,
                     edit: { [weak self] in self?.runEditor(url, paint: false) },
                     paint: { [weak self] in self?.runEditor(url, paint: true) },
@@ -1167,6 +1166,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             }
         }
         rowItemsByKey = nextItems
+        renderingImages = nextImages
 
         for (key, item) in nextItems {
             rowControls[key]?.value?.apply(item: item)
