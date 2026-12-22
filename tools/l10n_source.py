@@ -150,7 +150,10 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
 
 
 def _regex_literal_end(source: str, start: int) -> int | None:
-    in_character_class = False
+    if start == len(source) or source[start] in " \t":
+        return None
+    character_classes = 0
+    parentheses = 0
     index = start
     while index < len(source):
         character = source[index]
@@ -160,11 +163,20 @@ def _regex_literal_end(source: str, start: int) -> int | None:
             index += 2
             continue
         if character == "[":
-            in_character_class = True
-        elif character == "]":
-            in_character_class = False
-        elif character == "/" and not in_character_class:
-            return index + 1
+            character_classes += 1
+        elif character == "]" and character_classes:
+            character_classes -= 1
+        elif not character_classes:
+            if character == "/":
+                return index + 1
+            if character == "(":
+                parentheses += 1
+            elif character == ")":
+                if parentheses == 0:
+                    return None
+                parentheses -= 1
+            elif character in " \t" and source.startswith("/", index + 1):
+                return None
         index += 1
     return None
 
@@ -207,7 +219,7 @@ def _tokenize(
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
                     return tokens, cursor
-            if text == "/" and not loom and not interpolation and _regex_can_start(tokens):
+            if text == "/" and not loom and _regex_can_start(tokens):
                 end = _regex_literal_end(source, cursor)
                 if end is not None:
                     append(token_cls("", start, end, "interpolated"))

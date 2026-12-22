@@ -316,6 +316,31 @@ let visible = L.alert.ok
             [(3, "chat.title"), (6, "alert.ok")],
         )
 
+    def test_swift_bare_regex_literals_inside_interpolation(self) -> None:
+        source = r"""let regex = "\(/L.chat.title/)"
+let escaped = "\(/L.chat.title\/L.alert.title\ /)"
+let nested = "\(String(describing: /((L.chat.title))[)]/)) \(L.alert.ok)"
+let raw = #"\#(/L.chat.title/)\#(L.alert.ok)"#
+let nearby = L.chat.title
+let nestedClass = /[[a])]+L.chat.title/
+"""
+        references = scan_source(Path("Swift.swift"), source)
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in references],
+            [(3, "alert.ok"), (4, "alert.ok"), (5, "chat.title")],
+        )
+
+    def test_swift_interpolation_keeps_division(self) -> None:
+        source = r"""let adjacent = "\(a / b)\(L.chat.count / d)\(L.alert.ok)"
+let operatorValue = "\(run(/, L.chat.count / 2))"
+let adjacentOperator = "\(run(/, 1))\(L.chat.count/2)"
+"""
+        references = scan_source(Path("Swift.swift"), source)
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in references],
+            [(1, "chat.count"), (1, "alert.ok"), (2, "chat.count"), (3, "chat.count")],
+        )
+
     def test_swift_multiline_string_keys_are_static_strings(self):
         source = r'''let key = translate(key: """Some.Key""", [])
 let dynamic = translate(key: """Another.\(name)""", [])
