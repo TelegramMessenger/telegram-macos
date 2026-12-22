@@ -1,6 +1,5 @@
 import CodeHighlightCore
 import Foundation
-import Darwin
 
 struct CodeHighlightFailurePolicy {
     static let maximumFailures = HighlightRecovery.maximumFailures

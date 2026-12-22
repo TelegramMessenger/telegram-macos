@@ -108,6 +108,8 @@ final class MediaDecodeValidationTests: XCTestCase {
                 XCTAssertEqual(cache.lookup(path).value?.duration, 2)
             }
             XCTAssertNil(cache.lookup(paths[0]).value)
+            chmod(paths[1], 0o600)
+            XCTAssertNil(cache.lookup(paths[1]).value)
             try Data([2, 3]).write(to: URL(fileURLWithPath: paths[2]), options: .atomic)
             XCTAssertNil(cache.lookup(paths[2]).value)
         }
