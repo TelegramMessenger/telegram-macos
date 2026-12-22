@@ -46,9 +46,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@letmehateu](https://github.com/letmehateu) | 298 | Regular | 15 | 2 | – |
 | 10 | [@fondton](https://github.com/fondton) | 208 | Regular | 9 | 0 | 50 |
 | 11 | [@atvrd](https://github.com/atvrd) | 185 | Regular | 14 | 0 | – |
-| 12 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 153 | Regular | 4 | 1 | – |
-| 14 | [@vedma1337](https://github.com/vedma1337) | 153 | Regular | 13 | 0 | – |
+| 12 | [@vedma1337](https://github.com/vedma1337) | 156 | Regular | 14 | 0 | – |
+| 13 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
+| 14 | [@vitalikgpt](https://github.com/vitalikgpt) | 153 | Regular | 4 | 1 | – |
 | 15 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 110 | Contributor | 4 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
