@@ -97,3 +97,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 61 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 3 | Newcomer | 1 | 0 | – |
 | 62 | [@zetgame123](https://github.com/zetgame123) | 3 | Newcomer | 1 | 0 | – |
+| 63 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
