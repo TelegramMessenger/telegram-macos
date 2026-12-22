@@ -75,7 +75,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 39 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 40 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 41 | [@Vantorrr](https://github.com/Vantorrr) | 96 | Contributor | 8 | 1 | – |
+| 41 | [@Vantorrr](https://github.com/Vantorrr) | 99 | Contributor | 9 | 1 | – |
 | 42 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 43 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
 | 44 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
