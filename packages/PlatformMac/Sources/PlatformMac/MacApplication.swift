@@ -15,6 +15,24 @@ public extension PlatformApplicationIcon {
     }
 }
 
+final class MacStatusItem: PlatformStatusItem {
+    private(set) var item: NSStatusItem?
+
+    init(_ item: NSStatusItem) {
+        self.item = item
+    }
+
+    func remove() {
+        guard let item else { return }
+        self.item = nil
+        NSStatusBar.system.removeStatusItem(item)
+    }
+}
+
+public extension PlatformStatusItem {
+    var nativeItem: NSStatusItem? { (self as? MacStatusItem)?.item }
+}
+
 public extension PlatformApplication {
     var nativeMainMenu: NSMenu? {
         get { (self as? MacApplication)?.application?.mainMenu }
@@ -116,6 +134,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
     var dockBadgeLabel: String? {
         get { return application?.dockTile.badgeLabel }
         set { application?.dockTile.badgeLabel = newValue }
+    }
+
+    func makeStatusItem() -> PlatformStatusItem? {
+        MacStatusItem(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
     }
 
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int {
