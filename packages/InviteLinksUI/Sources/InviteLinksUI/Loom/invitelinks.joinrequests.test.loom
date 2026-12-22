@@ -41,3 +41,26 @@ test "the actions menu still opens invite links" {
     handle("pickAction", args: ["inviteLinks"])
     expectCall("ui.publish", args: ["inviteLinks"], count: 1)
 }
+
+test "after dismissing the last loaded request at the top the unfiltered list fetches the next page" {
+    scenario("pageEnd")
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 2, "more": true, "requests": [["id": "10", "avatar": "peer:10", "user": ["firstName": "Lee"], "date": 1797492472]]])
+    tap("dismiss-10")
+    expectCall("peers.reviewJoinRequest", args: ["100", "10", false], count: 1)
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 1, "more": true, "requests": []])
+    handle("change", args: ["data"])
+    expect(hasRequests() && count(pendingRequests()) == 0)
+    expect(!element("empty").exists)
+    expectCall("peers.moreJoinRequests", args: ["100", ""], count: 1)
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 1, "more": true, "requests": [["id": "11", "avatar": "peer:11", "user": ["firstName": "Kai"], "date": 1797492400]]])
+    handle("change", args: ["data"])
+    expect(element("11").exists)
+    expectCall("peers.moreJoinRequests", count: 1)
+}
+
+test "a completely reviewed list needs no additional page" {
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 0, "more": true, "requests": []])
+    handle("change", args: ["data"])
+    expect(element("empty").exists)
+    expectCall("peers.moreJoinRequests", count: 0)
+}

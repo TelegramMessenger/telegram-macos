@@ -116,6 +116,7 @@
     }
   },
   "scenarios": {
+    "pageEnd": {"libraries": {"app.listDate": {"value": "10:42"}}},
     "channel": {
       "libraries": {
         "peers.joinRequests": {
