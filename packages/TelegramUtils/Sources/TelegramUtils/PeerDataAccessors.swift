@@ -32,6 +32,10 @@ public extension TelegramUser {
     }
 }
 
+public func combinedPeers(_ first: Signal<[Peer], NoError>, _ second: Signal<[Peer], NoError>) -> Signal<[Peer], NoError> {
+    combineLatest(first, second) |> map { uniquePeers(from: $0 + $1) } |> distinctUntilChanged(isEqual: arePeerArraysEqual)
+}
+
 public func getPeerView(peerId: PeerId, postbox: Postbox) -> Signal<Peer?, NoError> {
     postbox.combinedView(keys: [.basicPeer(peerId)]) |> map { ($0.views[.basicPeer(peerId)] as? BasicPeerView)?.peer }
 }
