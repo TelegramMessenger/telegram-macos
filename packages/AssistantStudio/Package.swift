@@ -1,6 +1,20 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "AssistantStudio",
+    targets: [
+        .target(
+            name: "AssistantStudio",
+            path: "Sources/AssistantStudio/Portable"),
+        .testTarget(
+            name: "AssistantStudioTests",
+            dependencies: ["AssistantStudio"],
+            path: "Tests/AssistantStudioTests/Portable"),
+    ]
+)
+#else
 let package = Package(
     name: "AssistantStudio",
     platforms: [.macOS(.v10_13)],
@@ -52,3 +66,4 @@ let package = Package(
         ])
     ]
 )
+#endif

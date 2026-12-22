@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import InputDataUI
 import LoomCore
@@ -57,10 +57,10 @@ public enum ModelPreviewLoomScreens {
     }
 }
 
-private final class ModelViewerSceneControl: LoomNativeControl {
+private final class ModelViewerSceneControl: LoomHostProvider {
     private let sceneView = ModelPreviewSceneView(frame: .zero)
     private var task: ModelPreviewTask?, resets: String?
-    var view: NSView { sceneView }
+    var nativeHost: LoomHost { sceneView }
 
     init(source: ModelPreviewSource, changed: @escaping (Value) -> Void) {
         sceneView.scrollZooms = true; sceneView.rightDragPans = true; sceneView.doubleClickResets = true
@@ -83,16 +83,22 @@ private final class ModelViewerSceneControl: LoomNativeControl {
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let parts = element.style.image.split(separator: ":").map(String.init)
-        guard parts.count >= 6 else { return }
-        let wireframe = parts[1] == "1", rotate = parts[2] == "1"
-        if sceneView.isWireframe != wireframe { sceneView.isWireframe = wireframe }
-        if sceneView.isAutoRotating != rotate { sceneView.isAutoRotating = rotate }
-        let lighting: ModelPreviewLighting = parts[3] == "soft" ? .soft : parts[3] == "dramatic" ? .dramatic : .studio
-        let (background, isDark): (CGColor, Bool) = parts[4] == "light" ? (Self.gray(0.94), false) : parts[4] == "dark" ? (Self.gray(0.1), true) : (theme.color(nil, default: "background"), theme.isDark)
+        guard let state = ModelViewerSceneState.parse(element.style.image) else { return }
+        if sceneView.isWireframe != state.wireframe { sceneView.isWireframe = state.wireframe }
+        if sceneView.isAutoRotating != state.autoRotating { sceneView.isAutoRotating = state.autoRotating }
+        let lighting: ModelPreviewLighting = switch state.lighting {
+        case .soft: .soft
+        case .dramatic: .dramatic
+        case .studio: .studio
+        }
+        let (background, isDark): (CGColor, Bool) = switch state.background {
+        case .light: (Self.gray(0.94), false)
+        case .dark: (Self.gray(0.1), true)
+        case .theme: (theme.color(nil, default: "background"), theme.isDark)
+        }
         sceneView.backgroundTint = background
         if sceneView.lighting != lighting || sceneView.isDark != isDark { sceneView.update(lighting: lighting, isDark: isDark) }
-        if let previous = resets, previous != parts[5] { sceneView.resetCamera() }
-        resets = parts[5]
+        if let previous = resets, previous != state.resetToken { sceneView.resetCamera() }
+        resets = state.resetToken
     }
 }
