@@ -1,10 +1,10 @@
-struct VideoThumbnailSchedule: Equatable {
-    static let maximumCount = 4096
+package struct VideoThumbnailSchedule: Equatable {
+    package static let maximumCount = 4096
 
-    let ticks: [Int64]
-    let timescale: Int32
+    package let ticks: [Int64]
+    package let timescale: Int32
 
-    init?(durationTicks: Int64, timescale: Int32, count: Int) {
+    package init?(durationTicks: Int64, timescale: Int32, count: Int) {
         guard durationTicks > 0, timescale > 0, count > 0, count <= Self.maximumCount else { return nil }
         let count = Int64(count)
         let denominator = Int64(timescale) * count
