@@ -62,6 +62,13 @@ CLOSE = set(OPEN_TO_CLOSE.values())
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
+CONDITION_KEYWORDS = frozenset(("guard", "if", "while"))
+CONDITION_STOPS = frozenset(("{", "}", ";"))
+STATEMENT_KEYWORDS = frozenset((
+    "class", "default", "defer", "do", "else", "enum", "extension", "for",
+    "func", "import", "init", "protocol", "repeat", "return", "struct",
+    "subscript", "switch", "throw", "typealias",
+))
 LOOM_CALLS = {"l10n", "tr", "l10nPlural"}
 METADATA = {"title", "button", "done"}
 METADATA_KEY = re.compile(r"[\w-]+(?:\.[\w-]+)+")
@@ -455,6 +462,39 @@ def _line_starts(source: str) -> list[int]:
     return [0, *(match.end() for match in re.finditer("\n", source))]
 
 
+def _conditional_binding(tokens: list[Token], index: int) -> str | None:
+    position = index - 1
+    if position < 0:
+        return None
+    if _words(tokens, position, "case"):
+        position -= 1
+    if position < 0:
+        return None
+    token = tokens[position]
+    if token.kind == "word" and token.text in CONDITION_KEYWORDS:
+        return token.text
+    if token.kind != "symbol" or token.text != ",":
+        return None
+    depth = 0
+    for position in range(position - 1, -1, -1):
+        token = tokens[position]
+        if token.kind == "symbol":
+            if token.text in (")", "]"):
+                depth += 1
+            elif token.text in ("(", "["):
+                if depth == 0:
+                    return None
+                depth -= 1
+            elif depth == 0 and token.text in CONDITION_STOPS:
+                return None
+        elif token.kind == "word" and depth == 0:
+            if token.text in CONDITION_KEYWORDS:
+                return token.text
+            if token.text in STATEMENT_KEYWORDS:
+                return None
+    return None
+
+
 def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
@@ -520,6 +560,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
     def visit(tokens, inherited_aliases):
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
+        conditional_shadows = []
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
@@ -539,12 +580,20 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
+                    while conditional_shadows and conditional_shadows[-1][0] == brace_depth - 1:
+                        previous = conditional_shadows.pop()[1]
+                        if previous is None:
+                            scopes[-2].pop("L", None)
+                        else:
+                            scopes[-2]["L"] = previous
                     if index in parameter_shadows or (
                         _words(tokens, index + 1, "L", "in") if loom
                         else _closure_shadows_l(tokens, index + 1, balanced)
                     ):
                         scopes[-1]["L"] = shadowed_l
                 elif text == "}" and len(scopes) > 1:
+                    while conditional_shadows and conditional_shadows[-1][0] >= brace_depth:
+                        conditional_shadows.pop()
                     scopes.pop()
                     brace_depth -= 1
                 continue
@@ -592,6 +641,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
+                    if _conditional_binding(tokens, index) in ("if", "while"):
+                        conditional_shadows.append((brace_depth, scope.get(alias)))
                     scope[alias] = shadowed_l
                 else:
                     scope.pop(alias, None)
