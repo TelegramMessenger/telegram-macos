@@ -263,7 +263,7 @@ func appendTodoItem(previous, item) {
     let offset = previous.length + count(leading) + 1
     return [
         "text": previous.text + leading + "'\(item.text)'",
-        "length": offset + count(item.text) + 1,
+        "length": offset + utf16(item.text) + 1,
         "positions": previous.positions + [["index": item.index, "offset": offset]]
     ]
 }
