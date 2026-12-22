@@ -73,6 +73,18 @@ The chat (`ChatUI`, `ChatDrawnRows`, `ChatCompactRows`, `ChatInputPanel`, chat h
 
 Every merged pull request, here, in the [Loom engine](https://github.com/TelegramMessenger/Loom) or in our [GPUI fork](https://github.com/TelegramMessenger/gpui) (branch `telegram`), earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. At the end of the season, first place wins the collectible gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655), and places 2 to 5 each win a collectible Bling Binky. See [LEADERBOARD.md](LEADERBOARD.md).
 
+## Perf arena
+
+Speed work is a game with rounds, on top of the normal points. Every bench has a record for time, energy, instructions, memory, GPU time and commits per frame, separately for each platform.
+
+- **Win a round:** beat a record by at least 3% on the median, by more than the noise, with a p95 that is not worse, and get merged.
+- **Break nothing:** no other track, bench or platform gets worse, all tests pass, and day and night pictures stay identical.
+- **Pay:** round *n* of a bench pays 50 × 1.25^(n−1) points, up to 300. A gain of 15% or more pays ×1.5. One pull request earns at most 450 arena points. The next round pays more, so there is always a reason to come back.
+- **Regressions:** if a winning change later turns out to have broken or slowed something, its round is taken back and opened again.
+- **Only the reference machine counts.** A maintainer comments `/arena` on your pull request, and the Mac Studio measures it against its base and posts the table.
+
+Start with the [engine benches](https://github.com/TelegramMessenger/Loom/labels/arena) in the Loom repository: they need nothing but a Mac and `tools/arena/arena run <bench>`. App benches (opening every screen, the emoji panel with 100 packs, chat list, chat history, media viewer, settings and profile) are [here](https://github.com/TelegramMessenger/telegram-macos/labels/arena); their tool arrives on `loom` with the next sync. Benches in critical areas are merged by maintainers by hand, but you can compete there too. The full rules are in [tools/arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md).
+
 ## Keep the code shrinking
 
 Swift line counts have a ratchet (`python3 -B tools/lint-swift-size --ci`). Portable code and tests for cross-platform tasks may add lines, and maintainers accept that growth. Still:
