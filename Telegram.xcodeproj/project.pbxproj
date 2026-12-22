@@ -45,8 +45,6 @@
 		270376082CA1A916003EC235 /* duck_upload_complete.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270376062CA1A916003EC235 /* duck_upload_complete.tgs */; };
 		2703762C2CA1FDFB003EC235 /* libbz2.1.0.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = D0076EEA25685BB5007EF588 /* libbz2.1.0.tbd */; };
 		2703762F2CA1FEE4003EC235 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 9FFAE50E205AB4A3000C028E /* libiconv.tbd */; };
-		270E2B4B2609F95D00B0738C /* playlist_play_pause.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270E2B4A2609F95D00B0738C /* playlist_play_pause.tgs */; };
-		270E2B4E2609FDBB00B0738C /* playlist_pause_play.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270E2B4D2609FDBA00B0738C /* playlist_pause_play.tgs */; };
 		270FD5802C3D58B8000070E6 /* star_currency_new.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD57F2C3D58B8000070E6 /* star_currency_new.tgs */; };
 		270FD5822C3D5D1C000070E6 /* star_currency_part_new.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD5812C3D5D1C000070E6 /* star_currency_part_new.tgs */; };
 		270FD5942C500B8A000070E6 /* duck_webapp_error.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD5932C500B8A000070E6 /* duck_webapp_error.tgs */; };
@@ -1124,8 +1122,6 @@
 		2703762E2CA1FEC4003EC235 /* libiconv.2.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libiconv.2.tbd; path = usr/lib/libiconv.2.tbd; sourceTree = SDKROOT; };
 		270595E32B6BDCF500E05493 /* menu_boost.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_boost.tgs; sourceTree = "<group>"; };
 		270595EB2B6CD7B600E05493 /* menu_boost_plus.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_boost_plus.tgs; sourceTree = "<group>"; };
-		270E2B4A2609F95D00B0738C /* playlist_play_pause.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = playlist_play_pause.tgs; sourceTree = "<group>"; };
-		270E2B4D2609FDBA00B0738C /* playlist_pause_play.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = playlist_pause_play.tgs; sourceTree = "<group>"; };
 		270FD57F2C3D58B8000070E6 /* star_currency_new.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = star_currency_new.tgs; sourceTree = "<group>"; };
 		270FD5812C3D5D1C000070E6 /* star_currency_part_new.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = star_currency_part_new.tgs; sourceTree = "<group>"; };
 		270FD5892C41A31C000070E6 /* menu_apps.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_apps.tgs; sourceTree = "<group>"; };
@@ -3212,8 +3208,6 @@
 				21D1CFC49FDF46C486CB803F /* tab_news.tgs */,
 				CAC142BA20FDC59AA84E3C3B /* news_drop.tgs */,
 				27B8AFE926380B4D0044C71B /* screenon.tgs */,
-				270E2B4D2609FDBA00B0738C /* playlist_pause_play.tgs */,
-				270E2B4A2609F95D00B0738C /* playlist_play_pause.tgs */,
 				2763A16A261DF65700C12762 /* voice_chat_set_reminder.tgs */,
 				2763A15B261DF05200C12762 /* voice_chat_start_chat_to_mute.tgs */,
 				2763A170261DF6A100C12762 /* voice_chat_set_reminder_to_raise_hand.tgs */,
@@ -4597,7 +4591,6 @@
 				C2057FA51EBBCEA7000423DC /* voip_busy.caf in Resources */,
 				270FD5802C3D58B8000070E6 /* star_currency_new.tgs in Resources */,
 				C2057FA61EBBCEA7000423DC /* voip_end.caf in Resources */,
-				270E2B4E2609FDBB00B0738C /* playlist_pause_play.tgs in Resources */,
 				C2057FA71EBBCEA7000423DC /* voip_fail.caf in Resources */,
 				A778DC2E23C77AD800DD307B /* confetti.mp3 in Resources */,
 				2763A15C261DF05200C12762 /* voice_chat_start_chat_to_mute.tgs in Resources */,
@@ -4679,7 +4672,6 @@
 				C250B0371DB7BB09004E9FBE /* mime-types.txt in Resources */,
 				2773A53525F91E1500AB45E9 /* voice_chat_raise_hand_1.tgs in Resources */,
 				2747969228F5A5C500A891F3 /* anim_pause.json in Resources */,
-				270E2B4B2609F95D00B0738C /* playlist_play_pause.tgs in Resources */,
 				27D8B5D02E0DA8830033136D /* front.png in Resources */,
 				27D8B5D12E0DA8830033136D /* back.png in Resources */,
 				27D8B5D22E0DA8830033136D /* bottom.png in Resources */,

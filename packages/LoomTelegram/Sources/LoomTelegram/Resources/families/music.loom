@@ -149,6 +149,68 @@ component PlayerRateGlyph(label, active) {
             .smoothFonts(true).offset(x: label == "0.5x" ? 1 : 0, y: 1)
     }.frame(width: 30, height: 30)
 }
+let playGlyphHalves = [
+    "M10.838 24.079C10.838 24.783 11.408 25.354 12.112 25.354 12.112 25.354 14.662 25.354 14.662 25.354 15.367 25.354 15.938 24.783 15.938 24.079 15.938 24.079 15.938 10.054 15.938 10.054 15.938 9.35 15.367 8.779 14.662 8.779 14.662 8.779 12.112 8.779 12.112 8.779 11.408 8.779 10.838 9.35 10.838 10.054 10.838 10.054 10.838 24.079 10.838 24.079Z",
+    "M13.118 23.951C13.402 24.863 13.956 25.067 14.794 25.078 14.937 25.077 15.719 25.069 16.202 25.075 16.804 25.081 16.929 24.587 16.929 23.883 16.929 23.883 16.936 10.19 16.936 10.19 16.936 9.485 16.897 8.909 16.192 8.909 16.192 8.909 11.207 8.928 11.207 8.928 10.412 8.928 9.948 9.667 10.031 10.333 10.202 10.77 13.118 23.951 13.118 23.951Z",
+    "M14.03 23.9C14.428 24.895 14.976 24.952 15.867 24.967 16.068 24.966 16.291 24.961 16.966 24.97 17.528 24.978 17.474 24.514 17.474 23.81 17.474 23.81 17.484 10.25 17.484 10.25 17.484 9.546 17.657 8.967 16.953 8.967 16.953 8.967 10.844 8.987 10.844 8.987 10.014 8.987 9.592 9.794 9.708 10.444 9.948 11.056 14.03 23.9 14.03 23.9Z",
+    "M14.56 22.719C15.045 23.773 15.3 24.725 16.338 24.714 16.915 24.708 16.183 24.713 16.755 24.713 17.594 24.713 17.997 24.274 17.997 23.57 17.997 23.57 17.996 10.47 17.996 10.47 17.996 9.765 17.425 9.195 16.721 9.195 16.721 9.195 10.215 9.189 10.215 9.189 9.273 9.189 8.984 10.205 9.203 10.807 9.654 11.962 13.135 19.617 14.56 22.719Z",
+    "M14.408 21.721C14.928 22.786 15.795 24.661 16.568 24.667 17.085 24.671 16.22 24.665 16.736 24.67 17.588 24.675 17.992 24.258 17.992 23.553 17.992 23.553 17.995 10.479 17.995 10.479 17.995 9.775 17.425 9.204 16.72 9.204 16.72 9.204 10.055 9.206 10.055 9.206 9.109 9.206 8.811 10.235 9.061 10.823 9.571 11.962 12.923 18.681 14.408 21.721Z",
+    "M14.092 20.835C14.646 21.887 15.174 22.838 15.796 23.89 16.006 24.245 16.256 24.589 16.713 24.633 17.578 24.733 17.99 24.25 17.99 23.545 17.99 23.545 17.996 10.578 17.996 10.578 17.996 9.874 17.425 9.303 16.721 9.303 16.721 9.303 9.899 9.306 9.899 9.306 8.948 9.306 8.641 10.347 8.921 10.921 9.484 12.047 12.521 17.853 14.092 20.835Z",
+    "M13.547 19.657C14.146 20.691 14.809 21.807 15.435 22.867 15.798 23.481 16.316 24.484 16.695 24.58 17.577 24.804 17.996 24.229 17.996 23.524 17.996 23.524 18.003 10.687 18.003 10.687 18.003 9.983 18.003 9.436 16.728 9.412 16.728 9.412 9.523 9.415 9.523 9.415 8.566 9.415 8.249 10.472 8.566 11.027 9.201 12.136 11.864 16.751 13.547 19.657Z"
+]
+component PlayerPlayGlyph(paused, since = nil) {
+    let halves = paused ? playGlyphHalves : reversed(playGlyphHalves)
+    let marks = paused ? [0, 3, 8, 10, 12, 13, 14, 16, 26] : [0, 10, 12, 13, 14, 16, 18, 23, 26]
+    ZStack {
+        for side in [1, -1] key side {
+            ZStack {
+                Path(last(halves)).contentMode("original").fill(.text).frame(width: 34, height: 34)
+                    .keyframes(path: since == nil ? [] : [first(halves)] + halves + [last(halves)], times: map(marks, mark => mark / 26), duration: 26 / 60, since: since, curve: "linear")
+                    .anchor(x: 0.5015625, y: 0.500390625).scale(x: side, y: 1)
+            }.frame(width: 34, height: 34).anchor(x: 0.5015625, y: 0.500390625).rotation(paused ? -90 : 0)
+                .keyframes(rotation: since == nil ? [] : paused ? [0, -95, -90, -90] : [-90, -95, 0], times: paused ? [0, 20 / 26, side == 1 ? 24 / 26 : 1, 1] : [0, 4 / 26, 1], duration: 26 / 60, since: since,
+                    curves: paused ? [cubicBezier(0.5, 0, 0.667, 1), cubicBezier(0.365, 0, 0.667, 1), "linear"] : [cubicBezier(0.167, 0, 0.667, 1), cubicBezier(0.688, 0, 0.683, 1)])
+        }
+    }.frame(width: 34, height: 34)
+}
+component PlayerTransport(part, view, style = "bar", palette = nil) {
+    let enabled = part == "play" ? view != nil : part == "previous" ? view.previous == true : view.next == true
+    let title = l10n(part == "previous" ? "VoiceOver.Common.Previous" : part == "next" ? "VoiceOver.Common.Next" : view.canPause == true ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play")
+    if part == "progress" {
+        if style == "bar" {
+            PlayerProgressTrack(position: view.position ?? 0, lineWidth: view.lineWidth ?? 2, ranges: view.ranges ?? [], preview: view.preview, rangeColor: color(.text, opacity: 0.3), previewColor: color(.text, opacity: 0.25), fetching: view.fetching == true, fetchTint: "disabledTrack", expansion: view.expansion ?? 0)
+                .playback(view.clock).disabled(view.locked == true)
+                .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(round((view.position ?? 0) * 100))%")
+        } else {
+            MusicProgress(position: view.position ?? 0, clock: view.clock, ranges: view.ranges ?? [], compact: style == "line", palette: palette).disabled(view == nil)
+        }
+    } else if style == "compact" {
+        MusicToggleButton(image: part == "previous" ? "backward.end.fill" : part == "next" ? "forward.end.fill" : view.canPause == true ? "pause.fill" : "play.fill", on: enabled, palette: ["transport": true])
+            .accessibility(title, role: "button").disabled(!enabled).onTap { if enabled { emit("control", part) } }
+    } else if style == "player" {
+        if part == "play" {
+            MusicPlayButton(paused: view.canPause != true, palette: palette)
+                .accessibility(title, role: "button").disabled(!enabled).onTap { emit("control", part) }
+        } else {
+            MusicSkipButton(previous: part == "previous", palette: palette).opacity(enabled ? 1 : 0.38)
+                .accessibility(title, role: "button").disabled(!enabled).onTap { if enabled { emit("control", part) } }
+        }
+    } else {
+        if part == "play" {
+            IconButtonFrame(image: "playerbar:play") {
+                ZStack {
+                    if view.motion.paused != nil { PlayerPlayGlyph(paused: view.motion.paused, since: view.motion.since) }
+                }.frame(width: 34, height: 34).accessibility(role: "none")
+            }.frame(width: 34, height: 34).pressScale(1.03).pressOpacity(1)
+                .accessibility(title, role: "button").onTap { emit("control", part) }
+        } else {
+            ZStack {
+                Icon(name: enabled ? "theme:Icon_InlinePlayerNext:text" : "theme:Icon_InlinePlayerNext:darkGrayText").frame(width: 30, height: 30).scale(x: part == "previous" ? -1 : 1, y: 1)
+            }.frame(width: 30, height: 30).pressScale(1.03).pressOpacity(1)
+                .accessibility(title, role: "button").disabled(!enabled).onTap { if enabled { emit("control", part) } }
+        }
+    }
+}
 component PlayerArtistLine(text, color, textWidth) {
     Text(text).fontSize(13).color(color).lineLimit(1).frame(maxWidth: textWidth)
 }

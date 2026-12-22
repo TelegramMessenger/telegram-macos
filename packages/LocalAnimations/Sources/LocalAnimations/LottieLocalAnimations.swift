@@ -69,8 +69,6 @@ public enum LocalAnimatedSticker : String, CaseIterable {
     case voice_chat_cancel_reminder
     case voice_chat_cancel_reminder_to_mute
     
-    case playlist_play_pause
-    case playlist_pause_play
     
     case screenoff
     case screenon

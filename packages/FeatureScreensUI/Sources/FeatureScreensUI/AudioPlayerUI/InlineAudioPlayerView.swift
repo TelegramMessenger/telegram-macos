@@ -37,7 +37,6 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private let barHeight: CGFloat = LoomSkinHost.token("compactPlayer", screen: "audio.playerbar") == 1 ? 36 : 52
     public var controller: APController? { contextValue?.controller }
     public var context: (any AccountContextProtocol)? { contextValue?.context }
-    private let transport = AudioTransportLayer(renderSize: NSMakeSize(34, 34))
     private var panelControl = ""
     private var controlPopover: LoomPopoverHandle?, playlistPopover: LoomPopoverHandle?
     private var isExpanded = false, expansionProgress: CGFloat = 0
@@ -49,7 +48,6 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private var loom: LoomEmbeddedScreen?
     private var loomGeometry: NSSize?
     var loomView: LoomView { loom!.view }
-    private var loomShowsPause: Bool?
     private var playbackFilter = AudioPlaybackFilter(), ranges: [[Double]] = []
     public static func show(_ object: ContextObject, in navigation: LoomNavigationHost) {
         let player = navigation.headerOwners[.audio] as? InlineAudioPlayerView ?? InlineAudioPlayerView()
@@ -112,10 +110,8 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
             self?.republish(animated: false)
             return {}
         }
-        let transport = self.transport
-        let layers: LoomHostedLayerFactory = { element in element.style.image == AudioPlayerBarMedia.barTransport ? transport : nil }
         guard let environment = (account as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: account, frame: frame, libraries: libraries, layers: layers, prefetchImages: false, rendersInitially: false) else {
+              let screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: account, frame: frame, libraries: libraries, prefetchImages: false, rendersInitially: false) else {
             return
         }
         loom = screen
@@ -176,12 +172,6 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private func update(_ song: APSongItem, controller: APController, animated: Bool) {
         guard observedController === controller, self.controller === controller, controller.currentSong === song else { return }
         publish(song, controller: controller, animated: animated)
-        let status = controller.state.status, showsPause = status == .playing
-        if loomShowsPause != showsPause, AudioTransportPlayback.sticker(for: status) != nil {
-            let animateIcon = animated && loomShowsPause != nil
-            loomShowsPause = showsPause
-            transport.setStatus(status, animated: animateIcon)
-        }
     }
     private func publish(_ song: APSongItem, controller: APController, animated: Bool) {
         let track = AudioTrackFacts(song, controller: controller, peerId: context?.peerId, volume: FastSettings.volumeRate)
@@ -232,7 +222,8 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
         let controller = contextObject.controller
         if observedController !== controller {
             resetExpansion()
-            (loomGeometry, loomShowsPause) = (nil, nil)
+            loomGeometry = nil
+            loom?.handle("playerChanged", [])
         }
         mountChrome(account: contextObject.context)
         guard loom != nil else { return false }
@@ -271,7 +262,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
             windowDidResignKeyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
                 self?.resetExpansion()
             })
-        } else { detachPlayback(); transport.stop() }
+        } else { detachPlayback() }
     }
 
     public func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { self.update(song, controller: controller, animated: animated) }
@@ -347,7 +338,7 @@ public final class InlineAudioPlayerView: NSObject, APDelegate {
     private func detachPlayback() {
         loom?.view.runtime.handle("cancelRate")
         observedController?.remove(listener: self)
-        (observedController, loomShowsPause) = (nil, nil)
+        observedController = nil
         playbackFilter.reset()
         bufferingStatusDisposable.set(nil)
         controlPopover?.close()

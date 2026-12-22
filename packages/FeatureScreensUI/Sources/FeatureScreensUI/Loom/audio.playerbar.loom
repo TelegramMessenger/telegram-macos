@@ -27,6 +27,7 @@ state boost = nil
 state appliedBoost = nil
 state boostReady = false
 state volumeOpen = false
+state glyph = [:]
 state progress = 0
 state progressAtResize = 0
 state preview = nil
@@ -38,9 +39,17 @@ func playerControl(id, image, w, h, label, value, enabled) = [
     "id": id, "image": image, "w": w, "h": h, "label": label, "value": value, "enabled": enabled
 ]
 
-func trackLabels(track) = (track.title ?? "") == "" ? ["title": track.artist ?? "", "artist": ""] : ["title": track.title, "artist": track.artist ?? ""]
+func glyphFrame(motion, clock) = motion.since == nil ? 26 : clamp(floor((clock - motion.since) * 60 + 0.001), 0, 26)
 
-func skipImage(enabled) = enabled == true ? "theme:Icon_InlinePlayerNext:text" : "theme:Icon_InlinePlayerNext:darkGrayText"
+func glyphMotion(motion, track, animated, clock) {
+    let paused = track.canPause == true ? false : track.paused == true ? true : nil
+    let turns = animated == true && motion.held != true && motion.paused != nil
+    return paused == nil ? motion
+        : paused == motion.paused && motion.held != true ? motion
+        : ["paused": paused, "since": turns ? clock - min(26, 27 - glyphFrame(motion, clock)) / 60 : nil]
+}
+
+func trackLabels(track) = (track.title ?? "") == "" ? ["title": track.artist ?? "", "artist": ""] : ["title": track.title, "artist": track.artist ?? ""]
 
 func playerBar(track) {
     let playlist = track.canRepeat == true && track.hasList == true
@@ -54,15 +63,13 @@ func playerBar(track) {
     let volumeImage = muted ? "theme:Icon_InlinePlayer_VolumeOff:darkGrayText" : "theme:Icon_InlinePlayer_VolumeOn:text"
     let volumeWidth = muted ? 31 : 30
     let controls = [
-        playerControl("previous", skipImage(track.previous), 30, 30, l10n("VoiceOver.Common.Previous"), "", track.previous == true),
-        playerControl("next", skipImage(track.next), 30, 30, l10n("VoiceOver.Common.Next"), "", track.next == true),
         playerControl("close", "theme:Icon_Pip_Close:text", 24, 24, l10n("VoiceOver.Common.Close"), "", true)
     ] + (track.canRepeat == true ? [playerControl("mode", modeImage, 30, 30, modeLabel, modeValue, true)] : []) + [
         playerControl("volume", volumeImage, volumeWidth, 30, l10n("VoiceOver.Common.Volume"), muted ? l10n("VoiceOver.Common.Muted") : "", true),
         playerControl("rate", "", 30, 30, l10n("VoiceOver.Common.PlaybackSpeed"), "", true)
     ]
     return [...track, ...trackLabels(track), "controls": controls, "playlist": playlist, "muted": muted, "volumeWidth": volumeWidth,
-        "modeWidth": track.canRepeat == true ? 30 : 0, "playLabel": track.canPause == true ? l10n("VoiceOver.Common.Pause") : l10n("VoiceOver.Common.Play")]
+        "modeWidth": track.canRepeat == true ? 30 : 0]
 }
 
 func voiceDate(sentAt, current) {
@@ -145,6 +152,7 @@ on rateMove(distance) {
     }
 }
 
+on playerChanged() { glyph = [...glyph, "held": true] }
 on volumeVisibility(visible) { volumeOpen = visible }
 on volumeWheel(dx, dy, precise) {
     let current = bar.volume ?? 1
@@ -181,6 +189,7 @@ on change(name) {
             debounce("artistFade", 0.2) { artistFade = ["text": "", "revision": artistFade.revision] }
         }
         bar = track
+        glyph = glyphMotion(glyph, track, player.animated, time.media())
         if !scrubbing { progress = player.timeline.progress ?? 0 }
         tooltip = compact ? nil : timeTip(track.duration ?? 0, preview)
         preview = tooltip == nil ? nil : tooltip.fraction
@@ -196,7 +205,7 @@ on size(width, height, expansion) {
 
 component PlayerIcon(control, x) {
     ZStack {
-        Icon(name: control.image).frame(width: control.w, height: control.h).scale(x: control.id == "previous" ? -1 : 1, y: 1)
+        Icon(name: control.image).frame(width: control.w, height: control.h)
     }.frame(width: control.w, height: control.h)
         .pressScale(1.03).pressOpacity(1)
         .accessibility(control.label, value: control.value, role: "button")
@@ -218,7 +227,7 @@ component PlayerRateIcon(control, rate, x) {
         .id(control.id)
 }
 
-component CompactTransport(bar, w) {
+component CompactTransport(bar, view, w) {
     let skips = bar.previous != false || bar.next != false
     let nameX = skips ? 91 : 41
     let name = transportTitle(bar, now)
@@ -227,10 +236,10 @@ component CompactTransport(bar, w) {
     let repeatX = w - 39 - (speed ? 30 : 0) - (bar.canRepeat ? 30 : 0)
     let orderX = repeatX - (bar.canRepeat ? 30 : 0)
     let volumeX = orderX - 34
-    let positions = ["previous": 9, "next": 59, "close": w - 39, "mode": repeatX, "volume": volumeX]
+    let positions = ["close": w - 39, "mode": repeatX, "volume": volumeX]
     let expanded = w >= 460 || transportHover || volumeOpen || rateHeld
-    let controls = filter(bar.controls, c => (expanded || c.id == "close" || c.id == "previous" || c.id == "next") && c.id != "rate" && (skips || (c.id != "previous" && c.id != "next")))
-    let images = ["previous": "backward.end.fill", "next": "forward.end.fill", "close": "xmark", "mode": bar.repeat == "one" ? "repeat.1" : "repeat",
+    let controls = filter(bar.controls, c => (expanded || c.id == "close") && c.id != "rate")
+    let images = ["close": "xmark", "mode": bar.repeat == "one" ? "repeat.1" : "repeat",
         "volume": bar.muted ? "speaker.slash.fill" : (bar.volume ?? 1) < 0.66 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"]
     let rate = boost ?? bar.rate ?? 1
     let rateText = str(round(rate * 10) / 10) + "X"
@@ -239,6 +248,10 @@ component CompactTransport(bar, w) {
     let timeWidth = expanded && volumeX - nameX >= 100 ? text.measure(time, 13, 80, 1)[0] + 12 : 0
     let available = max(0, (expanded ? volumeX : w - 39) - nameX - 8 - timeWidth)
     ZStack(alignment: .topLeading) {
+        if skips {
+            PlayerTransport(part: "previous", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: 9).id("previous")
+            PlayerTransport(part: "next", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: 59).id("next")
+        }
         for control in controls key control.id {
             let active = control.id == "mode" ? bar.repeat != "none" : control.id != "close" && control.enabled
             MusicToggleButton(image: images[control.id], on: active, palette: ["transport": true])
@@ -268,10 +281,7 @@ component CompactTransport(bar, w) {
                 }
                 .margin(leading: rateX).id("rate")
         }
-        MusicToggleButton(image: bar.canPause == true ? "pause.fill" : "play.fill", on: true, palette: ["transport": true])
-            .accessibility(bar.playLabel, role: "button").onTap { emit("control", "play") }
-            .onHover { emit("transportPointer", hovering) }
-            .margin(leading: skips ? 34 : 9).id("play")
+        PlayerTransport(part: "play", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: skips ? 34 : 9).id("play")
         if expanded && bar.canRepeat {
             MusicToggleButton(image: bar.order == "random" ? "shuffle" : "icon.playlist.order." + (bar.order ?? "normal"), on: bar.order == "random" || bar.order == "reversed", palette: ["transport": true])
                 .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("control", "order") }
@@ -303,15 +313,18 @@ component PlayerBar(bar, geometry, artistFade) {
     let textWidth = max(0, w - (248 + bar.volumeWidth + bar.modeWidth))
     let volumeX = w - 46 - bar.volumeWidth
     let rateX = volumeX - 40
-    let positions = ["previous": 10, "next": 84, "close": w - 36, "mode": rateX - 10 - bar.modeWidth, "volume": volumeX, "rate": rateX]
-    let fetching = player.timeline.fetching == true
+    let positions = ["close": w - 36, "mode": rateX - 10 - bar.modeWidth, "volume": volumeX, "rate": rateX]
+    let locked = compact && player.timeline.fetching == true
+    let view = playlist.transport([...bar, ...player.timeline, "motion": glyph, "lineWidth": geometry.thickness, "preview": preview, "expansion": geometry.expansion, "locked": locked], progress, scrubbing || locked)
     let inset = compact ? 0 : 20
     let trackWidth = max(0, w - 2 * inset)
     ZStack(alignment: .topLeading) {
         PlayerBarGlass(width: w, height: geometry.height)
         if compact {
-            CompactTransport(bar: bar, w: w)
+            CompactTransport(bar: bar, view: view, w: w)
         } else {
+            PlayerTransport(part: "previous", view: view).margin(leading: 10, top: 5).id("previous")
+            PlayerTransport(part: "next", view: view).margin(leading: 84, top: 5).id("next")
             for control in bar.controls key control.id {
                 let x = positions[control.id]
                 if control.id == "rate" {
@@ -320,12 +333,7 @@ component PlayerBar(bar, geometry, artistFade) {
                     PlayerIcon(control: control, x: x)
                 }
             }
-            IconButtonFrame(image: "playerbar:play") {
-                Media("playerbar:play").frame(width: 34, height: 34).accessibility(role: "none")
-            }.frame(width: 34, height: 34).pressScale(1.03).pressOpacity(1)
-                .accessibility(bar.playLabel, role: "button")
-                .onTap { emit("control", "play") }
-                .margin(leading: 45, top: 3).id("play")
+            PlayerTransport(part: "play", view: view).margin(leading: 45, top: 3).id("play")
             if textWidth > 0 {
                 if artistFade.text != "" {
                     PlayerArtistLine(text: artistFade.text, color: "darkGrayText", textWidth: textWidth)
@@ -352,12 +360,9 @@ component PlayerBar(bar, geometry, artistFade) {
             }
         }
         if !compact || (bar.voice != true && bar.roundVideo != true) {
-            PlayerProgressTrack(position: progress, lineWidth: geometry.thickness, ranges: player.timeline.ranges ?? [], preview: preview, rangeColor: color(.text, opacity: 0.3), previewColor: color(.text, opacity: 0.25), fetching: fetching, fetchTint: "disabledTrack", expansion: geometry.expansion)
-                .playback(scrubbing || (compact && fetching) ? nil : player.timeline.clock)
-                .disabled(compact && fetching)
+            PlayerTransport(part: "progress", view: view)
                 .animation(duration: scrubbing || player.animated == false || progress == progressAtResize ? 0 : 0.2, curve: "linear")
                 .frame(width: trackWidth, height: geometry.lineHeight)
-                .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(round(progress * 100))%")
                 .onScrub {
                     if phase == "start" {
                         scrubbing = true

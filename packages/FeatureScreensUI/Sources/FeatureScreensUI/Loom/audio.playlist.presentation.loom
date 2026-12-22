@@ -31,6 +31,8 @@ func playback(data) {
     ]
 }
 
+func transport(data, position, held) = data == nil ? nil : [...data, "position": position, "clock": held ? nil : data.clock]
+
 func trackIndex(items, id) = findIndex(items, item => item.id == id)
 
 func sizeFactor(bytes) = bytes >= 1099511627776 ? 4 : bytes >= 1073741824 ? 3 : bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0
