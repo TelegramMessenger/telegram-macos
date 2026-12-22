@@ -95,6 +95,10 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 prefetchImages: false
             ) {
                 self.screen = screen
+                ChatListMessageCounters.observe(screen.view, tracker: context.account.viewTracker) { [weak self] key in
+                    guard let self, self.kind == .forum else { return nil }
+                    return self.rowsById[key]?.item
+                }
                 screen.view.preferLayerBackedListRendering()
                 screen.view.pausesWhenInactive = true
                 screen.view.runtime.rowHeightHint = { _, row in

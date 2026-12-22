@@ -878,6 +878,13 @@ final class ChatListLoomBody {
 
     private func observeScrollIfNeeded() {
         guard screenResources.scrollObserver == nil, let loomView = screen.loomView else { return }
+        if !cache.savedMessages {
+            ChatListMessageCounters.observe(loomView, tracker: context.account.viewTracker) { [weak self] key in
+                guard let self, !self.isHiddenRow(key),
+                      case let .chat(item, _, nil, _, _, _, _, _, _, _, _, _)? = self.entries[key]?.entry else { return nil }
+                return item
+            }
+        }
         setViewportHeight(loomView.bounds.height - screen.containerContentInsets.bottom)
         loomView.postsFrameChangedNotifications = true
         screenResources.viewportObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: loomView, queue: .main) { [weak self, weak loomView] _ in
