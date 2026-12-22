@@ -139,13 +139,18 @@ private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @
 }
 
 private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
-    let point = name.dropFirst("map:".count).split(separator: ":").first?.split(separator: ",").compactMap { Double($0) } ?? []
+    let parts = name.dropFirst("map:".count).split(separator: ":")
+    let point = parts.first?.split(separator: ",").compactMap { Double($0) } ?? []
     guard point.count == 2, size.width > 0, size.height > 0 else { return nil }
     let options = MKMapSnapshotter.Options()
     options.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: point[0], longitude: point[1]), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     options.size = size
-    options.showsBuildings = false
-    if #available(macOS 10.14, *) { options.appearance = theme.appearance }
+    if parts.last == "thumbnail" {
+        options.showsPointsOfInterest = false
+    } else {
+        options.showsBuildings = false
+        if #available(macOS 10.14, *) { options.appearance = theme.appearance }
+    }
     let snapshotter = MKMapSnapshotter(options: options)
     snapshotter.start(with: .global()) { result, _ in
         let image = result?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)

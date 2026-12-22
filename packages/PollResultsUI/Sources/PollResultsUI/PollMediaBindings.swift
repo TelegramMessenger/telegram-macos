@@ -1,4 +1,4 @@
-import MapKit
+import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -28,6 +28,7 @@ final class PollMediaBindings {
     private var uploadProgress: [String: Float] = [:]
     private var customEmojiFiles: [Int64: TelegramMediaFile] = [:]
     private let uploadDisposables = DisposableDict<String>()
+    private var mapRequests: [String: LoomImageRequest] = [:]
     let attachments = ValuePromise<Value>(.record([:]))
     weak var screen: LoomScreenController?
     private var loomView: LoomView? { screen?.loomView }
@@ -47,6 +48,7 @@ final class PollMediaBindings {
 
     func stop() {
         uploadDisposables.dispose()
+        mapRequests.removeAll()
         cancelRewrite()
     }
 
@@ -89,7 +91,7 @@ final class PollMediaBindings {
                 "type": type,
                 "hasFilePreview": .bool(file.map { !$0.previewRepresentations.isEmpty || $0.immediateThumbnailData != nil } ?? false),
                 "isLocation": .bool(media is TelegramMediaMap),
-                "hasThumbnail": .bool(pollMedia.thumbnail != nil),
+                "hasThumbnail": .bool(pollMedia.hasThumbnail),
                 "image": .string(image),
                 "uploading": .bool(uploadingSlots.contains(slot)),
                 "progress": .double(Double(uploadProgress[slot] ?? 0)),
@@ -98,13 +100,17 @@ final class PollMediaBindings {
         return .record(fields)
     }
 
-    private func setSlotMedia(_ slot: String, _ pollMedia: NewPollMedia?) {
+    private func setSlotMedia(_ slot: String, _ pollMedia: NewPollMedia?, visual: LoomMediaImages.Item? = nil) {
         let rev = (revisionBySlot[slot] ?? 0) + 1
         revisionBySlot[slot] = rev
         let key = "\(slot)_\(rev)"
         if let pollMedia {
             mediaBySlot[slot] = pollMedia
-            registerVisual(key: key, pollMedia: pollMedia)
+            if let visual {
+                images.update([key: visual])
+            } else {
+                registerVisual(key: key, pollMedia: pollMedia)
+            }
         } else {
             mediaBySlot.removeValue(forKey: slot)
             uploadingSlots.remove(slot)
@@ -135,14 +141,11 @@ final class PollMediaBindings {
                 chatMessagePhoto(account: account, imageReference: reference, scale: scale, synchronousLoad: false, autoFetchFullSize: true)
             })
             images.update([key: item])
-        } else if let thumb = pollMedia.thumbnail {
-            let item = LoomMediaImages.Item(media: pollMedia.media, dimensions: thumbSize, placeholder: thumb, signal: { _ in .complete() })
-            images.update([key: item])
         }
     }
 
     func prepared(_ slot: String) -> Media? {
-        guard case let .file(_, _, media) = mediaBySlot[slot] else { return nil }
+        guard case let .file(_, media) = mediaBySlot[slot] else { return nil }
         uploadingSlots.insert(slot)
         progress(slot, 0)
         return media
@@ -160,7 +163,7 @@ final class PollMediaBindings {
     func uploaded(_ slot: String, _ media: Media?) {
         uploadingSlots.remove(slot)
         uploadProgress.removeValue(forKey: slot)
-        setSlotMedia(slot, media.map { .cloud($0, thumbnail: nil) })
+        setSlotMedia(slot, media.map { .cloud($0) })
     }
 
     private func generateAndUpload(path: String, isFile: Bool, slotKey: String) {
@@ -186,7 +189,7 @@ final class PollMediaBindings {
         uploadDisposables.set(preparation, forKey: slotKey + "_gen")
         preparation.set(signal.start(next: { [weak self] media, path in
             guard let self else { return }
-            self.setSlotMedia(slotKey, .file(path: path, thumbnail: nil, media: media))
+            self.setSlotMedia(slotKey, .file(path: path, media: media))
             self.screen?.handle("prepared", [.string(slotKey)])
         }))
     }
@@ -215,7 +218,7 @@ final class PollMediaBindings {
                 self?.uploadDisposables.set(nil, forKey: slot + "_gen")
                 self?.uploadingSlots.remove(slot)
                 self?.uploadProgress.removeValue(forKey: slot)
-                self?.setSlotMedia(slot, .sticker(file, thumbnail: nil))
+                self?.setSlotMedia(slot, .sticker(file))
             }
             if let stickersController {
                 LoomPopovers.show(stickersController, in: view, element: anchorId, edge: .maxY, isStatic: true)
@@ -227,10 +230,11 @@ final class PollMediaBindings {
                 self.uploadDisposables.set(nil, forKey: slot + "_gen")
                 self.uploadingSlots.remove(slot)
                 self.uploadProgress.removeValue(forKey: slot)
-                self.setSlotMedia(slot, .location(map, thumbnail: nil))
-                Self.generateLocationThumbnail(latitude: map.latitude, longitude: map.longitude) { [weak self] thumb in
-                    guard let self, case let .location(currentMap, _) = self.mediaBySlot[slot], currentMap == map else { return }
-                    self.setSlotMedia(slot, .location(map, thumbnail: thumb))
+                self.setSlotMedia(slot, .location(map, hasThumbnail: false))
+                let name = "map:\(map.latitude),\(map.longitude):\(slot)_\(self.revisionBySlot[slot] ?? 0):thumbnail"
+                self.mapRequests[slot] = self.images.loadImage(name, size: CGSize(width: 48, height: 48), scale: Platform.current.screens.main?.backingScaleFactor ?? 2) { [weak self] image, _ in
+                    guard let self, let image, case let .location(currentMap, _) = self.mediaBySlot[slot], currentMap == map else { return }
+                    self.setSlotMedia(slot, .location(map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
                 }
             }
             LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["interaction": chatInteraction, "select": select])
@@ -298,10 +302,10 @@ final class PollMediaBindings {
         let token = agentToken
         let disposable = MetaDisposable()
         var finish: (() -> Void)?
-        if let view = loomView, let host = view.layer, let card = view.element(id: "questionCard") {
+        if let view = loomView, let card = view.element(id: "questionCard") {
             let rect = view.rect(of: card)
             if rect.width > 0, view.bounds.contains(rect) {
-                finish = PollResultsHooks.shared.agentGlow?(host, rect, 10)
+                finish = PollResultsHooks.shared.agentGlow?(view, rect, 10)
             }
         }
         agentPending = (token, disposable, finish)
@@ -402,18 +406,5 @@ final class PollMediaBindings {
             return attribute
         }
         return ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
-    }
-
-    private static func generateLocationThumbnail(latitude: Double, longitude: Double, completion: @escaping (CGImage?) -> Void) {
-        let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(center: CLLocationCoordinate2DMake(latitude, longitude), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
-        options.size = NSMakeSize(48, 48)
-        options.showsPointsOfInterest = false
-        let snapshotter = MKMapSnapshotter(options: options)
-        snapshotter.start(with: .global()) { result, _ in
-            DispatchQueue.main.async {
-                completion(result?.image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-            }
-        }
     }
 }
