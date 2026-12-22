@@ -170,7 +170,7 @@ def nearest_existing(path):
 
 def resolve(argument):
     path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
-    if not os.path.exists(path) and argument.endswith(".swift") and "/" in argument:
+    if not os.path.exists(path) and argument.endswith(".swift") and os.path.dirname(argument):
         existing = nearest_existing(path)
         if existing != ROOT and package_dir_of(existing):
             path = existing
@@ -178,7 +178,7 @@ def resolve(argument):
         package = package_dir_of(path)
         if package is None:
             return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
-        relative = os.path.relpath(os.path.abspath(path), ROOT)
+        relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
         targets = targets_of(package)
         owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
         if not owning and os.path.isdir(path):
