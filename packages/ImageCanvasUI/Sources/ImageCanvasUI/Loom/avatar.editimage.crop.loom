@@ -437,6 +437,8 @@ on canvasCommand(command) {
             mirrored = false
             selectedItem = ""
             items = []
+            undoStack = []
+            redoStack = []
             aspect = fixedSize == nil ? "none" : preset
         }
         emit("layout", cw, ch, pixelWidth(), pixelHeight(), false)
