@@ -63,9 +63,13 @@ final class StoryStreamRowFactory {
         .string("\(amount) " + L.voiceOver.commonStars)
     }
 
+    static func isAdmin(_ message: GroupCallMessagesContext.Message) -> Bool {
+        message.isFromAdmin && message.paidStars == nil
+    }
+
     func makeRow(_ message: GroupCallMessagesContext.Message, id rowId: String, position: Int32?, preview: Bool = false) -> StoryStreamRow {
         let paidStars = message.paidStars
-        let isAdmin = message.isFromAdmin && paidStars == nil && Bool.random()
+        let isAdmin = Self.isAdmin(message)
 
         let (text, entities) = StoriesHooks.shared.fixUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
