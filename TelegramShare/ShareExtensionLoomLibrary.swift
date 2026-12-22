@@ -385,7 +385,6 @@ final class ShareExtensionLoomLibrary {
     private let inSearchSelected: Atomic<[PeerId]> = Atomic(value: [])
     private var communityChildren: [String: [String]] = [:]
     private var cachedCommunityPeers: [PeerId: [Peer]] = [:]
-    private var cachedForumTopics: [String: [EngineChatList.Item]] = [:]
     private var selectedPeerIds: [PeerId] = []
     private var readyDelivered = false
 
@@ -557,9 +556,8 @@ final class ShareExtensionLoomLibrary {
 
     private func subscribeItems(mode: String, id: Int64, query: String, emit: LoomEmit) -> () -> Void {
         if mode == "forum" || mode == "monoforum" {
-            return subscribeForumTopics(peerId: PeerId(id), mode: mode, query: query, emit: emit)
+            return subscribeForumTopics(peerId: PeerId(id), mode: mode, emit: emit)
         }
-        cachedForumTopics.removeAll()
         if mode == "community" {
             return subscribeCommunityChats(peerId: PeerId(id), emit: emit)
         }
@@ -596,7 +594,7 @@ final class ShareExtensionLoomLibrary {
             var contains: Set<PeerId> = Set()
             var entries: [(peer: Peer, index: ChatListIndex)] = []
 
-            for item in chatList.items {
+            for item in chatList.items where item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat {
                 if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
                     if !fromSetIds.contains(peer.id), !contains.contains(peer.id) {
                         if peer.canSendMessage(false) {
@@ -727,42 +725,9 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeForumTopics(peerId: PeerId, mode: String, query: String, emit: LoomEmit) -> () -> Void {
+    private func subscribeForumTopics(peerId: PeerId, mode: String, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
-        let forumToken = id + "_" + mode
-        let deliver: ([EngineChatList.Item]) -> Void = { [weak self] allItems in
-            guard let self else { return }
-            let rows = allItems.map { item -> ShareRow in
-                let threadId: Int64
-                switch item.id {
-                case let .forum(id):
-                    threadId = id
-                case let .chatList(pid):
-                    threadId = pid.toInt64()
-                }
-                let peer = item.renderedPeer.chatMainPeer?._asPeer()
-                var row = ShareRow(id: "topic:" + String(threadId), peerId: id, title: peer?.displayTitle ?? "", kind: "topic", threadId: String(threadId))
-                if let info = item.threadData?.info {
-                    row.topicTitle = info.title
-                    row.iconColor = info.iconColor
-                    row.topicMedia = info.icon.map { "shareExt:topic:" + String($0) }
-                    row.avatar = info.icon == nil && threadId == 1 ? ShareExtensionImages.topicGeneralName : ""
-                } else if let peer {
-                    self.images.update([peer])
-                    row.avatar = ShareExtensionImages.peerName(peer.id, accountPeerId: self.context.account.peerId)
-                }
-                return row
-            }
-            emit(ShareItems(mode: mode, id: id, query: query, title: self.images.peer(peerId)?.displayTitle ?? "", rows: rows, communityChildren: self.communityChildren))
-        }
-
-        if let cached = cachedForumTopics[forumToken] {
-            deliver(cached)
-            return {}
-        }
-
         emit(ShareItems(loading: true, communityChildren: communityChildren))
-        let context = self.context
         let signal = chatListViewForLocation(
             chatListLocation: mode == "monoforum" ? .savedMessagesChats(peerId: peerId) : .forum(peerId: peerId),
             location: .Initial(100, nil),
@@ -780,8 +745,25 @@ final class ShareExtensionLoomLibrary {
 
         let disposable = signal.start(next: { [weak self] allItems in
             guard let self else { return }
-            self.cachedForumTopics[forumToken] = allItems
-            deliver(allItems)
+            let rows = allItems.map { item -> ShareRow in
+                let threadId = switch item.id {
+                case let .forum(id): id
+                case let .chatList(pid): pid.toInt64()
+                }
+                let peer = item.renderedPeer.chatMainPeer?._asPeer()
+                var row = ShareRow(id: "topic:" + String(threadId), peerId: id, title: peer?.displayTitle ?? "", kind: "topic", threadId: String(threadId))
+                if let info = item.threadData?.info {
+                    row.topicTitle = info.title
+                    row.iconColor = info.iconColor
+                    row.topicMedia = info.icon.map { "shareExt:topic:" + String($0) }
+                    row.avatar = info.icon == nil && threadId == 1 ? ShareExtensionImages.topicGeneralName : ""
+                } else if let peer {
+                    self.images.update([peer])
+                    row.avatar = ShareExtensionImages.peerName(peer.id, accountPeerId: self.context.account.peerId)
+                }
+                return row
+            }
+            emit(ShareItems(mode: mode, id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: rows, communityChildren: self.communityChildren))
         })
         return { disposable.dispose() }
     }

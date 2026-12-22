@@ -279,6 +279,18 @@ class TgdocsMcpServerTests(unittest.TestCase):
         result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), timeout=120)
         return {reply.get("id"): reply for reply in map(json.loads, result.stdout.decode().splitlines())}
 
+    def test_ping_requires_object_params_when_present(self):
+        ping = {"jsonrpc": "2.0", "method": "ping"}
+        invalid = [False, 0, "", [], None]
+        replies = self.session(
+            *(dict(ping, id=i, params=value) for i, value in enumerate(invalid)),
+            dict(ping, id=10), dict(ping, id=11, params={}),
+        )
+        for i in range(len(invalid)):
+            self.assertEqual(replies[i]["error"]["code"], -32602)
+        self.assertEqual(replies[10]["result"], {})
+        self.assertEqual(replies[11]["result"], {})
+
     def test_initialize_list_and_call(self):
         replies = self.session(
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}},

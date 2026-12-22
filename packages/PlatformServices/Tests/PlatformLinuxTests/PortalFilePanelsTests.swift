@@ -43,16 +43,36 @@ final class PortalFilePanelsTests: XCTestCase {
 
     func testAnUnexpectedHandleIsFollowed() {
         let panel = open()
-        let queued = bus.handlers()
-        XCTAssertEqual(queued.count, 1)
         bus.reply(handle: "/other")
-        XCTAssertTrue(bus.handlers().isEmpty)
-        queued.forEach { $0(PortalFileChooserResponse(code: 0, uris: ["file:///stale"])) }
-        XCTAssertEqual(results, [])
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/other")
         panel.cancel()
         XCTAssertEqual(results, ["/a"])
         XCTAssertEqual(bus.closed, [])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
+    func testActualResponseDuringPredictedHandleRemovalIsDelivered() {
+        bus.onResponseRemoved = { [weak bus] handle in
+            if handle != "/actual" {
+                bus?.respond(PortalFileChooserResponse(code: 0, uris: ["file:///chosen"]), handle: "/actual")
+            }
+        }
+        open()
+        bus.reply(handle: "/actual")
+        XCTAssertEqual(results, ["/chosen"])
+        XCTAssertEqual(bus.observers, 0)
+        XCTAssertEqual(bus.closed, [])
+    }
+
+    func testQueuedCallbackForPredictedHandleIsIgnoredAfterActualHandleArrives() throws {
+        open()
+        let stale = try XCTUnwrap(bus.captureHandler())
+        bus.reply(handle: "/other")
+        XCTAssertEqual(bus.observers, 2)
+        stale(PortalFileChooserResponse(code: 0, uris: ["file:///stale"]))
+        XCTAssertEqual(results, [])
+        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/other")
+        XCTAssertEqual(results, ["/a"])
         XCTAssertEqual(bus.observers, 0)
     }
 
@@ -179,6 +199,7 @@ private final class Window: PortalParentWindow {
 private final class FakeBus: PortalBus {
     let uniqueName = ":1.7"
     private let lock = NSLock()
+    var onResponseRemoved: ((String) -> Void)?
     private var responses: [UUID: (handle: String, handler: (PortalFileChooserResponse) -> Void)] = [:]
     private var losses: [UUID: () -> Void] = [:]
     private var replies: [(String?) -> Void] = []
@@ -195,7 +216,10 @@ private final class FakeBus: PortalBus {
     func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation {
         let id = UUID()
         lock.withLock { responses[id] = (handle, handler) }
-        return PlatformBlockObservation { [self] in lock.withLock { responses[id] = nil } }
+        return PlatformBlockObservation { [self] in
+            lock.withLock { responses[id] = nil }
+            onResponseRemoved?(handle)
+        }
     }
 
     func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {
@@ -214,13 +238,14 @@ private final class FakeBus: PortalBus {
     func reply() { reply(handle: expectedHandle) }
     func reply(handle: String?) { replies.removeLast()(handle) }
 
-    func handlers(for handle: String? = nil) -> [(PortalFileChooserResponse) -> Void] {
-        let target = handle ?? expectedHandle
-        return lock.withLock { responses.values.filter { $0.handle == target }.map(\.handler) }
+    func captureHandler() -> ((PortalFileChooserResponse) -> Void)? {
+        let target = expectedHandle
+        return lock.withLock { responses.values.first { $0.handle == target }?.handler }
     }
 
     func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
-        handlers(for: handle).forEach { $0(response) }
+        let target = handle ?? expectedHandle
+        lock.withLock { responses.values.filter { $0.handle == target }.map(\.handler) }.forEach { $0(response) }
     }
 
     func lose() { lock.withLock { Array(losses.values) }.forEach { $0() } }

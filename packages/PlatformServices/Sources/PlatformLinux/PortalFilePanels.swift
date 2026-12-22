@@ -122,7 +122,7 @@ private final class PortalPanel<Value>: PlatformPanel {
         if !isOpen { observation.cancel() }
     }
 
-    private func complete(_ result: PlatformPanelResult<Value>, closing: Bool = false, source: String? = nil) {
+    private func complete(_ result: @autoclosure () -> PlatformPanelResult<Value>, closing: Bool = false, source: String? = nil) {
         lock.lock()
         guard let finish = finish, source == nil || handle == nil || source == handle else { return lock.unlock() }
         let observations = self.observations
@@ -133,6 +133,6 @@ private final class PortalPanel<Value>: PlatformPanel {
         lock.unlock()
         observations.forEach { $0.cancel() }
         if let handle = openHandle { bus.close(handle: handle) }
-        finish(self, result)
+        finish(self, result())
     }
 }

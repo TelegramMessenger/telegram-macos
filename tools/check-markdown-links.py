@@ -253,7 +253,7 @@ def main() -> int:
                 path_part, anchor_part = raw_target.split("#", 1)
             else:
                 path_part, anchor_part = raw_target, ""
-            path_part = unquote(path_part.split("?", 1)[0])
+            path_part = unquote(re.sub(r"\\([()\\])", r"\1", path_part.split("?", 1)[0]))
             anchor_part = unquote(anchor_part)
 
             target_path = resolve_target(md_file, path_part)

@@ -118,3 +118,15 @@ test "picking keeps hidden chats and offers the chat types of the list" {
     handle("picked", args: [["contacts", "300"]])
     expect(state("cfg").exclude == ["contacts", "300", "555"])
 }
+
+test "another chatbot starts with default rights and the saved bot gets its own back" {
+    set(cfg: ["ready": false], source: ["bot": nil, "connected": ["bot": "42", "exclude": true, "categories": [], "peers": [], "excludePeers": [], "rightsMask": 6159]])
+    handle("change", args: ["source"])
+    handle("removeBot")
+    handle("addBot", args: [["id": "77", "title": "Other", "username": "otherbot", "avatar": "", "business": true]])
+    handle("done")
+    expectCall("business.setChatbot", args: [["bot": "77", "categories": [], "exclude": true, "excluded": [], "peers": [], "rights": 15]], count: 1)
+    handle("removeBot")
+    handle("addBot", args: [["id": "42", "title": "Helper", "username": "helperbot", "avatar": "", "business": true]])
+    expect(rightMask(state("cfg").rights) == 6159)
+}

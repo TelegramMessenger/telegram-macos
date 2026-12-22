@@ -67,6 +67,14 @@ final class LoomStorageUsageSession {
             selectedMessages.remove(id)
         }
 
+        mutating func clearSelection(removed: [EngineMessage.Id], kept: [EngineMessage.Id]) {
+            editing = false
+            ignoreMsgIds.formUnion(removed)
+            ignorePeerIds.formUnion(selectedPeers.subtracting(kept.map(\.peerId)))
+            selectedPeers = []
+            selectedMessages = []
+        }
+
         var messages: [EngineMessage.Id: EngineMessage] {
             rawMessages.filter { !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId) }
         }
@@ -307,7 +315,7 @@ final class LoomStorageUsageSession {
             let messages = current.selectedMessages.compactMap { current.messages[$0] }, peerIds = current.selectedPeers
             let excluded = peerIds.flatMap { id in (current.allStats?.peers[id].map { Snapshot.msgIds($0.stats).subtracting(current.selectedMessages) } ?? []).compactMap { current.messages[$0] } }
             _ = engine.resources.clearStorage(peerIds: peerIds, includeMessages: messages, excludeMessages: excluded).start(completed: refresh)
-            update { s in s.editing = false; s.ignoreMsgIds.formUnion(messages.map(\.id)); s.ignorePeerIds.formUnion(peerIds); s.selectedPeers = []; s.selectedMessages = [] }
+            update { $0.clearSelection(removed: messages.map(\.id), kept: excluded.map(\.id)) }
         case .storageUsageScrollTop: host.scrollTop(call)
         case .storageUsageChatToggle(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }

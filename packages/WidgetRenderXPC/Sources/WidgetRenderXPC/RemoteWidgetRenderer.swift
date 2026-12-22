@@ -83,6 +83,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     private var sentVisible: Bool?
     private var sentGeometry: (width: Double, height: Double, scale: Double)?
     private var surfaces: [Int: WidgetSurfaceAllocation] = [:]
+    private var clientFrames = WidgetClientFrames()
     private var shownAllocation: WidgetSurfaceAllocation?
     var shownSurface: IOSurface? { shownAllocation?.surface }
     private var shownSize = CGSize.zero
@@ -277,6 +278,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         heldSizes.removeAll()
         heldHostAnswers.removeAll()
         surfaces.removeAll()
+        clientFrames.resetSlots()
         shownAllocation = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -390,7 +392,9 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         case .move, .exit, .scroll:
             break
         }
-        proxy?.input(WidgetRenderXPCInterface.encode(input))
+        if let encoded = WidgetRenderWire.encodeInput(input) {
+            proxy?.input(encoded)
+        }
     }
 
     func scrolls(at point: CGPoint) -> Bool {
@@ -633,18 +637,19 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
 
     fileprivate func receivedReset() {
         surfaces.removeAll()
+        clientFrames.resetSlots()
         surfaceResets += 1
     }
 
     fileprivate func received(allocation: WidgetSurfaceAllocation, slot: Int) {
-        guard !destroyed, WidgetRenderLimits.accepts(slot: slot) else { return }
+        guard !destroyed, clientFrames.registerSlot(slot, pixelWidth: allocation.width, pixelHeight: allocation.height, bytesPerRow: allocation.bytesPerRow, allocationBytes: allocation.bytes) else { return }
         surfaces[slot] = allocation
         surfacesReceived += 1
     }
 
     fileprivate func received(frame number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
         guard !destroyed, let allocation = surfaces[slot],
-              let geometry = WidgetFrameGeometry(width: width, height: height, top: top, pixelWidth: allocation.width, pixelHeight: allocation.height) else {
+              let geometry = clientFrames.acceptFrame(number: number, slot: slot, width: width, height: height, top: top, sizes: sizes) else {
             return
         }
         let surface = allocation.surface

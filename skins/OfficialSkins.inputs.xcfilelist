@@ -1274,6 +1274,9 @@ $(SRCROOT)/skins/desktop-base/components/VideoCaptionDownload.loom
 $(SRCROOT)/skins/desktop-base/components/VideoCaptionLine.loom
 $(SRCROOT)/skins/desktop-base/components/VideoCropOutline.loom
 $(SRCROOT)/skins/desktop-base/components/VideoFilmstrip.loom
+$(SRCROOT)/skins/desktop-base/components/VideoMessageFrame.loom
+$(SRCROOT)/skins/desktop-base/components/VideoMessagePicture.loom
+$(SRCROOT)/skins/desktop-base/components/VideoMessageShapes.loom
 $(SRCROOT)/skins/desktop-base/components/VideoPipProgress.loom
 $(SRCROOT)/skins/desktop-base/components/VideoRecorderBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/VideoRecorderPreview.loom
@@ -1940,6 +1943,10 @@ $(SRCROOT)/skins/tdesktop/icons/td_device_web_other.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_web_other_large.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_web_safari.svg
 $(SRCROOT)/skins/tdesktop/icons/td_empty_audio.svg
+$(SRCROOT)/skins/tdesktop/icons/td_history_down_arrow.svg
+$(SRCROOT)/skins/tdesktop/icons/td_history_unread_mention.svg
+$(SRCROOT)/skins/tdesktop/icons/td_history_unread_poll_vote.svg
+$(SRCROOT)/skins/tdesktop/icons/td_history_unread_reaction.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_add.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_add_account.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_add_story.svg

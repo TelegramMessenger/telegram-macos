@@ -10,7 +10,7 @@ public final class WidgetSurfaceAllocation {
     public let width: Int
     public let height: Int
     public let bytesPerRow: Int
-    private let bytes: Int
+    let bytes: Int
 
     private static func layout(_ surface: IOSurface) -> (width: Int, height: Int, stride: Int, bytes: Int)? {
         let width = surface.width

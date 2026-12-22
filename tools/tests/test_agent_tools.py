@@ -171,6 +171,32 @@ class TgtestTests(unittest.TestCase):
         self.assertIn("MissingTests", output.getvalue())
         run.assert_not_called()
 
+    def locate(self, *names):
+        with mock.patch.object(tgtest, "ROOT", self.root):
+            return tgtest.locate(names)
+
+    def add_test(self, package, target, source):
+        tests = Path(self.root, "packages", package, "Tests", target)
+        tests.mkdir(parents=True, exist_ok=True)
+        (tests / "Added.swift").write_text(source)
+        return os.path.join(self.root, "packages", package)
+
+    def test_a_name_runs_in_every_package_that_defines_it(self):
+        other = self.add_test("Other", "OtherTests", "final class PanelTests: XCTestCase {}")
+        self.assertEqual(self.locate("PanelTests"), ({self.package: ["PanelTests"], other: ["PanelTests"]}, []))
+        shared = self.add_test("Other", "ExampleTests", "")
+        self.assertEqual(self.locate("ExampleTests"), ({self.package: ["ExampleTests"], shared: ["ExampleTests"]}, []))
+
+    def test_locates_swift_testing_suites(self):
+        for declaration in ("struct", "@Suite struct", '@Suite("Panel", .tags(.ui)) @MainActor struct', "public final class", "actor", "enum"):
+            with self.subTest(declaration=declaration):
+                package = self.add_test("Suites", "SuiteTests", "import Testing\n\n%s ScheduleTests {}\n" % declaration)
+                self.assertEqual(self.locate("ScheduleTests"), ({package: ["ScheduleTests"]}, []))
+
+    def test_ignores_helper_structs_and_comments(self):
+        self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
+        self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
+
     @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
     def test_each_filter_must_match_a_discovered_test(self, run):
         listing = subprocess.CompletedProcess([], 0, stdout="OtherTests.Other/testA\nExampleTests.PanelTests/testOpen\n")

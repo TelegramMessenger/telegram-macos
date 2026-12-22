@@ -1,0 +1,99 @@
+import Foundation
+import PlatformServices
+
+enum WindowsToastAction: String {
+    case open
+    case reply
+    case dismiss
+
+    func response(_ input: String?) -> PlatformNotificationResponse? {
+        switch self {
+        case .open:
+            return .opened
+        case .dismiss:
+            return .dismissedWithButton
+        case .reply:
+            let text = input ?? ""
+            return text.contains { !$0.isWhitespace } ? .replied(text) : nil
+        }
+    }
+}
+
+struct WindowsToastArguments {
+    let group: String
+    let tag: String
+    let action: WindowsToastAction
+
+    init(group: String, tag: String, action: WindowsToastAction) {
+        self.group = group
+        self.tag = tag
+        self.action = action
+    }
+
+    init?(_ text: String) {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, let action = WindowsToastAction(rawValue: parts[2]) else { return nil }
+        self.init(group: parts[0], tag: parts[1], action: action)
+    }
+
+    var text: String { "\(group).\(tag).\(action.rawValue)" }
+}
+
+public struct WindowsToast: Equatable {
+    public static let sizeLimit = 5120
+    public static let inputIdentifier = "text"
+
+    private enum FieldLimit {
+        static let heading = 300
+        static let body = 2800
+        static let control = 150
+    }
+
+    public let tag: String
+    public let group: String
+    public let xml: String
+
+    init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, tag: String, group: String) {
+        func arguments(_ action: WindowsToastAction) -> String { WindowsToastArguments(group: group, tag: tag, action: action).text }
+        func button(_ title: String, _ action: WindowsToastAction, _ hint: String = "") -> String {
+            "<action content=\"\(Self.escaped(title, limit: FieldLimit.control))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
+        }
+        let texts = [(request.title, FieldLimit.heading), (request.subtitle ?? "", FieldLimit.heading), (request.body, FieldLimit.body)]
+            .map { Self.escaped($0.0, limit: $0.1) }.filter { !$0.isEmpty }.map { "<text>\($0)</text>" }
+        var actions: [String] = []
+        if let reply = reply {
+            let placeholder = Self.escaped(reply.placeholder, limit: FieldLimit.control)
+            actions.append("<input id=\"\(Self.inputIdentifier)\" type=\"text\" placeHolderContent=\"\(placeholder)\"/>")
+            actions.append(button(reply.buttonTitle, .reply, " hint-inputId=\"\(Self.inputIdentifier)\""))
+        }
+        if let title = request.dismissButtonTitle { actions.append(button(title, .dismiss)) }
+        self.tag = tag
+        self.group = group
+        xml = "<toast launch=\"\(arguments(.open))\"><visual><binding template=\"ToastGeneric\">\(texts.joined())</binding></visual>"
+            + (actions.isEmpty ? "" : "<actions>\(actions.joined())</actions>")
+            + (request.soundName == nil ? "<audio silent=\"true\"/>" : "<audio src=\"ms-winsoundevent:Notification.IM\"/>")
+            + "</toast>"
+    }
+
+    private static func escaped(_ text: String, limit: Int) -> String {
+        var result = ""
+        for character in text {
+            let piece = character.unicodeScalars.map(escaped).joined()
+            guard result.utf8.count + piece.utf8.count <= limit else { return result + "…" }
+            result += piece
+        }
+        return result
+    }
+
+    private static func escaped(_ scalar: Unicode.Scalar) -> String {
+        switch scalar {
+        case "&": return "&amp;"
+        case "<": return "&lt;"
+        case ">": return "&gt;"
+        case "\"": return "&quot;"
+        case "\t", "\n", "\r": return String(scalar)
+        case "\u{0}"..."\u{1F}", "\u{FFFE}", "\u{FFFF}": return ""
+        default: return String(scalar)
+        }
+    }
+}
