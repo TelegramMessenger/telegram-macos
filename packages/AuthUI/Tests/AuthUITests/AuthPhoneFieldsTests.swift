@@ -257,7 +257,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         ) ?? false
     }
 
-    // MARK: - VoiceOver
 
     func testBothFieldsHaveVoiceOverLabels() throws {
         let (session, window, view) = try makeSession()
@@ -299,7 +298,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - Focus and Tab
 
     func testTabOrderIsUnchangedAndReattachingRestoresPreferredField() throws {
         let (session, window, view) = try makeSession()
@@ -351,7 +349,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         )
     }
 
-    // MARK: - Initial state
 
     func testFieldsStartWithTheEntryAndTextDoesNotEnterDocumentState() throws {
         let (session, window, view) = try makeSession()
@@ -378,7 +375,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - Number editing
 
     func testTypingFormatsNumberAndShowsNextInsteadOfQR() throws {
         let (_, window, view) = try makeSession()
@@ -422,7 +418,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - Return and Backspace
 
     func testReturnSubmitsOnlyOnceAndBackspaceRemovesTrailingSeparator() throws {
         var submitted: [String] = []
@@ -458,7 +453,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
             ["+1555 1"]
         )
 
-        // A second Return must not submit the same number.
         XCTAssertTrue(
             command(
                 #selector(NSResponder.insertNewline(_:)),
@@ -539,7 +533,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         )
     }
 
-    // MARK: - Disabled state
 
     func testLockedStepDisablesBothFieldsAndIgnoresReturn() throws {
         var submitted: [String] = []
@@ -575,7 +568,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - External replacement
 
     func testExternalReplacementUpdatesBothFieldsUntilLocalEditingStarts() throws {
         let (session, window, view) = try makeSession()
@@ -597,7 +589,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
             uk
         )
 
-        // Local typing takes ownership of the input.
         type("7700 900124", in: number)
 
         XCTAssertEqual(
@@ -605,14 +596,12 @@ final class AuthPhoneFieldsTests: XCTestCase {
             "7700 900124"
         )
 
-        // A later external update must not overwrite user input.
         session.fields.setExternal("+15550100123")
 
         XCTAssertEqual(code.stringValue, "+44")
         XCTAssertEqual(number.stringValue, "7700 900124")
     }
 
-    // MARK: - International paste
 
     func testPastingInternationalNumberIntoCodeFieldSplitsCodeAndNumber() throws {
         let (session, window, view) = try makeSession()
@@ -633,7 +622,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    // MARK: - Layout
 
     func testNumberFieldStartsAfterMeasuredCodeText() throws {
         let (session, window, view) = try makeSession()
