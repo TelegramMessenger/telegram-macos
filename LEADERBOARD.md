@@ -56,8 +56,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 100 | Contributor | 31 | 0 | – |
 | 20 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 21 | [@v0id-core](https://github.com/v0id-core) | 90 | Contributor | 8 | 0 | – |
-| 22 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
-| 23 | [@starsinc1708](https://github.com/starsinc1708) | 79 | Contributor | 24 | 0 | – |
+| 22 | [@starsinc1708](https://github.com/starsinc1708) | 82 | Contributor | 25 | 0 | – |
+| 23 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 24 | [@divefoojewi](https://github.com/divefoojewi) | 69 | Contributor | 7 | 0 | 20 |
 | 25 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 26 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
@@ -75,10 +75,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 39 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 40 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
-| 41 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 42 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
-| 43 | [@tazhate](https://github.com/tazhate) | 18 | Newcomer | 6 | 0 | – |
-| 44 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
+| 41 | [@Stolasbaby](https://github.com/Stolasbaby) | 19 | Newcomer | 4 | 0 | – |
+| 42 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
+| 43 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
+| 44 | [@tazhate](https://github.com/tazhate) | 18 | Newcomer | 6 | 0 | – |
 | 45 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
 | 46 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 47 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
