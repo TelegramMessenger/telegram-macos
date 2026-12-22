@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@synt2x](https://github.com/synt2x) | 120 | Contributor | 9 | 0 | – |
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 18 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 88 | Contributor | 27 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 91 | Contributor | 28 | 0 | – |
 | 20 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 21 | [@starsinc1708](https://github.com/starsinc1708) | 73 | Contributor | 22 | 0 | – |
 | 22 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
