@@ -74,6 +74,15 @@ class PrecommitTests(unittest.TestCase):
                     self.assertEqual(change.added_lines(new), [(4, "let d = 4")])
                     self.assertEqual(change.paths((".loom",)), [] if mode == "staged" else ["Новый экран.loom"])
 
+    def test_added_lines_preserve_leading_plus_signs(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
+            subprocess.run(["git", "init", "-q", root], check=True)
+            path = "Operator.swift"
+            Path(root, path).write_text("+++value\nlet next = value\n")
+            subprocess.run(["git", "-C", root, "add", path], check=True)
+            change = tgprecommit.Change("staged", "HEAD", [])
+            self.assertEqual(change.added_lines(path), [(1, "+++value"), (2, "let next = value")])
+
     def test_comment_detection_ignores_strings_and_markers(self):
         problem = tgprecommit.comment_problem
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
