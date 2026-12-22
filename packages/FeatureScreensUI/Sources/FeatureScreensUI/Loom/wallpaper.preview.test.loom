@@ -62,3 +62,14 @@ test "the modal fits the wallpaper or a wide custom image inside the available w
     handle("measureModal", args: [260, 400, 800, 1040, 1580, 500, 1000])
     expect(modalSize == [260, 395])
 }
+
+test "a single-color pattern hides the rotate control and ignores rotate" {
+    set(data: [...data, "ready": true, "wallpaperKind": "pattern", "hasPattern": true, "argb": [4278190080]])
+    expect(element("toggle-color").exists && element("toggle-pattern").exists && !element("rotate-colors").exists)
+    handle("rotate")
+    expectCall("wallpaperPreview.rotate", count: 0)
+    set(data: [...data, "argb": [4278190080, 4294967295], "rotation": 45])
+    expect(element("rotate-colors").exists)
+    handle("rotate")
+    expectCall("wallpaperPreview.rotate", args: [90], count: 1)
+}
