@@ -36,3 +36,12 @@ test "member rows toggle and the new agent row opens the creator" {
     handle("submit", args: ["name"])
     expectCall("ai.createGroup", args: ["groupCreated", "Trip", [1, 3]], count: 1)
 }
+
+
+test "primary checks the length of the trimmed title" {
+    scenario("agents")
+    set(name: "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ai.createGroup", args: ["groupCreated", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", [2, 1]], count: 1)
+}

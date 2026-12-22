@@ -65,7 +65,7 @@ on submit(id) {
 on primary() {
     if !saving {
         let title = trim(name)
-        if title == "" || utf16(name) > nameLimit() {
+        if title == "" || utf16(title) > nameLimit() {
             ui.shake("name")
         } else if count(members) == 0 || count(members) > maximum {
             ui.info(l10n("AIAssistant.GroupController.AgentRequired"))
