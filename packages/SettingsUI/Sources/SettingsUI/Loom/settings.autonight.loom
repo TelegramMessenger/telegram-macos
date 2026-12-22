@@ -38,7 +38,7 @@ on open(id) { account.setNightTheme(id) }
 on toggle(id) {
     if id == "sunrise" {
         let on = night.schedule.kind != "sunrise"
-        if on { account.setNightMode("sunrise"); await account.locateNight() } else { account.setNightHours(nightStart, nightEnd) }
+        if on { account.setNightMode("sunrise"); emit("locate") } else { account.setNightHours(nightStart, nightEnd) }
     }
 }
 on select(id) {

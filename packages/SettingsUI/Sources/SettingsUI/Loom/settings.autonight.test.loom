@@ -73,3 +73,12 @@ test "reselecting Scheduled preserves sunrise and location" {
     tap("scheduled")
     expectCall("account.setNightHours", count: 0)
 }
+
+test "enabling sunrise alerts when location lookup fails" {
+    scenario("locateFails")
+    tap("sunrise")
+    expectCall("account.setNightMode", args: ["sunrise"], count: 1)
+    expectCall("account.locateNight", count: 1)
+    expectCall("ui.alert", count: 1)
+    expect(!locating)
+}
