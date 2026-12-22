@@ -878,16 +878,14 @@ private extension LinkResolver {
 }
 
 private extension LinkResolver {
-    func wallpaper(_ preview: WallpaperPreview) {
+    func wallpaper(_ preview: ParsedWallpaperLink) {
         let present: (TelegramWallpaper, WallpaperSettings?) -> Void = { wallpaper, settings in
             let display = settings.map { Wallpaper(wallpaper).withUpdatedSettings($0) } ?? Wallpaper(wallpaper)
             LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": display, "source": WallpaperSource.link(wallpaper)])
         }
         switch preview {
         case let .gradient(id, colors, settings):
-            present(.gradient(.init(id: id, colors: colors.map { $0.argb }, settings: settings)), nil)
-        case let .color(color):
-            present(.color(color.argb), nil)
+            present(.gradient(.init(id: id, colors: colors, settings: settings)), nil)
         case let .slug(slug, settings):
             _ = linkProgress(getWallpaper(network: context.account.network, slug: slug) |> deliverOnMainQueue, progress: progress, window: context.window).start(next: { wallpaper in
                 present(wallpaper, settings)
@@ -1010,7 +1008,7 @@ enum inAppLink {
     case socks(link: String, ProxyServerSettings, context: AccountContext, applyProxy:(ProxyServerSettings)->Void)
     case passportUnavailable(link: String, context: AccountContext?, cancellationURL: String?)
     case unsupportedScheme(link: String, context: AccountContext, path: String)
-    case wallpaper(link: String, context: AccountContext, preview: WallpaperPreview)
+    case wallpaper(link: String, context: AccountContext, preview: ParsedWallpaperLink)
     case theme(link: String, context: AccountContext, name: String)
     case instantView(link: String, webpage: TelegramMediaWebpage, anchor: String?)
     case settings(link: String, context: AccountContext, section: InAppSettingsSection)
@@ -1148,7 +1146,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .socks(link, settings): return applyProxy.map { .socks(link: link, settings, context: context, applyProxy: $0) } ?? .nothing
     case let .unsupportedScheme(link, path): return .unsupportedScheme(link: link, context: context, path: path)
     case let .applyLocalization(link, value): return .action(link, context) { $0.applyLocalization(value) }
-    case let .wallpaper(link, preview): return .wallpaper(link: link, context: context, preview: preview.wallpaperPreview)
+    case let .wallpaper(link, preview): return .wallpaper(link: link, context: context, preview: preview)
     case let .theme(link, name): return .theme(link: link, context: context, name: name)
     case let .tonTransfer(link, _):
         if #available(macOS 10.15, *), WalletContext.transferAddress(from: link) == nil { return .nothing }

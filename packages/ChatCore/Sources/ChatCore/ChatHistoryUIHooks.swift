@@ -25,7 +25,7 @@ public enum ChatHistoryInAppLink {
     case comments
     case botInvite(link: String)
     case joinchat(link: String)
-    case wallpaper(link: String, context: any AccountContextProtocol, preview: WallpaperPreview)
+    case wallpaper(link: String, context: any AccountContextProtocol, preview: ParsedWallpaperLink)
     case preview(link: String)
     case folder
     case story
