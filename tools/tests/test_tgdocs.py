@@ -440,6 +440,14 @@ class TgdocsCommandTests(unittest.TestCase):
         value = self.run_json("show", "docs/START_HERE.md:%s" % line)
         self.assertEqual(value["id"], "START_HERE/9-common-bugs-and-how-to-avoid-them")
 
+    def test_swift_testing_targets_without_xctest_classes(self):
+        for package, target in [("TelegramMediaImages", "VideoThumbnailTimingTests"), ("ChatModeTypes", "PreviewRangesTests")]:
+            with self.subTest(package=package):
+                tests = {test["target"]: test for test in self.run_json("module", package)["tests"]}
+                self.assertIn(target, tests)
+                self.assertEqual(tests[target]["classes"], [])
+                self.assertIn("--filter " + target, tests[target]["run"])
+
     def test_module_card_fields(self):
         card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
