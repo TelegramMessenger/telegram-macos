@@ -117,18 +117,6 @@ final class FolderEditorSession {
         let updated = draft.filter.replacingTitle(.init(text: name, entities: [], enableAnimations: draft.nameAnimation))
         if updated != draft.filter { draft.filter = updated; draft.titleRevision += 1 }
     }
-    private static func peerDisplayName(_ peer: Peer) -> String {
-        switch peer {
-        case let user as TelegramUser:
-            let full = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-            return full.isEmpty ? (user.phone ?? "") : full
-        case let channel as TelegramChannel: return channel.title
-        case let group as TelegramGroup: return group.title
-        case let community as TelegramCommunity: return community.title
-        default: return ""
-        }
-    }
-
     func start(_ emit: @escaping (LoomAppDataUpdate) -> Void) -> Disposable {
         if !linksStarted {
             linksStarted = true
@@ -167,7 +155,7 @@ final class FolderEditorSession {
             if let cat = host.categoryForPeer(peer.id), let name = Self.categoryNames[cat] {
                 return .record(["id": .peerKey(peer.id), "categoryName": .string(name)])
             }
-            return .record(["id": .peerKey(peer.id), "title": .string(Self.peerDisplayName(peer))])
+            return .record(["id": .peerKey(peer.id), "title": .string(loomPeerDisplayName(peer))])
         }
         let limits = host.limits(), title = draft.filter.folderTitle
         let swatches = host.swatches().map { Value.record(["index": .int($0.0), "hex": .string($0.1)]) }

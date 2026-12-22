@@ -31,6 +31,18 @@ extension LoomAppDataAccountHooks {
     )
 }
 
+func loomPeerDisplayName(_ peer: Peer) -> String {
+    switch peer {
+    case let user as TelegramUser:
+        let full = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return full.isEmpty ? (user.phone ?? "") : full
+    case let channel as TelegramChannel: return channel.title
+    case let group as TelegramGroup: return group.title
+    case let community as TelegramCommunity: return community.title
+    default: return ""
+    }
+}
+
 final class LoomAppDataChannelAdminStore {
     var participants: [PeerId: [PeerId: RenderedChannelParticipant]] = [:]
     var eventLogs: [ObjectIdentifier: ChannelAdminEventLogContext] = [:]
@@ -95,18 +107,6 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    private static func peerDisplayName(_ peer: Peer) -> String {
-        switch peer {
-        case let user as TelegramUser:
-            let full = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-            return full.isEmpty ? (user.phone ?? "") : full
-        case let channel as TelegramChannel: return channel.title
-        case let group as TelegramGroup: return group.title
-        case let community as TelegramCommunity: return community.title
-        default: return ""
-        }
-    }
-
     private static func groupAdminParticipants(_ view: PeerView, accountPeerId: PeerId) -> [RenderedChannelParticipant]? {
         guard let participants = (view.cachedData as? CachedGroupData)?.participants?.participants,
               let creator = participants.compactMap({ p -> Peer? in if case .creator = p { return view.peers[p.peerId] }; return nil }).last else { return nil }
@@ -149,9 +149,9 @@ extension LoomAppDataAccountBackend {
                 case let .member(_, date, adminInfo, _, _, _): (false, adminInfo, .int(Int(date)))
                 }
                 return .record([
-                    "id": .peerKey(p.peer.id), "title": .string(Self.peerDisplayName(p.peer._asPeer())), "isOwner": .bool(isOwner),
+                    "id": .peerKey(p.peer.id), "title": .string(loomPeerDisplayName(p.peer._asPeer())), "isOwner": .bool(isOwner),
                     "invitedAt": invitedAt, "promotedById": info.map { .peerKey($0.promotedBy) } ?? .null,
-                    "promotedBy": info.flatMap { p.peers[$0.promotedBy].map { Self.peerDisplayName($0._asPeer()) } }.map(Value.string) ?? .null,
+                    "promotedBy": info.flatMap { p.peers[$0.promotedBy].map { loomPeerDisplayName($0._asPeer()) } }.map(Value.string) ?? .null,
                 ])
             }
             var fields: LoomRecord = [
@@ -207,9 +207,9 @@ extension LoomAppDataAccountBackend {
                 "ready": true, "kind": .string(kind), "creator": .bool(creator), "canAddAdmins": .bool(canAddAdmins),
                 "mine": mine, "mask": Self.channelAdminRightNames(mask), "baseMask": Self.channelAdminRightNames(baseMask),
                 "groupMask": Self.channelAdminRightNames(.internal_groupSpecific), "inviteRestricted": .bool(inviteRestricted),
-                "title": .string(chat.map(Self.peerDisplayName) ?? ""), "guardBot": .bool(guardBot),
+                "title": .string(chat.map(loomPeerDisplayName) ?? ""), "guardBot": .bool(guardBot),
                 "admin": .record([
-                    "id": admin.map { .peerKey($0.id) } ?? "", "title": .string(admin.map(Self.peerDisplayName) ?? ""),
+                    "id": admin.map { .peerKey($0.id) } ?? "", "title": .string(admin.map(loomPeerDisplayName) ?? ""),
                     "bot": .bool(user?.botInfo != nil), "guardBot": .bool(user?.botInfo?.flags.contains(.isGuardBot) == true),
                     "deleted": .bool(isDeleted), "me": .bool(admin?.id == accountPeerId),
                 ]),
