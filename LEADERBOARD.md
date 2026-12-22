@@ -79,11 +79,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
 | 43 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
 | 44 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
-| 45 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 46 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
-| 47 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 48 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 49 | [@Devilumen](https://github.com/Devilumen) | 3 | Newcomer | 1 | 0 | – |
+| 45 | [@Devilumen](https://github.com/Devilumen) | 6 | Newcomer | 2 | 0 | – |
+| 46 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 47 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
+| 48 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 49 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 50 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 3 | Newcomer | 1 | 0 | – |
 | 51 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
 | 52 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
