@@ -373,9 +373,7 @@ final class ShareExtensionLoomLibrary {
     private let share: ShareObject
     private let context: AccountContext
     let images: ShareExtensionImages
-    weak var loomView: LoomView? {
-        didSet { loomView?.onHostScrollWheel = { [weak self] in self?.scrollComment($0) == true } }
-    }
+    let comment = ShareCommentInput()
     private var returnMonitor: PlatformObservation?
     private let onReady: () -> Void
 
@@ -393,51 +391,16 @@ final class ShareExtensionLoomLibrary {
         self.context = share.context
         self.images = ShareExtensionImages(account: share.context.account)
         self.onReady = onReady
-        NotificationCenter.default.addObserver(self, selector: #selector(editorSelectionChanged(_:)), name: NSTextView.didChangeSelectionNotification, object: nil)
         returnMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak self] event in
-            self?.takesReturn(event) == true ? nil : event
-        }
-    }
-
-    private var commentEditor: NSTextView? {
-        guard let loomView, loomView.focusedFieldId == "comment" else { return nil }
-        return loomView.window?.firstResponder as? NSTextView
-    }
-
-    private func takesReturn(_ event: NSEvent) -> Bool {
-        guard LoomView.keyName(event) == "return", event.window === loomView?.window, let editor = commentEditor else { return false }
-        guard !editor.hasMarkedText() else { return event.modifierFlags.contains(.command) }
-        return loomView?.handle("returnPressed") == true
-    }
-
-    private func scrollComment(_ event: NSEvent) -> Bool {
-        guard let editor = commentEditor, let clip = editor.superview as? NSClipView, clip.documentRect.height > clip.bounds.height,
-              clip.bounds.contains(clip.convert(event.locationInWindow, from: nil)) else { return false }
-        let step = event.hasPreciseScrollingDeltas ? 1 : editor.font?.boundingRectForFont.height ?? 1
-        clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: -event.scrollingDeltaY * step)).origin)
-        return true
-    }
-
-    @objc private func editorSelectionChanged(_ notification: Notification) {
-        guard let editor = notification.object as? NSTextView, let field = editor.delegate as? NSTextField, let loomView, field.delegate === loomView else { return }
-        let height = field.frame.height
-        DispatchQueue.main.async {
-            guard field.currentEditor() === editor else { return }
-            loomView.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
-            loomView.updateNow()
-            if field.frame.height != height { editor.scrollRangeToVisible(editor.selectedRange()) }
+            self?.comment.takesReturn(event) == true ? nil : event
         }
     }
 
     func makeMediaFactory() -> LoomNativeControlFactory {
+        let prefix = "shareExt:topic:"
         return { [weak self] element, _ in
-            guard let self else { return nil }
-            let source = element.style.image
-            let topicPrefix = "shareExt:topic:"
-            if source.hasPrefix(topicPrefix) {
-                return Int64(source.dropFirst(topicPrefix.count)).map { ShareExtensionTopicMediaControl(fileId: $0, context: self.context) }
-            }
-            return nil
+            guard let self, element.style.image.hasPrefix(prefix), let fileId = Int64(element.style.image.dropFirst(prefix.count)) else { return nil }
+            return ShareExtensionTopicMediaControl(fileId: fileId, context: self.context)
         }
     }
 
@@ -452,9 +415,7 @@ final class ShareExtensionLoomLibrary {
         }
         libraries.bind.shareExtension.items { [weak self] mode, id, query, emit in
             guard let self else { return {} }
-            if let view = emit.call.origin as? LoomView {
-                self.loomView = view
-            }
+            self.comment.view = (emit.call.origin as? LoomView) ?? self.comment.view
             return self.subscribeItems(mode: mode, id: id, query: query, emit: emit)
         }
         libraries.bind.shareExtension.trackSearchSelection { [weak self] peerId, _ in
@@ -466,14 +427,11 @@ final class ShareExtensionLoomLibrary {
             self?.updateSelection(peerIds, threadIds: threadIds)
         }
         libraries.bind.shareExtension.send { [weak self] peerIds, threadIds, comment, _ in
-            guard let self, let view = self.loomView?.superview, !peerIds.isEmpty else { return }
+            guard let self, let view = self.comment.view?.superview, !peerIds.isEmpty else { return }
             self.updateSelection(peerIds, threadIds: threadIds)
             self.share.perform(to: self.selectedPeerIds, view: view, comment: comment)
         }
-        libraries.bind.shareExtension.insertNewline { call in
-            let editor = (call.origin as? LoomView)?.window?.firstResponder as? NSTextView
-            editor?.insertNewlineIgnoringFieldEditor(nil)
-        }
+        libraries.bind.shareExtension.insertNewline { [weak self] _ in self?.comment.insertNewline() }
         libraries.bind.shareExtension.cancel { [weak self] _ in
             self?.share.cancel()
         }
@@ -482,16 +440,13 @@ final class ShareExtensionLoomLibrary {
             self.context.sharedContext.switchToAccount(id: recordId, action: nil)
         }
         libraries.bind.shareExtension.scrollTop { [weak self] call in
-            let view = (call.origin as? LoomView) ?? self?.loomView
-            if let view, let scroll = view.element(id: "listScroll") ?? view.firstScroll(), scroll.scrollOffset.y != 0 {
+            if let view = (call.origin as? LoomView) ?? self?.comment.view, let scroll = view.element(id: "listScroll") ?? view.firstScroll(), scroll.scrollOffset.y != 0 {
                 view.scroll(scroll, by: -scroll.scrollOffset.y)
             }
         }
         libraries.bind.shareExtension.clearSearchField { [weak self] animated, call in
-            let view = (call.origin as? LoomView) ?? self?.loomView
-            if let view, let element = view.element(id: "search") {
-                view.searchField(for: element)?.cancel(animated)
-            }
+            let view = (call.origin as? LoomView) ?? self?.comment.view
+            view?.element(id: "search").flatMap { view?.searchField(for: $0) }?.cancel(animated)
         }
         libraries.bind.shareExtension.ready { [weak self] _ in
             guard let self, !self.readyDelivered else { return }

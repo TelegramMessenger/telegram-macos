@@ -57,6 +57,6 @@ let package = Package(
                 .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
-            ]),
+            ], exclude: ["share-comment-golden.json"]),
     ]
 )

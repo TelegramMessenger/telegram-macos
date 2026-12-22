@@ -729,6 +729,7 @@
 		6E9796E9A0F103C536E203F4 /* LoomUI in Frameworks */ = {isa = PBXBuildFile; productRef = 491F9D6DA4915D69F215059A; };
 		5E5D5EB4BEAA32DAE1A9B748 /* LoomTelegram in Frameworks */ = {isa = PBXBuildFile; productRef = 6A4758EE6C544936348875EB; };
 		855FCC8CA788A6564B6180E3 /* ShareExtensionLoomTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A174104D35BFE0F0214EB9 /* ShareExtensionLoomTheme.swift */; };
+		5C0E8A2B9D3147F6A1B4C7D2 /* ShareCommentInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0E8A2B9D3147F6A1B4C7D1 /* ShareCommentInput.swift */; };
 		DF24669030EC38C5F4471188 /* ShareExtensionLoomLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0B9B2E5C42C42F9A5526CD /* ShareExtensionLoomLibrary.swift */; };
 		4E14BB8A8731A3C36A852D40 /* share.extension.loom in Resources */ = {isa = PBXBuildFile; fileRef = 25D12BA2D7294C25915BFB9F /* share.extension.loom */; };
 		5F8A6AA779DA4DC7BF843799 /* share.extension.progress.loom in Resources */ = {isa = PBXBuildFile; fileRef = E4E84C58E0F74FB28738B17B /* share.extension.progress.loom */; };
@@ -1728,6 +1729,7 @@
 		C232EA9C1E1D07E700C4D38C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C232EAAF1E1D110500C4D38C /* SESelectController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SESelectController.swift; sourceTree = "<group>"; };
 		13A174104D35BFE0F0214EB9 /* ShareExtensionLoomTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExtensionLoomTheme.swift; sourceTree = "<group>"; };
+		5C0E8A2B9D3147F6A1B4C7D1 /* ShareCommentInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCommentInput.swift; sourceTree = "<group>"; };
 		EE0B9B2E5C42C42F9A5526CD /* ShareExtensionLoomLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExtensionLoomLibrary.swift; sourceTree = "<group>"; };
 		25D12BA2D7294C25915BFB9F /* share.extension.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.loom; sourceTree = "<group>"; };
 		E4E84C58E0F74FB28738B17B /* share.extension.progress.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.progress.loom; sourceTree = "<group>"; };
@@ -2969,6 +2971,7 @@
 				D3981A001344283544000002,
 				C232EAAF1E1D110500C4D38C /* SESelectController.swift */,
 				13A174104D35BFE0F0214EB9 /* ShareExtensionLoomTheme.swift */,
+				5C0E8A2B9D3147F6A1B4C7D1 /* ShareCommentInput.swift */,
 				EE0B9B2E5C42C42F9A5526CD /* ShareExtensionLoomLibrary.swift */,
 				C232EAC81E1D536200C4D38C /* SEModalProgressView.swift */,
 				5E1A0C217B1D4E2F00A1C0DE /* ShareThemeImages.swift */,
@@ -5026,6 +5029,7 @@
 				5E1A0C227B1D4E2F00A1C0DE /* ShareThemeImages.swift in Sources */,
 				C232EAB01E1D110500C4D38C /* SESelectController.swift in Sources */,
 				855FCC8CA788A6564B6180E3 /* ShareExtensionLoomTheme.swift in Sources */,
+				5C0E8A2B9D3147F6A1B4C7D2 /* ShareCommentInput.swift in Sources */,
 				DF24669030EC38C5F4471188 /* ShareExtensionLoomLibrary.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

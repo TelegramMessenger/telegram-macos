@@ -220,7 +220,7 @@ final class SESelectController {
         )
         loomView.autoresizingMask = [.width, .height]
         loomView.backgroundToken = "clear"
-        library.loomView = loomView
+        library.comment.view = loomView
         self.view = loomView
         loomView.updateNow()
         if readyPending {
