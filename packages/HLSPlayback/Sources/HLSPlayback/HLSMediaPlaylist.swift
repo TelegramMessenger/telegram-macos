@@ -50,7 +50,7 @@ public struct HLSMediaPlaylist: Equatable {
     }
     
     public static func parse(_ text: String) throws -> HLSMediaPlaylist {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> Substring in
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }).map { line -> Substring in
             if line.hasSuffix("\r") {
                 return line.dropLast()
             } else {

@@ -24,6 +24,13 @@ final class HLSMediaPlaylistTests: XCTestCase {
         XCTAssertEqual(p.segments.map(\.index), [0, 1, 2, 3, 4, 5])
     }
     
+    func testParsesCRLFLineEndings() throws {
+        let lf = try HLSMediaPlaylist.parse(Fixtures.realShape)
+        let crlf = try HLSMediaPlaylist.parse(Fixtures.realShape.replacingOccurrences(of: "\n", with: "\r\n"))
+        XCTAssertEqual(crlf.segments.count, lf.segments.count)
+        XCTAssertEqual(crlf.totalDuration, lf.totalDuration)
+    }
+
     func testFractionalDurationsAccumulateAsDouble() throws {
         let p = try HLSMediaPlaylist.parse(Fixtures.fractional)
         XCTAssertEqual(p.segments[1].start, 5.005, accuracy: 1e-12)
