@@ -73,7 +73,7 @@ func trimFraction(text) {
     let clean = endsWith(frac, "0") ? (endsWith(substring(frac, 0, count(frac) - 1), "0") ? "" : substring(frac, 0, count(frac) - 1)) : frac
     return dot < 0 ? text : (clean == "" ? substring(text, 0, dot) : substring(text, 0, dot) + "." + clean)
 }
-func paidMessageUsd(stars) = trimFraction(str((stars ?? 0) * 0.013 * ((data.commissionPermille ?? 850) / 10)))
+func paidMessageUsd(stars) = trimFraction(str((stars ?? 0) * 0.013 * (data.commissionPermille ?? 850) / 1000))
 func restrictionText(banFlags) {
     let base = data.defaultFlags ?? 0
     let restricted = filter(allPossibleRights(), r => !hasBit(base, r.bit) && hasBit(banFlags ?? 0, r.bit))
