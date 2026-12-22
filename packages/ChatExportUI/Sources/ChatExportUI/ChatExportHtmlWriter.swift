@@ -74,6 +74,7 @@ final class ChatExportHtmlWriter {
 
     private var currentPageIndex: Int = 0
     private var messagesInCurrentPage: Int = 0
+    private var pageIndexByMessageId: [Int32: Int] = [:]
     private var handle: FileHandle?
 
     private var lastAuthorId: PeerId?
@@ -197,6 +198,9 @@ final class ChatExportHtmlWriter {
         try rolloverIfNeeded()
         try insertDateDividerIfNeeded(timestamp)
         try writeServiceBlock(id: id, html: html)
+        if let id = id {
+            pageIndexByMessageId[id] = currentPageIndex
+        }
         lastAuthorId = nil
         lastTimestamp = timestamp
         messagesInCurrentPage += 1
@@ -210,6 +214,7 @@ final class ChatExportHtmlWriter {
     func appendMessage(_ message: ExportMessageModel) throws {
         try rolloverIfNeeded()
         try insertDateDividerIfNeeded(message.timestamp)
+        pageIndexByMessageId[message.id] = currentPageIndex
 
         let joined = message.authorId != nil
             && message.authorId == lastAuthorId
@@ -250,7 +255,7 @@ final class ChatExportHtmlWriter {
         if message.replyToPeerId != nil {
             html += "<div class=\"reply_to details\">In reply to a message in another chat</div>\n"
         } else if let replyId = message.replyToId {
-            html += "<div class=\"reply_to details\">In reply to <a href=\"#go_to_message\(replyId)\" onclick=\"return GoToMessage(\(replyId))\">this message</a></div>\n"
+            html += "<div class=\"reply_to details\">In reply to <a \(replyLinkAttributes(replyId))>this message</a></div>\n"
         }
 
         for media in message.media {
@@ -285,6 +290,13 @@ final class ChatExportHtmlWriter {
         lastAuthorId = message.authorId
         lastTimestamp = message.timestamp
         messagesInCurrentPage += 1
+    }
+
+    private func replyLinkAttributes(_ replyId: Int32) -> String {
+        if let page = pageIndexByMessageId[replyId], page != currentPageIndex {
+            return "href=\"\(pageFileName(page))#go_to_message\(replyId)\""
+        }
+        return "href=\"#go_to_message\(replyId)\" onclick=\"return GoToMessage(\(replyId))\""
     }
 
     // MARK: - Media rendering

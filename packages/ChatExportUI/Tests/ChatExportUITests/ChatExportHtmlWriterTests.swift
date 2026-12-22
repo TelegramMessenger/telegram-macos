@@ -51,6 +51,25 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(second.contains("Next messages"))
     }
 
+    func testReplyLinkOpensThePageOfTheTargetMessage() throws {
+        let directory = try makeDirectory()
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
+        var message = ExportMessageModel(
+            id: 2, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
+            forwardedFrom: nil, replyToId: 1, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+        )
+        try writer.begin()
+        try writer.appendService(id: 1, html: "Service", timestamp: message.timestamp)
+        try writer.appendMessage(message)
+        message.id = 3
+        try writer.appendMessage(message)
+        let first = try String(contentsOf: writer.finish(), encoding: .utf8)
+        let second = try String(contentsOf: directory.appendingPathComponent("messages2.html"), encoding: .utf8)
+
+        XCTAssertTrue(first.contains("<a href=\"#go_to_message1\" onclick=\"return GoToMessage(1)\">this message</a>"))
+        XCTAssertTrue(second.contains("<a href=\"messages.html#go_to_message1\">this message</a>"))
+    }
+
     func testAnimatedStickersShowTheirPreviewImage() throws {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
         try writer.begin()
