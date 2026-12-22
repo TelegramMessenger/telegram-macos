@@ -33,6 +33,7 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(path: "../PlatformServices"),
+        .package(path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
@@ -47,7 +48,8 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "CallVideoLayer",
-            dependencies: [platform, .product(name: "LoomCore", package: "Loom"),
+            dependencies: [platform, .product(name: "PlatformMac", package: "PlatformMac"),
+                           .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "SharedCore", package: "SharedCore"),

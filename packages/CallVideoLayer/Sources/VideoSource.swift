@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public class CallVideoOutput<Texture, Reference> {
     open class DataBuffer {
@@ -24,9 +25,17 @@ public class CallVideoOutput<Texture, Reference> {
     public enum TextureLayout {
         case bgra(BGRATextureLayout)
         case biPlanar(BiPlanarTextureLayout)
+        case software(PlatformImage)
     }
 
     enum Channel { case color, luma, chroma }
+
+    static func presentation(for frame: CallVideoFrame, hardware: () -> (layout: TextureLayout, references: [Reference])?,
+                             pixels: () -> CallVideoFrame.Pixels?) -> (layout: TextureLayout, references: [Reference])? {
+        if let textures = hardware() { return textures }
+        guard let pixels = pixels(), let image = frame.render(pixels) else { return nil }
+        return (.software(image), [])
+    }
 
     static func textures(for frame: CallVideoFrame, make: (CallVideoFrame.Plane, Channel, Int) -> (reference: Reference, texture: Texture)?) -> (layout: TextureLayout, references: [Reference])? {
         switch frame.pixelLayout {

@@ -83,8 +83,8 @@ public protocol VideoSource: AnyObject {
     func addOnUpdated(_ f: @escaping () -> Void) -> Disposable
 }
 
-private func makeOutput(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> VideoSourceOutput? {
-    let textures = VideoSourceOutput.textures(for: frame) { plane, channel, index in
+private func makeTextures(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> (layout: VideoSourceOutput.TextureLayout, references: [CVMetalTexture])? {
+    VideoSourceOutput.textures(for: frame) { plane, channel, index in
         let format: MTLPixelFormat
         switch channel {
         case .color: format = colorFormat
@@ -96,8 +96,6 @@ private func makeOutput(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, color
         guard status == kCVReturnSuccess, let reference, let texture = CVMetalTextureGetTexture(reference) else { return nil }
         return (reference, texture)
     }
-    guard let textures else { return nil }
-    return VideoSourceOutput(frame: frame, textureLayout: textures.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: textures.references, textureCache: textureCache)
 }
 
 private final class AdaptedCallVideoSource: VideoSource {
@@ -167,7 +165,8 @@ private final class AdaptedCallVideoSource: VideoSource {
         CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
         
         self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] videoFrameData in
-            guard let self, let textureCache = self.textureCache else { return }
+            guard let self else { return }
+            let textureCache = self.textureCache
             if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 { return }
             
             queue.async { [weak self] in
@@ -196,8 +195,18 @@ private final class AdaptedCallVideoSource: VideoSource {
                 default:
                     return
                 }
-                guard let frame = CallVideoFrame(pixelLayout: pixelLayout, orientation: videoFrameData.orientation, deviceRelativeOrientation: videoFrameData.deviceRelativeOrientation, mirrorHorizontally: videoFrameData.mirrorHorizontally, mirrorVertically: videoFrameData.mirrorVertically), let output = makeOutput(frame: frame, pixelBuffer: pixelBuffer, colorFormat: colorFormat, textureCache: textureCache) else {
-                    return
+                guard let frame = CallVideoFrame(pixelLayout: pixelLayout, orientation: videoFrameData.orientation, deviceRelativeOrientation: videoFrameData.deviceRelativeOrientation, mirrorHorizontally: videoFrameData.mirrorHorizontally, mirrorVertically: videoFrameData.mirrorVertically) else { return }
+                guard let result = VideoSourceOutput.presentation(for: frame, hardware: {
+                    textureCache.flatMap { makeTextures(frame: frame, pixelBuffer: pixelBuffer, colorFormat: colorFormat, textureCache: $0) }
+                }, pixels: {
+                    guard case let .i420(buffer) = videoFrameData.buffer else { return nil }
+                    return .i420(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
+                }) else { return }
+                let output: VideoSourceOutput
+                if case .software = result.layout {
+                    output = VideoSourceOutput(frame: frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer())
+                } else {
+                    output = VideoSourceOutput(frame: frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: result.references, textureCache: textureCache)
                 }
                 
                 DispatchQueue.main.async {

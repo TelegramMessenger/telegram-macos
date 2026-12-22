@@ -8,6 +8,37 @@ final class CallVideoTextureTests: XCTestCase {
     }
     private typealias Output = CallVideoOutput<Int, Token>
 
+    func testFailedChromaUsesSoftwareUntilTexturesRecover() throws {
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: 2, height: 1), uv: .init(width: 1, height: 1)), rotationAngle: .pi / 2))
+        var conversions = 0
+        weak var luma: Token?
+        func output(fail: Bool) -> (layout: Output.TextureLayout, references: [Token])? {
+            Output.presentation(for: frame, hardware: {
+                Output.textures(for: frame) { _, channel, index in
+                    if channel == .chroma && fail { return nil }
+                    let token = Token()
+                    if channel == .luma { luma = token }
+                    return (token, index)
+                }
+            }, pixels: {
+                conversions += 1
+                return .i420(y: [0, 255], strideY: 2, u: [128], strideU: 1, v: [128], strideV: 1)
+            })
+        }
+        let fallback = try XCTUnwrap(output(fail: true))
+        guard case let .software(image) = fallback.layout else { return XCTFail() }
+        XCTAssertNil(luma)
+        XCTAssertTrue(fallback.references.isEmpty)
+        XCTAssertEqual(image.width, 1)
+        XCTAssertEqual(image.height, 2)
+        XCTAssertEqual(image.pixels?.premultipliedRGBA.count, 8)
+        let recovered = try XCTUnwrap(output(fail: false))
+        guard case .biPlanar = recovered.layout else { return XCTFail() }
+        XCTAssertEqual(recovered.references.count, 2)
+        XCTAssertEqual(conversions, 1)
+        XCTAssertNil(Output.presentation(for: frame, hardware: { nil }, pixels: { nil }))
+    }
+
     func testPackedPlane() throws {
         let plane = CallVideoFrame.Plane(width: 11, height: 7)
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .bgra(plane)))

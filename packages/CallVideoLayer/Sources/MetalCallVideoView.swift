@@ -1,4 +1,5 @@
 import QuartzCore
+import PlatformMac
 import LoomCore
 import FoundationUtils
 import LoomUI
@@ -39,6 +40,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         videoLayer.blurredLayer.opacity = 0.2
         videoLayer.isDoubleSided = false
         videoLayer.contentsGravity = .resizeAspect
+        root.contentsGravity = .resizeAspect
         videoLayer.blurredLayer.contentsGravity = .resizeAspectFill
         root.masksToBounds = true
         root.addSublayer(videoLayer.blurredLayer)
@@ -48,7 +50,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     public func resize(to size: CGSize, curve: LoomCurve?) {
         let frame = CGRect(origin: .zero, size: size)
         for layer in [root, videoLayer.blurredLayer, videoLayer] { LoomCurve.place(layer, in: frame, curve: curve) }
-        if let videoMetrics, videoLayer.video != nil {
+        if let videoMetrics, videoLayer.video != nil, !videoLayer.isHidden {
             updateRenderSpecs(resolution: videoMetrics.displayResolution)
             renderIfVisible()
         }
@@ -66,6 +68,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     public func setGravity(_ gravity: CALayerContentsGravity) {
         videoLayer.contentsGravity = gravity
+        root.contentsGravity = gravity
         updateBlurVisibility()
     }
 
@@ -93,6 +96,9 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private func clearVideo() {
+        root.contents = nil
+        videoLayer.isHidden = true
+        videoLayer.blurredLayer.isHidden = true
         layout = nil
         videoLayer.renderSpec = nil
         videoLayer.blurredRenderSpec = nil
@@ -101,7 +107,17 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     private func apply(_ output: VideoSourceOutput?) {
         if let output {
-            updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
+            if case let .software(image) = output.textureLayout {
+                guard let contents = image.cgImage else { return }
+                videoLayer.isHidden = true
+                root.contents = contents
+            } else {
+                if videoLayer.isHidden {
+                    root.contents = nil
+                    videoLayer.isHidden = false
+                }
+                updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
+            }
             videoLayer.video = output
             playback.received = true
             videoMetrics = output.frame.metrics
@@ -131,10 +147,14 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     private func renderIfVisible() {
         guard playback.shouldRender(shown: isShown, playing: isPlaying, hasOutput: videoLayer.video != nil, optimized: CallVideoTuning.isOptimized) else { return }
-        videoLayer.setNeedsUpdate()
+        if !videoLayer.isHidden { videoLayer.setNeedsUpdate() }
     }
 
     private func updateBlurVisibility() {
+        guard !videoLayer.isHidden else {
+            videoLayer.blurredLayer.isHidden = true
+            return
+        }
         var isCovered = CallVideoTuning.isOptimized && videoLayer.contentsGravity == .resizeAspectFill
         let size = root.bounds.size
         if CallVideoTuning.isOptimized, !isCovered, let output = video?.currentOutput, size.width > 0, size.height > 0 {

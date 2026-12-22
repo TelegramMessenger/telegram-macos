@@ -145,6 +145,8 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         }
         
         switch videoTextures.textureLayout {
+        case .software:
+            return
         case let .biPlanar(biPlanar):
             context.renderToLayer(spec: renderSpec, state: BiPlanarRenderState.self, layer: self, commands: { encoder, placement in
                 encodeVideoGeometry(encoder: encoder, placement: placement, spec: renderSpec, video: videoTextures)
@@ -191,6 +193,9 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             let threadgroupCount = MTLSize(width: (downscaledTexture.width + threadgroupSize.width - 1) / threadgroupSize.width, height: (downscaledTexture.height + threadgroupSize.height - 1) / threadgroupSize.height, depth: 1)
             
             switch videoTextures.textureLayout {
+            case .software:
+                computeEncoder.endEncoding()
+                return nil
             case let .bgra(texture):
                 computeEncoder.setComputePipelineState(blurState.computePipelineStateBGRADownscale)
                 computeEncoder.setTexture(texture.bgra, index: 0)
