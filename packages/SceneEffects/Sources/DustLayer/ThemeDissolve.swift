@@ -1,4 +1,5 @@
-import CoreVideo
+import LoomAppKit
+import SceneSimulation
 import Metal
 import MetalKit
 import QuartzCore
@@ -114,11 +115,8 @@ final class ThemeDissolveRun {
     let mirrored: Bool
     private let windowID: ObjectIdentifier
     private let lock = NSLock()
-    private var link: CVDisplayLink?
-    private var start: Double?
-    private var mainIsFree = false
-    private var firstPresented = false
-    private var inFlight = 0
+    private var link: LoomDisplayClock?
+    private var pacing = DissolvePacing()
     private var finished = false
     private var observers: [NSObjectProtocol] = []
 
@@ -199,67 +197,33 @@ final class ThemeDissolveRun {
             })
         }
         DispatchQueue.main.async { [weak self] in
-            self?.noteMainIsFree()
+            self?.signal(.mainFree)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + style.duration) { [weak self] in
             self?.finish()
         }
     }
 
-    private func startLink(display: CGDirectDisplayID?) -> Bool {
-        var created: CVDisplayLink?
-        guard CVDisplayLinkCreateWithActiveCGDisplays(&created) == kCVReturnSuccess, let link = created else {
-            return false
-        }
-        if let display {
-            CVDisplayLinkSetCurrentCGDisplay(link, display)
-        }
-        CVDisplayLinkSetOutputHandler(link) { [self] _, _, output, _, _ in
-            self.tick(output: output.pointee)
-            return kCVReturnSuccess
-        }
-        self.link = link
-        guard CVDisplayLinkStart(link) == kCVReturnSuccess else {
-            self.link = nil
+    private func startLink(display: UInt32?) -> Bool {
+        guard let clock = LoomDisplayClock(display: display, frame: { [weak self] in self?.tick(now: $0) }) else { return false }
+        lock.lock()
+        link = clock
+        lock.unlock()
+        guard clock.start() else {
+            stopLink()
             return false
         }
         return true
     }
 
-    private static let hostSecondsPerTick: Double = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return Double(info.numer) / Double(info.denom) / 1_000_000_000
-    }()
-
-    private func noteMainIsFree() {
+    private func signal(_ event: DissolvePacing.Event) {
         lock.lock()
-        mainIsFree = true
-        let ready = startIfReadyLocked()
+        let ready = !finished && pacing.signal(event, now: ProcessInfo.processInfo.systemUptime)
         lock.unlock()
         if ready {
-            hideSnapshot()
+            if Thread.isMainThread { hideSnapshot() }
+            else { DispatchQueue.main.async { [weak self] in self?.hideSnapshot() } }
         }
-    }
-
-    private func notePresented() {
-        lock.lock()
-        firstPresented = true
-        let ready = startIfReadyLocked()
-        lock.unlock()
-        if ready {
-            DispatchQueue.main.async { [weak self] in
-                self?.hideSnapshot()
-            }
-        }
-    }
-
-    private func startIfReadyLocked() -> Bool {
-        guard start == nil, mainIsFree, firstPresented, !finished else {
-            return false
-        }
-        start = ProcessInfo.processInfo.systemUptime + 0.035
-        return true
     }
 
     private func hideSnapshot() {
@@ -269,9 +233,9 @@ final class ThemeDissolveRun {
         view.snapshotLayer.contents = nil
     }
 
-    private func tick(output: CVTimeStamp) {
+    private func tick(now: Double) {
         lock.lock()
-        if finished || link == nil || inFlight >= 2 {
+        if finished || link == nil || !pacing.canSubmit {
             lock.unlock()
             return
         }
@@ -291,20 +255,18 @@ final class ThemeDissolveRun {
             }
             source = .metal(renderer, texture)
         }
-        let now = Double(output.hostTime) * ThemeDissolveRun.hostSecondsPerTick
-        let time = start.map { Float(max(0, now - $0)) } ?? 0
-        guard case let .metal(renderer, texture) = source, Double(time) <= style.duration else {
+        guard case let .metal(renderer, texture) = source,
+              let time = pacing.submit(now: now, duration: style.duration) else {
             lock.unlock()
             stopLink()
             return
         }
-        inFlight += 1
-        let announce = !firstPresented
+        let announce = !pacing.presented
         lock.unlock()
 
         guard let drawable = view.metalLayer.nextDrawable(), let buffer = renderer.queue.makeCommandBuffer() else {
             lock.lock()
-            inFlight -= 1
+            pacing.complete()
             lock.unlock()
             return
         }
@@ -312,11 +274,11 @@ final class ThemeDissolveRun {
         if announce {
             if #available(macOS 10.15.4, *) {
                 drawable.addPresentedHandler { [weak self] _ in
-                    self?.notePresented()
+                    self?.signal(.presented)
                 }
             } else {
                 buffer.addCompletedHandler { [weak self] _ in
-                    self?.notePresented()
+                    self?.signal(.presented)
                 }
             }
         }
@@ -325,7 +287,7 @@ final class ThemeDissolveRun {
                 return
             }
             self.lock.lock()
-            self.inFlight -= 1
+            self.pacing.complete()
             self.lock.unlock()
         }
         buffer.present(drawable)
@@ -337,15 +299,7 @@ final class ThemeDissolveRun {
         let link = self.link
         self.link = nil
         lock.unlock()
-        if let link {
-            let stopping = ThemeDissolveLinkRelease(link)
-            DispatchQueue.global(qos: .userInitiated).async {
-                stopping.stop()
-                DispatchQueue.main.async {
-                    stopping.release()
-                }
-            }
-        }
+        link?.stop()
     }
 
     private func fallBack() {
@@ -435,23 +389,5 @@ public final class ThemeDissolveCover {
         if !run.start(in: window) {
             run.fadeCover()
         }
-    }
-}
-
-private final class ThemeDissolveLinkRelease {
-    private var link: CVDisplayLink?
-
-    init(_ link: CVDisplayLink) {
-        self.link = link
-    }
-
-    func stop() {
-        if let link {
-            CVDisplayLinkStop(link)
-        }
-    }
-
-    func release() {
-        link = nil
     }
 }
