@@ -38,6 +38,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     public weak var delegate: PlatformNotificationsDelegate?
 
     private let bus: WindowsToastBus
+    private let packagedSounds: [String: String]
     private let isolate: (@escaping () -> Void) -> Void
     private let deliver: (@escaping () -> Void) -> Void
     private let session = UUID().uuidString
@@ -48,10 +49,11 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
 
-    public init(bus: WindowsToastBus, isolate: ((@escaping () -> Void) -> Void)? = nil,
+    public init(bus: WindowsToastBus, packagedSounds: [String: String] = [:], isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         let queue = DispatchQueue(label: "org.telegram.windows-notifications")
         self.bus = bus
+        self.packagedSounds = packagedSounds
         self.isolate = isolate ?? { queue.async(execute: $0) }
         self.deliver = deliver
         observation = bus.observe { [weak self] arguments, input in self?.run { $0.respond(arguments, input) } }
@@ -151,7 +153,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         let reply = request.categoryIdentifier.flatMap { replies[$0] }
         let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
                             canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil)
-        try bus.show(WindowsToast(request, reply: reply, tag: record.tag, group: session))
+        try bus.show(WindowsToast(request, reply: reply, tag: record.tag, group: session, packagedSounds: packagedSounds))
         records[key] = record
         return notification
     }
