@@ -115,3 +115,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 79 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 80 | [@apolovenckov](https://github.com/apolovenckov) | 3 | Newcomer | 1 | 0 | – |
+| 81 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
