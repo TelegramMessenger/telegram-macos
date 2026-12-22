@@ -56,6 +56,16 @@ test "greeting excluding chats after 28 days matches the old Swift state" {
     expect(!state("changed"))
 }
 
+test "only the away message offers a schedule" {
+    set(kind: "greetings")
+    set(draft: nil, data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(element("recipient_all").exists)
+    expect(!element("schedule_always").exists && !element("schedule_outside").exists && !element("schedule_custom").exists)
+    set(kind: "away")
+    expect(element("schedule_outside").exists)
+}
+
 test "recipientBadges fixtures 1" {
     expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "0", "premium": false, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "", "markWidth": 16, "trust": ""])
     expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1001", "premium": false, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1001", "markWidth": 16, "trust": "Verified"])
