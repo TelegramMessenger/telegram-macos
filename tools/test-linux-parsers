@@ -39,6 +39,8 @@ SUITES = [
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
