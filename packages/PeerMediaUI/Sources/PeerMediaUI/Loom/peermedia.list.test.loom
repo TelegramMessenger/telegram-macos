@@ -103,6 +103,26 @@ test "music uses a padded duration with the performer or a rounded size without 
     expectCall("media.playOrPause", args: ["song"], count: 1)
 }
 
+test "music keeps the title and performer independently" {
+    set(data: ["selecting": false, "rows": [
+        ["id": "named", "kind": "music", "title": "White Nights", "fileName": "track_07.mp3", "size": 4194304, "thumb": ""],
+        ["id": "artist", "kind": "music", "performer": "June Park", "fileName": "session_03.m4a", "duration": 65, "size": 3145728, "thumb": ""]
+    ]])
+    expect(element("named").text == "White Nights 4 MB")
+    expect(element("artist").text == "session_03.m4a 01:05 • June Park")
+    tap("artist")
+    expectCall("media.playOrPause", args: ["artist"])
+}
+
+test "music ignores blank tags and file names" {
+    expect(trackTitle(["title": "  ", "fileName": " live.flac "]) == "live.flac")
+    expect(trackTitle(["title": "", "fileName": "  "]) == "Untitled")
+    expect(trackTitle(["title": " Morning Tram "]) == "Morning Tram")
+    expect(trackSubtitle(["performer": " June Park "]) == "June Park")
+    expect(trackSubtitle(["performer": "  ", "duration": 90, "size": 1536]) == "1.5 KB")
+    expect(trackSubtitle(["performer": "  "]) == nil)
+}
+
 test "a song with no performer or size keeps its file name and has no caption" {
     set(data: ["ready": true, "loading": false, "selecting": false, "rows": [
         ["id": "untitled", "kind": "music", "fileName": "Untitled.wav", "duration": 90, "thumb": ""]
