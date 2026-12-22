@@ -496,6 +496,53 @@ class TgdocsCommandTests(unittest.TestCase):
                             and ".bind.shareExtension.accounts" in line
                             for line in implementations), implementations)
 
+    def test_where_and_module_identify_declared_bound_classes(self):
+        path = "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift"
+        binding = "SettingsUI.DeveloperPreferences"
+        card = self.run_json("module", "SettingsUI")
+        self.assertIn({"name": "developer", "binding": binding, "path": path}, card["bound_libraries"])
+        lines = [line for section in self.run_json("where", "developer")["sections"] for line in section["lines"]]
+        self.assertIn(f"Bound class: {binding} ({path})", lines)
+        method = self.run_json("where", "developer.set")
+        self.assertFalse(any("Bound class:" in line for section in method["sections"] for line in section["lines"]))
+
+    def test_binding_paths_are_target_qualified_and_unambiguous(self):
+        import tgdocs_modules
+        def module(name, paths):
+            return {"name": name, "targets": [{"name": name, "path": name}],
+                    "types": [("Page", "class", "internal", path, 1) for path in paths]}
+
+        modules = {"First": module("First", ["First/A.swift"]), "Second": module("Second", ["Second/A.swift", "Second/B.swift"])}
+        libraries = {"one": {"binding": "First.Page"}, "two": {"binding": "Second.Page"},
+                     "missing": {"binding": "First.Other"}, "legacy": {}}
+        self.assertEqual(tgdocs_modules.bound_classes({"modules": modules}, libraries), {"one": ("First", "First/A.swift")})
+
+    def test_bound_class_lookup_refreshes_after_source_edits(self):
+        import tgdocs_modules
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            package = Path(root, "packages/SettingsUI")
+            target = package / "Sources/SettingsUI"
+            target.mkdir(parents=True)
+            files = ("Package.swift", "Sources/SettingsUI/DeveloperPreferences.swift", "Sources/SettingsUI/DeveloperAppReset.swift")
+            for name in files:
+                (package / name).write_bytes((ROOT / "packages/SettingsUI" / name).read_bytes())
+            source = target / "DeveloperAppReset.swift"
+            text = source.read_text()
+            path = "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift"
+            data = {"modules": {"SettingsUI": tgdocs_modules.scan_package(root, str(package))},
+                    "libraries": {"developer": {"binding": "SettingsUI.DeveloperPreferences", "line": 1,
+                                                "symbol": "developer", "summary": "", "functions": []}}}
+            for body, expected in [(text, True), (text + "\n// Unrelated edit\n", True),
+                                   (text + "\nclass DeveloperPreferences {}\n", False), (text, True)]:
+                source.write_text(body)
+                previous = data["modules"]["SettingsUI"]["stamp"]
+                os.utime(source, ns=(previous + 1_000_000_000, previous + 1_000_000_000))
+                where = tgdocs_where.library_result(root, data, "developer")
+                self.assertEqual(any(path in line for section in where for line in section["lines"]), expected)
+                card = tgdocs_modules.module_card(root, data, ("SettingsUI", None))
+                self.assertEqual([lib["path"] for lib in card["bound_libraries"]], [path] if expected else [])
+
     def test_where_typed_bindings_use_exact_names_and_keep_legacy_bindings(self):
         import tgdocs_where
         with tempfile.TemporaryDirectory() as root:
