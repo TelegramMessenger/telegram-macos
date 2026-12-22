@@ -725,50 +725,13 @@ public class ChatCustomLinkContent  {
 
 public enum ChatMode : ValueEquatable {
     public func isValueEqual(to rhs: ChatMode) -> Bool {
-        let lhs = self
-        switch lhs {
-        case .history:
-            if case .history = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .scheduled:
-            if case .scheduled = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .pinned:
-            if case .pinned = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .thread(mode):
-            if case .thread(mode) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .customChatContents:
-            if case .customChatContents = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .customLink:
-            if case .customLink = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .preview:
-            if case .preview = rhs {
-                return true
-            } else {
-                return false
-            }
+        switch (self, rhs) {
+        case (.history, .history), (.scheduled, .scheduled), (.pinned, .pinned), (.preview, .preview), (.customChatContents, .customChatContents), (.customLink, .customLink):
+            return true
+        case let (.thread(left), .thread(right)):
+            return left == right
+        default:
+            return false
         }
     }
     
@@ -807,30 +770,12 @@ public enum ChatMode : ValueEquatable {
         }
     }
     public var isSavedMessagesThread: Bool {
-        switch self {
-        case let .thread(mode):
-            switch mode {
-            case .savedMessages:
-                return true
-            default:
-                return false
-            }
-        default:
-            return false
-        }
+        if case .savedMessages = threadMode { return true }
+        return false
     }
     public var isSavedMode: Bool {
-        switch self {
-        case let .thread(mode):
-            switch mode {
-            case .saved:
-                return true
-            default:
-                return false
-            }
-        default:
-            return false
-        }
+        if case .saved = threadMode { return true }
+        return false
     }
     
     
@@ -854,30 +799,14 @@ public enum ChatMode : ValueEquatable {
     }
     
     public var isThreadMode: Bool {
-        switch self {
-        case let .thread(mode):
-            switch mode {
-            case .topic, .savedMessages:
-                return false
-            default:
-                return true
-            }
-        default:
-            return false
+        switch threadMode {
+        case .replies, .comments, .saved: return true
+        case .topic, .savedMessages, nil: return false
         }
     }
     public var isTopicMode: Bool {
-        switch self {
-        case let .thread(mode):
-            switch mode {
-            case .topic:
-                return true
-            default:
-                return false
-            }
-        default:
-            return false
-        }
+        if case .topic = threadMode { return true }
+        return false
     }
     
     public var originId: MessageId? {
