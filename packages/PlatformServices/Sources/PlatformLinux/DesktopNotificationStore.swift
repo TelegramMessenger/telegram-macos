@@ -133,7 +133,8 @@ public struct DesktopNotificationStore {
     }
 
     public mutating func replied(id: UInt32, text: String) -> Update {
-        respond(id, .reply, .replied(text))
+        guard text.contains(where: { !$0.isWhitespace }) else { return Update() }
+        return respond(id, .reply, .replied(text))
     }
 
     public mutating func serverLost() -> [UInt64] {
