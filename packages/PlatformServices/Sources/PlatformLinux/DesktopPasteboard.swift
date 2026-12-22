@@ -1,0 +1,252 @@
+import Foundation
+import PlatformServices
+
+public protocol DesktopClipboardBus: AnyObject {
+    var formats: [String] { get }
+    func observeOtherOwners(_ handler: @escaping (_ formats: [String]) -> Void) -> PlatformObservation
+    func read(_ format: String, limit: Int) -> Data?
+    func offer(_ contents: [DesktopClipboardContent]) -> Bool
+    func release()
+}
+
+public final class DesktopPasteboard: PlatformPasteboard {
+    private struct Copied {
+        var declared: [PlatformPasteboardType] = []
+        var data: [PlatformPasteboardType: Data] = [:]
+        var files: [URL] = []
+
+        var isEmpty: Bool { data.isEmpty && files.isEmpty }
+        var links: DesktopClipboardLinks {
+            DesktopClipboardLinks(files: files, web: data[.url].flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0] } ?? [])
+        }
+        var contents: [DesktopClipboardContent] {
+            links.contents + declared.filter { $0 != .url }.flatMap { type in
+                data[type].map { DesktopClipboardFormat.contents($0, for: type) } ?? []
+            }
+        }
+
+        mutating func set(_ value: Data?, for type: PlatformPasteboardType) {
+            if !declared.contains(type) { declared.append(type) }
+            if type == .fileURL {
+                files = value.flatMap { DesktopFileURI.fileURL(String(decoding: $0, as: UTF8.self), isDirectory: $0.last == UInt8(ascii: "/")) }.map { [$0] } ?? []
+            } else {
+                data[type] = value
+            }
+        }
+    }
+
+    private struct Offered {
+        let formats: [String]
+        var links: DesktopClipboardLinks?
+    }
+
+    private enum Owner {
+        case app(Copied)
+        case other(Offered)
+    }
+
+    private static let linkLimit = 1 << 20
+    private static let dataLimit = 1 << 28
+
+    private let bus: DesktopClipboardBus
+    private let encodePNG: (PlatformImage) -> Data?
+    private let schedule: (@escaping () -> Void) -> Void
+    private let lock = NSLock()
+    private var owner = Owner.other(Offered(formats: []))
+    private var count = 0
+    private var isScheduled = false
+    private var observation: PlatformObservation?
+
+    public init(bus: DesktopClipboardBus, encodePNG: @escaping (PlatformImage) -> Data?,
+                schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.bus = bus
+        self.encodePNG = encodePNG
+        self.schedule = schedule
+        observation = bus.observeOtherOwners { [weak self] in self?.taken($0) }
+        let formats = bus.formats
+        lock.withLock {
+            if count == 0 { owner = .other(Offered(formats: formats)) }
+        }
+    }
+
+    deinit { observation?.cancel() }
+
+    public var changeCount: Int { lock.withLock { count } }
+
+    public var types: [PlatformPasteboardType] {
+        switch lock.withLock({ owner }) {
+        case let .app(copied):
+            return copied.declared
+        case let .other(offered):
+            let links = self.links
+            let found = (links.files.isEmpty ? [] : [.fileURL, .fileNames]) + (links.web.isEmpty ? [] : [.url])
+                + offered.formats.compactMap(DesktopClipboardFormat.pasteboardType)
+            return found.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        }
+    }
+
+    public var filePaths: [String]? {
+        let files = links.files
+        return files.isEmpty ? nil : files.map(\.path)
+    }
+
+    public var pasteboardItems: [PlatformPasteboardItem] {
+        let (types, files) = (self.types, links.files)
+        if !files.isEmpty { return files.map { PlatformPasteboardItem(types: types, fileURL: $0) } }
+        return types.isEmpty ? [] : [PlatformPasteboardItem(types: types, fileURL: nil)]
+    }
+
+    public var hasString: Bool { availableType(from: [.string]) != nil }
+    public var canReadImage: Bool { availableType(from: DesktopClipboardFormat.images) != nil }
+
+    public func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
+        switch lock.withLock({ owner }) {
+        case let .app(copied):
+            return types.first { $0 == .fileURL || $0 == .fileNames ? !copied.files.isEmpty : copied.data[$0] != nil }
+        case let .other(offered):
+            return types.first { type in
+                switch type {
+                case .fileURL, .fileNames: return !links.files.isEmpty
+                case .url: return !links.web.isEmpty
+                default: return !DesktopClipboardFormat.offered(offered.formats, for: type).isEmpty
+                }
+            }
+        }
+    }
+
+    public func string(forType type: PlatformPasteboardType) -> String? {
+        if let link = link(type) { return link.absoluteString }
+        return read(type) { DesktopClipboardFormat.text($0, format: $1) }
+    }
+
+    public func data(forType type: PlatformPasteboardType) -> Data? {
+        if let link = link(type) { return Data(link.absoluteString.utf8) }
+        return read(type) { data, _ in data }
+    }
+
+    public func clearContents() -> Int { replace(Copied()) }
+    public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(Copied(declared: types)) }
+
+    public func addTypes(_ types: [PlatformPasteboardType]) -> Int {
+        lock.withLock {
+            guard case var .app(copied) = owner else { return 0 }
+            for type in types where !copied.declared.contains(type) { copied.declared.append(type) }
+            owner = .app(copied)
+            return count
+        }
+    }
+
+    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
+        setData(Data(string.utf8), forType: type)
+    }
+
+    public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
+        let isOwner: Bool = lock.withLock {
+            guard case var .app(copied) = owner else { return false }
+            copied.set(data, for: type)
+            owner = .app(copied)
+            return true
+        }
+        if isOwner { scheduleOffer() }
+        return isOwner
+    }
+
+    public func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
+
+    public func copyImage(_ image: PlatformImage) -> Bool { write(fileURLs: [], images: [image]) }
+
+    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
+        let files = fileURLs.filter(\.isFileURL)
+        var copied = Copied(declared: files.isEmpty ? [] : [.fileURL], files: files)
+        if let png = images.first.flatMap(encodePNG) { copied.set(png, for: .png) }
+        _ = replace(copied)
+        return !copied.isEmpty
+    }
+
+    private func replace(_ copied: Copied) -> Int {
+        let count: Int = lock.withLock {
+            owner = .app(copied)
+            self.count += 1
+            return self.count
+        }
+        scheduleOffer()
+        return count
+    }
+
+    private func scheduleOffer() {
+        let isFirst: Bool = lock.withLock {
+            defer { isScheduled = true }
+            return !isScheduled
+        }
+        if isFirst { schedule { [weak self] in self?.offer() } }
+    }
+
+    private func offer() {
+        let (copied, turn): (Copied?, Int) = lock.withLock {
+            isScheduled = false
+            if case let .app(copied) = owner { return (copied, count) }
+            return (nil, count)
+        }
+        guard let copied = copied else { return }
+        guard !copied.isEmpty else { return bus.release() }
+        guard !bus.offer(copied.contents) else { return }
+        let formats = bus.formats
+        lock.withLock {
+            guard count == turn, !isScheduled else { return }
+            owner = .other(Offered(formats: formats))
+            count += 1
+        }
+    }
+
+    private func taken(_ formats: [String]) {
+        lock.withLock {
+            if isScheduled, case let .app(copied) = owner, !copied.isEmpty { return }
+            owner = .other(Offered(formats: formats))
+            count += 1
+        }
+    }
+
+    private var links: DesktopClipboardLinks {
+        let (owner, turn) = lock.withLock { (self.owner, count) }
+        switch owner {
+        case let .app(copied):
+            return copied.links
+        case var .other(offered):
+            if let links = offered.links { return links }
+            var data: Data?
+            for format in DesktopClipboardFormat.links(offered.formats) where data == nil {
+                data = bus.read(format, limit: Self.linkLimit)
+            }
+            guard let links = data.map(DesktopClipboardLinks.init(_:)) else { return DesktopClipboardLinks() }
+            offered.links = links
+            return lock.withLock {
+                guard count == turn else { return DesktopClipboardLinks() }
+                self.owner = .other(offered)
+                return links
+            }
+        }
+    }
+
+    private func link(_ type: PlatformPasteboardType) -> URL? {
+        switch type {
+        case .fileURL: return links.files.first
+        case .url: return links.web.first
+        default: return nil
+        }
+    }
+
+    private func read<T>(_ type: PlatformPasteboardType, _ decode: (Data, String) -> T?) -> T? {
+        let (owner, turn) = lock.withLock { (self.owner, count) }
+        switch owner {
+        case let .app(copied):
+            return copied.data[type].flatMap { decode($0, "") }
+        case let .other(offered):
+            for format in DesktopClipboardFormat.offered(offered.formats, for: type) {
+                let value = bus.read(format, limit: Self.dataLimit).flatMap { decode($0, format) }
+                guard changeCount == turn else { return nil }
+                if let value = value { return value }
+            }
+            return nil
+        }
+    }
+}
