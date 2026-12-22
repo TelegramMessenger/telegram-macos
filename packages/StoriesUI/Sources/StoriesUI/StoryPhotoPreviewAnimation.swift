@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import SwiftSignalKit
 
 final class StoryPhotoPreviewAnimation {
@@ -37,7 +36,7 @@ final class StoryPhotoPreviewAnimation {
     private var timer: SwiftSignalKit.Timer?
     private var kickoff: DispatchWorkItem?
     private var rendering = false
-    private var startTime: CFTimeInterval?
+    private var startTime: TimeInterval?
 
     init(image: CGImage, canvas: any StoryCanvasEdits, onFrame: @escaping (CGImage) -> Void) {
         self.source = FrameSource(image: image, canvas: canvas)
@@ -62,7 +61,7 @@ final class StoryPhotoPreviewAnimation {
     private func tick() {
         guard !rendering else { return }
         rendering = true
-        let time = startTime.map { CACurrentMediaTime() - $0 } ?? 0
+        let time = startTime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
         let source = self.source
         Self.queue.async { [weak self] in
             guard self != nil else { return }
@@ -77,7 +76,7 @@ final class StoryPhotoPreviewAnimation {
                     return
                 }
                 if self.startTime == nil {
-                    self.startTime = CACurrentMediaTime()
+                    self.startTime = ProcessInfo.processInfo.systemUptime
                 }
                 if let frame {
                     self.onFrame(frame)

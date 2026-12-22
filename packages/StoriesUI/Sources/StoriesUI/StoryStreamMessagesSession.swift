@@ -1,4 +1,3 @@
-import QuartzCore
 import LoomAppKit; import Colors
 import TelegramCore
 import Postbox
@@ -39,7 +38,7 @@ final class StoryStreamSession {
         let runtime = screen.view.runtime
         let input: Value = .record([
             "messages": facts(state.messages, prefix: "ssm."), "pinned": facts(state.pinnedMessages, prefix: "ssf."),
-            "now": .int(Int(now)), "time": .double(CACurrentMediaTime()), "animated": .bool(animated),
+            "now": .int(Int(now)), "time": .double(Double(LoomTraceClock.uptimeNanoseconds()) / 1_000_000_000), "animated": .bool(animated),
             "minimum": call?.state?.messagesEnabled?.sendPaidMessagesStars.map { .int(Int($0)) } ?? .null,
             "me": .string(LoomPeerAvatars.name(call?.state?.myPeerId ?? arguments.context.peerId)),
             "top": .list((call?.messages?.topStars ?? []).map { .string($0.peerId.map(LoomPeerAvatars.name) ?? "") })
