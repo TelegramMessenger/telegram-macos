@@ -254,6 +254,8 @@ func parseLink(url) {
     let idx = indexOf(s, "#")
     return idx < 0 ? ["base": s, "anchor": ""] : ["base": substring(s, 0, idx), "anchor": percentDecode(substring(s, idx + 1))]
 }
+func linksToTop(url, parsed) = contains(url ?? "", "#") && (parsed.base == "" || parsed.base == doc.pageUrl)
+    && (parsed.anchor == "" || (lower(parsed.anchor) == "top" && doc.anchors[parsed.anchor] == nil))
 
 on change(slot) {
     if slot == "slideTicks" && slideTicks > 0 {
@@ -302,7 +304,9 @@ on link(target) {
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
     let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
-    if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
+    if linksToTop(url, parsed) {
+        emit("scrollToAnchor", "", true)
+    } else if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
         emit("scrollToAnchor", parsed.anchor, true)
     } else {
         loaded = 0.07

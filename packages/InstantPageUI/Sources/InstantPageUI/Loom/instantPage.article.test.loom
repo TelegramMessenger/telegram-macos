@@ -9,6 +9,26 @@ test "a fragment link reveals its target inside collapsed details without openin
     expectCall("ui.publish", args: [["openUrl", "https://example.org/other#part%202", "", "urlProgress"]], count: 1)
 }
 
+test "a link to the top of the page scrolls there without opening it again" {
+    set(doc: ["pageUrl": "https://example.org/article", "blocks": [["id": "b1", "path": []], ["id": "b2", "path": []]], "isComplete": true,
+        "links": [:], "anchors": ["intro": ["block": "b2", "empty": false]]])
+    handle("link", args: ["#"])
+    handle("link", args: ["#top"])
+    handle("link", args: ["https://example.org/article#"])
+    handle("link", args: ["https://example.org/article#Top"])
+    expectCall("scroll.to", args: ["articleScroll", "top", true], count: 4)
+    expectCall("ui.publish", count: 0)
+    handle("link", args: ["https://example.org/other#"])
+    handle("link", args: ["https://example.org/article"])
+    expectCall("ui.publish", args: [["openUrl", "https://example.org/other#", "", "urlProgress"]], count: 1)
+    expectCall("ui.publish", args: [["openUrl", "https://example.org/article", "", "urlProgress"]], count: 1)
+    expectCall("scroll.to", count: 4)
+    set(doc: ["pageUrl": "https://example.org/article", "blocks": [["id": "b1", "path": []], ["id": "b2", "path": []]], "isComplete": true,
+        "links": [:], "anchors": ["top": ["block": "b2", "empty": false]]])
+    handle("link", args: ["#top"])
+    expectCall("scroll.to", args: ["b2", "top", true, -5], count: 1)
+}
+
 test "mergeDetails fixtures 1" {
     expect(mergeDetails([:], [:]) == [:])
     expect(mergeDetails([:], ["0": true]) == ["0": true])
