@@ -1,4 +1,4 @@
-import CoreGraphics; import Foundation
+import Foundation
 import LoomUI
 import TelegramCore
 
