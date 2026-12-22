@@ -60,9 +60,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 24 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 25 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
-| 26 | [@tazhate](https://github.com/tazhate) | 156 | Regular | 50 | 0 | 6 |
-| 27 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 28 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 155 | Regular | 19 | 1 | – |
+| 26 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 158 | Regular | 20 | 1 | – |
+| 27 | [@tazhate](https://github.com/tazhate) | 156 | Regular | 50 | 0 | 6 |
+| 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 31 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
