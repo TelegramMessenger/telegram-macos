@@ -59,7 +59,7 @@ func isAddOption() = existingOptions != nil
 func isUploading() = any(attachments, entry => (entry.key != "solution" || mode == "quiz") && entry.value.uploading == true)
 func hasSelectedQuizOption() = any(options, o => o.selected == true)
 func selectedQuizOptionEmpty() = any(options, o => o.selected == true && trim(o.text) == "")
-func hasDraft() = question != "" || description != "" || (mode == "quiz" && explanation != "") || any(options, o => o.text != "")
+func hasDraft() = question != "" || description != "" || (mode == "quiz" && explanation != "") || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")

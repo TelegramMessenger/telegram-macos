@@ -311,3 +311,17 @@ test "closing a quiz with only an explanation asks before discarding" {
     expectCall("ui.confirm", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "closing a poll with only an attachment asks before discarding" {
+    set(attachments: ["description": ["type": "photo", "image": "media:photo"]])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "an attachment of a hidden quiz explanation closes without asking" {
+    set(attachments: ["solution": ["type": "photo", "image": "media:photo"]])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
