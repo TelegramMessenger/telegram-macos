@@ -1435,11 +1435,11 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     }
 }
 
-private func affiliateDescription(_ program: TelegramStarRefProgram) -> String {
+func affiliateDescription(_ program: TelegramStarRefProgram) -> String {
     let duration = program.durationMonths.map { months in
         months < 12 ? L.timer.months(Int(months)) : L.timer.years(Int(months / 12))
     } ?? L.affiliateProgram.durationLifetime
-    return "\(program.commissionPermille.decemial)%, \(duration)"
+    return "\(program.commissionPermille.decemial.string)%, \(duration)"
 }
 
 func canInviteBotAsAdmin(_ peer: Peer) -> Bool? {
