@@ -2,7 +2,6 @@ import Foundation
 import IOSurface
 import BoundedMemory
 @_exported import DocumentRecords
-@_exported import DocumentTextCore
 
 @objc public protocol DocumentServiceXPC {
     func ping(reply: @escaping (Bool) -> Void)

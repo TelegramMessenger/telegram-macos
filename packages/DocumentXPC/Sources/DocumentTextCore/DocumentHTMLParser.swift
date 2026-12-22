@@ -14,6 +14,7 @@ public enum DocumentHTMLParser {
     private static let voidTags: Set<String> = [
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ]
+    private static let headTags: Set<String> = ["base", "basefont", "bgsound", "head", "link", "meta", "noscript", "script", "style", "template", "title"]
     private static let named: [String: Unicode.Scalar] = [
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{a0}",
     ]
@@ -36,6 +37,11 @@ public enum DocumentHTMLParser {
         var pre = false
     }
 
+    private struct Frame {
+        var name: String
+        var style: Style
+    }
+
     private static func parse(_ html: String, sanitized: Bool) -> DocumentAttributedText? {
         let scalars = Array(html.unicodeScalars)
         let textLimit = sanitized ? DocumentTextPolicy.maximumTextUnits : DocumentLimits.maximumTextUnits
@@ -45,13 +51,14 @@ public enum DocumentHTMLParser {
         var tags = 0
         var skip: String?
         var style = Style()
-        var stack: [Style] = []
+        var stack: [Frame] = []
         var text = String.UnicodeScalarView()
         var utf16 = 0
         var runs: [DocumentTextRun] = []
         var runStart = 0
         var space = false
         var wrote = false
+        var closer = true
 
         func emit() -> Bool {
             let length = utf16 - runStart
@@ -195,7 +202,7 @@ public enum DocumentHTMLParser {
         }
 
         func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, end: Int)? {
-            guard position < scalars.count, scalars[position] == "<" else { return nil }
+            guard closer, position < scalars.count, scalars[position] == "<" else { return nil }
             let closing = position + 1 < scalars.count && scalars[position + 1] == "/"
             guard let parsed = name(at: position + (closing ? 2 : 1)) else { return nil }
             var cursor = parsed.end
@@ -214,12 +221,13 @@ public enum DocumentHTMLParser {
                 }
                 if scalar == ">" {
                     let inner = scalars[parsed.end ..< cursor]
-                    let selfClosing = !closing && (voidTags.contains(parsed.name) || (cursor > parsed.end && scalars[cursor - 1] == "/"))
+                    let selfClosing = !closing && voidTags.contains(parsed.name)
                     let href = parsed.name == "a" && !closing ? attribute("href", in: inner) : nil
                     return (parsed.name, closing, selfClosing, href, cursor + 1)
                 }
                 cursor += 1
             }
+            closer = false
             return nil
         }
 
@@ -244,13 +252,36 @@ public enum DocumentHTMLParser {
                 }
                 cursor += 1
             }
+            closer = false
+            return scalars.count
+        }
+
+        func headEnd(from position: Int) -> Int {
+            var cursor = position
+            while cursor < scalars.count {
+                if closer, scalars[cursor] == "<" {
+                    if starts("<!--", at: cursor) {
+                        cursor = find("-->", from: cursor + 4).map { $0 + 3 } ?? scalars.count
+                        continue
+                    }
+                    if let parsed = tag(at: cursor) {
+                        if parsed.closing, parsed.name == "head" { return parsed.end }
+                        if !parsed.closing, parsed.name == "body" || parsed.name == "frameset" || !headTags.contains(parsed.name) {
+                            return cursor
+                        }
+                        cursor = parsed.end
+                        continue
+                    }
+                }
+                cursor += 1
+            }
             return scalars.count
         }
 
         func apply(_ name: String, href: String?, opening: Bool) -> Bool {
             if opening {
                 guard emit() else { return false }
-                stack.append(style)
+                stack.append(Frame(name: name, style: style))
                 switch name {
                 case "b", "strong": style.bold = true
                 case "i", "em", "cite", "var": style.italic = true
@@ -263,21 +294,48 @@ public enum DocumentHTMLParser {
                     }
                 default: break
                 }
-            } else if let previous = stack.popLast() {
+            } else if let match = stack.lastIndex(where: { $0.name == name }) {
                 guard emit() else { return false }
-                style = previous
+                while stack.count > match {
+                    let frame = stack.removeLast()
+                    style = frame.style
+                    depth = max(0, depth - 1)
+                }
             }
             return true
         }
 
+        func closeOpen(_ names: Set<String>) -> Bool {
+            while let top = stack.last, names.contains(top.name) {
+                guard apply(top.name, href: nil, opening: false) else { return false }
+            }
+            return true
+        }
+
+        func prepare(_ name: String) -> Bool {
+            if name != "br", name != "hr", name == "p" || breaking.contains(name) {
+                guard closeOpen(["p"]) else { return false }
+            }
+            switch name {
+            case "li": return closeOpen(["li"])
+            case "dt", "dd": return closeOpen(["dt", "dd"])
+            case "td", "th": return closeOpen(["td", "th"])
+            case "tr": return closeOpen(["td", "th", "tr"])
+            case "thead", "tbody", "tfoot": return closeOpen(["td", "th", "tr", "thead", "tbody", "tfoot"])
+            case "option": return closeOpen(["option"])
+            case "optgroup": return closeOpen(["option", "optgroup"])
+            default: return true
+            }
+        }
+
         while index < scalars.count {
             if let name = skip {
-                index = closing(name, from: index)
+                index = name == "head" ? headEnd(from: index) : closing(name, from: index)
                 skip = nil
                 continue
             }
             let scalar = scalars[index]
-            if scalar == "<" {
+            if closer, scalar == "<" {
                 if starts("<!--", at: index) {
                     index = find("-->", from: index + 4).map { $0 + 3 } ?? scalars.count
                     continue
@@ -291,7 +349,12 @@ public enum DocumentHTMLParser {
                     continue
                 }
                 if starts("<!", at: index), index + 2 < scalars.count, isLetter(scalars[index + 2]) {
-                    index = find(">", from: index + 2).map { $0 + 1 } ?? scalars.count
+                    if let end = find(">", from: index + 2) {
+                        index = end + 1
+                    } else {
+                        closer = false
+                        index = scalars.count
+                    }
                     continue
                 }
                 if let parsed = tag(at: index) {
@@ -307,13 +370,19 @@ public enum DocumentHTMLParser {
                         guard newline() else { return nil }
                         continue
                     }
+                    if parsed.closing {
+                        if voidTags.contains(parsed.name) { continue }
+                        if breaking.contains(parsed.name) {
+                            guard newline() else { return nil }
+                        }
+                        guard apply(parsed.name, href: nil, opening: false) else { return nil }
+                        continue
+                    }
+                    guard prepare(parsed.name) else { return nil }
                     if breaking.contains(parsed.name) {
                         guard newline() else { return nil }
                     }
-                    if parsed.closing {
-                        if !voidTags.contains(parsed.name) { depth = max(0, depth - 1) }
-                        guard apply(parsed.name, href: nil, opening: false) else { return nil }
-                    } else if !parsed.selfClosing {
+                    if !parsed.selfClosing {
                         depth += 1
                         guard depth <= maximumNesting else { return nil }
                         guard apply(parsed.name, href: parsed.href, opening: true) else { return nil }

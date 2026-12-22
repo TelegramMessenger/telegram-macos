@@ -34,7 +34,6 @@ let package = Package(
         .target(name: "DocumentXPC", dependencies: [
             "DocumentNative",
             "DocumentRecords",
-            "DocumentTextCore",
             .product(name: "BoundedMemory", package: "BoundedInflate")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
