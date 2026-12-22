@@ -7590,6 +7590,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "TopicLetterBadge": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "The 24 point speech bubble of a forum topic without an emoji: letter in font at spot on the gradient of the topic's colour ID. An unknown ID uses the blue one, a nil spot draws no letter.",
+      "parameters": ["letter", "color", "font", "spot = nil"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "letter: \"N\", color: 16766590, font: [\"size\": 11, \"weight\": \"bold\", \"design\": \"rounded\"], spot: [\"x\": 8, \"y\": 5]"
+    },
     "SharePanel": {
       "family": "picker", "version": 1, "protected": true,
       "summary": "Share picker layout and optional footer actions. The body slot keeps recipient and comment inputs in the host.",
