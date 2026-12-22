@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASELINE = os.path.join(ROOT, "tools", "lint-screen-registrations.baseline.json")
+ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
+EXCLUDED = ("packages/Loom/", "tools/agent-harness/", "submodules/")
+PATTERN = re.compile(r"\bLoomScreenRegistry\s*\.\s*(register|registerScreen)\s*\(")
+HINT = ("Owner rule (2026-12-21): screens are known from their .loom documents, not registered by hand in Swift. "
+        "Open a screen by its document ID and pass its state as document parameters; the generated registry (#939) replaces every "
+        "LoomScreenRegistry.register and registerScreen call. This count only goes down.")
+
+
+def linted(path):
+    return path.endswith(".swift") and path.startswith(ROOTS) and not path.startswith(EXCLUDED) and "/Tests/" not in path
+
+
+def scan():
+    command = ["git", "-C", ROOT, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-c", "-E",
+               r"LoomScreenRegistry\s*\.\s*(register|registerScreen)\s*\(", "--"] + [r + "*.swift" for r in ROOTS]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in (0, 1):
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
+    counts = {}
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        path, _, _ = line.rpartition(":")
+        if not linted(path):
+            continue
+        with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+            count = len(PATTERN.findall(handle.read()))
+        if count:
+            counts[path] = count
+    return counts
+
+
+def load():
+    if not os.path.exists(BASELINE):
+        return {"total": 0, "files": {}}
+    with open(BASELINE, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def save(counts):
+    data = {"total": sum(counts.values()), "files": dict(sorted(counts.items()))}
+    with open(BASELINE, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+        handle.write("\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Hand-written Loom screen registrations in Swift may only go away.")
+    parser.add_argument("--ci", action="store_true")
+    parser.add_argument("--update-baseline", action="store_true")
+    args = parser.parse_args()
+    counts = scan()
+    baseline = load()
+    allowed = baseline.get("files", {})
+    total = sum(counts.values())
+    grew = sorted((path, count, allowed.get(path, 0)) for path, count in counts.items() if count > allowed.get(path, 0))
+    if args.update_baseline:
+        if grew and os.path.exists(BASELINE):
+            print("Not lowering the baseline: registrations grew. " + HINT)
+            for path, count, ceiling in grew:
+                print(f"  {path}: {count}, ceiling {ceiling}")
+            return 1
+        save(counts)
+        print(f"screen registrations: baseline lowered to {total}")
+        return 0
+    print(f"screen registrations: {total} in {len(counts)} files (ceiling {baseline.get('total', 0)})")
+    if grew:
+        print("\nNew hand-written screen registrations:")
+        for path, count, ceiling in grew:
+            print(f"  {path}: {count}, ceiling {ceiling}")
+        print(HINT)
+        return 1
+    if total < baseline.get("total", 0):
+        print("Registrations went down; run tools/lint-screen-registrations --update-baseline to lower the ceiling.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
