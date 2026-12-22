@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 
@@ -8,10 +8,10 @@ struct InstantPageHostedEmbed {
     let enableScrolling: Bool
 }
 
-final class InstantPageHostedControl: LoomNativeControl {
+final class InstantPageHostedControl: LoomHostProvider {
     private let embed: InstantPageWebEmbed
 
-    var view: NSView { embed.webView }
+    var nativeHost: LoomHost { embed.webView }
 
     init(embed: InstantPageHostedEmbed, changed: @escaping (Value) -> Void) {
         self.embed = InstantPageWebEmbed(

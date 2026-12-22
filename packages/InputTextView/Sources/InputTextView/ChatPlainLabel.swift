@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
@@ -41,7 +41,7 @@ public final class ChatPlainLabel {
 
     private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private let ink: LoomView
-    public var view: NSView { ink }
+    public var view: LoomView { ink }
     public private(set) var label: TelegramTextLayout?
 
     public init() {
