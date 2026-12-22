@@ -47,7 +47,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         { s in
             let u = s
             if u.hasPrefix("sec") || u == "s" || u == "сек" || u.hasPrefix("секунд")
-                || u.hasPrefix("son") || u.hasPrefix("sek") || u.hasPrefix("sekund")
+                || u.hasPrefix("soniya") || u.hasPrefix("sek") || u.hasPrefix("sekund")
                 || u.hasPrefix("сек") || u.hasPrefix("сэ") {
                 return .seconds
             }
@@ -72,7 +72,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
             let u = s
             if u.hasPrefix("hour") || u == "h" || u.hasPrefix("hr")
                 || u.hasPrefix("час") || u.hasPrefix("годин") || u.hasPrefix("гадз")
-                || u.hasPrefix("st") || u.hasPrefix("std")
+                || u.hasPrefix("stunde") || u.hasPrefix("std")
                 || u.hasPrefix("heure") || u.hasPrefix("heures")
                 || u.hasPrefix("hora") || u.hasPrefix("horas")
                 || u.hasPrefix("soat")
@@ -87,7 +87,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
                 || u == "день" || u.hasPrefix("дн") || u.hasPrefix("дня") || u.hasPrefix("дней")
                 || u.hasPrefix("днi") || u.hasPrefix("дні") || u.hasPrefix("днів")
                 || u.hasPrefix("дз") || u.hasPrefix("дзён") || u.hasPrefix("дзень")
-                || u.hasPrefix("tag") || u.hasPrefix("tage")
+                || u == "tag" || u.hasPrefix("tage")
                 || u.hasPrefix("jour") || u.hasPrefix("jours")
                 || u.hasPrefix("día") || u.hasPrefix("dias") || u.hasPrefix("días")
                 || u.hasPrefix("kun")
@@ -112,14 +112,14 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         },
         { s in
             let u = s
-            if u.hasPrefix("month") || u.hasPrefix("mon")
+            if u.hasPrefix("month")
                 || u.hasPrefix("мес")
                 || u.hasPrefix("міс") || u.hasPrefix("місяц")
                 || u.hasPrefix("мес") || u.hasPrefix("месяц")
                 || u.hasPrefix("monat") || u.hasPrefix("monate")
                 || u.hasPrefix("mois")
-                || u.hasPrefix("mes")
-                || u.hasPrefix("oy")
+                || u == "mes" || u.hasPrefix("meses")
+                || u == "oy" || u.hasPrefix("oyl")
             {
                 return .months
             }
