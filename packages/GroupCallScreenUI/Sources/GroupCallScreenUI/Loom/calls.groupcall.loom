@@ -642,9 +642,7 @@ on toggleCamera() {
 }
 
 on toggleScreen() {
-    if data.isStream { ui.pass() }
-    else if data.hasScreencast { ui.publish(["cancelShareScreencast"]) }
-    else { ui.publish(["shareScreencast", false]) }
+    if data.isStream { ui.pass() } else { emit("screenTap") }
 }
 
 on sharingMenu(id) {
