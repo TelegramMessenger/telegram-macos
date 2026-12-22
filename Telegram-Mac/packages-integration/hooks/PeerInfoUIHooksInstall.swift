@@ -288,7 +288,7 @@ private func matchingProfileMusicController(_ controller: AnyObject?, peerId: Pe
 func showInlineAudioPlayer(_ controller: AnyObject, _ context: any AccountContextProtocol) {
     guard let controller = controller as? APController else { return }
     let context = context as! AccountContext
-    context.sharedContext.showInlinePlayer(InlineAudioPlayerView.ContextObject(controller: controller, context: context))
+    context.sharedContext.showInlinePlayer(InlineAudioPlayer(controller: controller, context: context))
 }
 
 private func showPeerInfoProfileMusicPlayerList(
@@ -302,7 +302,7 @@ private func showPeerInfoProfileMusicPlayerList(
     guard let controller = context.sharedContext.getAudioPlayer() as? APProfileSavedController,
           controller.profileMusicContext === profileSavedMusic,
           controller.account.id == context.account.id else { return }
-    LoomScreens.present("audio.profileplayer", context: context, native: ["player": controller, "source": AudioPlayerListSource.profile(peer, musicFile, savedMusic, profileSavedMusic)])
+    LoomScreens.present("audio.profileplayer", context: context, native: ["player": controller, "profile": (peer, musicFile)])
 }
 
 private func activePeerInfoProfileMusic(_ context: any AccountContextProtocol, _ peerId: PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)? {

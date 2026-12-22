@@ -4,7 +4,7 @@ test "the full player shows every control at the top of the playlist" {
     expect(element("volume").visible && element("shuffle").visible && element("repeat").visible && element("saveCurrent").visible)
     expect(element("t0").frame.y == 435)
     tap("shuffle")
-    expectCall("audioPlaylist.control", args: ["shuffle", false])
+    expectCall("audioPlayer.setOrder", args: ["random"])
     tap("artist")
     expectCall("audioPlaylist.searchArtist", args: ["M83"])
 }
@@ -19,13 +19,13 @@ test "scrolling the playlist collapses the player into a bar with its transport"
     expect(element("barTitle").text == "Midnight City" && element("barArtist").text == "M83")
     expect(element("playlistHeading").frame.y < 58)
     tap("playPause")
-    expectCall("audioPlaylist.control", args: ["playPause", false])
+    expectCall("audioPlayer.play")
     tap("previous")
-    expectCall("audioPlaylist.control", args: ["previous", true])
+    expectCall("audioPlayer.previous")
     tap("next")
-    expectCall("audioPlaylist.control", args: ["next", true])
+    expectCall("audioPlayer.next")
     tap("t9")
-    expectCall("audioPlaylist.control", args: ["track", "t9"])
+    expectCall("audioPlaylist.play", args: ["t9"])
     tap("barLabel")
     expect(state("scrollY") == 0)
 }
@@ -63,7 +63,7 @@ test "compact playlist opens on tracks without a cover or collapsing controls" {
     expect(!element("albumCover").exists && !element("playPause").exists)
     expect(element("t0").visible && !element("close").exists)
     tap("t0")
-    expectCall("audioPlaylist.control", args: ["track", "t0"])
+    expectCall("audioPlaylist.play", args: ["t0"])
 }
 
 test "inline queue starts on the current track and keeps the user scroll on refresh" {
@@ -80,7 +80,7 @@ test "inline queue waits for a matching track when playback arrives after the li
     handle("change", args: ["queueData"])
     handle("playlistScrolled", args: [0, 0])
     expect(!state("anchored"))
-    set(playbackData: ["track": ["trackId": "t1"], "timeline": ["played": 27, "playing": true]])
+    set(playbackData: ["track": ["trackId": "t1"], "timeline": ["phase": "playing", "position": 27]])
     handle("change", args: ["playbackData"])
     expectCall("scroll.toOffset", args: ["playlist", 49, false], count: 1)
 }
@@ -127,15 +127,71 @@ test "compact queue keeps the panel shadow in its hover area" {
 
 test "track facts become labels, cover sources and times in the document" {
     set(compact: false)
-    set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["played": 65, "remaining": 3725]])
+    set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["phase": "paused", "position": 65.9, "length": 3790.9]])
     handle("change", args: ["playbackData"])
     expect(playback.title == "M83" && playback.artist == "M83" && playback.cover == "profile-artwork:9" && playback.hasBars)
     expect(playback.played == "01:05" && playback.remaining == "01:02:05")
-    set(playbackData: ["track": ["trackId": "y", "title": "Next", "artist": "", "cover": "8", "profileCover": false, "stopped": true], "timeline": [:]])
+    set(playbackData: ["track": ["trackId": "y", "title": "Next", "artist": "", "cover": "8", "profileCover": false, "stopped": true], "timeline": ["phase": "paused"]])
     handle("change", args: ["playbackData"])
     expect(playback.title == "Next" && playback.artist == "" && playback.cover == "playlist-cover:8" && !playback.hasBars)
     expect(playback.played == " " && playback.remaining == " ")
     set(playbackData: nil)
     handle("change", args: ["playbackData"])
     expect(playback == nil && element("playPause").disabled)
+}
+
+test "playback that keeps its clock leaves a held scrubber alone until the track really changes" {
+    set(playbackData: ["track": ["trackId": "x", "title": "Song", "artist": "M83"], "timeline": [...["phase": "playing", "length": 180.5, "running": true, "speed": 1, "seek": 1], "position": 10, "fraction": 0.1, "begin": 100, "offset": 10]])
+    handle("change", args: ["playbackData"])
+    set(scrubbed: 0.6)
+    set(playbackData: ["track": ["trackId": "x", "title": "Song", "artist": "M83"], "timeline": [...["phase": "playing", "length": 180.5, "running": true, "speed": 1, "seek": 1], "position": 10.4, "fraction": 0.11, "begin": 100.4, "offset": 10.4, "loaded": [[0, 40]], "size": 40]])
+    handle("change", args: ["playbackData"])
+    expect(scrubbed == 0.6 && playback.clock.begin == 100)
+    set(playbackData: ["track": ["trackId": "x", "title": "Song", "artist": "M83"], "timeline": [...["phase": "playing", "length": 180.5, "running": true, "speed": 1, "seek": 1], "position": 10.4, "fraction": 0.11, "begin": 100.4, "offset": 10.4, "loaded": [[0, 40]], "size": 80]])
+    handle("change", args: ["playbackData"])
+    expect(scrubbed == nil && playback.ranges == [[0, 0.5]])
+}
+
+test "queue controls send the next order, clamped values and one player call each" {
+    set(playbackData: ["track": ["trackId": "t1", "title": "Song", "order": "normal", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    handle("control", args: ["order"])
+    expectCall("audioPlayer.setOrder", args: ["reversed"])
+    handle("control", args: ["shuffle"])
+    expectCall("audioPlayer.setOrder", args: ["random"])
+    set(playbackData: ["track": ["trackId": "t1", "title": "Song", "order": "reversed", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    handle("control", args: ["order"])
+    expectCall("audioPlayer.setOrder", args: ["random"], count: 2)
+    set(playbackData: ["track": ["trackId": "t1", "title": "Song", "order": "random", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    handle("control", args: ["order"])
+    handle("control", args: ["shuffle"])
+    expectCall("audioPlayer.setOrder", args: ["normal"], count: 2)
+    handle("control", args: ["repeat"])
+    expectCall("audioPlayer.cycleRepeat", args: [false])
+    handle("setVolume", args: [1.4])
+    expectCall("audioPlayer.setVolume", args: [1])
+    handle("seek", args: [-0.5])
+    expectCall("audioPlayer.seek", args: [0])
+    expect(scrubbed == -0.5)
+}
+
+test "a step reveals the track it lands on and a natural change does not" {
+    set(compact: true, inlinePanel: true, anchored: true)
+    set(playbackData: ["track": ["trackId": "t1", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    set(playbackData: ["track": ["trackId": "t2", "title": "Song", "previous": false, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    handle("key", args: ["left"])
+    set(playbackData: ["track": ["trackId": "t3", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expectCall("audioPlaylist.scrollToTrack", count: 0)
+    handle("key", args: ["right"])
+    set(playbackData: ["track": ["trackId": "t4", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expectCall("audioPlaylist.scrollToTrack", args: [196, "t4", 49], count: 1)
+    set(playbackData: ["track": ["trackId": "t5", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expectCall("audioPlaylist.scrollToTrack", count: 1)
 }

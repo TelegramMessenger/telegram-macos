@@ -12,7 +12,7 @@
     }
   },
   "libraries": {
-    "app.audioPlayback": {
+    "audioPlayer.playback": {
       "value": {
         "animated": false,
         "track": {
@@ -32,13 +32,10 @@
           "volume": 0.7
         },
         "timeline": {
-          "progress": 0.38,
-          "fetching": false,
-          "playing": true,
-          "duration": 243,
-          "played": 92,
-          "remaining": 151,
-          "ranges": []
+          "phase": "playing",
+          "position": 92,
+          "length": 243,
+          "fraction": 0.38
         }
       }
     }
@@ -46,7 +43,7 @@
   "scenarios": {
     "untitled": {
       "libraries": {
-        "app.audioPlayback": {
+        "audioPlayer.playback": {
           "value": {
             "animated": false,
             "track": {
@@ -66,13 +63,10 @@
               "volume": 0
             },
             "timeline": {
-              "progress": 0.38,
-              "fetching": false,
-              "playing": true,
-              "duration": 243,
-              "played": 92,
-              "remaining": 151,
-              "ranges": []
+              "phase": "playing",
+              "position": 92,
+              "length": 243,
+              "fraction": 0.38
             }
           }
         }
@@ -80,7 +74,7 @@
     },
     "voice": {
       "libraries": {
-        "app.audioPlayback": {
+        "audioPlayer.playback": {
           "value": {
             "animated": false,
             "track": {
@@ -103,13 +97,10 @@
               "sentAt": 0
             },
             "timeline": {
-              "progress": 0.38,
-              "fetching": false,
-              "playing": false,
-              "duration": 12,
-              "played": 92,
-              "remaining": 151,
-              "ranges": []
+              "phase": "paused",
+              "position": 92,
+              "length": 243,
+              "fraction": 0.38
             }
           }
         }
@@ -117,7 +108,7 @@
     },
     "buffering": {
       "libraries": {
-        "app.audioPlayback": {
+        "audioPlayer.playback": {
           "value": {
             "animated": false,
             "track": {
@@ -137,22 +128,21 @@
               "volume": 0.7
             },
             "timeline": {
-              "progress": 0.38,
-              "fetching": false,
-              "playing": true,
-              "duration": 243,
-              "played": 92,
-              "remaining": 151,
-              "ranges": [
+              "phase": "playing",
+              "position": 92,
+              "length": 243,
+              "fraction": 0.38,
+              "loaded": [
                 [
                   0,
-                  0.45
+                  45
                 ],
                 [
-                  0.6,
-                  0.8
+                  60,
+                  80
                 ]
-              ]
+              ],
+              "size": 100
             }
           }
         }
@@ -170,7 +160,7 @@
     },
     "fetching": {
       "libraries": {
-        "app.audioPlayback": {
+        "audioPlayer.playback": {
           "value": {
             "animated": false,
             "track": {
@@ -191,13 +181,9 @@
               "volume": 0.7
             },
             "timeline": {
-              "progress": 0.3,
-              "fetching": true,
-              "playing": false,
-              "duration": 0,
-              "played": 0,
-              "remaining": 151,
-              "ranges": []
+              "phase": "fetching",
+              "songLength": 151,
+              "fraction": 0.3
             }
           }
         }

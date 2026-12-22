@@ -722,7 +722,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .wallpaperPreviewState { return startWallpaperPreview(call, emit) }
         if read == .giveawayPremiumOptions { return startGiveawayPremiumOptions(call, emit) }
         if read == .giveawayStarOptions { return startGiveawayStarOptions(call, emit) }
-        if read.handler == .audioPlaylist { return startAudioPlaylist(read, call, emit) }
+        if read.handler == .audioPlaylist { return startAudioPlaylist(call, emit) }
         if read.handler == .passkeys, let passkeys = hooks.passkeys {
             func row(_ key: TelegramPasskey) -> Value { LoomAppData.passkeyRow(id: key.id, name: key.name, date: key.date, emojiId: key.emojiId) }
             if read == .passkeys { emit(.list(passkeys.initial(call).map(row))); return {} }

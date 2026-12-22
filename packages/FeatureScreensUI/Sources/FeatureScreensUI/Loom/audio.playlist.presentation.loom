@@ -19,6 +19,35 @@ func duration(seconds) {
     return seconds < 0 ? "-" + label : label
 }
 
+func bufferedRanges(loaded, size) {
+    let parts = (size ?? 0) > 0 ? filter(map(loaded ?? [], bytes => [clamp(bytes[0] / size, 0, 1), clamp(bytes[1] / size, 0, 1)]), part => part[0] < part[1]) : []
+    return count(parts) == 1 && parts[0][0] == 0 && parts[0][1] == 1 ? [] : parts
+}
+
+func playbackClock(raw, duration) = raw.phase == "playing" && raw.running == true && duration > 0 && (raw.begin ?? 0) > 0 && raw.offset != nil && (raw.speed ?? 0) > 0
+    ? ["duration": duration, "begin": raw.begin, "offset": raw.offset, "speed": raw.speed, "seek": raw.seek] : nil
+
+func playbackTimeline(raw, buffered) {
+    let timed = raw.phase == "playing" || raw.phase == "paused"
+    let length = timed ? raw.length ?? 0 : 0
+    let duration = length > 0 ? length : max(0, raw.songLength ?? 0)
+    let position = timed ? raw.position : 0
+    let current = position == nil ? nil : duration > 0 ? clamp(position, 0, duration) : max(0, position)
+    return ["progress": clamp(raw.fraction ?? 0, 0, 1), "fetching": raw.phase == "fetching", "playing": raw.phase == "playing", "duration": length,
+        "played": current == nil ? nil : floor(current), "remaining": current == nil || duration == 0 ? nil : floor(duration - current),
+        "ranges": buffered ? bufferedRanges(raw.loaded, raw.size) : [], "clock": playbackClock(raw, duration)]
+}
+
+func continues(clock, previous) = clock != nil && previous != nil && clock.seek == previous.seek && clock.speed == previous.speed && clock.duration == previous.duration
+    && abs(previous.offset + (clock.begin - previous.begin) * previous.speed - clock.offset) < 0.2
+
+func steadyPlayback(last, facts, buffered) {
+    let timeline = playbackTimeline(facts.timeline, buffered)
+    let steady = last != nil && last.track.trackId == facts.track.trackId && continues(timeline.clock, last.timeline.clock)
+    let next = [...facts, "timeline": steady ? [...timeline, "clock": last.timeline.clock] : timeline]
+    return facts == nil ? nil : steady && [...next, "timeline": [...next.timeline, "progress": last.timeline.progress]] == last ? last : next
+}
+
 func playback(data) {
     let track = data.track
     let timeline = data.timeline
@@ -32,6 +61,26 @@ func playback(data) {
 }
 
 func transport(data, position, held) = data == nil ? nil : [...data, "position": position, "clock": held ? nil : data.clock]
+
+func speedRows(rate) = map([
+    [0.5, l10n("PlaybackSpeed.Slow")], [1, l10n("PlaybackSpeed.Normal")], [1.2, l10n("PlaybackSpeed.Medium")],
+    [1.5, l10n("PlaybackSpeed.Fast")], [1.7, l10n("PlaybackSpeed.VeryFast")], [2, l10n("PlaybackSpeed.SuperFast")]
+], point => ["title": point[1], "icon": "menu_speed", "sliderPreset": point[0], "id": point[0], "checked": point[0] == rate])
+
+func resetRows(rate) = rate != 1 ? [["separator": true], ["title": l10n("PlaybackSpeed.SetToDefault"), "icon": "menu_reset", "id": 1]] : []
+
+func rateMenuItems(rate, compact) = [
+    ["title": l10n("VoiceOver.Common.PlaybackSpeed"), "icon": "menu_speed", "slider": ["min": compact ? 0.5 : 0.2, "max": 2.5, "mid": 1, "value": rate, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]]
+] + (compact ? [["separator": true]] + speedRows(rate) : resetRows(rate))
+
+func orderItems(order) = [
+    ["title": l10n("AudioPlayer.ReverseOrder"), "icon": "menu_music", "checked": order == "reversed", "id": order == "reversed" ? "normal" : "reversed"],
+    ["title": l10n("VoiceOver.Common.Shuffle"), "icon": "menu_music", "checked": order == "random", "id": order == "random" ? "normal" : "random"]
+]
+
+func menuItems(control, order, rate, compact) = control == "order" ? orderItems(order) : rateMenuItems(rate, compact)
+
+func menuCommand(id) = contains(["normal", "random", "reversed"], id) ? "setOrder" : "setRate"
 
 func trackIndex(items, id) = findIndex(items, item => item.id == id)
 

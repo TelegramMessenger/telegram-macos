@@ -205,7 +205,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
 
     private var launchAction: ApplicationContextLaunchAction?
 
-    init(window: Window, context: AccountContext, launchSettings: LaunchSettings, callSession: PCallSession?, groupCallContext: GroupCallContext?, inlinePlayerContext: InlineAudioPlayerView.ContextObject?, folders: ChatListFolders?) {
+    init(window: Window, context: AccountContext, launchSettings: LaunchSettings, callSession: PCallSession?, groupCallContext: GroupCallContext?, inlinePlayerContext: InlineAudioPlayer?, folders: ChatListFolders?) {
         self.context = context
         RemoteAnimations.shared.attach(account: context.account)
         EmojiPanelStore.shared.warm()
@@ -251,7 +251,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         prepareLaunch(launchSettings.navigation)
         if let callSession { context.showNavigationCall(callSession) }
         if let groupCallContext { context.showNavigationCall(groupCallContext) }
-        if let inlinePlayerContext { InlineAudioPlayerView.show(inlinePlayerContext, in: rightController) }
+        inlinePlayerContext?.show(in: rightController)
         subscriptions.add(combineLatest(queue: .mainQueue(), chatListFilterPreferences(engine: context.engine), context.layoutValue).start(next: { [weak self] value, layout in
             self?.updateFoldersSidebar(with: value, layout: layout)
         }))

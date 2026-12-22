@@ -576,9 +576,9 @@ class SharedAccountContext: NSObject {
         inlineAudioControllerValue.get()
     }
 
-    private let crossInlinePlayer: Atomic<InlineAudioPlayerView.ContextObject?> = Atomic<InlineAudioPlayerView.ContextObject?>(value: nil)
+    private let crossInlinePlayer: Atomic<InlineAudioPlayer?> = Atomic<InlineAudioPlayer?>(value: nil)
 
-    func getCrossInlinePlayer() -> InlineAudioPlayerView.ContextObject? {
+    func getCrossInlinePlayer() -> InlineAudioPlayer? {
         return crossInlinePlayer.with { $0 }
     }
     func endInlinePlayer(animated: Bool) -> Void {
@@ -590,9 +590,9 @@ class SharedAccountContext: NSObject {
         }
     }
     
-    func showInlinePlayer(_ object: InlineAudioPlayerView.ContextObject) {
+    func showInlinePlayer(_ object: InlineAudioPlayer) {
         appDelegate?.enumerateAccountContexts { accountContext in
-            InlineAudioPlayerView.show(object, in: accountContext.bindings.rootNavigation())
+            object.show(in: accountContext.bindings.rootNavigation())
         }
         let previous = crossInlinePlayer.swap(object)
         inlineAudioControllerValue.set(object.controller)

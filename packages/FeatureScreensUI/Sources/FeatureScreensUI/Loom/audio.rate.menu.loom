@@ -1,3 +1,4 @@
+import playlist from "./audio.playlist.presentation.loom"
 import ui
 
 meta presentation = "popover"
@@ -19,42 +20,16 @@ state rate = 1
 state slide = nil
 state chosen = nil
 
-func speedRows(rate) = map([
-    [0.5, l10n("PlaybackSpeed.Slow")], [1, l10n("PlaybackSpeed.Normal")], [1.2, l10n("PlaybackSpeed.Medium")],
-    [1.5, l10n("PlaybackSpeed.Fast")], [1.7, l10n("PlaybackSpeed.VeryFast")], [2, l10n("PlaybackSpeed.SuperFast")]
-], point => ["title": point[1], "icon": "menu_speed", "sliderPreset": point[0], "id": point[0], "checked": point[0] == rate])
-
-func resetRows(rate) = rate != 1 ? [["separator": true], ["title": l10n("PlaybackSpeed.SetToDefault"), "icon": "menu_reset", "id": 1]] : []
-
-export func rateMenuItems(data) = [
-    ["title": l10n("VoiceOver.Common.PlaybackSpeed"), "icon": "menu_speed", "slider": ["min": compact ? 0.5 : 0.2, "max": 2.5, "mid": 1, "value": data.rate, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]]
-] + (compact ? [["separator": true]] + speedRows(data.rate) : resetRows(data.rate))
-
-func orderItems(order) = [
-    ["title": l10n("AudioPlayer.ReverseOrder"), "icon": "menu_music", "checked": order == "reversed", "id": order == "reversed" ? "normal" : "reversed"],
-    ["title": l10n("VoiceOver.Common.Shuffle"), "icon": "menu_music", "checked": order == "random", "id": order == "random" ? "normal" : "random"]
-]
-
-func menuItems(data) = data.control == "order" ? orderItems(data.order) : rateMenuItems(data)
-
-on menu(data) {
-    ui.menu("picked", menuItems(data))
-}
-
-on rate(value, final) {
-    emit("picked", compact ? round(value * 10) / 10 : value)
-}
-
 on picked(id) {
     if id != nil {
         chosen = id
-        emit("control", contains(["normal", "random", "reversed"], id) ? "setOrder" : "setRate", id)
+        emit("control", playlist.menuCommand(id), id)
     }
 }
 
 func panelRows() {
     let rowHeight = control == "order" ? 38 : 34
-    return map(menuItems(["control": control, "order": order, "rate": rate]), item => item.separator == true ? item : [
+    return map(playlist.menuItems(control, order, rate, compact), item => item.separator == true ? item : [
         "title": item.title, "lottie": item.icon, "id": item.id, "height": rowHeight,
         "checked": item.checked, "sliderPreset": item.sliderPreset, "slider": item.slider,
         "row": item.slider != nil ? "slider" : "", "pick": 0, "lottieOn": item.icon, "label": item.title

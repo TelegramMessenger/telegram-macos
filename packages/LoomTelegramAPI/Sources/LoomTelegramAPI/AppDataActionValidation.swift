@@ -128,20 +128,6 @@ extension LoomAppDataAction: AppDataOperation {
             guard args.contains(where: { $0 != .null }),
                   args.allSatisfy({ $0 == .null || (0..<24).contains(LoomAppData.integer($0) ?? -1) }) else { return nil }
             return args.map { LoomAppData.integer($0).map(Value.int) ?? .null }
-        case .audioPlaylistControl(let rawCommand, let rawReveal):
-            guard let cmd = rawCommand.asString else { return nil }
-            switch cmd {
-            case "previous", "next", "playPause", "order", "shuffle", "repeat":
-                guard case .bool = rawReveal else { return nil }
-                return [.string(cmd), rawReveal]
-            case "track":
-                guard let id = LoomAppData.text(rawReveal, limit: 256), !id.isEmpty else { return nil }
-                return [.string(cmd), .string(id)]
-            case "volume":
-                guard let v = rawReveal.asDouble, v.isFinite else { return nil }
-                return [.string(cmd), .double(v)]
-            default: return nil
-            }
         case .setMessagePrivacy(let rawSelection):
             if rawSelection == .null { return args }
             guard case let .record(rule) = rawSelection, let mode = rule["mode"]?.asString,

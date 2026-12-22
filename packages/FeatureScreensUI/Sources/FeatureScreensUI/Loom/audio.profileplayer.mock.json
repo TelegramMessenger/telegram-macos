@@ -1,6 +1,31 @@
 {
   "width": 380,
   "height": 636,
+  "state": {
+    "facts": {
+      "timeline": {
+        "played": 92
+      }
+    },
+    "playback": {
+      "trackId": "t0",
+      "title": "Midnight City",
+      "artist": "M83",
+      "saveId": "100",
+      "canPause": true,
+      "previous": true,
+      "next": true,
+      "order": "normal",
+      "repeat": "none",
+      "volume": 0.7,
+      "cover": "",
+      "hasBars": true,
+      "playing": true,
+      "progress": 0.38,
+      "played": "01:32",
+      "remaining": "-02:31"
+    }
+  },
   "libraries": {
     "audioPlaylist.tracks": {
       "value": {
@@ -142,36 +167,13 @@
         "hasLater": false
       }
     },
-    "audioPlaylist.playback": {
-      "value": {
-        "track": {
-          "trackId": "t0",
-          "stopped": false,
-          "title": "Midnight City",
-          "artist": "M83",
-          "cover": null,
-          "saveId": "100",
-          "canPause": true,
-          "previous": true,
-          "next": true,
-          "order": "normal",
-          "repeat": "none",
-          "volume": 0.7
-        },
-        "timeline": {
-          "progress": 0.38,
-          "ranges": [],
-          "played": 92,
-          "remaining": -151,
-          "clock": null,
-          "playing": true
-        }
-      }
-    },
     "audioPlaylist.savedIds": {
       "value": [
         "101"
       ]
+    },
+    "audioPlayer.playback": {
+      "value": null
     }
   },
   "scenarios": {
@@ -225,7 +227,7 @@
     },
     "longTitle": {
       "libraries": {
-        "audioPlaylist.playback": {
+        "audioPlayer.playback": {
           "value": {
             "track": {
               "trackId": "t0",
@@ -242,12 +244,10 @@
               "volume": 0.7
             },
             "timeline": {
-              "progress": 0.38,
-              "ranges": [],
-              "played": 92,
-              "remaining": -151,
-              "clock": null,
-              "playing": true
+              "phase": "playing",
+              "position": 92,
+              "length": 243,
+              "fraction": 0.38
             }
           }
         }
@@ -320,6 +320,10 @@
       ]
     },
     "empty": {
+      "state": {
+        "facts": null,
+        "playback": null
+      },
       "libraries": {
         "audioPlaylist.tracks": {
           "value": {
@@ -332,7 +336,7 @@
             "hasLater": false
           }
         },
-        "audioPlaylist.playback": {
+        "audioPlayer.playback": {
           "value": null
         }
       }

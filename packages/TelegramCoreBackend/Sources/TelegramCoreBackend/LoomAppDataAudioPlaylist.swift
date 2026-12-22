@@ -16,9 +16,8 @@ extension LoomAppDataAccountHooks {
         musicHistory: (LoomCall, PeerId, MessageIndex, Int, Bool) -> Signal<(loading: Bool, earlier: MessageIndex?, later: MessageIndex?, messages: [Message]), NoError>,
         expandMessages: ([Message]) -> [Message], audioFile: (Message) -> TelegramMediaFile?,
         musicText: (TelegramMediaFile) -> (title: String, artist: String), hasArtwork: (TelegramMediaFile) -> Bool,
-        observePlayback: (LoomCall, @escaping (Value) -> Void) -> () -> Void,
-        scrollToTrack: (LoomCall, Double, String, Double) -> Void, control: (LoomCall, String, Value, TelegramMediaFile?) -> Void,
-        seek: (LoomCall, Double) -> Void, searchArtist: (LoomCall, String) -> Void,
+        scrollToTrack: (LoomCall, Double, String, Double) -> Void, play: (LoomCall, TelegramMediaFile) -> Void,
+        searchArtist: (LoomCall, String) -> Void,
         sendToSelf: (TelegramMediaFile) -> Void, currentSavedReference: (LoomCall, String) -> FileMediaReference?
     )
 }
@@ -168,9 +167,8 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func startAudioPlaylist(_ read: LoomAppDataRead, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+    func startAudioPlaylist(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         guard let host = hooks.audioPlaylistHost() else { emit(.null); return {} }
-        if read == .audioPlaylistPlayback { return host.observePlayback(call, emit) }
         guard let origin = call.origin, let scope = host.scope(call) else { emit(.null); return {} }
         let key = ObjectIdentifier(origin), store = audioPlaylistStore
         let session = LoomAudioPlaylistSession(engine: engine, host: host, scope: scope)
@@ -188,11 +186,8 @@ extension LoomAppDataAccountBackend {
         switch requestAction.fields {
         case .audioPlaylistScrollToTrack(let top, let inputCenterId, let inputRowHeight):
             host.scrollToTrack(call, top, inputCenterId, inputRowHeight)
-        case .audioPlaylistControl(let cmd, let inputReveal):
-            let file = cmd == "track" ? session?.file(inputReveal.text) : nil
-            host.control(call, cmd, inputReveal, file)
-        case .audioPlaylistSeek(let inputProgress):
-            host.seek(call, inputProgress)
+        case .audioPlaylistPlay(let inputTrack):
+            if let file = session?.file(inputTrack) { host.play(call, file) }
         case .audioPlaylistSearchArtist(let inputArtist): host.searchArtist(call, inputArtist)
         case .audioPlaylistPage(let inputDirection): session?.page(inputDirection)
         case .audioPlaylistSetSaved(let inputId, let inputAdd, let inputFromRow): session?.setSaved(id: inputId, add: inputAdd, fromRow: inputFromRow, call: call)
