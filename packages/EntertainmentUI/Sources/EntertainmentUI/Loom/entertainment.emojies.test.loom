@@ -121,6 +121,17 @@ test "only floating picker modes ask the native window to become key for search"
     expectCall("app.focusMediaSearch", args: [false])
 }
 
+test "clearing the search text keeps the floating picker key until the field loses focus" {
+    set(data: ["mode": "reactions"])
+    handle("searchFocus", args: [true, true])
+    handle("queryChanged", args: ["h"])
+    handle("queryChanged", args: [""])
+    expectCall("app.focusMediaSearch", args: [true], count: 2)
+    expectCall("app.focusMediaSearch", args: [false], count: 0)
+    handle("searchFocus", args: [false, false])
+    expectCall("app.focusMediaSearch", args: [false], count: 1)
+}
+
 test "message effects filter by exact emoji and keep separate animation and sticker grids" {
     set(data: ["mode": "messageEffects", "messageEffects": [
         ["stickerText": "❤️", "hasAnimation": false, "item": ["id": "heart.sticker", "isPremium": false]],
