@@ -23,6 +23,14 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         XCTAssertEqual(bare.song, ""); XCTAssertFalse(bare.performer.isEmpty); XCTAssertNotEqual(bare.performer, untitled.song)
     }
 
+    func testChatQueuesKeepMusicAndVoiceMessagesApart() {
+        let music = makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", "Band")])
+        let voice = makeTestFile(mimeType: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 7, title: nil, performer: nil, waveform: nil)])
+        let round = makeTestFile(mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 384, height: 384), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+        XCTAssertEqual([music, voice, round].map { APPlaylistSource.queues($0, voice: false) }, [true, false, false])
+        XCTAssertEqual([music, voice, round].map { APPlaylistSource.queues($0, voice: true) }, [false, true, true])
+    }
+
     func testMusicArtworkSelectionAndMessageReference() throws {
         let previewRes = LocalFileMediaResource(fileId: 99)
         let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 80, height: 80), resource: previewRes, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)

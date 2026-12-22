@@ -19,6 +19,10 @@ enum APPlaylistSource {
         }
     }
 
+    static func queues(_ file: TelegramMediaFile, voice: Bool) -> Bool {
+        voice ? file.isVoice || file.isInstantVideo : file.isMusicFile
+    }
+
     struct Snapshot {
         let items: [APSongItem]
         let preferred: Int?
@@ -60,7 +64,7 @@ enum APPlaylistSource {
             input = history |> map { view, _, _ in
                 let messages = view.entries.map(\.message).filter { filter?($0) ?? true }
                 let entries = (voice ? messages : expandSharedMusicMessages(messages)).compactMap { message -> APEntry? in
-                    guard let file = message.anyMedia as? TelegramMediaFile, file.isMusicFile || file.isInstantVideo || file.isVoice,
+                    guard let file = message.anyMedia as? TelegramMediaFile, Self.queues(file, voice: voice),
                           message.id.peerId.isSecretChat || !message.attributes.contains(where: { $0 is AutoclearTimeoutMessageAttribute }) else { return nil }
                     return .song(message)
                 }
