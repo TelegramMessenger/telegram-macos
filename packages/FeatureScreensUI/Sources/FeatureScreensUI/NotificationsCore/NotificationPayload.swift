@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import Postbox
 import TelegramCore
@@ -46,4 +47,12 @@ public func readNotificationIdentifiers(_ notifications: [PlatformDeliveredNotif
         }
         return transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead(message.index) ?? false
     }.map(\.identifier)
+}
+
+public func notificationReplyDestination(for target: MessageId, peer: Peer?, threadId: Int64?) -> (threadId: Int64?, replyTo: EngineMessageReplySubject?) {
+    guard target.peerId.namespace == Namespaces.Peer.CloudUser else {
+        return (nil, EngineMessageReplySubject(messageId: target, quote: nil, innerSubject: nil))
+    }
+    guard let peer, peer.isForum else { return (nil, nil) }
+    return (threadId, makeThreadReplySubject(peerId: target.peerId, threadId: threadId, isMonoforum: false))
 }
