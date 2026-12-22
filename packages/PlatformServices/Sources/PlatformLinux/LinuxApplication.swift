@@ -24,7 +24,6 @@ public protocol LinuxApplicationHost: AnyObject {
     func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
     func relaunchAfterExit() throws
     var deviceModelName: String { get }
-    func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
@@ -39,11 +38,13 @@ public final class LinuxApplication: PlatformApplication {
     public weak var delegate: AnyObject?
 
     private let launcher: LinuxLauncherBadge?
+    private let displayAwake: PortalDisplayAwake?
 
-    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil) {
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil, displayAwake: PortalDisplayAwake? = nil) {
         self.host = host
         self.center = center
         self.launcher = launcher
+        self.displayAwake = displayAwake
         launcher?.update(host.badge)
     }
 
@@ -168,7 +169,7 @@ public final class LinuxApplication: PlatformApplication {
     public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
     public func relaunchAfterExit() throws { try host.relaunchAfterExit() }
     public var deviceModelName: String { host.deviceModelName }
-    public func keepDisplayAwake(reason: String) -> PlatformObservation? { host.keepDisplayAwake(reason: reason) }
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
     public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
         host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
     }
