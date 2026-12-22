@@ -1,6 +1,4 @@
-import CoreText
 import Foundation
-import LoomUI
 
 struct VideoCaptionCue: Equatable {
     let text: String
@@ -11,6 +9,12 @@ struct VideoCaptionCue: Equatable {
 }
 
 final class VideoCaptionTiming {
+    struct Line {
+        let width: Double
+        let offset: (Int) -> Double
+    }
+
+    private let shape: @Sendable (String, CGFloat) -> Line
     private var words: [CaptionWord] = []
     private var phrases: [CaptionsPhrase] = []
     private var width: CGFloat = 0
@@ -22,6 +26,10 @@ final class VideoCaptionTiming {
     }
     private let queue = DispatchQueue(label: "org.telegram.videoCaptions.measure", qos: .userInitiated)
     var display: ((VideoCaptionCue?) -> Void)?
+
+    init(shape: @escaping @Sendable (String, CGFloat) -> Line) {
+        self.shape = shape
+    }
 
     func setWords(_ words: [CaptionWord]) {
         generation += 1
@@ -37,8 +45,8 @@ final class VideoCaptionTiming {
             generation += 1
             phrases = []
             fontSize = width >= 600 ? 22 : 19
-            queue.async { [weak self, words, fontSize, generation] in
-                func measure(_ text: String) -> CGFloat { CGFloat(CTLineGetTypographicBounds(captionLine(text, fontSize: fontSize), nil, nil, nil)) }
+            queue.async { [weak self, words, fontSize, generation, shape] in
+                func measure(_ text: String) -> CGFloat { CGFloat(shape(text, fontSize).width) }
                 let lines = captionsLinePhrases(words: words, widths: words.map { measure($0.text) }, spaceWidth: measure(" "), maxWidth: min(680, width - 16) - fontSize)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.generation == generation else { return }
@@ -70,14 +78,9 @@ final class VideoCaptionTiming {
         let word = words[index].text
         let core = word.trimmingCharacters(in: .punctuationCharacters.union(.symbols))
         let span = (word as NSString).range(of: core.isEmpty ? word : core)
-        let line = captionLine(text, fontSize: fontSize)
-        let a = CTLineGetOffsetForStringIndex(line, offset + span.location, nil)
-        let b = CTLineGetOffsetForStringIndex(line, offset + NSMaxRange(span), nil)
-        lastCue = VideoCaptionCue(text: text, width: ceil(CTLineGetTypographicBounds(line, nil, nil, nil)), x: min(a, b), wordWidth: abs(a - b), fontSize: fontSize)
+        let line = shape(text, fontSize)
+        let a = line.offset(offset + span.location)
+        let b = line.offset(offset + NSMaxRange(span))
+        lastCue = VideoCaptionCue(text: text, width: ceil(line.width), x: min(a, b), wordWidth: abs(a - b), fontSize: Double(fontSize))
     }
-}
-
-private func captionLine(_ text: String, fontSize: CGFloat) -> CTLine {
-    let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil) ?? CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
-    return LoomCoreTextBackend.line(text, coreFont: font)
 }

@@ -120,3 +120,15 @@ final class GalleryCaptionImages: LoomImageSource {
         return LoomAnimatedEmoji.make(source, size: size, tint: tint, context: context)
     }
 }
+
+extension VideoCaptionTiming {
+    convenience init() {
+        self.init { text, fontSize in
+            let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil) ?? CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
+            let line = LoomCoreTextBackend.line(text, coreFont: font)
+            return Line(width: CTLineGetTypographicBounds(line, nil, nil, nil)) { index in
+                Double(CTLineGetOffsetForStringIndex(line, index, nil))
+            }
+        }
+    }
+}

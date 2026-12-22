@@ -67,7 +67,7 @@ let package = Package(
 #else
 let package = Package(name: "GalleryUI", targets: [
     .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
-            exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
+            exclude: ["VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
     .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
 ])
 #endif
