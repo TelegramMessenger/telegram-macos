@@ -9,7 +9,7 @@ final class WindowsApplicationTests: XCTestCase {
         func remove() {}
     }
 
-    private final class Host: WindowsApplicationHost {
+    private final class Host: WindowsTaskbarBadgeHost {
         var loop: ((Host, WindowsApplication) -> Void)?
         var events: [() -> Void] = []
         var windows: [AnyObject] = [Window()]
@@ -19,7 +19,10 @@ final class WindowsApplicationTests: XCTestCase {
         var flashes: [WindowsTaskbarFlash] = []
         var hides = 0
         var policy = PlatformActivationPolicy.regular
-        var badge: String? { didSet { badgeWrites += 1 } }
+        lazy var taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { [weak self] _, done in
+            self?.badgeWrites += 1
+            done(true)
+        })
         var badgeWrites = 0
         var icon: PlatformApplicationIcon?
         var status: PlatformStatusItem?
@@ -259,6 +262,84 @@ final class WindowsApplicationTests: XCTestCase {
         host.windows.removeAll()
         XCTAssertNil(app.keyWindow)
         XCTAssertFalse(app.hasWindow(named: "chat") || app.isVisible)
+    }
+
+    func testPackagedBadgeUsesNumericXMLAndPreservesHostLabel() {
+        let host = Host(), app = WindowsApplication(host: host)
+        var notifications: [WindowsBadgeNotification] = []
+        host.taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { notification, done in
+            notifications.append(notification)
+            done(true)
+        })
+        for label in ["12", "012", "1\"/>", "2147483648", "-1", "2147483647"] {
+            app.dockBadgeLabel = label
+            XCTAssertEqual(app.dockBadgeLabel, label)
+        }
+        app.dockBadgeLabel = nil
+        XCTAssertEqual(notifications, [
+            .update(xml: "<badge value=\"12\"/>"), .clear,
+            .update(xml: "<badge value=\"2147483647\"/>"), .clear
+        ])
+    }
+
+    func testOverlayPreservesExactAccessibleCountAndClears() {
+        let host = Host(), app = WindowsApplication(host: host)
+        var overlays: [WindowsTaskbarOverlay?] = []
+        host.taskbarBadge = WindowsTaskbarBadge(describeUnread: { "Unread: \($0)" }) { overlay, done in
+            overlays.append(overlay)
+            done(true)
+        }
+        for label in ["99", "100", "101", "101", "0"] { app.dockBadgeLabel = label }
+        XCTAssertEqual(overlays.map { $0?.text }, ["99", "99+", "99+", nil])
+        XCTAssertEqual(overlays.compactMap { $0?.accessibilityDescription }, ["Unread: 99", "Unread: 100", "Unread: 101"])
+    }
+
+    func testLateCompletionCannotOverwritePendingClear() {
+        var calls: [WindowsBadgeNotification] = []
+        var replies: [WindowsTaskbarBadge.Completion] = []
+        let badge = WindowsTaskbarBadge(badgeUpdater: { action, done in
+            calls.append(action)
+            replies.append(done)
+        })
+        badge.update("2")
+        badge.update("4")
+        badge.update(nil)
+        XCTAssertEqual(calls.count, 1)
+        replies[0](true)
+        replies[0](false)
+        badge.flush()
+        XCTAssertEqual(calls, [.update(xml: "<badge value=\"2\"/>"), .clear])
+        guard replies.count == 2 else { return XCTFail() }
+        replies[1](false)
+        XCTAssertEqual(calls.count, 2)
+        badge.flush()
+        XCTAssertEqual(calls.last, .clear)
+        guard replies.count == 3 else { return XCTFail() }
+        replies[2](true)
+        badge.flush()
+        XCTAssertEqual(calls.count, 3)
+    }
+
+    func testSynchronousFailureDrainsLatestUpdateWithoutNestedCalls() {
+        weak var active: WindowsTaskbarBadge?
+        var sending = false
+        var labels: [String] = []
+        let badge = WindowsTaskbarBadge(describeUnread: String.init) { overlay, done in
+            XCTAssertFalse(sending)
+            sending = true
+            labels.append(overlay?.text ?? "clear")
+            if labels.count == 1 {
+                active?.update("6")
+                active?.update("7")
+                done(false)
+            } else {
+                done(true)
+            }
+            sending = false
+        }
+        active = badge
+        badge.update("5")
+        XCTAssertEqual(labels, ["5", "7"])
     }
 
     func testDesktopRequestsReachHost() {
