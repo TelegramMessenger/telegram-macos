@@ -19,12 +19,13 @@ state placeholder = ""
 state base = nil
 
 func displayNumber(n) = n == nil ? "" : (format.number(n) ?? str(n))
+func fieldLimit() = count(displayNumber(99999))
 
 on appear() { value = displayNumber(base) }
 
 on input(id, raw) {
     let parsed = text.number(raw)
-    base = parsed == nil ? nil : max(1, parsed)
+    base = parsed == nil ? nil : max(1, min(parsed, 99999))
     value = displayNumber(base)
 }
 
@@ -32,5 +33,5 @@ on submit(id) { emit("primary") }
 on primary() { ui.done(base) }
 
 FormPage(sections: [
-    ["rows": [["kind": "input", "id": "value", "value": $value, "placeholder": placeholder, "limit": 5]]]
+    ["rows": [["kind": "input", "id": "value", "value": $value, "placeholder": placeholder, "limit": fieldLimit()]]]
 ])
