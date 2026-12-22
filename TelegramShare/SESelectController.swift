@@ -26,7 +26,7 @@ class ShareObject {
         var signals: [Signal<Float, NoError>] = []
 
         var k: Int = 0
-        let total = shareContext.inputItems.reduce(0) { (current, item) -> Int in
+        let total = entries.count * shareContext.inputItems.reduce(0) { (current, item) -> Int in
             if let item = item as? NSExtensionItem {
                 if let _ = item.attributedContentText?.string {
                     return current + 1
