@@ -153,6 +153,8 @@ def targets_of(package_dir):
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
         target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
+        if os.path.normpath(os.path.join(ROOT, target["path"])) == os.path.normpath(package_dir):
+            target["exclude"].append("Package.swift")
         swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)
         target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', swift)
         flags = []
@@ -471,14 +473,14 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
         absent = wallet_engine_missing()
         if absent:
             return 2, ["WalletEngineFFI: missing %s; run ./scripts/configure_frameworks.sh" % ", ".join(absent)]
+    files = sources(target)
+    if not files:
+        return 0, ["%s has no Swift sources" % target["name"]]
     build, missing = pick_dd(target, explicit_dd)
     if build is None:
         return 2, ["no DerivedData found; build the app once (Debug) or pass --dd <DerivedData>/Build"]
     if missing and not explicit_dd:
         return 2, ["no DerivedData has every dependency of %s; closest %s lacks %s" % (target["name"], build, ", ".join(missing[:8]))]
-    files = sources(target)
-    if not files:
-        return 0, ["%s has no Swift sources" % target["name"]]
     products = os.path.join(build, "Products", "Debug")
     sdk = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], stdout=subprocess.PIPE).stdout.decode().strip()
     os.makedirs(scratch, exist_ok=True)
