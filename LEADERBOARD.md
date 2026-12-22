@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@DanyXC01](https://github.com/DanyXC01) | 604 | Legend | 20 | 2 | – |
 | 6 | [@kremnyi](https://github.com/kremnyi) | 425 | Core | 36 | 0 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 349 | Core | 12 | 1 | – |
-| 8 | [@vanulkins](https://github.com/vanulkins) | 243 | Regular | 16 | 0 | – |
+| 8 | [@vanulkins](https://github.com/vanulkins) | 253 | Regular | 17 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 165 | Regular | 9 | 0 | – |
 | 10 | [@fondton](https://github.com/fondton) | 158 | Regular | 9 | 0 | – |
 | 11 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
