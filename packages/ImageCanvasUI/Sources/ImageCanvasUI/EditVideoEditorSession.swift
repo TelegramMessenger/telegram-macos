@@ -176,7 +176,7 @@ final class EditVideoEditorSession {
         overlay = image.videoPaintOverlay(size: size)
     }
 
-    private func refreshPreview() {
+    private func refreshPreview(seekTo seconds: Double? = nil) {
         let preview = spec(includeQuality: false)
         if preview.needsRender {
             item.videoComposition = EditVideoRenderer.videoComposition(for: asset, spec: preview, outputSize: nil, enhanceAt: data.trimStart)
@@ -185,7 +185,7 @@ final class EditVideoEditorSession {
         }
         videoSize = EditVideoRenderer.croppedSize(display: displaySize, spec: preview)
         if !isPlaying {
-            seekExact(currentTime)
+            seekExact(seconds ?? currentTime)
         }
         publish()
     }
@@ -367,8 +367,11 @@ final class EditVideoEditorSession {
         timeline.minimumDuration = EditVideoExport.minimumTrimDuration
         timeline.isTrimmingEnabled = duration >= EditVideoExport.minimumTrimmableDuration
         timeline.update(duration: duration, trimStart: data.trimStart, trimEnd: data.trimEnd, position: data.trimStart)
+        var startBeforeTrim = data.trimStart
         timeline.onBeginTrimming = { [weak self] in
-            self?.pause()
+            guard let self else { return }
+            startBeforeTrim = self.data.trimStart
+            self.pause()
         }
         timeline.onTrim = { [weak self] start, end, isEnd in
             guard let self = self, self.presentationActive, !self.isClosing else {
@@ -384,7 +387,11 @@ final class EditVideoEditorSession {
             }
             self.applyRange()
             self.timeline.update(duration: self.duration, trimStart: self.data.trimStart, trimEnd: self.data.trimEnd, position: self.currentTime)
-            self.publish()
+            if self.data.trimStart != startBeforeTrim, (self.data.tools[.enhance] ?? 0) > 0 {
+                self.refreshPreview(seekTo: self.data.trimStart)
+            } else {
+                self.publish()
+            }
             if self.isGif {
                 self.play()
             }
