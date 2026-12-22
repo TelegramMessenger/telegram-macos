@@ -96,6 +96,17 @@ on change(name) {
     if name == "list" {
         trustText = trustLabels()
         list.items = list.facts != nil ? callRows(list.facts) : orderedEntries(list.items)
+        if list.facts != nil && list.facts.kind == "invite" && count(selected) > 0 {
+            let unavailable = filter(list.facts.people + list.facts.global, p => (p.inCall || p.invited) && isSelected(p.row.peerId))
+            if count(unavailable) > 0 {
+                for p in unavailable {
+                    selectedMap[p.row.peerId] = false
+                }
+                selected = filter(selected, s => isSelected(s.peerId))
+                interacted = count(selected) > 0
+                button = buttonFor()
+            }
+        }
     }
     if name == "initData" || name == "initialPeers" {
         emit("syncInit")
