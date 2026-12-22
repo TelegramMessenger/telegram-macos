@@ -64,7 +64,7 @@ func durationLabel(value) = value < 3600 ? l10n("Timer.Minutes_other", value / 6
     : l10n("Timer.Hours_other", value / 3600)
 func timerLabel(value) = value < 3600 ? padStart(format.duration(value), 5, "0")
     : value < 86400 ? padStart(format.duration(value), 8, "0")
-    : l10n("Timer.Days_other", floor(value / 86400))
+    : durationLabel(value)
 func giftLabel() = "\(details.giftTitle) #\(details.giftNumber)"
 func currencyLabel() = l10n(currency == "TON" ? "StarGift.Offer.CurrencyTon" : "StarGift.Offer.CurrencyStars")
 
