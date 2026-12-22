@@ -47,6 +47,9 @@ SUITES = [
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
+    {"package": "Strings", "suite": "StringsTests", "submodules": []},
+    {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
+    {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
