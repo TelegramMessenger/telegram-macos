@@ -102,6 +102,10 @@ public final class LinuxFeedback: PlatformCursor, PlatformHaptics, PlatformSound
         self.maxSoundDataBytes = max(0, maxSoundDataBytes)
     }
 
+    deinit {
+        if hideDepth > 0 { cursorHost.setCursorVisible(true) }
+    }
+
     public var currentCursor: LinuxCursorName? {
         lock.lock()
         defer { lock.unlock() }

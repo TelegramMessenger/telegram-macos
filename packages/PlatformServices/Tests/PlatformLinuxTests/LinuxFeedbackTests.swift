@@ -100,6 +100,20 @@ final class LinuxFeedbackTests: XCTestCase {
         XCTAssertEqual(LinuxCursorName(.frameResize(.bottom)).rawValue, "ns-resize")
     }
 
+    func testReleasingHiddenCursorRestoresVisibilityOnce() {
+        let host = CursorHost()
+        var feedback: LinuxFeedback? = LinuxFeedback(cursorHost: host, soundHost: SoundHost())
+        feedback?.hide()
+        feedback?.hide()
+        feedback = nil
+        XCTAssertEqual(host.visibility, [false, true])
+        feedback = LinuxFeedback(cursorHost: host, soundHost: SoundHost())
+        feedback?.hide()
+        feedback?.unhide()
+        feedback = nil
+        XCTAssertEqual(host.visibility, [false, true, false, true])
+    }
+
     func testCursorStackVisibilityAndDeduplication() {
         let host = CursorHost()
         let feedback = LinuxFeedback(cursorHost: host, soundHost: SoundHost())
