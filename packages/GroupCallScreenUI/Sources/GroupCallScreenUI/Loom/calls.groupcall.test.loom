@@ -5100,12 +5100,35 @@ test "scrubbing the volume row keeps the change local until the slider is let go
     expectCall("calls.setVolume", args: ["", "101", 5000, true], count: 1)
 }
 
-test "muting with the volume slider drops the dragged volume" {
+test "muting with the volume slider drops the dragged volume and restores the audio for a manager" {
     fixture("live-facts")
     handle("peerVolume", args: ["101", 0.03, false])
     expect(state("data").members[0].volume == 300)
     handle("peerVolume", args: ["101", 0, true])
     expect(state("data").members[0].volume == nil)
+    expectCall("calls.setVolume", args: ["", "101", 10000, false], count: 1)
+    expectCall("calls.mutePeer", args: ["", "101", true], count: 1)
+}
+
+test "muting with the volume slider restores a stored volume" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [mergeRecord(state("call").participants[0], ["volume": 6000]), state("call").participants[1]]]))
+    handle("change", args: ["call"])
+    handle("peerVolume", args: ["101", 0.03, false])
+    handle("peerVolume", args: ["101", 0, true])
+    expect(state("data").members[0].volume == 6000)
+    expectCall("calls.setVolume", args: ["", "101", 6000, false], count: 1)
+}
+
+test "muting for a member with the volume slider drops the dragged volume" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["canManageCall": false]))
+    handle("change", args: ["call"])
+    handle("peerVolume", args: ["101", 0.03, false])
+    expect(state("data").members[0].volume == 300)
+    handle("peerVolume", args: ["101", 0, true])
+    expect(state("data").members[0].volume == nil)
+    expectCall("calls.mutePeer", args: ["", "101", true], count: 1)
 }
 
 test "a restricted invitation offers the link only when there is one" {
