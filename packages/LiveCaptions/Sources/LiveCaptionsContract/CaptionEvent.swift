@@ -6,7 +6,7 @@ public struct CaptionWord: Equatable, Codable, Sendable {
     public let end: Float
     public let join: Bool
 
-    init(text: String, start: Float, end: Float, join: Bool) {
+    public init(text: String, start: Float, end: Float, join: Bool) {
         self.text = text
         self.start = start
         self.end = end
