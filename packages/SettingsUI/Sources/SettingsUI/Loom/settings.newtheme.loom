@@ -265,6 +265,8 @@ on primary() {
         if isEmpty(trim(name)) {
             invalid = true
             ui.shake("name")
+        } else if utf16(name) > 100 {
+            ui.shake("name")
         } else {
             let submitted = name
             creating = true
