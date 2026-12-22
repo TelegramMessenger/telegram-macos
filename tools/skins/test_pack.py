@@ -118,6 +118,15 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(signature.read_bytes(), b"signature")
             self.assertEqual(set(folder.iterdir()), {archive, signature})
 
+    def test_write_failure_removes_the_unfinished_archive(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            stream = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+            with patch("tempfile.NamedTemporaryFile", return_value=stream), patch.object(stream, "write", side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError, "disk full"):
+                    packer["publish"](folder / "preview.tgskin", b"new")
+            self.assertEqual(list(folder.iterdir()), [])
+
     def test_non_contract_components_add_no_contracts_map(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
