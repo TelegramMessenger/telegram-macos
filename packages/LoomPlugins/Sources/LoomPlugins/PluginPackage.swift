@@ -1,6 +1,5 @@
 import ContentDigest
 import CryptoKit
-import Darwin
 import Foundation
 import LoomAssetWire
 import LoomCompiler
@@ -598,10 +597,10 @@ public struct LoomPluginPackage {
     }
 
     static func directoryEntryName(_ entry: inout dirent) -> String? {
-        let length = Int(entry.d_namlen)
-        guard length < MemoryLayout.size(ofValue: entry.d_name) else { return nil }
-        var bytes = [CChar](repeating: 0, count: length + 1)
-        memcpy(&bytes, &entry.d_name, length)
-        return String(validatingUTF8: bytes)
+        let characters = Mirror(reflecting: entry.d_name).children.map { $0.value as? CChar ?? 0 }
+        guard let length = characters.firstIndex(of: 0), length > 0 else { return nil }
+        let bytes = characters[..<length].map { UInt8(bitPattern: $0) }
+        let name = String(decoding: bytes, as: UTF8.self)
+        return Array(name.utf8) == bytes ? name : nil
     }
 }
