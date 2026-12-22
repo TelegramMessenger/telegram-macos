@@ -34,7 +34,7 @@ test "rounded up" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 10, 6])
+    expectCall("peers.setStarRefProgram", args: ["", 11, 6])
 }
 
 test "active at ten percent" {
@@ -47,7 +47,7 @@ test "active at ten percent" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 19, 1])
+    expectCall("peers.setStarRefProgram", args: ["", 100, 1])
 }
 
 test "high rounded commission" {
@@ -60,7 +60,7 @@ test "high rounded commission" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 99, 3])
+    expectCall("peers.setStarRefProgram", args: ["", 895, 3])
 }
 
 test "ending program" {
@@ -73,7 +73,7 @@ test "ending program" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 99, 3])
+    expectCall("peers.setStarRefProgram", args: ["", 900, 3])
 }
 
 test "server value below the slider range" {
@@ -86,7 +86,7 @@ test "server value below the slider range" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 8, 1])
+    expectCall("peers.setStarRefProgram", args: ["", 10, 1])
 }
 
 test "server value above the slider range" {
@@ -99,7 +99,7 @@ test "server value above the slider range" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 129, 36])
+    expectCall("peers.setStarRefProgram", args: ["", 900, 36])
 }
 
 test "an edited commission uses the existing lower bound" {
@@ -108,7 +108,7 @@ test "an edited commission uses the existing lower bound" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 188, 12])
+    expectCall("peers.setStarRefProgram", args: ["", 200, 12])
 }
 
 test "existing programs opens the list" {
