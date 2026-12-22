@@ -371,6 +371,38 @@ class TgdocsCommandTests(unittest.TestCase):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
+    def test_where_finds_typed_library_implementation(self):
+        result = self.run_json("where", "shareExtension.accounts")
+        implementations = next(section["lines"] for section in result["sections"]
+                               if section["title"] == "Implementation (Swift)")
+        self.assertTrue(any("TelegramShare/ShareExtensionLoomLibrary.swift:" in line
+                            and ".bind.shareExtension.accounts" in line
+                            for line in implementations), implementations)
+
+    def test_where_typed_bindings_use_exact_names_and_keep_legacy_bindings(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            source = Path(root, "Bindings.swift")
+            source.write_text(
+                'libraries.bind.example.accounts { _ in }\n'
+                'libraries.bind.example.accountsExtra { _ in }\n'
+                'libraries.bind.example.accounts_old { _ in }\n'
+                'libraries.implementSource("example.accounts") { _, _, _ in }\n',
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", root, "add", "--", source.name], check=True)
+            data = {"libraries": {"example": {"functions": [
+                ("accounts", "", "source", "app", "", 1)
+            ]}}}
+            sections = tgdocs_where.library_result(root, data, "example.accounts")
+            implementations = next(section["lines"] for section in sections
+                                   if section["title"] == "Implementation (Swift)")
+            self.assertEqual(implementations, [
+                "Bindings.swift:1:libraries.bind.example.accounts { _ in }",
+                'Bindings.swift:4:libraries.implementSource("example.accounts") { _, _, _ in }',
+            ])
+
     def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
         import tgdocs_where
         with tempfile.TemporaryDirectory() as root:
