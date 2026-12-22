@@ -180,6 +180,8 @@ test "measured clock labels size the compact seek bar and preserve the text widt
 test "settings gear keeps a fixed frame with independent speed and quality badges" {
     set(data: ["videoRate": 1, "preferredQuality": nil])
     expect(element("options").frame.width == 40 && element("options").frame.height == 34)
+    set(data: ["videoRate": 1.25, "preferredQuality": nil])
+    expect(element("videoSpeedBadge").text == "1.25x")
     set(data: ["videoRate": 1.5, "preferredQuality": 720])
     expect(element("videoSpeedBadge").text == "1.5x")
     expect(element("videoQualityBadge").frame.width > 0)
