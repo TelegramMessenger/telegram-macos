@@ -78,6 +78,15 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
     }
 
+    func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
+        let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7)
+        let preview = NSImage(size: NSSize(width: 13, height: 17))
+        XCTAssertEqual(GPreviewValue.image(preview, nil).recognitionCacheId(for: id), id)
+        XCTAssertNil(GPreviewValue.image(preview, .right).recognitionCacheId(for: id))
+        XCTAssertNil(GPreviewValue.image(preview, .down).recognitionCacheId(for: id))
+        XCTAssertNil(GPreviewValue.image(preview, .left).recognitionCacheId(for: id))
+    }
+
     func testPortraitAndLandscapeVideosOfferTheirQualitiesForDownload() {
         func file(_ id: Int64, _ mimeType: String, _ attributes: [TelegramMediaFileAttribute], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
             TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1024, attributes: attributes, alternativeRepresentations: alternatives)

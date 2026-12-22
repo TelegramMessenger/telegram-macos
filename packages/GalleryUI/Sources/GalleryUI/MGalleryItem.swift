@@ -24,6 +24,10 @@ public struct GPreviewValue {
 
     public var hasValue: Bool { image != nil }
     public var size: NSSize? { image?.size }
+
+    func recognitionCacheId(for mediaId: MediaId?) -> MediaId? {
+        rotation == nil ? mediaId : nil
+    }
 }
 
 public func <(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
