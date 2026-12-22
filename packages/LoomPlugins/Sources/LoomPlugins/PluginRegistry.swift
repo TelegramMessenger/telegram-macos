@@ -923,7 +923,7 @@ extension LoomPluginRegistry {
                                       author: current.manifest.author, grants: current.grants,
                                       requested: current.manifest.requestedGrants, update: nil)
         let copy = installedRecord(package, grants: grants, previous: current, enabled: current.enabled,
-                                   developmentFolder: folder.standardizedFileURL, origin: origin)
+                                   developmentFolder: folder.standardizedFileURL, origin: origin, autoUpdate: current.autoUpdate)
         guard Self.validOrigin(origin, of: copy) else { throw LoomPluginError.invalid("The plugin's publisher identity can't be recorded") }
         return copy
     }
@@ -981,7 +981,7 @@ extension LoomPluginRegistry {
                 }
                 let grants = granted.intersection(package.manifest.requestedGrants)
                 let complete = package.manifest.requiredGrants.isSubset(of: grants)
-                let restored = self.installedRecord(package, grants: grants, previous: current, enabled: current.enabled && complete)
+                let restored = self.installedRecord(package, grants: grants, previous: current, enabled: current.enabled && complete, autoUpdate: current.autoUpdate)
                 try self.replace(id, with: restored, written: nil)
                 try? FileManager.default.removeItem(at: self.packageURL(copy))
                 for digest in Set([origin.digest, origin.update?.digest].compactMap { $0 }) where digest != package.digest {

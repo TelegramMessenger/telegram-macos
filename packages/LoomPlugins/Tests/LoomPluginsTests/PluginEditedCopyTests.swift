@@ -157,6 +157,16 @@ final class PluginEditedCopyTests: PluginArchiveTestCase {
         XCTAssertEqual(registry.record(id)?.grants, [])
     }
 
+    func testEditedCopyAndRestoreKeepAutomaticUpdatesOff() throws {
+        let (_, folder, registry, _) = try setupEnv()
+        try registry.setAutoUpdate(false, plugin: id)
+        _ = try makeCopy(registry, folder: folder)
+        XCTAssertEqual(registry.record(id)?.autoUpdate, false)
+        _ = try restore(registry, useUpdate: false)
+        XCTAssertNil(registry.record(id)?.origin)
+        XCTAssertEqual(registry.record(id)?.autoUpdate, false)
+    }
+
     func testACopysFolderCanNotRunUnderAnotherIdAndTamperingFailsClosed() throws {
         let (root, folder, registry, original) = try setupEnv()
         let copy = try makeCopy(registry, folder: folder)
