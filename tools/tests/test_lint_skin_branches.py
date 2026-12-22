@@ -8,6 +8,23 @@ from pathlib import Path
 
 
 class SkinBranchPathsTests(unittest.TestCase):
+    def test_new_sources_are_checked_before_staging_but_ignored_files_are_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = root / "tools/lint-skin-branches"
+            tool.parent.mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / ".gitignore").write_text("Generated.swift\n")
+            (root / "Generated.swift").write_text("LoomSkinHost.tabBarHidden")
+            (root / "New Page.loom").write_text("skin.header")
+            (root / "Host.swift").write_text("LoomSkinHost.tabBarHidden")
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("New Page.loom:1: skin.header", result.stdout)
+            self.assertIn("Host.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
+            self.assertNotIn("Generated.swift", result.stdout)
+
     def test_locale_encoding_does_not_hide_skin_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
