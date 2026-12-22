@@ -240,8 +240,8 @@ public func formatLoomCheckoutString(_ key: String, _ args: [CVarArg], localized
     let language = appCurrentLanguage
     let base = pluralKeyPrefix(key)
     let count32 = Int32(clamping: count)
-    let form = presentationStringsPluralizationForm(language.pluralizationHash, count32).name
-    let candidates = count32 == 0 ? [base + zeroValueHolder, base + form] : [base + form]
+    let form = count32 == 0 ? languagePluralizationForm(language.pluralizationHash, count32) : presentationStringsPluralizationForm(language.pluralizationHash, count32)
+    let candidates = count32 == 0 ? [base + zeroValueHolder, base + "_zero", base + form.name] : [base + form.name]
     for candidate in candidates where candidate != key {
         if let edited = localized(candidate) { return applyArguments(edited, args) }
         if _LocalizedStringFor(candidate, primary: language.primaryLanguage, secondary: language.secondaryLanguage, returnNilIfMissing: true) != nil {
@@ -460,6 +460,18 @@ private func resolveFormat(
         returnNilIfMissing: true
     ) {
         return value
+    }
+    if count32 == 0 {
+        let naturalForm = languagePluralizationForm(pluralizationHash, count32)
+        if naturalForm != .zero, naturalForm != .other, let value = _LocalizedStringFor(
+            baseKey + naturalForm.name,
+            asciiHash: pluralHashes?.hash(for: naturalForm),
+            primary: primary,
+            secondary: secondary,
+            returnNilIfMissing: true
+        ) {
+            return value
+        }
     }
     return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
 }

@@ -162,6 +162,19 @@ final class PrehashedLocalizationTests: XCTestCase {
         }
     }
 
+    func testZeroWithoutItsOwnFormsUsesTheLanguagePluralForm() {
+        let russian = Language(languageCode: "ru", customPluralizationCode: nil, strings: [
+            "Test.Count_one": "%d single",
+            "Test.Count_few": "%d few",
+            "Test.Count_many": "%d many",
+            "Test.Count_other": "%d other",
+        ])
+        let language = TelegramLocalization(primaryLanguage: russian, secondaryLanguage: nil, localizedName: "Russian")
+        XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [0], language: language), "0 many")
+        XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [1], language: language), "1 single")
+        XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [5], language: language), "5 many")
+    }
+
     func testPluralKeysKeepTheEntirePrefixAcrossLanguages() {
         for base in ["", "Counter_", "👩🏽‍💻.Cafe\u{301}._other", "A.Long.Name.For.A.Pluralized.Field"] {
             let primary = Language(languageCode: "ru", customPluralizationCode: nil, strings: [
