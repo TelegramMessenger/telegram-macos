@@ -12,6 +12,25 @@ measure = runpy.run_path(str(TOOL))["measure"]
 
 
 class LintSwiftSizeTests(unittest.TestCase):
+    def test_redirected_report_keeps_non_ascii_unit_in_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "tools").mkdir()
+            sources = root / "packages" / "\u732b" / "Sources"
+            sources.mkdir(parents=True)
+            (sources / "Demo.swift").write_bytes(b"let a = 1\n")
+            for encoding in ("cp1252:strict", "cp1251:surrogateescape", "utf-8:strict"):
+                with self.subTest(encoding=encoding):
+                    result = subprocess.run([sys.executable, "-B", str(TOOL), "--update-baseline"],
+                                            cwd=root, env=dict(os.environ, PYTHONIOENCODING=encoding),
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    expected = "packages/\u732b:sources".encode(encoding.split(":")[0], "backslashreplace")
+                    self.assertIn(expected, result.stdout)
+                    baseline = json.loads((root / "tools/lint-swift-size.baseline.json").read_text())
+                    self.assertEqual(baseline["units"], {"packages/\u732b:sources": 1})
+
     def test_json_stays_parseable_when_updating_baseline(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
