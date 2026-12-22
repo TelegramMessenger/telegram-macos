@@ -264,6 +264,23 @@ class RuleTests(unittest.TestCase):
         self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
         self.assertNotIn(("Feature", "Lib"), found(result, "unused"))
 
+    def test_known_elseif_exhausts_unknown_condition(self):
+        repo = self.repo
+        for name in ("DebugLib", "MacLib", "Other"):
+            repo.package(name, simple(name), repo.swift(name))
+        source = """#if CUSTOM
+import DebugLib
+#elseif os(macOS)
+import MacLib
+#else
+import Other
+#endif
+"""
+        repo.package("Feature", simple("Feature", ["DebugLib", "MacLib"]), {"Sources/Feature/Feature.swift": source})
+        result = repo.analyze()
+        self.assertNotIn(("Feature", "Other"), found(result, "undeclared"))
+        self.assertFalse(found(result, "unused"))
+
     def test_screen_to_screen_is_baselined(self):
         repo = self.repo
         repo.package("BarUI", simple("BarUI"), repo.swift("BarUI"), loom=True)
