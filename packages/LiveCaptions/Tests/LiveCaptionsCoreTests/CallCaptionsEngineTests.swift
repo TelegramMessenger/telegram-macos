@@ -163,6 +163,21 @@ final class CallCaptionsEngineTests: XCTestCase {
         }
     }
 
+    func testOpeningBufferFollowsTheFullPreroll() {
+        for limit in [0, 2] {
+            let provider = FakeProvider()
+            var configuration = CallCaptionsEngine.Configuration()
+            configuration.prerollSeconds = Double(limit) / 16_000
+            let engine = self.makeEngine(provider, configuration: configuration)
+            self.queue.sync {
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0, 0, 0]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0.5, -0.5, 0.25]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([-0.25]))
+                XCTAssertEqual(provider.streams.first?.samples, [Float](repeating: 0, count: limit) + [0.5, -0.5, 0.25, -0.25])
+            }
+        }
+    }
+
     func testStreamsAreCappedAndTheOldestQuietOneIsEvicted() {
         let provider = FakeProvider()
         let engine = self.makeEngine(provider)
