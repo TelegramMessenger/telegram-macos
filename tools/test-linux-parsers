@@ -50,6 +50,8 @@ SUITES = [
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
     {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
+    {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
