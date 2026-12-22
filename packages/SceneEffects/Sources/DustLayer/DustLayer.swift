@@ -1,3 +1,5 @@
+import SceneSimulation
+import PlatformServices
 import FoundationUtils
 import LoomUI
 import MetalEngine
@@ -77,13 +79,15 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     
     private final class Item {
         let frame: CGRect
+        let allocation: DustAllocation
         let texture: MTLTexture
         
         var phase: Float = 0.35
         var particleBufferIsInitialized: Bool = false
         var particleBuffer: SharedBuffer?
         
-        init?(frame: CGRect, image: CGImage) {
+        init?(frame: CGRect, image: CGImage, allocation: DustAllocation) {
+            self.allocation = allocation
             self.frame = frame
             
             guard let texture = try? MTKTextureLoader(device: MetalEngine.shared.device).newTexture(cgImage: image, options: [.SRGB: false as NSNumber]) else {
@@ -147,20 +151,18 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         fatalError("init(coder:) has not been implemented")
     }
     
-    private var lastUpdateTimestamp: Double?
+    private var clock = DustClock()
     
     private func updateItems(deltaTime: Double) {
-        let timestamp = ProcessInfo.processInfo.systemUptime
-        let localDeltaTime = self.lastUpdateTimestamp.map { timestamp - $0 } ?? 0.0
-        self.lastUpdateTimestamp = timestamp
-        let deltaTimeValue = localDeltaTime <= 0.001 || localDeltaTime >= 0.2 ? deltaTime : localDeltaTime
+        let deltaTimeValue = clock.step(now: ProcessInfo.processInfo.systemUptime, fallback: deltaTime)
+        let reduced = Platform.current.accessibility.reduceMotion
         self.lastTimeStep = deltaTimeValue
         
         var didRemoveItems = false
         for i in (0 ..< self.items.count).reversed() {
             self.items[i].phase += Float(deltaTimeValue) * self.animationSpeed
             
-            if self.items[i].phase >= 3.0 {
+            if reduced || self.items[i].phase >= 3.0 {
                 self.items.remove(at: i)
                 didRemoveItems = true
             }
@@ -186,12 +188,16 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             }
         } else {
             self.updateLink = nil
+            clock = DustClock()
         }
     }
     
     @discardableResult
     public func addItem(frame: CGRect, image: CGImage) -> Bool {
-        guard Self.isAvailable, frame.width >= 1, frame.height >= 1, let item = Item(frame: frame, image: image) else { return false }
+        guard Self.isAvailable, !Platform.current.accessibility.reduceMotion, items.count < 128 else { return false }
+        let available = items.reduce(DustAllocation.capacity) { $0 - $1.allocation.slots }
+        guard let allocation = DustAllocation(size: frame.size, available: available),
+              let item = Item(frame: frame, image: image, allocation: allocation) else { return false }
         self.items.append(item)
         self.updateNeedsAnimation()
         self.setNeedsUpdate()
@@ -206,7 +212,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         let containerSize = self.bounds.size
         
         for item in self.items where item.particleBuffer == nil {
-            item.particleBuffer = MetalEngine.shared.sharedBuffer(spec: BufferSpec(length: Int(item.frame.width) * Int(item.frame.height) * 4 * (4 + 1)))
+            item.particleBuffer = MetalEngine.shared.sharedBuffer(spec: BufferSpec(length: item.allocation.bytes))
         }
         
         let lastTimeStep = self.lastTimeStep
@@ -225,13 +231,8 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                     continue
                 }
                 
-                let itemFrame = item.frame
-                let particleColumnCount = Int(itemFrame.width)
-                let particleRowCount = Int(itemFrame.height)
-                
-                let threadgroupSize = MTLSize(width: 32, height: 1, depth: 1)
-                let threadgroupCount = MTLSize(width: (particleRowCount * particleColumnCount + threadgroupSize.width - 1) / threadgroupSize.width, height: 1, depth: 1)
-                
+                let threadgroupSize = MTLSize(width: DustAllocation.groupWidth, height: 1, depth: 1)
+                let threadgroupCount = MTLSize(width: item.allocation.groups, height: 1, depth: 1)
                 computeEncoder.setBuffer(particleBuffer.buffer, offset: 0, index: 0)
                 
                 if !item.particleBufferIsInitialized {
@@ -242,7 +243,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 
                 if lastTimeStep != 0.0 {
                     computeEncoder.setComputePipelineState(state.computePipelineStateUpdateParticle)
-                    var particleCount = SIMD2<UInt32>(UInt32(particleColumnCount), UInt32(particleRowCount))
+                    var particleCount = item.allocation.resolution
                     computeEncoder.setBytes(&particleCount, length: 4 * 2, index: 1)
                     var phase = item.phase
                     computeEncoder.setBytes(&phase, length: 4, index: 2)
@@ -270,10 +271,6 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 var itemFrame = item.frame
                 itemFrame.origin.y = containerSize.height - itemFrame.maxY
                 
-                let particleColumnCount = Int(itemFrame.width)
-                let particleRowCount = Int(itemFrame.height)
-                let particleCount = particleColumnCount * particleRowCount
-                
                 var effectiveRect = placement.effectiveRect
                 effectiveRect.origin.x += itemFrame.minX / containerSize.width * effectiveRect.width
                 effectiveRect.origin.y += itemFrame.minY / containerSize.height * effectiveRect.height
@@ -286,7 +283,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 var size = SIMD2<Float>(Float(itemFrame.width), Float(itemFrame.height))
                 encoder.setVertexBytes(&size, length: 4 * 2, index: 1)
                 
-                var particleResolution = SIMD2<UInt32>(UInt32(particleColumnCount), UInt32(particleRowCount))
+                var particleResolution = item.allocation.resolution
                 encoder.setVertexBytes(&particleResolution, length: 4 * 2, index: 2)
                 
                 encoder.setVertexBuffer(particleBuffer.buffer, offset: 0, index: 3)
@@ -294,7 +291,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 encoder.setFragmentTexture(item.texture, index: 0)
                 
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: particleCount)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: item.allocation.count)
             }
         })
     }
