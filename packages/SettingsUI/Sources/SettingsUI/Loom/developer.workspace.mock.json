@@ -149,6 +149,11 @@
     }
   },
   "scenarios": {
+    "discardChanges": {
+      "libraries": {
+        "ui.ask": {"sequence": [{"value": {"ok": false, "button": "cancel"}}, {"value": {"ok": true, "button": "ok"}}]}
+      }
+    },
     "skin": {
       "libraries": {
         "loomdev.state": {

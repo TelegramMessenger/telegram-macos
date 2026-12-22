@@ -1,3 +1,25 @@
+test "closing an edited document waits for permission to discard changes" {
+    scenario("discardChanges")
+    set(ws: ["templates": [], "projects": [], "project": ["key": "screen:example", "file": "example.loom", "dirty": true], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("requestClose")
+    advance(1)
+    expectCall("ui.publish", count: 0)
+    handle("requestClose")
+    advance(1)
+    expectCall("ui.ask", count: 2)
+    expectCall("ui.publish", args: ["discardAndClose"], count: 1)
+}
+
+test "an edited document whose project is gone can still be closed" {
+    scenario("discardChanges")
+    set(ws: ["templates": [], "projects": [], "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("requestClose")
+    advance(1)
+    handle("requestClose")
+    advance(1)
+    expectCall("ui.publish", args: ["discardAndClose"], count: 1)
+}
+
 test "empty workspace shows the original welcome and fetches the missing screen catalog" {
     set(ws: ["templates": [], "projects": [], "project": [:], "diagnostics": [], "screens": [], "screensAvailable": true, "log": [], "journal": [], "notice": ""])
     expect(element("welcomeTitle").text == "Loom Developer")
