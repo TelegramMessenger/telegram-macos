@@ -698,7 +698,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                                 enclosed.insert(attributeIndex)
                             } else if !isQuote, !isPre, inlineCode.location != NSNotFound, source.substring(with: match.range(at: 7)) == "`", attrRange.location >= inlineCode.location, NSMaxRange(attrRange) <= NSMaxRange(inlineCode) {
                                 enclosed.insert(attributeIndex)
-                            } else if case .quote = attr, body.location != NSNotFound, attrRange.location <= match.range(at: 2).location, NSMaxRange(attrRange) >= NSMaxRange(closing) {
+                            } else if isQuote, attrRange.location <= match.delimitedRange.location, NSMaxRange(attrRange) >= NSMaxRange(match.delimitedRange) {
                                 continue
                             } else {
                                 skipMatch = true
