@@ -213,6 +213,14 @@ test "live captions keep the highlighted word, undo and picture-in-picture behav
     expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
 }
 
+test "a paused video can still skip 15 seconds" {
+    set(data: ["status": "paused", "timestamp": 100, "duration": 600, "generationTimestamp": 0])
+    tap("rewindBackward")
+    expectCall("ui.publish", args: [["seek", 85]])
+    tap("rewindForward")
+    expectCall("ui.publish", args: [["seek", 115]])
+}
+
 test "buffering ignores brief stalls and clears as soon as playback resumes" {
     set(data: ["streamable": true, "status": "buffering"])
     handle("change", args: ["data"])

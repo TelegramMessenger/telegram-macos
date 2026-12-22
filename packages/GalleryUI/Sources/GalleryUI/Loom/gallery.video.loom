@@ -19,7 +19,6 @@ state data = [
     "streamable": false,
     "timestamp": 0,
     "duration": 0,
-    "generationTimestamp": 0,
     "seekId": 0,
     "baseRate": 1,
     "volume": 0.8,
@@ -200,7 +199,7 @@ on change(slot) {
 func showsBuffering() = data.streamable && (data.status == nil || bufferVisible)
 func playActive() = data.status == "playing" || (data.status == "buffering" && data.bufferingWhilePlaying)
 func canPlay() = data.duration > 0
-func rewindEnabled() = data.duration > 30 && data.generationTimestamp != 0
+func rewindEnabled() = data.duration > 30
 func progressFraction() = data.duration > 0 ? min(1, max(0, data.timestamp / data.duration)) : 0
 func currentTimeText() = data.timestamp == 0 && data.duration == 0 ? "--:--" : formatTime(data.timestamp)
 func durationText() = data.duration == 0 ? "--:--" : formatTime(data.duration)
