@@ -48,7 +48,14 @@ public final class AuthPhoneInputModel {
     }
 
     static func digits(_ text: String) -> String {
-        text.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+        withLatinDigits(text).components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+    }
+
+    private static func withLatinDigits(_ text: String) -> String {
+        text.unicodeScalars.map { scalar in
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return String(scalar) }
+            return String(Int(value))
+        }.joined()
     }
 
     public func setCountries(_ countries: [Country]) {
@@ -121,7 +128,7 @@ public final class AuthPhoneInputModel {
 
     func codeEdited(_ text: String) -> AuthPhoneInputChange {
         hasChanges = true
-        code = text
+        code = Self.withLatinDigits(text)
         return processCode()
     }
 
