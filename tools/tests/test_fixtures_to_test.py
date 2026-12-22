@@ -129,6 +129,22 @@ class CommandTests(unittest.TestCase):
             with self.assertRaisesRegex(converter.FixtureError, "f fixtures 2"):
                 converter.check("demo", "f", {"expect(f())": ["first", "second"]}, "loom", per_test=1)
 
+    def test_check_decodes_the_loom_report_as_utf8(self):
+        error = "expected 東京, got Привет"
+        report = {"tests": [{"name": "f fixtures 1", "file": "demo.test.loom", "line": 2, "error": error}]}
+        data = json.dumps(report, ensure_ascii=False).encode("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "test").write_text(
+                f"import sys\nsys.stdout.buffer.write({data!r})\nsys.exit(1)\n", encoding="ascii")
+            result = subprocess.run(
+                [sys.executable, "-X", "utf8=0", "-B", str(SCRIPT), "--out", "demo.test.loom",
+                 "--check", "demo", "--loom", sys.executable],
+                cwd=folder, env=dict(os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0"),
+                input=b'{"fn":"f","result":1,"name":"first"}\n', capture_output=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("FAIL first (demo.test.loom:2): " + error, result.stdout.decode("utf-8"))
+
     def test_invalid_unicode_does_not_truncate_existing_tests(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "s.test.loom")
