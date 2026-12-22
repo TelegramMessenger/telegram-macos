@@ -3,6 +3,19 @@ import Postbox
 @testable import OnDeviceSpeech
 
 final class SpeechRecognitionTests: XCTestCase {
+    func testSpeechEventDecodingAcceptsValidDataAndRejectsMalformedData() {
+        let commit = Data(#"[{"type":"commit","words":[{"text":"é","start":0.0,"end":0.4,"join":true}]}]"#.utf8)
+        XCTAssertEqual(SpeechSession.decode(commit).count, 1)
+        guard case .commit(let words)? = SpeechSession.decode(commit).first else {
+            return XCTFail("expected a commit event")
+        }
+        XCTAssertEqual(words.first?.text, "é")
+        XCTAssertEqual(words.first?.start, 0)
+        XCTAssertEqual(words.first?.end, 0.4)
+        XCTAssertEqual(words.first?.join, true)
+        XCTAssertTrue(SpeechSession.decode(Data("not json".utf8)).isEmpty)
+    }
+
     func testSpeakerLanguagesRoundTripThroughAccountPreferences() {
         let history = CaptionLanguages.History(entries: [.init(peer: 7, language: "no"), .init(peer: 8, language: "en")])
         XCTAssertEqual(PreferencesEntry(history)?.get(CaptionLanguages.History.self), history)
