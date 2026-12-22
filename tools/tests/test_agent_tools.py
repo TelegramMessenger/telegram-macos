@@ -290,6 +290,25 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    def test_xctest_retry_requires_the_failed_case_in_a_fresh_report(self):
+        path = os.path.join(self.root, "retry")
+        report = Path(path + ".xml")
+        case = '<testcase classname="ExampleTests.Panel" name="testOpen"/>'
+
+        def run(package, arguments, log):
+            self.assertIn("--parallel", arguments)
+            self.assertEqual(arguments[arguments.index("--num-workers") + 1], "1")
+            self.assertEqual(arguments[arguments.index("--xunit-output") + 1], str(report))
+            if content is not None:
+                report.write_text("<testsuite>%s</testsuite>" % content)
+            return 0, 0
+
+        for content, passed in [(None, False), ("", False), (case.replace("Open", "Other"), False),
+                                (case.replace("/>", "><skipped/></testcase>"), False), (case, True)]:
+            report.write_text("<testsuite>%s</testsuite>" % case)
+            with self.subTest(content=content), mock.patch.object(tgtest, "run_swift_test", run):
+                self.assertEqual(tgtest.passes_alone(self.package, "ExampleTests.Panel", "testOpen", False, path), passed)
+
     @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))
     def test_swift_testing_failures_require_a_matching_retry(self, build):
         def run(package, arguments, log):

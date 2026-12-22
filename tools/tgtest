@@ -104,12 +104,16 @@ def passes_alone(package, case_class, case_name, swift, retry_path):
     separator = "." if swift and "." not in case_class else "/"
     pattern = "^" + re.escape(case_class + separator + case_name)
     arguments = ["--skip-build", "--filter", pattern if swift else pattern + "$"]
-    if swift:
-        arguments.extend(["--xunit-output", retry_path + ".xml"])
+    if not swift:
+        arguments.extend(["--parallel", "--num-workers", "1"])
+    arguments.extend(["--xunit-output", retry_path + ".xml"])
+    report = retry_path + ("-swift-testing.xml" if swift else ".xml")
+    try:
+        os.remove(report)
+    except FileNotFoundError:
+        pass
     code, _ = run_swift_test(package, arguments, retry_path + ".log")
-    if code != 0:
-        return False
-    return not swift or (case_class, case_name, False) in cases(retry_path + "-swift-testing.xml", executed_only=True)
+    return code == 0 and (case_class, case_name, False) in cases(report, executed_only=True)
 
 
 def run_package(package, classes, workers, serial, retry, scratch):
