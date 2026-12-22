@@ -52,8 +52,7 @@ struct InstantPageTableColumns {
 
     mutating func place(_ cell: InstantPageTableCell, in row: Int, nextColumn: inout Int) -> Range<Int> {
         if let spans = rowSpans[row] {
-            for span in spans {
-                guard span.lowerBound == nextColumn else { break }
+            for span in spans.sorted(by: { $0.lowerBound < $1.lowerBound }) where span.lowerBound == nextColumn {
                 nextColumn = span.upperBound
             }
         }
@@ -94,8 +93,7 @@ struct InstantPageTableRowSpans<Cell> {
 
     func skipCoveredColumns(in row: Int, column: inout Int, x: inout CGFloat, columnWidths: [CGFloat]) {
         guard let rowSpans = spans[row] else { return }
-        for span in rowSpans {
-            guard span.column == column else { break }
+        for span in rowSpans.sorted(by: { $0.column < $1.column }) where span.column == column {
             x = tableSpanWidth(columnWidths, column: column, span: span.colspan, initial: x)
             column += span.colspan
         }
