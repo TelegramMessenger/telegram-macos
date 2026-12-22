@@ -5,6 +5,7 @@
     {"username": "lovelace", "active": false, "editable": false}
   ]}, "name": "ada", "seeded": true},
   "scenarios": {
+    "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "invalid": {"state": {"name": "ad", "query": "ad", "check": {"username": "ad", "kind": "invalidFormat", "format": "tooShort"}}},
     "taken": {"theme": "dark", "state": {"name": "adal", "query": "adal", "check": {"username": "adal", "kind": "availability", "availability": "purchaseAvailable"}}},
     "available": {"state": {"name": "adanew", "query": "adanew", "check": {"username": "adanew", "kind": "availability", "availability": "available"}}},
