@@ -4,7 +4,7 @@ import Security
 import Vision
 import Darwin
 import DocumentXPC
-import DocumentTextCore
+import DocumentImportCore
 
 private final class DocumentAdmission {
     private let lock = NSLock()
@@ -375,20 +375,19 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         let lockdown = DocumentMarkdownLockdown(imageWithAlt: imageWithAlt, image: image)
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes, lockdown.isValid else { reply(nil); return }
         perform(request: request, reply: reply) {
-            DocumentInlineMarkdownParser.parse(data: data, arriving: arriving, lockdown: lockdown).flatMap { DocumentWire.encode($0) }
+            DocumentImporter.inlineMarkdown(data, format: arriving ? .streamingMarkdown : .inlineMarkdown, lockdown: lockdown).flatMap { DocumentWire.encode($0) }
         }
     }
 
     func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumRichTextBytes, let format = DocumentTextFormat(rawValue: format) else { reply(nil); return }
-        guard !format.isSanitized || data.count <= DocumentTextPolicy.maximumInputBytes else { reply(nil); return }
+        guard !data.isEmpty, let format = DocumentTextFormat(rawValue: format), data.count <= format.maximumBytes else { reply(nil); return }
         perform(request: request, main: format.sourceFormat == .html, reply: reply) {
             if format == .preparedMarkdown {
                 guard #available(macOS 12.0, *) else { return nil }
                 return DocumentParser.importPreparedMarkdown(data: data).flatMap { DocumentWire.encode($0) }
             }
-            if format == .inlineMarkdown || format == .streamingMarkdown || format == .outgoingMarkdown {
-                return DocumentInlineMarkdownParser.parse(data: data, arriving: format == .streamingMarkdown, display: format != .outgoingMarkdown).flatMap { DocumentWire.encode($0) }
+            if format.isInlineMarkdown {
+                return DocumentImporter.inlineMarkdown(data, format: format).flatMap { DocumentWire.encode($0) }
             }
             if format.sourceFormat == .markdown {
                 guard #available(macOS 12.0, *) else { return nil }

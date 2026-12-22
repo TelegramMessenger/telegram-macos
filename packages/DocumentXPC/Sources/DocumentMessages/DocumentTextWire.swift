@@ -1,11 +1,10 @@
 import Foundation
-import DocumentMessages
 import DocumentRecords
 
-enum DocumentTextWire {
+public enum DocumentTextWire {
     private static let magic = Data([68, 79, 67, 84, 69, 88, 84, 2])
 
-    static func encode(_ value: DocumentAttributedText) -> Data? {
+    public static func encode(_ value: DocumentAttributedText) -> Data? {
         guard value.isValid else { return nil }
         var size = 16 + value.text.utf8.count
         for run in value.runs {
@@ -68,7 +67,7 @@ enum DocumentTextWire {
         return writer.data
     }
 
-    static func decode(_ data: Data) -> DocumentAttributedText? {
+    public static func decode(_ data: Data) -> DocumentAttributedText? {
         guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)
