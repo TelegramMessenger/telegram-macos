@@ -195,6 +195,28 @@ Text(l10n("Inbox." + state.id))
             (2, "New.Count_other"), (2, "Old.Count_other"),
         ])
 
+    def test_loom_metadata_keys_are_localized(self):
+        source = '''meta button = "Example.Button"
+meta cancelButton = "Example.Cancel"
+meta done = "Example.Done"
+meta subtitle = "Example.Subtitle"
+meta assistantTitle = "Example.Assistant"
+meta assistantTitle = "Telegram.Legacy"
+meta analytics = "app.example"
+meta subtitleState = "subtitleText"
+'''
+        self.assertEqual(
+            [(ref.line, ref.spelling, ref.required) for ref in scan_source(Path("view.loom"), source)],
+            [
+                (1, "Example.Button", True), (2, "Example.Cancel", True), (3, "Example.Done", True),
+                (4, "Example.Subtitle", True), (5, "Example.Assistant", True), (6, "Telegram.Legacy", False),
+            ],
+        )
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("view.loom"), 'meta cancelButton = "Modal.Cancel"\n')],
+            [(1, "Modal.Cancel")],
+        )
+
     def test_manifest_owns_swift_and_loom_resources(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

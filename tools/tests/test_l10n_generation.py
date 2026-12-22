@@ -127,6 +127,16 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen", "--check")
         self.assertIn("0 English keys without", self.run_tool("lint").stdout)
 
+    def test_loom_metadata_keys_count_as_used(self):
+        self.catalog('"Example.Cancel" = "Cancel";\n"Example.Subtitle" = "Subtitle";\n')
+        source = self.target("Example", loom=True)
+        view = source / "Loom/view.loom"
+        view.write_text('meta cancelButton = "Example.Cancel"\nmeta subtitle = "Example.Subtitle"\n')
+        self.assertIn("0 English keys without", self.run_tool("lint").stdout)
+        view.write_text('meta cancelButton = "Example.Missing"\n')
+        result = self.run_tool("gen", "--check", expected=1)
+        self.assertIn("unknown localization key 'Example.Missing'", result.stderr)
+
     def test_package_selectors_use_portable_paths(self):
         self.catalog('"Example.Title" = "Title";\n')
         source = self.target("Example")
