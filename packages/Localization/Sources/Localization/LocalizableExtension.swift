@@ -1,4 +1,3 @@
-import os
 import SwiftSignalKit
 import TelegramCore
 import NumberPluralization
@@ -605,15 +604,10 @@ private func initialLanguage() -> TelegramLocalization {
     return TelegramLocalization(primaryLanguage: Language(languageCode: "en", customPluralizationCode: nil, strings: [:]), secondaryLanguage: nil, localizedName: "English")
 }
 
-@available(macOS 13.0, *)
-private let currentLanguageLock = OSAllocatedUnfairLock(initialState: initialLanguage())
-private let fallbackCurrentLanguage = Atomic(value: initialLanguage())
+private let currentLanguage = Atomic(value: initialLanguage())
 
 public var appCurrentLanguage: TelegramLocalization {
-    if #available(macOS 13.0, *) {
-        return currentLanguageLock.withLock { $0 }
-    }
-    return fallbackCurrentLanguage.modify { $0 }
+    return currentLanguage.with { $0 }
 }
 
 private final class LanguageObservers {
@@ -624,16 +618,7 @@ private final class LanguageObservers {
 
     func publish(_ language: TelegramLocalization) {
         lock.lock()
-        let previous: TelegramLocalization
-        if #available(macOS 13.0, *) {
-            previous = currentLanguageLock.withLock { current in
-                let old = current
-                current = language
-                return old
-            }
-        } else {
-            previous = fallbackCurrentLanguage.swap(language)
-        }
+        let previous = currentLanguage.swap(language)
         revision += 1
         let revision = self.revision
         let targets = subscribers.copyItems()
