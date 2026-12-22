@@ -19,3 +19,11 @@ test "a failed activation puts the toggle back" {
     expectCall("peers.setUsernameActive", count: 1)
     expect(pending.lovelace == nil)
 }
+
+test "a username changed elsewhere replaces an untouched name" {
+    scenario("renamedElsewhere")
+    handle("change", args: ["usernames"])
+    handle("done", args: [])
+    expect(name == "grace")
+    expectCall("account.setUsername", count: 0)
+}
