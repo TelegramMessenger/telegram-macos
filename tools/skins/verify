@@ -75,7 +75,7 @@ class Document:
                 if target not in documents:
                     raise ValueError(f"{self.file}: unresolved import {path}")
             else:
-                target = Path(coverage["module_target"](self.file, path))
+                target = Path(coverage["module_target"](self.file.as_posix(), path))
                 root = next(parent for parent in self.file.parents if parent.name == "Loom")
                 if target not in documents or root not in target.parents:
                     raise ValueError(f"{self.file}: unresolved import {path}")
