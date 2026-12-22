@@ -140,7 +140,7 @@ public enum PlatformScrollPhase: Equatable, Sendable {
 
 public enum PlatformEventKind: Hashable {
     case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
-    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, keyDown, keyUp, modifiersChanged, other
+    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
 }
 
 public protocol PlatformInputEvent: AnyObject {

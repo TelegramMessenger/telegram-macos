@@ -1,5 +1,7 @@
-import AppKit
+import Foundation
 import LoomUI
+import PlatformMac
+import PlatformServices
 
 public final class LoomWidgetHostView {
     public var returnToInput: (() -> Void)?
@@ -8,8 +10,8 @@ public final class LoomWidgetHostView {
         didSet { game?.inputCaptureHint = captureHint }
     }
     public private(set) var game: LoomView?
-    private var held: [UInt16: NSEvent] = [:]
-    private var capturedGestures: Set<UInt> = []
+    private var held: [UInt16: PlatformInputEvent] = [:]
+    private var capturedGestures: Set<PlatformEventKind> = []
     private var inViewport = true
     private var playable = false
     private static let routers = NSMapTable<LoomView, LoomWidgetHostView>.weakToWeakObjects()
@@ -77,7 +79,7 @@ public final class LoomWidgetHostView {
         if focused {
             game?.showInputCaptureHint()
         } else {
-            for event in held.values { game?.routeGameKey(event, down: false) }
+            for event in held.values { event.nativeEvent.map { game?.routeGameKey($0, down: false) } }
             held.removeAll()
         }
     }
@@ -89,17 +91,17 @@ public final class LoomWidgetHostView {
     }
 
     @discardableResult
-    public func route(_ event: NSEvent) -> Bool {
+    public func route(_ event: PlatformInputEvent) -> Bool {
         guard let game, let window = game.window, window.firstResponder === game else { return false }
-        switch event.type {
-        case .leftMouseDown, .rightMouseDown:
-            if event.type == .rightMouseDown { game.releasePointerLock() }
+        switch event.kind {
+        case .mouseDown, .rightMouseDown:
+            if event.kind == .rightMouseDown { game.releasePointerLock() }
             let point = game.convert(event.locationInWindow, from: nil)
-            if event.window !== window || !game.visibleRect.contains(point) { leave() }
+            if event.hostWindow !== window || !game.visibleRect.contains(point) { leave() }
             return false
-        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            return game.routeCapturedPointer(event)
-        case .scrollWheel, .magnify, .rotate, .swipe:
+        case .mouseMoved, .mouseDragged, .rightMouseDragged, .otherMouseDragged:
+            return event.nativeEvent.map(game.routeCapturedPointer) ?? false
+        case .scroll, .magnify, .rotate, .swipe:
             return routeGesture(event, to: game, in: window)
         case .keyDown, .keyUp:
             return routeKey(event, to: game, in: window)
@@ -108,38 +110,38 @@ public final class LoomWidgetHostView {
         }
     }
 
-    private func routeGesture(_ event: NSEvent, to game: LoomView, in window: NSWindow) -> Bool {
-        if game.routeCapturedPointer(event) { return true }
-        if let target = event.window, target !== window { return false }
-        let kind = event.type.rawValue
-        let wheel = event.phase.isEmpty && event.momentumPhase.isEmpty
-        if wheel || event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+    private func routeGesture(_ event: PlatformInputEvent, to game: LoomView, in window: PlatformWindow) -> Bool {
+        guard let native = event.nativeEvent else { return false }
+        if game.routeCapturedPointer(native) { return true }
+        if let target = event.hostWindow, target !== window { return false }
+        let wheel = event.scrollPhase == .none && event.momentumScrollPhase == .none
+        if wheel || event.scrollPhase == .began || event.scrollPhase == .mayBegin {
             let point = game.convert(event.locationInWindow, from: nil)
-            if game.visibleRect.contains(point), game.capturesGesture(event) {
-                capturedGestures.insert(kind)
+            if game.visibleRect.contains(point), game.capturesGesture(native) {
+                capturedGestures.insert(event.kind)
             } else {
-                capturedGestures.remove(kind)
+                capturedGestures.remove(event.kind)
             }
         }
-        guard capturedGestures.contains(kind) else { return false }
-        game.deliverCapturedGesture(event)
+        guard capturedGestures.contains(event.kind) else { return false }
+        game.deliverCapturedGesture(native)
         return true
     }
 
-    private func routeKey(_ event: NSEvent, to game: LoomView, in window: NSWindow) -> Bool {
-        guard event.window === window, window.isKeyWindow else { return false }
-        let down = event.type == .keyDown
-        if !down, let pressed = held.removeValue(forKey: event.keyCode) {
+    private func routeKey(_ event: PlatformInputEvent, to game: LoomView, in window: PlatformWindow) -> Bool {
+        guard event.hostWindow === window, window.isKeyWindow, let native = event.nativeEvent, let key = event.keyPress else { return false }
+        let down = event.kind == .keyDown
+        if !down, let pressed = held.removeValue(forKey: key)?.nativeEvent {
             game.routeGameKey(pressed, down: false)
             return true
         }
         let printable = event.charactersIgnoringModifiers?.first?.isLetter == true || event.charactersIgnoringModifiers?.first?.isNumber == true
-        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-              printable || [49, 53, 123, 124, 125, 126].contains(event.keyCode) else { return false }
+        guard event.modifiers.intersection([.command, .control, .option]).isEmpty,
+              printable || [49, 53, 123, 124, 125, 126].contains(key) else { return false }
         if down {
-            held[event.keyCode] = event
-            game.routeGameKey(event, down: true)
-            if event.keyCode == 53 {
+            held[key] = event
+            game.routeGameKey(native, down: true)
+            if key == 53 {
                 leave()
                 returnToInput?()
             }
