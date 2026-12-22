@@ -1,5 +1,7 @@
 import runpy
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +18,29 @@ def git(root, *args):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_missing_harness_commit_is_not_a_clean_diff(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            nested = root / "tools/agent-harness"
+            nested.mkdir(parents=True)
+            git(root, "init", "-q")
+            git(nested, "init", "-q")
+            git(root, "commit", "--allow-empty", "-qm", "Before harness")
+            pin = git(root, "rev-parse", "HEAD")
+            git(root, "update-index", "--add", "--cacheinfo", "160000", pin, "tools/agent-harness")
+            git(root, "commit", "-qm", "Pin unavailable commit")
+            tools = Path(__file__).resolve().parents[1]
+            (root / "tools/loom").mkdir()
+            for path in ("tgcheck", "loom/layout_gate.py"):
+                shutil.copyfile(tools / path, root / "tools" / path)
+            command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
+            before = subprocess.run(command + ["HEAD~"], cwd=root, capture_output=True)
+            self.assertEqual(before.returncode, 0, before.stderr)
+            result = subprocess.run(command + ["HEAD"], cwd=root, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"cannot list changed Swift files", result.stderr)
+            self.assertNotIn(b"no changed Swift files", result.stdout)
+
     def test_changed_swift_paths_in_checkout_and_dictator(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
