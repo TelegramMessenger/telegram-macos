@@ -48,10 +48,13 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
     @discardableResult func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool
     var hasString: Bool { get }
     @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool
+    @discardableResult func writeImage(_ image: Any) -> Bool
     @discardableResult func write(fileURLs: [URL], images: [PlatformImage]) -> Bool
 }
 
 public extension PlatformPasteboard {
+    @discardableResult func writeImage(_ image: Any) -> Bool { false }
+
     @discardableResult func copy(_ string: String) -> Bool {
         clearContents()
         return setString(string, forType: .string)

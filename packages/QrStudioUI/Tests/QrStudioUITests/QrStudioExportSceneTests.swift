@@ -39,6 +39,16 @@ final class QrStudioExportSceneTests: XCTestCase {
         XCTAssertEqual(faded, CGFloat(squeeze.alpha(scale)), accuracy: 0.05)
     }
 
+    func testTemporaryImageWritesJPEGWithRequestedName() throws {
+        let name = "qr-code-\(UUID().uuidString).jpg"
+        let url = try XCTUnwrap(qrStudioWriteTemporaryImage(try solid(.white), name: name))
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(url.lastPathComponent, name)
+        let data = try Data(contentsOf: url)
+        XCTAssertTrue(data.starts(with: [0xff, 0xd8, 0xff]))
+        XCTAssertTrue(data.suffix(2).elementsEqual([0xff, 0xd9]))
+    }
+
     func testCardCastsItsShadowDownwards() throws {
         let image = try export(.image(try solid(CGColor(gray: 0.5, alpha: 1))))
         let above = try red(image, 200, Int(screenCard.minY) - 8)

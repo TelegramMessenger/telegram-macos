@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PlatformServices
 
 private final class MacImage: PlatformImageStorage {
@@ -45,5 +46,25 @@ public extension PlatformImage {
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
+private func nativeCGImage(_ image: Any) -> CGImage? {
+    guard CFGetTypeID(image as CFTypeRef) == CGImage.typeID else { return nil }
+    return (image as! CGImage)
+}
+
+extension MacWorkspace {
+    func writeJPEG(_ image: Any, to url: URL, quality: Double) -> Bool {
+        guard let bitmap = nativeCGImage(image), let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(destination, bitmap, [kCGImageDestinationLossyCompressionQuality as String: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination)
+    }
+}
+
+extension MacPasteboard {
+    func writeImage(_ image: Any) -> Bool {
+        guard let bitmap = nativeCGImage(image) else { return false }
+        return write(fileURLs: [], images: [PlatformImage(bitmap)])
     }
 }

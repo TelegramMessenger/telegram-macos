@@ -1,25 +1,22 @@
-import AppKit
 import AppAnalytics
-import ImageIO
-import LoomAppKit
 import FeatureNavigation
+import Foundation
+import PlatformServices
 
-func qrStudioWriteTemporaryImage(_ image: CGImage, name: String = "qr-code.jpg") -> URL? {
-    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+func qrStudioWriteTemporaryImage(_ image: Any, name: String = "qr-code.jpg") -> URL? {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
     try? FileManager.default.removeItem(at: url)
-    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality as String: 0.92] as CFDictionary)
-    return CGImageDestinationFinalize(destination) ? url : nil
+    return Platform.current.workspace.writeJPEG(image, to: url, quality: 0.92) ? url : nil
 }
 
-func qrStudioSaveImage(_ image: CGImage, window: NSWindow, suggestedName: String, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {
-    guard let window = window as? Window, let url = qrStudioWriteTemporaryImage(image) else { completion(false); return }
-    let name = (suggestedName as NSString).pathExtension.isEmpty ? suggestedName + ".jpg" : suggestedName
-    FeatureFilePanelsHooks.savePanel(file: url.path, ext: "jpg", for: window, defaultName: name, analyticsContext: analyticsContext, completion: { path in
+func qrStudioSaveImage(_ image: Any, window: AnyObject, suggestedName: String, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {
+    guard let window = window as? PlatformWindow & PlatformNamedWindow, let url = qrStudioWriteTemporaryImage(image) else { completion(false); return }
+    let name = PlatformSavePanelRequest(nameFieldStringValue: suggestedName, fallbackFileExtension: url.pathExtension).nameFieldStringValue
+    FeatureFilePanelsHooks.savePanel(file: url.path, ext: url.pathExtension, for: window, defaultName: name, analyticsContext: analyticsContext, completion: { path in
         if let path { completion(FileManager.default.fileExists(atPath: path)) }
     })
 }
 
-func qrStudioCopyImage(_ image: CGImage) {
-    Platform.current.pasteboard.write(fileURLs: [], images: [PlatformImage(image)])
+func qrStudioCopyImage(_ image: Any) {
+    Platform.current.pasteboard.writeImage(image)
 }
