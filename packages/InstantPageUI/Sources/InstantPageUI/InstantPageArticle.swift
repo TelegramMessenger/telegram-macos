@@ -1016,6 +1016,25 @@ final class InstantPageDocumentBuilder {
             return true
 
         case let .blockQuote(quoteBlocks, caption, _):
+            if quoteBlocks.contains(where: { InstantPageRendering.instantPageRichTextFromBlocks([$0]) == .empty }) {
+                var previous: InstantPageBlock?
+                for (index, subBlock) in quoteBlocks.enumerated() {
+                    let produced = appendBlock(
+                        subBlock,
+                        topSpacing: previous.map { spacingBetweenBlocks(upper: $0, lower: subBlock) } ?? topSpacing,
+                        bottomSpacing: index == quoteBlocks.count - 1 && caption == .empty ? bottomSpacing : 0,
+                        leadingInset: leadingInset + 20,
+                        trailingInset: trailingInset,
+                        isCover: false,
+                        detailsPath: detailsPath,
+                        embedDepth: embedDepth + 1,
+                        embedBarX: leadingInset
+                    )
+                    if produced { previous = subBlock }
+                }
+                let producedCaption = appendTextBlock(caption, category: .caption, topSpacing: 14, bottomSpacing: bottomSpacing, leadingInset: leadingInset + 20, trailingInset: trailingInset, detailsPath: detailsPath, embedDepth: embedDepth + 1, embedBarX: leadingInset)
+                return previous != nil || producedCaption
+            }
             return appendQuote(InstantPageRendering.instantPageRichTextFromBlocks(quoteBlocks), caption: caption, kind: .blockQuote,
                                topSpacing: topSpacing, bottomSpacing: bottomSpacing, leadingInset: leadingInset, trailingInset: trailingInset,
                                detailsPath: detailsPath, embedDepth: embedDepth, embedBarX: embedBarX)
