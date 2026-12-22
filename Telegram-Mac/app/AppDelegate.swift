@@ -1603,20 +1603,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: Platform.current.input.nativeEvent) == .invoked {
             return
         }
-        if authContextValue == nil {
-            _ = sharedContextOnce.start(next: { applicationContext in
-                if !applicationContext.notificationManager.isLocked {
-                    self.enumerateApplicationContexts { applicationContext in
-                        if applicationContext.context.window.isKeyWindow {
-                            if !LoomModals.has(in: applicationContext.context.window) {
-                                LoomScreens.present(QuickSwitcherModalController(applicationContext.context), for: applicationContext.context.window)
-                                applicationContext.context.window.makeKeyAndOrderFront(sender)
-                            }
-                        }
-                    }
+        guard authContextValue == nil else { return }
+        _ = sharedContextOnce.start(next: { applicationContext in
+            guard !applicationContext.notificationManager.isLocked else { return }
+            self.enumerateApplicationContexts { applicationContext in
+                let window = applicationContext.context.window
+                guard window.isKeyWindow else { return }
+                for notice in LoomModals.controllers(in: window) where notice.redirectMouseAfterClosing {
+                    notice.close()
                 }
-            })
-        }
+                guard !LoomModals.has(in: window) else { return }
+                LoomScreens.present(QuickSwitcherModalController(applicationContext.context), for: window)
+                window.makeKeyAndOrderFront(sender)
+            }
+        })
     }
 
     func applyExternalLoginCode(_ code: String) {
