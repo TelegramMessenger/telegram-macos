@@ -133,7 +133,7 @@ on forgotConfirmed() {
     if passwordEntry() && !checking {
         checking = true
         bar = doneBar()
-        if config.hasRecoveryEmail {
+        if config.hasRecoveryEmail && !(config.resetAt > 0) {
             account.twoStepRecoveryCode("recoverySent")
         } else {
             account.twoStepReset("resetDone")
