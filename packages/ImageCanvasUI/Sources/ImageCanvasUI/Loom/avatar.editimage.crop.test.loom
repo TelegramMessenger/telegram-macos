@@ -364,3 +364,49 @@ test "Rotate cycles through all four orientations" {
     expect(nextOrientation("down") == "left")
     expect(nextOrientation("left") == nil)
 }
+
+test "Rotating a flipped photo keeps the same corner in the saved crop" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [608, 608])
+    handle("cropDrag", args: [-438, -258, false, 600, 400])
+    handle("cropDrag", args: [-438, -258, true, 600, 400])
+    expect(currentEdit().rect == rect(0, 0, 160, 140))
+    handle("canvasCommand", args: ["flip"])
+    expect(currentEdit().rect == rect(440, 0, 160, 140))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(rotation == "right" && mirrored)
+    expect(currentEdit().crop == rect(260, 440, 140, 160))
+    handle("canvasCommand", args: ["flip"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(0, 440, 140, 160))
+}
+
+test "Rotated preset keeps the same crop when the photo is reopened" {
+    set(sourceWidth: 640, sourceHeight: 480)
+    handle("canvasSize", args: [648, 648])
+    handle("canvasCommand", args: [["setDimensions": "16x9"]])
+    expect(rx == 0 && ry == 60 && rw == 640 && rh == 360)
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(60, 0, 360, 640))
+    set(initialized: false, saved: ["x": 60, "y": 0, "w": 360, "h": 640])
+    handle("canvasSize", args: [648, 648])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(60, 0, 360, 640))
+    handle("canvasCommand", args: ["rotate"])
+    expect(currentEdit().dimensions == "16x9" && rx == 0 && ry == 60 && rw == 640 && rh == 360)
+}
+
+test "Rotated preset keeps its new ratio on the next corner drag" {
+    set(sourceWidth: 640, sourceHeight: 480)
+    handle("canvasSize", args: [648, 648])
+    handle("canvasCommand", args: [["setDimensions": "3x4"]])
+    handle("canvasCommand", args: ["rotate"])
+    expect(currentEdit().rect == rect(0, 140, 480, 360))
+    handle("cropDrag", args: [-38, -28, false, 480, 500])
+    handle("cropDrag", args: [-38, -28, true, 480, 500])
+    expect(rx == 0 && ry == 140 && rw == 440 && rh == 330)
+    handle("canvasCommand", args: ["rotate"])
+    expect(currentEdit().dimensions == "3x4" && rw == 330 && rh == 440)
+}
