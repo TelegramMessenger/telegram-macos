@@ -207,17 +207,15 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func parentFolder(of path: String) -> String? {
-        guard let slash = path.lastIndex(of: "\\") else { return nil }
+        let scalars = path.unicodeScalars
+        guard let slash = scalars.lastIndex(of: "\\") else { return nil }
         if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false)
+            let parts = scalars.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count >= 3 else { return path }
-            return String(path[..<slash])
+        } else if slash == scalars.index(scalars.startIndex, offsetBy: 2) {
+            return String(scalars.prefix(3))
         }
-        let driveRootEnd = path.index(path.startIndex, offsetBy: 3)
-        if slash < driveRootEnd {
-            return String(path[..<driveRootEnd])
-        }
-        return String(path[..<slash])
+        return String(scalars[..<slash])
     }
 
     private static func fileURL(from rawPath: String) -> URL? {
