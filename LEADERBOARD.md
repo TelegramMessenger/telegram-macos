@@ -89,11 +89,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@MrJackcall](https://github.com/MrJackcall) | 18 | Newcomer | 6 | 0 | – |
 | 53 | [@Devilumen](https://github.com/Devilumen) | 15 | Newcomer | 5 | 0 | – |
 | 54 | [@Vantorrr](https://github.com/Vantorrr) | 15 | Newcomer | 5 | 0 | – |
-| 55 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 56 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 57 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 58 | [@Reitar0](https://github.com/Reitar0) | 12 | Newcomer | 4 | 0 | – |
-| 59 | [@apolovenckov](https://github.com/apolovenckov) | 12 | Newcomer | 4 | 0 | – |
+| 55 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
+| 56 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 57 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 58 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
+| 59 | [@Reitar0](https://github.com/Reitar0) | 12 | Newcomer | 4 | 0 | – |
 | 60 | [@niikmynick](https://github.com/niikmynick) | 12 | Newcomer | 4 | 0 | – |
 | 61 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 62 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
