@@ -80,9 +80,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 44 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
 | 45 | [@larrymandes](https://github.com/larrymandes) | 93 | Contributor | 8 | 0 | 20 |
-| 46 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 47 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
-| 48 | [@viteax](https://github.com/viteax) | 79 | Contributor | 6 | 0 | 10 |
+| 46 | [@viteax](https://github.com/viteax) | 89 | Contributor | 7 | 0 | 10 |
+| 47 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 48 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
 | 49 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 50 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 75 | Contributor | 2 | 1 | – |
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
