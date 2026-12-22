@@ -10,6 +10,7 @@ meta analytics = "chat.attach.audio"
 import "./peermedia.track.loom"
 import messages
 import media
+import account
 import ui
 
 state searchButton = ["image": "theme:Icon_TouchBar_Search:accentIcon", "label": "VoiceOver.Common.Search"]
@@ -19,6 +20,7 @@ state expanded = []
 state picks = []
 state pickedTracks = []
 state comment = ""
+state limits = nil from account.limits()
 state showSearch = false
 state query = ""
 state source = ""
@@ -27,6 +29,7 @@ state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
 func searching() = query != ""
+func captionLimit() = limits != nil ? limits.current.captionLength : 1024
 func waiting() = searching() && (results.query != query || results.tracks == nil)
 func browseLoaded() = !browse.savedLoading && browse.shared != nil
 func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
@@ -223,7 +226,7 @@ if mediaSendDialog == 1 {
             TextFieldFrame(focused: focusedField == "caption", composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
                 slot input(fill, hint) {
                     TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
-                        .id("caption").limit(1024).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .id("caption").limit(captionLimit()).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
                         .onTap { emit("submitMusic", false) }
                 }
             }.margin(h: 7, v: 5)

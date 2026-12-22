@@ -56,6 +56,12 @@ test "the music caption belongs to the current selection" {
     expect(comment == "" && !element("caption").exists)
 }
 
+test "the music caption limit follows the account" {
+    expect(captionLimit() == 1024)
+    set(limits: ["premium": true, "current": ["captionLength": 4096]])
+    expect(captionLimit() == 4096)
+}
+
 test "audio browse and search distinguish empty lists from pending results" {
     set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
     expect(empty())
