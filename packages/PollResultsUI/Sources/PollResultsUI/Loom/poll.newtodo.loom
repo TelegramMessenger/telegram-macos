@@ -49,8 +49,8 @@ func invalid(text, limit) {
     let trimmed = trim(text)
     return trimmed == "" || utf16(trimmed) > limit
 }
-func invalidFields() = (invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => invalid(task.text, data.taskTextLimit)), "id")
-func canSave() = data.ready && any(tasks, task => task.enabled) && !invalid(checklistTitle, data.titleLimit) && all(tasks, task => !invalid(task.text, data.taskTextLimit))
+func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => task.enabled && invalid(task.text, data.taskTextLimit)), "id")
+func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func savedTodo(replacement) {
     let rewritten = data.mode == "create" ? replacement : nil
@@ -150,7 +150,7 @@ on returnPressed() {
     if canSave() {
         emit("primary")
     } else if data.ready {
-        let fields = filter(invalidFields(), id => !appending() || any(tasks, task => task.id == id && task.enabled))
+        let fields = invalidFields()
         if count(fields) > 0 {
             emit("shakeFields", fields)
             ui.reveal(fields[0], false)
