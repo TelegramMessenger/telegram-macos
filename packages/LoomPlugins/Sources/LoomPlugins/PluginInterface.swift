@@ -489,6 +489,7 @@ public final class LoomPluginInterface {
         let records = zip(ids, buttons).map { Value.record(["id": .string($0.0), "title": .string($0.1.title)]) }
         let width = buttons.reduce(CGFloat(10)) { $0 + min(105, max(49, CGFloat($1.title.count * 7 + 16))) }
         let view = Self.view("plugin.header", theme: theme(), state: ["buttons": .list(records)], size: NSSize(width: width, height: 36))
+        view.backgroundToken = "clear"
         view.onEmit = { [weak self] _, args in
             guard let id = args.first?.asString, let index = ids.firstIndex(of: id) else { return }
             self?.present(buttons[index], context: .chatHeader(peer))
