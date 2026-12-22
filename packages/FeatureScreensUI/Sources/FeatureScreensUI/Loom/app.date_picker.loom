@@ -27,10 +27,17 @@ state premium = false from account.isPremium()
 state started = false
 state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
+state moment = 0
 state sendTitle = ""
 state button = [:]
 
 func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+func momentOf(start, t) {
+    let guess = start + interval(t)
+    let m = app.dateMoment(guess)
+    let moment = guess + interval(t) - interval(m) - (m.start > start ? 86400 : 0)
+    return interval(app.dateMoment(moment)) == interval(t) ? moment : guess
+}
 func pickerWidth() = mode == "date" ? 135 : 120
 func periods() = [nil, 86400, 604800, 1209600, 2592000, 7862400, 15724800, 31536000]
 func periodTitles() = [
@@ -56,46 +63,32 @@ on change(name) {
 
 on applyDay(ts) {
     let picked = app.dateMoment(ts)
-    day = ["start": picked.start, "title": picked.title]
-    let current = ts + interval(time)
-    if picked.today && current < app.now() {
-        let next = floor((app.now() - picked.start) / 60) + 1
-        if next < 1440 {
-            emit("applyTime", picked.start + next * 60)
-        } else {
-            let tomorrow = app.dateMoment(picked.start + 86400)
-            day = ["start": tomorrow.start, "title": tomorrow.title]
-            emit("applyTime", tomorrow.start)
-        }
-    } else if ts == current {
-        emit("applyTime", ts)
-    } else {
-        emit("applyTime", ts + current - app.dateMoment(current).start)
-    }
+    emit("applyTime", picked.today && ts < app.now() ? picked.start + (floor((app.now() - picked.start) / 60) + 1) * 60 : ts)
 }
 
 on applyTime(ts) {
     let m = app.dateMoment(ts)
+    moment = floor(ts) - (mode == "schedule" ? m.seconds : 0)
+    day = ["start": m.start, "title": m.title]
     time = ["hours": m.hours, "minutes": m.minutes, "seconds": mode == "schedule" ? nil : m.seconds]
     sendTitle = m.today ? l10n("Schedule.SendToday", m.time) : l10n("Schedule.SendDate", m.title, m.time)
     if mode == "dateAction" && doneTitleKey != "" {
-        button = ["title": l10n(doneTitleKey, dates.dateWithoutYear(day.start + interval(time)))]
+        button = ["title": l10n(doneTitleKey, dates.dateWithoutYear(ts))]
     }
 }
 
 on pick(t) {
     time = t
-    emit("applyTime", day.start + interval(t))
+    emit("applyTime", momentOf(day.start, t))
 }
 
-on dayPicked(ts) { emit("applyDay", ts) }
+on dayPicked(ts) { emit("applyDay", momentOf(app.dateMoment(ts).start, time)) }
 
 on primary() {
-    let date = day.start + interval(time)
-    if app.dateMoment(day.start).today && app.now() > date {
+    if app.dateMoment(day.start).today && app.now() > moment {
         ui.shakeWhole("time")
     } else {
-        ui.done(["date": date, "period": period])
+        ui.done(["date": moment, "period": period])
     }
 }
 
