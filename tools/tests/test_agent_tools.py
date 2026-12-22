@@ -301,6 +301,30 @@ class PrecommitTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout)
 
 
+class PackageDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name, "repo[1]")
+        for checkout in (self.root, Path(directory.name, "repo1")):
+            package = checkout / "packages" / "Example"
+            tests = package / "Tests" / "ExampleTests"
+            tests.mkdir(parents=True)
+            (tests / "PanelTests.swift").write_text("final class PanelTests: XCTestCase {}")
+            (package / "Package.swift").write_text('let package = Package(name: "Example", targets: [.target(name: "Panel")])')
+
+    def test_tgtest_uses_the_literal_checkout_for_targets_and_classes(self):
+        names = ["ExampleTests", "PanelTests"]
+        with mock.patch.object(tgtest, "ROOT", str(self.root)):
+            self.assertEqual(tgtest.locate(names), ({str(self.root / "packages" / "Example"): names}, []))
+
+    def test_tgcheck_resolves_the_target_inside_the_literal_checkout(self):
+        with mock.patch.object(tgcheck, "ROOT", str(self.root)):
+            targets, problem = tgcheck.resolve("Panel")
+        self.assertIsNone(problem)
+        self.assertEqual([t["path"] for t in targets], ["packages/Example/Sources/Panel"])
+
+
 class TgtestTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

@@ -209,7 +209,8 @@ def resolve(argument):
 
 
 def package_manifests():
-    return glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, DICTATOR_PACKAGES, "*", "Package.swift"))
+    root = glob.escape(ROOT)
+    return glob.glob(os.path.join(root, "packages", "*", "Package.swift")) + glob.glob(os.path.join(root, DICTATOR_PACKAGES, "*", "Package.swift"))
 
 
 def git_swift_paths(checkout, base, *scope):
@@ -288,8 +289,7 @@ def known_modules():
     global _module_targets
     if _module_targets is None:
         names = set()
-        manifests = package_manifests() + glob.glob(os.path.join(ROOT, "packages", "Loom", "Package.swift"))
-        for manifest in manifests:
+        for manifest in package_manifests():
             names.update(re.findall(r'\.(?:target|executableTarget|systemLibrary|binaryTarget)\(\s*name:\s*"([^"]+)"', read(manifest)))
         _module_targets = names
     return _module_targets
