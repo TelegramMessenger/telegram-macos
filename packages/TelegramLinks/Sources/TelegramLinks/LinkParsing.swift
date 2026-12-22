@@ -23,7 +23,7 @@ private func parseDuration(_ durationStr: String) -> Int32? {
 
 private func schemeMediaAction(post: Int32?, vars: [String: String]) -> ParsedChatLinkAction? {
     guard let post, post > 0 else { return nil }
-    return vars["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
+    return parsePollOption(vars["option"]).map(ParsedChatLinkAction.pollOption) ?? vars["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
 }
 
 public let telegram_me: [String] = ["telegram.me/", "telegram.dog/", "t.me/"]

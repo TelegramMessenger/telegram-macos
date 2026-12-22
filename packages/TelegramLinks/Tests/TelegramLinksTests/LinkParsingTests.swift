@@ -199,6 +199,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/42?t=90&option=AQ", username: "alice", post: 42, action: .pollOption(Data([1])))
     }
 
+    func testSchemeMessageLinksKeepThePollOption() {
+        for query in ["option=AQ", "option=AQ&t=90"] {
+            assertPeer("tg://resolve?domain=alice&post=42&\(query)", username: "alice", post: 42, action: .pollOption(Data([1])))
+            assertPeer("tg://privatepost?channel=123&post=42&\(query)", username: "_private_123", post: 42, action: .pollOption(Data([1])))
+        }
+        assertPeer("tg://resolve?domain=alice&option=AQ", username: "alice")
+    }
+
     func testMessageLinksUseTheSameMediaTimestamp() {
         assertPeer("https://t.me/alice/42?t=10:23", username: "alice", post: 42, action: .openMedia(623))
         assertPeer("https://t.me/c/123/42?t=10%3A23", username: "_private_123", post: 42, action: .openMedia(623))
