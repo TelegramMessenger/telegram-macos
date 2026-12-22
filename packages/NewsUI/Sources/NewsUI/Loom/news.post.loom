@@ -75,10 +75,10 @@ func newsSwipeTrailing(row) = row.swipes != true ? [] : [
     newsSwipeOption("notInterested", l10n("News.PostRowItem.NotInterested"), "theme:NewsNotInterested:white", "red", "white")
 ]
 
-func newsTimeText(row, now) {
+func newsTimeText(row, now, language) {
     let ts = row.timeDate ?? row.date
     let delta = ts == nil || now <= 0 ? -1 : max(0, now - ts)
-    let fallback = row.dateText ?? ""
+    let fallback = ts == nil ? "" : (formatDate(ts, "MMMdd", language) ?? "")
     return row.time != nil && row.time != "" ? row.time
         : delta < 0 ? fallback
         : delta == 0 ? l10n("News.PostRowItem.Now")
@@ -118,7 +118,7 @@ component NewsPostStatus(row, w, priority = 0) {
     }
 }
 
-component NewsPostCompact(row, now = 0) {
+component NewsPostCompact(row, now = 0, language = "en") {
     let layout = row.compact
     let inset = layout.inset ?? 14
     let padding = layout.padding ?? 12
@@ -135,7 +135,7 @@ component NewsPostCompact(row, now = 0) {
                 TintedLabel(text: row.name, font: 13, ink: row.active ? "listSelectionText" : "text", weight: "medium").lineLimit(1).margin(leading: layout.authorGap ?? 6).priority(1)
                     .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(morph).id("news_post_name_\(row.key)")
                 NewsPostStatus(row: row, w: row.statusW, priority: 2)
-                TintedLabel(text: newsTimeText(row, now), font: 13, ink: gray).lineLimit(1).margin(leading: 6).priority(2)
+                TintedLabel(text: newsTimeText(row, now, language), font: 13, ink: gray).lineLimit(1).margin(leading: 6).priority(2)
                     .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
                 Spacer()
             }.pixelCenter().frame(height: row.header).fillWidth()
@@ -483,7 +483,7 @@ component NewsPostFileLine(row, gray) {
     }.frame(height: 20)
 }
 
-component NewsPostExpanded(row, hover = -1, drag = nil, now = 0) {
+component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en") {
     let morph = newsMorphFor(row)
     let x = row.x
     let moreTitle = x.moreTitle ?? l10n("News.ExpandedPostView.ShowMore")
@@ -511,7 +511,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0) {
                         TintedLabel(text: "@" + x.username, font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(1)
                             .animation(morph).id("news_post_username_\(row.key)")
                     }
-                    TintedLabel(text: "· " + newsTimeText(row, now), font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(3)
+                    TintedLabel(text: "· " + newsTimeText(row, now, language), font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(3)
                         .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
                     if x.actions == nil && x.bar.views != nil {
                         HStack(spacing: 3, alignment: .center) {
@@ -529,7 +529,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0) {
                     TintedLabel(text: row.name, font: 15, ink: "text", weight: "semibold").lineLimit(1).priority(1)
                         .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(morph).id("news_post_name_\(row.key)")
                     NewsPostStatus(row: row, w: x.statusW, priority: 2)
-                    TintedLabel(text: newsTimeText(row, now), font: 15, ink: "secondary").lineLimit(1).margin(leading: 6).priority(2)
+                    TintedLabel(text: newsTimeText(row, now, language), font: 15, ink: "secondary").lineLimit(1).margin(leading: 6).priority(2)
                         .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
                     Spacer()
                 }.pixelCenter().frame(width: x.columnW, height: x.nameH).margin(leading: 52, top: 9)
@@ -664,7 +664,7 @@ component NewsPostLanding(row) {
         .fillWidth().frame(height: h).margin(horizontal: margin, vertical: spacing).hitThrough().id("news_post_landing_\(row.key)")
 }
 
-component NewsPost(row, hover = -1, drag = nil, now = 0) {
+component NewsPost(row, hover = -1, drag = nil, now = 0, language = "en") {
     let m = newsPostMotionFor(row)
     let lands = newsPostLands(row)
     let fresh = row.fresh != nil && !lands
@@ -677,9 +677,9 @@ component NewsPost(row, hover = -1, drag = nil, now = 0) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 if row.mode == "expanded" {
-                    NewsPostExpanded(row: row, hover: hover, drag: drag, now: now)
+                    NewsPostExpanded(row: row, hover: hover, drag: drag, now: now, language: language)
                 } else {
-                    NewsPostCompact(row: row, now: now)
+                    NewsPostCompact(row: row, now: now, language: language)
                 }
             }.fillWidth()
                 .keyframes(opacity: fresh ? m.fresh.lensOpacity.opacity : [], times: m.fresh.lensOpacity.times, duration: m.fresh.lensOpacity.duration, since: fresh ? row.fresh.at : 0, delay: fresh ? row.fresh.delay : 0, curve: "linear")
@@ -692,14 +692,14 @@ component NewsPost(row, hover = -1, drag = nil, now = 0) {
         .id("news_post_\(row.key)")
 }
 
-component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0) {
+component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = "en") {
     let morph = newsMorphFor(row)
     let reader = row.x != nil && row.x.bar != nil
     let leading = reader ? [] : (row.leading ?? newsSwipeLeading(row))
     let trailing = reader ? [] : (row.trailing ?? newsSwipeTrailing(row))
     NewsPostBackground(filled: row.reader) {
         ZStack(alignment: .topLeading) {
-            NewsPost(row: row, hover: hover, drag: reader ? drag : nil, now: now)
+            NewsPost(row: row, hover: hover, drag: reader ? drag : nil, now: now, language: language)
             if pending {
                 RowSpinner().margin(leading: 17, top: 16).id("joining_\(row.key)")
             }

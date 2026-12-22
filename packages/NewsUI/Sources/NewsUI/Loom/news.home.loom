@@ -1,3 +1,4 @@
+import app
 import navigate
 import newsHome
 import newsList
@@ -19,6 +20,7 @@ meta hitTestDepthContainer = "newsRoot"
 
 state data = ["mode": 0] from newsHome.state()
 state reduceMotion = false from motion.reduced()
+state appLocale = ["language": "en"] from app.locale()
 state now = 0
 state reading = nil from newsHome.reading()
 state channelList = []
@@ -118,9 +120,10 @@ func runOf(start, k, starts, posts, positions, today) {
     let occurrences = positions[post.avatar ?? ""]
     let total = count(occurrences)
     let rank = channelRank(occurrences, start, 0, total)
-    return ["kind": "channel", "key": "r_\(post.identity != nil ? post.identity : post.key)", "rowKey": post.key, "n": k, "avatar": post.avatar, "name": post.name, "time": post.time, "date": post.date, "timeDate": post.timeDate, "dateText": post.dateText, "count": end - start, "first": start, "last": end - 1, "a": rank + 1, "total": total, "identities": map(slice(posts, start, end), "identity"), "status": newsStatusSource(post), "statusIcon": newsStatusIcon(post), "statusW": post.statusW, "statusH": post.statusH, "hasSelected": false, "bucket": today == nil ? "" : bucketOf(post.date, today)]
+    return ["kind": "channel", "key": "r_\(post.identity != nil ? post.identity : post.key)", "rowKey": post.key, "n": k, "avatar": post.avatar, "name": post.name, "time": post.time, "date": post.date, "timeDate": post.timeDate, "count": end - start, "first": start, "last": end - 1, "a": rank + 1, "total": total, "identities": map(slice(posts, start, end), "identity"), "status": newsStatusSource(post), "statusIcon": newsStatusIcon(post), "statusW": post.statusW, "statusH": post.statusH, "hasSelected": false, "bucket": today == nil ? "" : bucketOf(post.date, today)]
 }
 
+func homeTimeText(row, now) = newsTimeText(row, now, appLocale.language)
 func clockNow() = now > 0 ? now : (data.now ?? 0)
 
 func runsOf(posts) {
@@ -718,7 +721,7 @@ component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
                     Icon(name: c.statusIcon).margin(leading: 3)
                 }
                 Spacer()
-                Label(text: newsTimeText(c, now), role: .callout, tone: current ? "accent" : "secondary").lineLimit(1).margin(leading: 6).priority(1)
+                Label(text: homeTimeText(c, now), role: .callout, tone: current ? "accent" : "secondary").lineLimit(1).margin(leading: 6).priority(1)
                     .animation(duration: 0.15, curve: "linear")
             }.fillWidth()
             HStack(spacing: 0, alignment: .center) {
@@ -939,9 +942,9 @@ ZStack(alignment: .topLeading) {
     NewsFeedClip(modern: modernChrome) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
-            NewsFeedPage(joining: joiningPost, tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow())
+            NewsFeedPage(joining: joiningPost, tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
                 .frame(width: width, height: height).id("page0")
-            NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow())
+            NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
                 .frame(width: width, height: height).id("page1")
         }.frame(width: width, height: height).id("pager").disabled(searching || searchShown)
             .onChange {
@@ -990,7 +993,7 @@ ZStack(alignment: .topLeading) {
             .transition("fade").animation(duration: 0.2).id("channels")
     }
     if searchShown {
-        NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone)
+        NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone, language: appLocale.language)
             .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
             .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))
             .transition(searchAnimated ? "softGrow@1.05|softShrink@1.05" : "").animation(duration: 0.4).id("searchPanel")

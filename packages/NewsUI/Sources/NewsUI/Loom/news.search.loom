@@ -4,14 +4,14 @@ import "./news.post.loom"
 
 func searchResultStatus(postCount) = postCount == nil ? "failed" : (postCount == 0 ? "empty" : "posts")
 
-component NewsSearchPanel(joining, rows, avatars, status, query, bottomInset, pinch, pinchAnimation, anchorY, now = 0, sidebar = false) {
+component NewsSearchPanel(joining, rows, avatars, status, query, bottomInset, pinch, pinchAnimation, anchorY, now = 0, sidebar = false, language = "en") {
     ZStack(alignment: .top) {
         ZStack(alignment: .top) {
             ScrollView {
                 List(spacing: 0) {
                     for row in rows key row.key {
                         if row.kind == "post" {
-                            NewsPostRow(pending: joining == row.key, row: row, now: now)
+                            NewsPostRow(pending: joining == row.key, row: row, now: now, language: language)
                         } else if row.kind == "stub" {
                             ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
                         }

@@ -606,3 +606,30 @@ test "the header arrow closes the News sidebar even during search" {
     tap("back")
     expectCall("navigate.back", count: 1)
 }
+
+test "formats News fallback dates with MMMdd while preserving explicit time and buckets" {
+    set(appLocale: ["language": "en"])
+    expect(homeTimeText(["date": 1763395200], 0) == formatDate(1763395200, "MMMdd", "en"))
+    expect(homeTimeText(["date": 1763395201], 1764000000) == "6d")
+    expect(homeTimeText(["date": 1763395200], 1764000000) == formatDate(1763395200, "MMMdd", "en"))
+    expect(homeTimeText(["date": 1762790400, "timeDate": 1763395200], 1764000000) == formatDate(1763395200, "MMMdd", "en"))
+    expect(homeTimeText(["date": 1762790400, "timeDate": 1763996400], 1764000000) == "1h")
+    expect(homeTimeText(["date": 1763395200, "time": "custom"], 1764000000) == "custom")
+    expect(homeTimeText([:], 1764000000) == "")
+    set(appLocale: ["language": "de"])
+    expect(homeTimeText(["date": 1763395200], 1764000000) == formatDate(1763395200, "MMMdd", "de"))
+    expect(homeTimeText(["date": 1763395200], 1764000000) != formatDate(1763395200, "MMMdd", "en"))
+    expect(newsTimeText(["date": 1763395200], 1764000000, "en") == formatDate(1763395200, "MMMdd", "en"))
+    expect(newsTimeText(["date": 1763395200], 1764000000, "de") == formatDate(1763395200, "MMMdd", "de"))
+    set(width: 330, height: 800, page: 1, pos: 1,
+        data: ["mode": 0, "hasReader": true, "readerMode": 1, "now": 1764000000, "tz": 0],
+        rows1: [
+            ["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:10", "name": "Alpha", "date": 1762790400, "timeDate": 1763395200, "status": "", "statusIcon": ""],
+            ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:20", "name": "Beta", "date": 1763395201, "status": "", "statusIcon": ""],
+            ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:30", "name": "Gamma", "date": 1763395200, "time": "pin", "status": "", "statusIcon": ""]
+        ])
+    handle("change", args: ["data"])
+    expect(state("channelList")[1].bucket == dayBucket(dayOf(1762790400), dayOf(1764000000)))
+    expect(state("channelList")[1].timeDate == 1763395200)
+    expect(state("channelList")[4].time == "pin")
+}
