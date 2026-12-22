@@ -1,8 +1,5 @@
 import XCTest
 import PickerHitTest
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 
 final class PickerHitTestTests: XCTestCase {
     private struct Cell {
