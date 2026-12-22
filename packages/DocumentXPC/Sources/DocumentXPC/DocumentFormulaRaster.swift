@@ -1,4 +1,5 @@
 import AppKit
+import DocumentRecords
 
 public struct DocumentFormulaRaster: Codable {
     public let image: DocumentImagePreview

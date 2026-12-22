@@ -1,4 +1,5 @@
 import BoundedMemory
+import DocumentRecords
 
 public enum DocumentNaturalWire {
     static let maximumReplyBytes = DocumentLimits.maximumPixelBytes + DocumentLimits.maximumTextUnits * 4 + 1024

@@ -1,5 +1,6 @@
 import Foundation
 import CommonCrypto
+import DocumentRecords
 
 public final class DocumentContactPreview {
     private let lock = NSLock()

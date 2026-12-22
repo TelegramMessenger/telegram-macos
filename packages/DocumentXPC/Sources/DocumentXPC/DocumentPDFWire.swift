@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 enum DocumentPDFWire {
     private static let magic = Data([68, 79, 67, 80, 68, 70, 0, 2])

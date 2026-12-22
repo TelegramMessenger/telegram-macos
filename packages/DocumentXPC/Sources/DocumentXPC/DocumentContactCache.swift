@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 final class DocumentContactCache {
     private let lock = NSLock()

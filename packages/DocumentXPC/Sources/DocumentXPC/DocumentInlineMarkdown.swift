@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 public struct DocumentInlineMarkdown: Codable {
     public struct Entity: Codable {

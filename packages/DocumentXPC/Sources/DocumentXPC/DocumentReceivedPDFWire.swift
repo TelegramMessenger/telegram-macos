@@ -1,6 +1,7 @@
 import CommonCrypto
 import IOSurface
 import BoundedMemory
+import DocumentRecords
 
 public enum DocumentReceivedPDFWire {
     public static let bufferCapacity = 8 * 1024 * 1024

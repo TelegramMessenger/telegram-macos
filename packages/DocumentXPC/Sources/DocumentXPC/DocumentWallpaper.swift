@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 public struct DocumentWallpaperInput: Codable {
     public let data: Data

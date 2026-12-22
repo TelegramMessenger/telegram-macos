@@ -1,6 +1,7 @@
 import Foundation
 import IOSurface
 import BoundedMemory
+@_exported import DocumentRecords
 
 @objc public protocol DocumentServiceXPC {
     func ping(reply: @escaping (Bool) -> Void)
@@ -54,16 +55,9 @@ public struct DocumentWarmupParts: OptionSet {
     public static let all: DocumentWarmupParts = [.pdf, .text, .vision, .contact, .subject]
 }
 
-public enum DocumentLimits {
+extension DocumentLimits {
     public static let bundleName = "DocumentService.xpc"
-    public static let maximumInputBytes = 64 * 1024 * 1024
-    public static let maximumRichTextBytes = maximumInputBytes
-    public static let maximumContactBytes = 256 * 1024
-    public static let maximumReplyBytes = 96 * 1024 * 1024
-    public static let maximumTextUnits = 1024 * 1024
-    public static let maximumRuns = 16 * 1024
     public static let maximumObservations = 4096
-    public static let maximumPixelBytes = 256 * 1024 * 1024
     public static let maximumVectorPixels = 16 * 1024 * 1024
     public static let maximumPendingBytes = 512 * 1024 * 1024
     public static let maximumQueued = 16
@@ -79,10 +73,6 @@ public enum DocumentLimits {
         return interface
     }
     public static func progressInterface() -> NSXPCInterface { NSXPCInterface(with: DocumentProgressXPC.self) }
-
-    public static func validPixels(width: Int, height: Int, bytesPerRow: Int) -> Bool {
-        width > 0 && height > 0 && width <= 8192 && height <= 8192 && bytesPerRow >= width * 4 && bytesPerRow <= maximumPixelBytes / height
-    }
 
     public static func validSurface(_ surface: IOSurface) -> Bool {
         validPixels(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow) && surface.bytesPerElement == 4 && surface.allocationSize >= surface.bytesPerRow * surface.height && surface.allocationSize <= maximumPixelBytes && surface.planeCount == 0

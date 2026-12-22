@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import BoundedMemory
+import DocumentRecords
 
 public enum DocumentPixelBytes {
     static func appendRows(of image: CGImage, rowBytes row: Int, to data: inout Data) -> Bool {

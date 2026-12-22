@@ -1,0 +1,116 @@
+import DocumentContactCore
+import DocumentRecords
+import XCTest
+
+final class DocumentRecordsTests: XCTestCase {
+    func testValidVCardKeepsDisplayedFields() throws {
+        let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
+        let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
+        XCTAssertTrue(contact.isValid)
+        XCTAssertEqual(contact.givenName, "Alice")
+        XCTAssertEqual(contact.familyName, "Example")
+        XCTAssertEqual(contact.middleName, "Jane")
+        XCTAssertEqual(contact.namePrefix, "Dr.")
+        XCTAssertEqual(contact.nameSuffix, "Jr.")
+        XCTAssertEqual(contact.organizationName, "Example")
+        XCTAssertEqual(contact.jobTitle, "Engineer")
+        XCTAssertEqual(contact.birthday?.year, 1985)
+        XCTAssertEqual(contact.birthday?.month, 4)
+        XCTAssertEqual(contact.birthday?.day, 12)
+        XCTAssertEqual(contact.fields.map(\.kind), [.phone, .email, .url, .postal])
+        XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
+        XCTAssertEqual(contact.fields[0].value, "+14155552671")
+        XCTAssertEqual(contact.fields[1].value, "alice@example.org")
+        XCTAssertEqual(contact.fields[2].label, "_$!<Home>!$_")
+        XCTAssertEqual(contact.fields[3].value, "1 Main St\nLondon\nUK")
+    }
+
+    func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {
+        let folded = Data("BEGIN:VCARD\nVERSION:3.0\nN:Example;Alice;;;\nORG:A very long organi\n zation na\n\tme folded\nEMAIL:al\n ice@example.org\nTEL;TYPE=CELL:+14155552671\nEND:VCARD\n".utf8)
+        let foldedContact = try XCTUnwrap(DocumentVCardParser.contact(folded) { $0 })
+        XCTAssertEqual(foldedContact.organizationName, "A very long organization name folded")
+        XCTAssertEqual(foldedContact.fields.first { $0.kind == .email }?.value, "alice@example.org")
+
+        let escaped = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ex\\;ample;Al\\,ice;J\\\\;;\r\nORG:A\\;B;C\\,D\r\nTITLE:x\\\\y\\nz\r\nTEL:+1\\;ext=2\r\nADR:;;1 Main\\nFlat 2;Lon\\,don;;;U\\;K\r\nEND:VCARD\r\n".utf8)
+        let escapedContact = try XCTUnwrap(DocumentVCardParser.contact(escaped) { $0 })
+        XCTAssertEqual(escapedContact.givenName, "Al,ice")
+        XCTAssertEqual(escapedContact.familyName, "Ex;ample")
+        XCTAssertEqual(escapedContact.middleName, "J\\")
+        XCTAssertEqual(escapedContact.organizationName, "A;B")
+        XCTAssertEqual(escapedContact.jobTitle, "x\\y\nz")
+        XCTAssertEqual(escapedContact.fields.first { $0.kind == .phone }?.value, "+1;ext=2")
+        XCTAssertEqual(escapedContact.fields.first { $0.kind == .postal }?.value, "1 Main\nFlat 2\nLon,don\nU;K")
+
+        let formatted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
+        let formattedContact = try XCTUnwrap(DocumentVCardParser.contact(formatted) { $0 })
+        XCTAssertEqual(formattedContact.givenName, "Alice")
+        XCTAssertEqual(formattedContact.familyName, "Example")
+
+        let quoted = Data("BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=9F=D0=B5=D1=82;=D0=90=D0=BD=D0=BD=D0=B0;;;\r\nORG;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=9A=D0=B0=D1=84=D0=B5=\r\n=20=D0=81=D0=BB=D0=BA=D0=B0\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
+        let quotedContact = try XCTUnwrap(DocumentVCardParser.contact(quoted) { $0 })
+        XCTAssertEqual(quotedContact.givenName, "Анна")
+        XCTAssertEqual(quotedContact.familyName, "Пет")
+        XCTAssertEqual(quotedContact.organizationName, "Кафе Ёлка")
+    }
+
+    func testInvalidEncodingIsRejected() {
+        XCTAssertNil(DocumentVCardParser.sources(Data([0xff, 0x00, 0xff])))
+        XCTAssertNil(DocumentVCardParser.contact(Data([0x80])) { $0 })
+        XCTAssertNil(DocumentVCardParser.sources(Data([0xef, 0xbb, 0xbf]) + Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
+        XCTAssertNil(DocumentVCardParser.sources(Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Al".utf8) + Data([0xff]) + Data("ice;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
+        XCTAssertNil(DocumentVCardParser.sources(Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nORG:Caf".utf8) + Data([0xc3]) + Data("\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
+    }
+
+    func testOversizedContactsAreRejected() {
+        XCTAssertNil(DocumentVCardParser.contact(Data()) { $0 })
+        XCTAssertNil(DocumentVCardParser.contact(Data(repeating: 65, count: DocumentLimits.maximumContactBytes + 1)) { $0 })
+        let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nFN:Alice Example\r\nTEL;TYPE=CELL:+14155552671\r\nEND:VCARD\r\n"
+        XCTAssertNotNil(DocumentVCardParser.contact(Data(String(repeating: card, count: 16).utf8)) { $0 })
+        XCTAssertNil(DocumentVCardParser.contact(Data(String(repeating: card, count: 17).utf8)) { $0 })
+        let emails = (0..<17).map { "EMAIL:a\($0)@example.org\r\n" }.joined()
+        XCTAssertNil(DocumentVCardParser.contact(Data(("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\n" + emails + "END:VCARD\r\n").utf8)) { $0 })
+        XCTAssertNil(DocumentVCardParser.contact(Data(("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nORG:" + String(repeating: "x", count: 1025) + "\r\nTEL:1\r\nEND:VCARD\r\n").utf8)) { $0 })
+        let many = (0..<65).map { DocumentContact.Field(kind: .email, label: "work", value: "a@example.org", identifier: "email\($0)") }
+        XCTAssertFalse(DocumentContact(fields: many, organizationName: "", jobTitle: "", birthday: nil).isValid)
+        XCTAssertFalse(DocumentContact(fields: [], organizationName: String(repeating: "x", count: 1025), jobTitle: "", birthday: nil).isValid)
+    }
+
+    func testContactFieldRulesAndBirthdayBounds() {
+        let emails = (0..<17).map { DocumentContact.Field(kind: .email, label: nil, value: "email", identifier: "e\($0)") }
+        XCTAssertFalse(DocumentContact(fields: emails, organizationName: "", jobTitle: "", birthday: nil).isValid)
+        XCTAssertTrue(DocumentContact(fields: Array(emails.prefix(16)), organizationName: "", jobTitle: "", birthday: nil).isValid)
+        XCTAssertFalse(DocumentContact(fields: [emails[0], emails[0]], organizationName: "", jobTitle: "", birthday: nil).isValid)
+        XCTAssertFalse(DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: DateComponents(year: 1985, month: 4, day: 12, hour: 1)).isValid)
+        XCTAssertTrue(DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: DateComponents(month: 4, day: 12)).isValid)
+        XCTAssertFalse(DocumentContact(fields: [.init(kind: .email, label: nil, value: "email", identifier: "job_company")], organizationName: "Example", jobTitle: "", birthday: nil).isValid)
+    }
+
+    func testRunPastReturnedTextIsRejected() {
+        XCTAssertFalse(DocumentAttributedText(text: "a", runs: [.init(location: 0, length: 2, bold: true)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "ab", runs: [.init(location: 1, length: 2)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "a", runs: [.init(location: 1, length: 1)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "a😀b", runs: [.init(location: 1, length: 1, bold: true)]).isValid)
+        XCTAssertTrue(DocumentAttributedText(text: "ab", runs: [.init(location: 0, length: 2, bold: true)]).isValid)
+        XCTAssertTrue(DocumentAttributedText(text: "", runs: []).isValid)
+    }
+
+    func testTextReplyRejectsUnsafeAttributesAndKeepsAllowedOnes() {
+        XCTAssertTrue(DocumentAttributedText(text: "bold link", runs: [.init(location: 0, length: 4, bold: true), .init(location: 5, length: 4, link: "https://telegram.org")]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, fontSize: 0)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, foreground: [0, 0, 0])]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, alignment: 9)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: String(repeating: "a", count: DocumentTextPolicy.maximumTextUnits + 1), runs: []).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, link: "javascript:alert(1)")]).isSanitized)
+        XCTAssertTrue(DocumentAttributedText(text: "hello", runs: []).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: "\u{fffc}", runs: [.init(location: 0, length: 1, attachment: .init(data: Data([1]), filename: "a"))]).isSanitized)
+    }
+
+    func testDecodedRecordsCannotForgeValidation() throws {
+        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false}],"isValid":true}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(DocumentAttributedText.self, from: json).isValid)
+        let contact = DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: nil, givenName: String(repeating: "x", count: 1025))
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(contact)) as? [String: Any])
+        object["isValid"] = true
+        XCTAssertFalse(try JSONDecoder().decode(DocumentContact.self, from: JSONSerialization.data(withJSONObject: object)).isValid)
+    }
+}
