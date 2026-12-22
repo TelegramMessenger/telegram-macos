@@ -16,10 +16,8 @@ enum NotificationKey {
 }
 
 public func getNotificationMessageId(userInfo: [AnyHashable: Any], for prefix: String) -> MessageId? {
-    if let msgId = userInfo["\(prefix).message.id"] as? Int32, let msgNamespace = userInfo["\(prefix).message.namespace"] as? Int32, let namespace = userInfo["\(prefix).peer.namespace"] as? Int32, let id = userInfo["\(prefix).peer.id"] as? Int64 {
-        return MessageId(peerId: PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id)), namespace: msgNamespace, id: msgId)
-    }
-    return nil
+    guard let msgId = userInfo["\(prefix).message.id"] as? Int32, let msgNamespace = userInfo["\(prefix).message.namespace"] as? Int32, let namespace = userInfo["\(prefix).peer.namespace"] as? Int32, let id = userInfo["\(prefix).peer.id"] as? Int64 else { return nil }
+    return MessageId(peerId: PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id)), namespace: msgNamespace, id: msgId)
 }
 
 func setNotificationMessageId(_ messageId: MessageId, for prefix: String, in userInfo: inout [String: Any]) {
@@ -31,8 +29,10 @@ func setNotificationMessageId(_ messageId: MessageId, for prefix: String, in use
 
 public func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
     if let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") { return messageId.peerId }
-    if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32 {
-        return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
-    }
-    return nil
+    guard let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32 else { return nil }
+    return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
+}
+
+public func notificationBelongs(_ userInfo: [AnyHashable: Any], to peerIds: Set<PeerId>, accountId: AccountRecordId) -> Bool {
+    userInfo["accountId"] as? Int64 == accountId.int64 && notificationPeerId(userInfo).map(peerIds.contains) ?? false
 }

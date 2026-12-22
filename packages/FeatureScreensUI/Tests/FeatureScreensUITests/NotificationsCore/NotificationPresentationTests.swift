@@ -314,5 +314,12 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(notificationPeerId(peerInfo), storyPeer)
         setNotificationMessageId(MessageId(peerId: replyPeer, namespace: Namespaces.Message.Cloud, id: 5), for: "reply", in: &peerInfo)
         XCTAssertEqual(notificationPeerId(peerInfo), replyPeer)
+
+        let owner = AccountRecordId(rawValue: 1), other = AccountRecordId(rawValue: 2)
+        XCTAssertFalse(notificationBelongs(peerInfo, to: [replyPeer], accountId: owner))
+        peerInfo["accountId"] = owner.int64
+        XCTAssertTrue(notificationBelongs(peerInfo, to: [replyPeer], accountId: owner))
+        XCTAssertFalse(notificationBelongs(peerInfo, to: [replyPeer], accountId: other))
+        XCTAssertFalse(notificationBelongs(peerInfo, to: [storyPeer], accountId: owner))
     }
 }

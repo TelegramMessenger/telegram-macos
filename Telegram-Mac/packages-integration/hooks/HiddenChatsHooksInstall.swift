@@ -131,7 +131,7 @@ final class HiddenChatsCoordinator {
             if visibility.isPrivate {
                 return .complete()
             }
-            UNUserNotifications.current?.clearNotifies(peerIds: visibility.hiddenPeerIds)
+            UNUserNotifications.current?.clearNotifies(peerIds: visibility.hiddenPeerIds, accountId: hidden.accountId)
             scrubHiddenChatTraces(context: context, peerIds: visibility.hiddenPeerIds)
             return unpinHiddenChats(context: context, peerIds: visibility.hiddenPeerIds)
         }).start()
@@ -187,7 +187,7 @@ final class HiddenChatsCoordinator {
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
-        UNUserNotifications.current?.clearNotifies(peerIds: hiddenPeerIds)
+        UNUserNotifications.current?.clearNotifies(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         appDelegate?.supportAccountContextValue?.close(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         if let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             scrubHiddenChatTraces(context: appContext.context, peerIds: hiddenPeerIds)
