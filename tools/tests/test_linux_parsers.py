@@ -1,0 +1,59 @@
+import importlib.machinery
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+loader = importlib.machinery.SourceFileLoader("test_linux_parsers_tool", str(TOOLS / "test-linux-parsers"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+tool = importlib.util.module_from_spec(spec)
+loader.exec_module(tool)
+
+MAC = {"platformNames": ["macos"]}
+
+
+def target(name, *dependencies, kind="regular"):
+    return {"name": name, "type": kind, "dependencies": list(dependencies)}
+
+
+class ClosureTests(unittest.TestCase):
+    def test_follows_linux_dependencies_only(self):
+        manifest = {"name": "Demo", "targets": [
+            target("CoreTests", {"byName": ["Core", None]}, {"target": ["Server", MAC]}, kind="test"),
+            target("Core", {"product": ["Payload", "Loom", None, None]}, {"product": ["Transport", "Loom", None, MAC]}, {"byName": ["Native", None]}),
+            target("Native"), target("Server", {"product": ["Mac", "MacPackage", None, None]}),
+        ]}
+        self.assertEqual(tool.closure(manifest, "CoreTests"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
+        for suite in ["Core", "Missing"]:
+            with self.assertRaises(SystemExit):
+                tool.closure(manifest, suite)
+
+    def test_manifest_keeps_the_original_text(self):
+        text = tool.linux_manifest("let package = 1\n", ["A"], [], ["Loom"])
+        self.assertTrue(text.startswith("let package = 1\n"))
+        self.assertIn('let linuxTargets: Set<String> = ["A"]', text)
+
+
+class ReportTests(unittest.TestCase):
+    def test_counts_only_executed_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder, "report.xml")
+            self.assertEqual(tool.executed(report), 0)
+            report.write_text("<testsuites><testsuite/></testsuites>")
+            self.assertEqual(tool.executed(report), 0)
+            report.write_text('<testsuites><testsuite><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite></testsuites>')
+            self.assertEqual(tool.executed(report), 1)
+
+
+class SuiteTests(unittest.TestCase):
+    def test_listed_suites_and_submodules_exist(self):
+        modules = (tool.ROOT / ".gitmodules").read_text()
+        for entry in tool.SUITES:
+            self.assertIn(f'"{entry["suite"]}"', (tool.ROOT / "packages" / entry["package"] / "Package.swift").read_text())
+            for path in entry["submodules"]:
+                self.assertIn(f"path = {path}\n", modules)
+
+
+if __name__ == "__main__":
+    unittest.main()
