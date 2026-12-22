@@ -289,7 +289,7 @@ func execute(inapp: inAppLink, window: Window? = nil, isExternal: Bool = false, 
             return
         default:
             let link = inapp.link
-            if URLComponents(string: link)?.scheme != nil || link.lowercased().hasPrefix("t.me/") || link.hasPrefix("@") {
+            if isAddressedTelegramLink(link) {
                 confirmLockdownCategory(for: window ?? mainWindow, category: .links, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: isExternal) { confirmed in
                     if confirmed { resolve(inapp) } else { afterComplete(false) }
                 }
