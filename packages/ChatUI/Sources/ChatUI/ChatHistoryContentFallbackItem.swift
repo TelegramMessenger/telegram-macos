@@ -34,6 +34,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     let textLayout: ChatResizableLabel
     let updateLayout: ChatResizableLabel?
     let bubbleColor: PlatformColor
+    var refusedItem: HostedRowItem?
     private(set) var contentFrame = CGRect.zero
     private(set) var bodyFrame = CGRect.zero
     private(set) var updateFrame = CGRect.zero
