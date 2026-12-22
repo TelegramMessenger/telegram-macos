@@ -40,6 +40,7 @@ let package = Package(
             path: "Sources/",
             exclude: ["Loom"],
             resources: [.copy("CallScreenShaders.metal")],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"])
     ]
 )

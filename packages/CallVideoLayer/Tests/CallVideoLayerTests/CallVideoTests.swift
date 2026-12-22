@@ -1,0 +1,45 @@
+import XCTest
+@testable import CallVideoLayer
+
+final class CallVideoTests: XCTestCase {
+    func testEmptyUpdateKeepsFirstFrameHandler() {
+        let video = CallVideo()
+        var calls = 0
+        video.firstFrameRendered = { calls += 1 }
+        video.notifyFirstFrameIfReady()
+        XCTAssertEqual(calls, 0)
+        XCTAssertNotNil(video.firstFrameRendered)
+
+        video.videoMetrics = CallVideoFrame(pixelLayout: .bgra(.init(width: 640, height: 480)))?.metrics
+        video.notifyFirstFrameIfReady()
+        video.notifyFirstFrameIfReady()
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(video.firstFrameRendered)
+    }
+
+    func testFirstFrameHandlerCanRegisterItsSuccessor() {
+        let video = CallVideo()
+        video.videoMetrics = CallVideoFrame(pixelLayout: .bgra(.init(width: 640, height: 480)))?.metrics
+        var calls = 0
+        video.firstFrameRendered = {
+            calls += 1
+            video.firstFrameRendered = { calls += 1 }
+        }
+        video.notifyFirstFrameIfReady()
+        video.notifyFirstFrameIfReady()
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testRotatedFramePublishesMetricsOnlyWhenChanged() throws {
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: 641, height: 481), uv: .init(width: 321, height: 241)), rotationAngle: .pi / 2, sourceId: 7))
+        let video = CallVideo()
+        var updates: [CallVideo.VideoMetrics?] = []
+        video.videoMetricsDidUpdate = { updates.append($0) }
+        video.videoMetrics = frame.metrics
+        video.videoMetrics = frame.metrics
+        video.videoMetrics = nil
+        XCTAssertEqual(updates, [frame.metrics, nil])
+        XCTAssertEqual(frame.metrics.displayResolution, CGSize(width: 481, height: 641))
+        XCTAssertEqual(frame.metrics.sourceId, 7)
+    }
+}
