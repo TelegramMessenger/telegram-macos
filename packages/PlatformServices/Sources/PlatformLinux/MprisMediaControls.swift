@@ -73,6 +73,7 @@ public final class MprisMediaControls: PlatformMediaControls {
     private var track = 0
     private var rate = 1.0
     private var available: PlatformMediaCommands = []
+    private var busAvailable = true
     private var pendingExport: UUID?
     private var shown: Shown?
     private var observation: PlatformObservation?
@@ -83,13 +84,16 @@ public final class MprisMediaControls: PlatformMediaControls {
         observation = bus.observe { [weak self] in self?.receive($0) }
     }
 
-    deinit { observation?.cancel() }
+    deinit {
+        observation?.cancel()
+        if pendingExport != nil || shown != nil { bus.withdraw() }
+    }
 
     public var position: Int64 { lock.withLock { Self.microseconds(currentPosition(at: now())) } }
 
     public func publish(_ item: PlatformNowPlaying?) {
         lock.lock()
-        let wasPublished = self.item != nil
+        let wasPublished = pendingExport != nil || shown != nil
         if let item = item, self.item?.title != item.title || self.item?.artist != item.artist || self.item?.kind != item.kind { track += 1 }
         if let item = item, item.rate > 0 { rate = item.rate }
         self.item = item
@@ -111,7 +115,7 @@ public final class MprisMediaControls: PlatformMediaControls {
 
     private func sync() {
         lock.lock()
-        guard let player = player(), pendingExport == nil else {
+        guard busAvailable, let player = player(), pendingExport == nil else {
             lock.unlock()
             return
         }
@@ -165,9 +169,12 @@ public final class MprisMediaControls: PlatformMediaControls {
 
     private func receive(_ event: MprisEvent) {
         switch event {
-        case .busAvailable: sync()
+        case .busAvailable:
+            lock.withLock { busAvailable = true }
+            sync()
         case .busLost:
             lock.withLock {
+                busAvailable = false
                 pendingExport = nil
                 shown = nil
             }
