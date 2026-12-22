@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
 | 34 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
 | 35 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
-| 36 | [@starsinc1708](https://github.com/starsinc1708) | 109 | Contributor | 34 | 0 | – |
+| 36 | [@starsinc1708](https://github.com/starsinc1708) | 112 | Contributor | 35 | 0 | – |
 | 37 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 38 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 39 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
