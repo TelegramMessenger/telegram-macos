@@ -1,6 +1,15 @@
 #include "PluralizationRules.h"
 
 NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
+    const unsigned int portuguese = 0x7074;
+    const unsigned int europeanPortuguese = 0x742d7074;
+    if (lc == portuguese || lc == europeanPortuguese) {
+        if (n == 1 || n == -1 || (lc == portuguese && n == 0))
+            return NumberPluralizationFormOne;
+        if (n != 0 && n % 1000000 == 0)
+            return NumberPluralizationFormMany;
+        return NumberPluralizationFormOther;
+    }
     switch (lc) {
             
             // set1
@@ -279,7 +288,6 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x6f73: // os
         case 0x7061: // pa
         case 0x7073: // ps
-        case 0x7074: // pt
         case 0x726d: // rm
         case 0x736e: // sn
         case 0x736f: // so
