@@ -4,6 +4,7 @@ import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 @testable import BusinessUI
@@ -56,5 +57,16 @@ final class BusinessLoomScreensTests: XCTestCase {
         AppActions.register(.businessSelectChats) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.businessOpenCustomChat))
         XCTAssertTrue(AppActions.isRegistered(.businessSelectChats))
+    }
+
+    func testSendIntoAnExistingShortcutCompletes() {
+        var results: [[EngineMessage.Id?]] = []
+        var completed = false
+        _ = Signal<[EngineMessage.Id?], NoError> { subscriber in
+            AutomaticBusinessMessageSetupChatContents.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
+            return EmptyDisposable
+        }.start(next: { results.append($0) }, completed: { completed = true })
+        XCTAssertEqual(results, [[nil]])
+        XCTAssertTrue(completed)
     }
 }
