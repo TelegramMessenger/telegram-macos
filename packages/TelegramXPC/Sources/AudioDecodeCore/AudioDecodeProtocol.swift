@@ -1,11 +1,13 @@
 import Foundation
-import LoomPayloadTransport
 import LoomAudioPayload
+#if canImport(ObjectiveC)
+import LoomPayloadTransport
 
 @objc public protocol AudioDecodeServiceProtocol: LoomPayloadPagingProtocol {
     func ping(reply: @escaping () -> Void)
     func decodeAudio(_ data: Data, fileExtension: String, request: String, reply: @escaping (Data?, String?) -> Void)
 }
+#endif
 
 public enum AudioDecodeServiceInterface {
     public static let bundleName = "AudioDecodeService.xpc"
@@ -18,9 +20,11 @@ public enum AudioDecodeServiceInterface {
     public static let maximumErrorBytes = 256
     public static let limits = LoomAudioLimits.plugin
 
+    #if canImport(ObjectiveC)
     public static func make() -> NSXPCInterface {
         NSXPCInterface(with: AudioDecodeServiceProtocol.self)
     }
+    #endif
 }
 
 public enum AudioDecodeFailure: String, Error, Equatable {
