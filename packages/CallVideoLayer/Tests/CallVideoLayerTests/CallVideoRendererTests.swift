@@ -44,6 +44,57 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertNil(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 3, v: Array(v.dropLast()), strideV: 4)))
     }
 
+    func testSuspendedSourceCannotDeliverAfterResume() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        let window = NSObject()
+        var updates: [(CallVideoFrame, CallVideoFrame.Pixels) -> Void] = []
+        var stops = 0
+        var frames = 0
+        let video = CallVideoWindow(window: window, subscribe: { update in
+            updates.append(update)
+            return { stops += 1 }
+        }) { if $0 != nil { frames += 1 } }
+        XCTAssertTrue(updates.isEmpty)
+        windows.update(window) { $0.isVisible = true }
+        let old = try XCTUnwrap(updates.first)
+        video.isPaused = true
+        video.isPaused = false
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(updates.count, 2)
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout))
+        old(frame, pixels)
+        XCTAssertEqual(frames, 0)
+        updates.last?(frame, pixels)
+        XCTAssertEqual(frames, 1)
+        windows.update(window) { $0.isMinimized = true }
+        XCTAssertEqual(stops, 2)
+        windows.update(window) { $0.isMinimized = false }
+        XCTAssertEqual(updates.count, 3)
+        windows.close(window)
+        XCTAssertEqual(stops, 3)
+    }
+
+    func testStopDuringSynchronousFirstFrame() {
+        let subscription = CallVideoSubscription()
+        var stops = 0
+        var values: [Int] = []
+        let needsInitial = subscription.start({ send in
+            send(1)
+            send(2)
+            return { stops += 1 }
+        }, receive: { value in
+            values.append(value)
+            subscription.stop()
+        })
+        XCTAssertFalse(needsInitial)
+        XCTAssertEqual(values, [1])
+        subscription.stop()
+        XCTAssertEqual(stops, 1)
+    }
+
     func testPresentationLifecycle() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }

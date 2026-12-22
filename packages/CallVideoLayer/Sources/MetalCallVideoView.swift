@@ -9,7 +9,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     private let root = SimpleLayer()
     private let videoLayer = PrivateCallVideoLayer()
     private var layout: CallVideoRenderLayout?
-    private var listener: Disposable?
+    private let subscription = CallVideoSubscription()
     private var playback = CallVideoPlayback()
     private var isShown = false
     var isCovered = false {
@@ -21,8 +21,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     public var video: VideoSource? {
         didSet {
             if oldValue !== video {
-                listener?.dispose()
-                listener = nil
+                subscription.stop()
                 playback = CallVideoPlayback()
             }
             if video == nil { clearVideo() }
@@ -44,8 +43,6 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         root.addSublayer(videoLayer.blurredLayer)
         root.addSublayer(videoLayer)
     }
-
-    deinit { listener?.dispose() }
 
     public func resize(to size: CGSize, curve: LoomCurve?) {
         let frame = CGRect(origin: .zero, size: size)
@@ -80,16 +77,16 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     private func updateSubscription(redraw: Bool) {
         if let video, wantsFrames {
-            if listener == nil {
-                listener = video.addOnUpdated { [weak self] in self?.applyCurrentOutput() }
-                if video.currentOutput != nil {
-                    applyCurrentOutput()
-                    return
-                }
+            let needsInitial = subscription.start({ (update: @escaping (VideoSourceOutput?) -> Void) in
+                let listener = video.addOnUpdated { [weak video] in update(video?.currentOutput) }
+                return { listener.dispose() }
+            }, receive: { [weak self] output in self?.apply(output) })
+            if needsInitial, let output = video.currentOutput {
+                apply(output)
+                return
             }
         } else {
-            listener?.dispose()
-            listener = nil
+            subscription.stop()
         }
         if redraw { renderIfVisible() }
     }
@@ -101,8 +98,8 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         videoLayer.video = nil
     }
 
-    private func applyCurrentOutput() {
-        if let output = video?.currentOutput {
+    private func apply(_ output: VideoSourceOutput?) {
+        if let output {
             updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
             videoLayer.video = output
             videoMetrics = output.frame.metrics
@@ -114,10 +111,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         updateBlurVisibility()
         notifyFirstFrameIfReady()
         renderIfVisible()
-        if !wantsFrames {
-            listener?.dispose()
-            listener = nil
-        }
+        if !wantsFrames { subscription.stop() }
     }
 
     private func updateRenderSpecs(resolution: CGSize) {

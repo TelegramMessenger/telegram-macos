@@ -1,12 +1,20 @@
 import PlatformServices
 
 public final class CallVideoWindow: CallVideo {
+    public typealias Subscribe = (@escaping (CallVideoFrame, CallVideoFrame.Pixels) -> Void) -> () -> Void
+    private var subscribe: Subscribe?
+    private let subscription = CallVideoSubscription()
     private var present: ((PlatformImage?) -> Void)?
     private var visible = false
     private var lastImage: PlatformImage?
     private var watch: PlatformWindowWatch?
 
-    public init(window: AnyObject, present: @escaping (PlatformImage?) -> Void) {
+    public override var isPaused: Bool {
+        didSet { if oldValue != isPaused { updateSubscription() } }
+    }
+
+    public init(window: AnyObject, subscribe: Subscribe? = nil, present: @escaping (PlatformImage?) -> Void) {
+        self.subscribe = subscribe
         self.present = present
         super.init()
         let observer = PlatformWindowWatch([.occlusion, .minimization, .close]) { [weak self] event in
@@ -23,6 +31,17 @@ public final class CallVideoWindow: CallVideo {
         guard present != nil, shown != visible else { return }
         visible = shown
         if shown, let lastImage { present?(lastImage) }
+        updateSubscription()
+    }
+
+    private func updateSubscription() {
+        guard wantsFrames, let subscribe else {
+            subscription.stop()
+            return
+        }
+        subscription.start({ update in
+            subscribe { frame, pixels in update((frame, pixels)) }
+        }, receive: { [weak self] pair in self?.display(pair.0, pixels: pair.1) })
     }
 
     public var wantsFrames: Bool {
@@ -42,6 +61,8 @@ public final class CallVideoWindow: CallVideo {
         let clear = present
         present = nil
         visible = false
+        subscribe = nil
+        subscription.stop()
         watch?.watch(nil)
         watch = nil
         lastImage = nil

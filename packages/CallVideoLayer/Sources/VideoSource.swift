@@ -59,3 +59,39 @@ public class CallVideoOutput<Texture, Reference> {
 public enum CallVideoTuning {
     public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
 }
+
+final class CallVideoSubscription {
+    private final class Token {
+        var cancel: (() -> Void)?
+        var delivered = false
+    }
+
+    private var active: Token?
+
+    deinit { stop() }
+
+    func stop() {
+        let previous = active
+        active = nil
+        previous?.cancel?()
+    }
+
+    @discardableResult
+    func start<Frame>(_ subscribe: (@escaping (Frame) -> Void) -> () -> Void,
+                      receive: @escaping (Frame) -> Void) -> Bool {
+        guard active == nil else { return false }
+        let token = Token()
+        active = token
+        let cancel = subscribe { [weak self, weak token] frame in
+            guard let token, self?.active === token else { return }
+            token.delivered = true
+            receive(frame)
+        }
+        guard active === token else {
+            cancel()
+            return false
+        }
+        token.cancel = cancel
+        return !token.delivered
+    }
+}
