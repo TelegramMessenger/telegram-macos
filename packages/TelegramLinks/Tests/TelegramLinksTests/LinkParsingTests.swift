@@ -199,8 +199,22 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/42?t=90&option=AQ", username: "alice", post: 42, action: .pollOption(Data([1])))
     }
 
+    func testMessageLinksUseTheSameMediaTimestamp() {
+        assertPeer("https://t.me/alice/42?t=10:23", username: "alice", post: 42, action: .openMedia(623))
+        assertPeer("https://t.me/c/123/42?t=10%3A23", username: "_private_123", post: 42, action: .openMedia(623))
+        assertPeer("tg://resolve?domain=alice&post=42&t=10:23", username: "alice", post: 42, action: .openMedia(623))
+        assertPeer("tg://privatepost?channel=123&post=42&t=10m23s", username: "_private_123", post: 42, action: .openMedia(623))
+        assertPeer("tg://resolve?domain=alice&t=90", username: "alice")
+        assertPeer("tg://resolve?domain=alice&post=42&t=oops", username: "alice", post: 42)
+        assertPeer("tg://privatepost?channel=123&post=42&t=90", username: "_private_123", post: 42, action: .openMedia(90))
+        assertPeer("tg://resolve?domain=alice&post=42&t=10:23&start=abc", username: "alice", post: 42, action: .start(parameter: "abc", behavior: .none))
+        assertPeer("https://t.me/alice/42?t=0:0", username: "alice", post: 42, action: .openMedia(0))
+        assertPeer("https://t.me/alice/42?t=35791394:07", username: "alice", post: 42, action: .openMedia(Int32.max))
+    }
+
     func testOutOfRangeTimecodesAreIgnored() {
         let outOfRange = [
+            "35791394:08", "1:234", "1:", ":10", "-1", "", "oops", "99999999999999999999",
             "3000000000000000h",
             "153722867280912931m",
             "9223372036854775807s",

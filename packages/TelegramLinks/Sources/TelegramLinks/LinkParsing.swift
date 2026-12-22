@@ -5,18 +5,25 @@ import MtProtoKit
 import Strings
 
 private func parseDuration(_ durationStr: String) -> Int32? {
-    let pattern = "^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$"
+    guard durationStr.first?.isNumber == true else { return nil }
+    if let seconds = Int32(durationStr) { return seconds }
+    let pattern = #"\A(?:(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?|(\d+):(\d{1,2}))\z"#
     guard let regex = try? NSRegularExpression(pattern: pattern),
           let match = regex.firstMatch(in: durationStr, range: NSRange(durationStr.startIndex..., in: durationStr)) else {
-        return Int32(exactly: Int(durationStr) ?? 0)
+        return nil
     }
     func part(_ index: Int) -> Int? {
         let nsRange = match.range(at: index)
         guard nsRange.location != NSNotFound, let range = Range(nsRange, in: durationStr) else { return 0 }
         return Int32(durationStr[range]).map(Int.init)
     }
-    guard let hours = part(1), let minutes = part(2), let seconds = part(3) else { return nil }
-    return Int32(exactly: hours * 3600 + minutes * 60 + seconds)
+    guard let hours = part(1), let minutes = part(2), let seconds = part(3), let clockMinutes = part(4), let clockSeconds = part(5) else { return nil }
+    return Int32(exactly: hours * 3600 + (minutes + clockMinutes) * 60 + seconds + clockSeconds)
+}
+
+private func schemeMediaAction(post: Int32?, vars: [String: String]) -> ParsedChatLinkAction? {
+    guard let post, post > 0 else { return nil }
+    return vars["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
 }
 
 public let telegram_me: [String] = ["telegram.me/", "telegram.dog/", "t.me/"]
@@ -489,6 +496,7 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
     if let topic = vars["topic"]?.nsstring.intValue { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
     if let story = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
+    if action == nil { action = schemeMediaAction(post: post, vars: vars) }
     return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action)
 }
 
@@ -609,7 +617,7 @@ private struct SchemeLink {
         let post = vars["post"]?.nsstring.intValue
         if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
         if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
-        return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: nil)
+        return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: schemeMediaAction(post: post, vars: vars))
     }
 }
 
