@@ -4,7 +4,7 @@ import runpy
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 packer = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/pack.py"))
@@ -56,6 +56,56 @@ splitter = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/split
 
 
 class LayoutTests(unittest.TestCase):
+    def test_failed_split_does_not_shadow_edits_or_block_retry(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            source = folder / "skin.json"
+            skin = {"manifest": {"id": "sample"}, "screens": {"welcome": 'Text("old")\n'},
+                    "replacements": {"header": "Spacer()\n"}, "components": {"Badge": "component Badge() {}\n"}}
+            source.write_text(json.dumps(skin))
+            badge = folder / "components" / "Badge.loom"
+            badge.parent.mkdir()
+            badge.write_text('component Badge() { Text("custom") }\n')
+            before = badge.read_bytes()
+
+            with self.assertRaisesRegex(ValueError, "inline Badge"):
+                splitter["split"](folder)
+            self.assertEqual(source.read_text(), json.dumps(skin))
+            self.assertEqual(badge.read_bytes(), before)
+
+            del skin["components"]
+            skin["screens"]["welcome"] = 'Text("edited")\n'
+            source.write_text(json.dumps(skin))
+            self.assertEqual(packer["package"](folder)["screens"], skin["screens"])
+            self.assertFalse((folder / "replacements").exists())
+            expected = packer["pack"](folder)
+            splitter["split"](folder)
+            self.assertEqual(packer["pack"](folder), expected)
+
+    def test_split_restores_original_after_repack_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            source = folder / "skin.json"
+            source.write_text(json.dumps({"manifest": {"id": "sample"}, "replacements": {"header": "Spacer()\n"}}))
+            original = source.read_bytes()
+            with patch.dict(splitter["packer"], pack=Mock(side_effect=[b"original", OSError("read failed")])):
+                with self.assertRaisesRegex(OSError, "read failed"):
+                    splitter["split"](folder)
+            self.assertEqual(list(folder.iterdir()), [source])
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_split_preserves_an_existing_backup(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            source = folder / "skin.json"
+            source.write_text('{"manifest": {"id": "sample"}}')
+            backup = folder / "skin.json.split"
+            backup.write_bytes(b"previous")
+            with self.assertRaisesRegex(ValueError, "skin.json.split already exists"):
+                splitter["split"](folder)
+            self.assertTrue(source.exists())
+            self.assertEqual(backup.read_bytes(), b"previous")
+
     def test_split_folder_packs_like_the_one_file_skin_and_derives_contracts(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root) / "sample"
