@@ -144,6 +144,79 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.events, ["delivered old/1", "delivered new/1", "opened new/1"])
     }
 
+    func testEarlyActionsUseOnlyButtonsOfferedByTheMatchingPost() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("a", dismiss: "Read")
+        log.reply = nil
+        log.post("b")
+        log.reply(8, "wrong account")
+        log.invoke(8, "dismiss")
+        log.invoke(8, "default")
+        log.invoke(7, "dismiss")
+        log.invoke(7, "dismiss")
+        log.acknowledge(2, id: 8)
+        log.acknowledge(1, id: 7)
+        XCTAssertEqual(log.events, ["delivered b/1", "opened b/1", "delivered a/1", "dismissed a/1"])
+        XCTAssertEqual(log.commands.suffix(2), ["close 8", "close 7"])
+    }
+
+    func testEarlySignalsCannotAnswerLaterPostsOrSurviveRestart() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("first")
+        log.reply(5, "old")
+        log.post("later")
+        log.acknowledge(2, id: 5)
+        log.invoke(6, "default")
+        _ = log.store.serverLost()
+        log.post("restarted")
+        log.acknowledge(3, id: 6)
+        XCTAssertEqual(log.events, ["delivered later/1", "delivered restarted/1"])
+        XCTAssertEqual(log.delivered, ["restarted/1"])
+    }
+
+    func testCancelledSupersededAndFailedPostsDiscardEarlyReplies() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("cancelled")
+        log.reply(1, "cancelled")
+        log.store.removePending(identifiers: ["cancelled"])
+        log.acknowledge(1, id: 1)
+        log.post("failed")
+        log.reply(2, "failed")
+        log.fail(2)
+        log.post("edited")
+        log.reply(3, "old")
+        log.post("edited")
+        log.acknowledge(3, id: 3)
+        log.acknowledge(4, id: 4)
+        XCTAssertEqual(log.events, ["delivered edited/1"])
+        XCTAssertEqual(log.delivered, ["edited/1"])
+    }
+
+    func testCloseBeforeActionAndOversizedEarlyReplyAreIgnored() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("a")
+        log.store.closed(id: 1)
+        log.invoke(1, "default")
+        log.acknowledge(1, id: 1)
+        log.post("b")
+        log.reply(2, String(repeating: "🦋", count: 4097))
+        log.reply(2, "valid")
+        log.acknowledge(2, id: 2)
+        XCTAssertEqual(log.events, ["delivered a/1", "delivered b/1", "replied valid b/1"])
+        XCTAssertEqual(log.commands.filter { $0.hasPrefix("close") }, ["close 2"])
+    }
+
+    func testEarlyActionLimitResetsWhenTheLastPostFails() {
+        var log = Log(capabilities: full)
+        log.post("lost")
+        for id in UInt32(1)...64 { log.invoke(id, "default") }
+        log.fail(1)
+        log.post("new")
+        log.invoke(65, "default")
+        log.acknowledge(2, id: 65)
+        XCTAssertEqual(log.events, ["delivered new/1", "opened new/1"])
+    }
+
     func testEachActionIsReportedOnce() {
         var log = Log(capabilities: full)
         log.post("m1")

@@ -211,6 +211,38 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.calls.last?.offers(.reply), false)
     }
 
+    func testEarlyReplySurvivesCloseAndOutOfOrderAcknowledgements() {
+        let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Reply", buttonTitle: "Send", placeholder: "Message")
+        center.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
+        daemon.holdsReplies = true
+        post("m", account: 1, category: "reply")
+        post("m", account: 2, category: "reply")
+        daemon.emit(.replied(2, text: " \n"))
+        daemon.emit(.replied(2, text: " yes "))
+        daemon.emit(.invoked(2, action: "default"))
+        daemon.close(id: 2)
+        daemon.emit(.invoked(1, action: "default"))
+        XCTAssertTrue(delegate.log.isEmpty)
+        daemon.answer(1)
+        daemon.answer(0)
+        XCTAssertEqual(delegate.log, ["delivered m/2", "replied  yes  m/2", "delivered m/1", "opened m/1"])
+        XCTAssertEqual(results, ["m ok", "m ok"])
+        XCTAssertTrue(daemon.shown.isEmpty)
+        XCTAssertTrue(delivered().isEmpty)
+    }
+
+    func testActionDuringReplacementCannotBeRepeatedAfterAcknowledgement() {
+        post("m")
+        daemon.holdsReplies = true
+        post("m", title: "edited")
+        daemon.emit(.invoked(1, action: "default"))
+        daemon.answer(0)
+        XCTAssertTrue(delivered().isEmpty)
+        XCTAssertTrue(daemon.shown.isEmpty)
+        daemon.emit(.invoked(1, action: "default"))
+        XCTAssertEqual(delegate.log.filter { $0 == "opened m/1" }.count, 1)
+    }
+
     func testAnAlertClosedByTheUserLeavesNoRecord() {
         post("m1")
         daemon.emit(.closed(1))

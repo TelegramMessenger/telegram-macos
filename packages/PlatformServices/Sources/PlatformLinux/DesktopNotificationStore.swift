@@ -44,6 +44,14 @@ public struct DesktopNotificationStore {
         let notification: PlatformDeliveredNotification
     }
 
+    private struct EarlyResponse {
+        let id: UInt32
+        let throughTicket: UInt64
+        let action: DesktopNotificationAction
+        let response: PlatformNotificationResponse
+    }
+
+    private var earlyResponses: [EarlyResponse] = []
     private var pendingRecords: [Key: Pending] = [:]
     private var deliveredRecords: [Key: Delivered] = [:]
     private var tickets: [UInt64: Key] = [:]
@@ -68,6 +76,7 @@ public struct DesktopNotificationStore {
         lastTicket += 1
         tickets[lastTicket] = key
         pendingRecords[key] = Pending(ticket: lastTicket, replaces: replaces, call: call, notification: notification)
+        discardObsoleteSignals()
         return Update(commands: [.notify(ticket: lastTicket, replaces: replaces, call: call)])
     }
 
@@ -76,7 +85,9 @@ public struct DesktopNotificationStore {
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
         deferredCloses[ticket] = nil
         let wasClosed = closedEarly.remove(id) != nil
-        defer { forgetEarlyClosesWhenIdle() }
+        defer { discardObsoleteSignals() }
+        let early = earlyResponses.filter { $0.id == id && ticket <= $0.throughTicket }
+        earlyResponses.removeAll { $0.id == id }
         if let pending = pendingRecords[key] {
             guard pending.ticket == ticket else {
                 let isCurrent = pending.replaces == id || deliveredRecords[key]?.id == id
@@ -84,6 +95,10 @@ public struct DesktopNotificationStore {
             }
             pendingRecords[key] = nil
             let closed = wasClosed || (pending.replacementClosed && pending.replaces == id)
+            if let match = early.first(where: { pending.call.offers($0.action) }) {
+                deliveredRecords[key] = nil
+                return Update(commands: closed ? [] : [.close(id)], events: [.delivered(pending.notification), .response(pending.notification, match.response)])
+            }
             deliveredRecords[key] = closed ? nil : Delivered(ticket: ticket, id: id, call: pending.call, notification: pending.notification)
             return Update(events: [.delivered(pending.notification)])
         }
@@ -96,7 +111,7 @@ public struct DesktopNotificationStore {
 
     public mutating func fail(ticket: UInt64) -> Update {
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
-        defer { forgetEarlyClosesWhenIdle() }
+        defer { discardObsoleteSignals() }
         if let id = deferredCloses.removeValue(forKey: ticket) {
             return Update(commands: closedEarly.contains(id) || self.key(for: id) != nil ? [] : [.close(id)])
         }
@@ -116,6 +131,7 @@ public struct DesktopNotificationStore {
             }
             pendingRecords[key] = nil
         }
+        discardObsoleteSignals()
         return removed
     }
 
@@ -159,12 +175,24 @@ public struct DesktopNotificationStore {
         tickets = [:]
         deferredCloses = [:]
         closedEarly = []
+        earlyResponses = []
         return unsent
     }
 
     private mutating func respond(_ id: UInt32, _ action: DesktopNotificationAction, _ response: PlatformNotificationResponse) -> Update {
-        guard let key = key(for: id), let record = deliveredRecords[key], record.call.offers(action) else { return Update() }
-        return Update(commands: remove(key, id: id), events: [.response(record.notification, response)])
+        if let key = key(for: id), let record = deliveredRecords[key] {
+            guard record.call.offers(action) else { return Update() }
+            deliveredRecords[key] = nil
+            if pendingRecords[key]?.replaces == id { pendingRecords[key]?.replacementClosed = true }
+            return Update(commands: [.close(id)], events: [.response(record.notification, response)])
+        }
+        guard id != 0, !closedEarly.contains(id), earlyResponses.count < 64,
+              !earlyResponses.contains(where: { $0.id == id && $0.action == action }),
+              !pendingRecords.values.contains(where: { $0.replaces == id }),
+              pendingRecords.values.contains(where: { $0.call.offers(action) }) else { return Update() }
+        if case let .replied(text) = response, text.utf8.count > 16_384 { return Update() }
+        earlyResponses.append(EarlyResponse(id: id, throughTicket: lastTicket, action: action, response: response))
+        return Update()
     }
 
     private mutating func remove(_ key: Key, id: UInt32) -> [Command] {
@@ -176,7 +204,10 @@ public struct DesktopNotificationStore {
         deliveredRecords.first { $0.value.id == id }?.key
     }
 
-    private mutating func forgetEarlyClosesWhenIdle() {
+    private mutating func discardObsoleteSignals() {
         if tickets.isEmpty { closedEarly = [] }
+        guard !earlyResponses.isEmpty else { return }
+        let oldest = pendingRecords.values.lazy.map(\.ticket).min() ?? UInt64.max
+        earlyResponses.removeAll { $0.throughTicket < oldest }
     }
 }
