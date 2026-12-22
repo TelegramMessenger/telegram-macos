@@ -98,8 +98,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 62 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
 | 63 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
-| 64 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 65 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 30 | Newcomer | 9 | 0 | 3 |
+| 64 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 33 | Newcomer | 10 | 0 | 3 |
+| 65 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 66 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 67 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 68 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
