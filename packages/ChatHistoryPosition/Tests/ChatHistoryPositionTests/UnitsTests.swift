@@ -1,5 +1,7 @@
 import XCTest
+#if canImport(QuartzCore)
 import QuartzCore
+#endif
 @testable import ChatHistoryPosition
 
 final class UnitsTests: XCTestCase {
@@ -31,14 +33,21 @@ final class UnitsTests: XCTestCase {
     }
 
     func testMotionCurveNavigationControlPointsAndSpringDuration() {
+        let points = PositionCurves.navigationControlPoints
+        XCTAssertEqual(MotionCurve.navigation, .bezier(x1: points.x1, y1: points.y1, x2: points.x2, y2: points.y2, duration: 0.35))
+        let omega = 9.23 / 0.35
+        XCTAssertEqual(MotionCurve.spring(mass: 1, stiffness: omega * omega, damping: 2 * omega, duration: 0.35, delay: 0.1).duration, 0.45, accuracy: 1e-12)
+    }
+
+    #if canImport(QuartzCore)
+    func testMotionCurveNavigationMatchesQuartzCore() {
         let fn = CAMediaTimingFunction(controlPoints: 0.5, 1.0 + 0.4 / 3.0, 1.0, 1.0)
         var first: [Float] = [0, 0], second: [Float] = [0, 0]
         fn.getControlPoint(at: 1, values: &first)
         fn.getControlPoint(at: 2, values: &second)
         XCTAssertEqual(MotionCurve.navigation, .bezier(x1: Double(first[0]), y1: Double(first[1]), x2: Double(second[0]), y2: Double(second[1]), duration: 0.35))
-        let omega = 9.23 / 0.35
-        XCTAssertEqual(MotionCurve.spring(mass: 1, stiffness: omega * omega, damping: 2 * omega, duration: 0.35, delay: 0.1).duration, 0.45, accuracy: 1e-12)
     }
+    #endif
 
     func testPixelScaleConversionsBoundsAndClamping() {
         let maxHeight = Px(Int32.max), limit = PixelScale.limitPx
