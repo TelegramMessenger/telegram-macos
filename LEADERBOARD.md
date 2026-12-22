@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2193 | Legend | 69 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1814 | Legend | 245 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1826 | Legend | 249 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -89,16 +89,16 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
 | 53 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 6 | Newcomer | 2 | 0 | – |
 | 54 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
-| 55 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 56 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 57 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 58 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
-| 59 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
-| 60 | [@niikmynick](https://github.com/niikmynick) | 3 | Newcomer | 1 | 0 | – |
-| 61 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
-| 62 | [@LDY55](https://github.com/LDY55) | 3 | Newcomer | 1 | 0 | – |
-| 63 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
-| 64 | [@zetgame123](https://github.com/zetgame123) | 3 | Newcomer | 1 | 0 | – |
+| 55 | [@zetgame123](https://github.com/zetgame123) | 6 | Newcomer | 2 | 0 | – |
+| 56 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 57 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 58 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 59 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
+| 60 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
+| 61 | [@niikmynick](https://github.com/niikmynick) | 3 | Newcomer | 1 | 0 | – |
+| 62 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
+| 63 | [@LDY55](https://github.com/LDY55) | 3 | Newcomer | 1 | 0 | – |
+| 64 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 65 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
 | 66 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 3 | Newcomer | 1 | 0 | – |
 | 67 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
