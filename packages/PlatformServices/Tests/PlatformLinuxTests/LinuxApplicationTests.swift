@@ -4,6 +4,16 @@ import PlatformServices
 import XCTest
 
 final class LinuxApplicationTests: XCTestCase {
+
+    private final class BadgeSender: LinuxLauncherBadgeSender {
+        var messages: [[UInt8]] = []
+        func sendLauncherEntryMessage(_ bytes: [UInt8]) -> Bool {
+            messages.append(bytes)
+            return true
+        }
+    }
+
+
     private final class Window: PlatformNamedWindow { let name = "chat" }
 
     private final class Host: LinuxApplicationHost {
@@ -156,5 +166,43 @@ final class LinuxApplicationTests: XCTestCase {
         XCTAssertEqual(host.writes, 2)
         XCTAssertEqual(app.systemColor(.red, appearance: nil), PlatformColor(red: 0, green: 0, blue: 0))
         XCTAssertEqual(app.systemColor(.red, appearance: .light), PlatformColor(red: 1, green: 0, blue: 0))
+    }
+
+    func testDockBadgeFeedsTheLauncherEntry() {
+        let host = Host(), center = NotificationCenter(), sender = BadgeSender()
+        let badge = LinuxLauncherBadge(desktopName: "telegram-desktop", sender: sender)
+        let app = LinuxApplication(host: host, center: center, launcherBadge: badge)
+        app.dockBadgeLabel = "42"
+        XCTAssertEqual(host.badge, "42")
+        XCTAssertEqual(sender.messages.count, 1)
+        app.dockBadgeLabel = "42"
+        XCTAssertEqual(sender.messages.count, 1)
+        app.dockBadgeLabel = "7"
+        XCTAssertEqual(sender.messages.count, 2)
+        app.dockBadgeLabel = nil
+        XCTAssertNil(host.badge)
+        XCTAssertEqual(sender.messages.count, 3)
+    }
+
+    func testNonNumericBadgeKeepsTheHostLabelAndHidesTheCount() {
+        let host = Host(), center = NotificationCenter(), sender = BadgeSender()
+        let badge = LinuxLauncherBadge(desktopName: "telegram-desktop", sender: sender)
+        let app = LinuxApplication(host: host, center: center, launcherBadge: badge)
+        app.dockBadgeLabel = "9"
+        app.dockBadgeLabel = "•"
+        XCTAssertEqual(host.badge, "•")
+        XCTAssertEqual(sender.messages.count, 2)
+    }
+
+    func testTerminationClearsTheLauncherEntry() {
+        let host = Host(), center = NotificationCenter(), sender = BadgeSender()
+        let badge = LinuxLauncherBadge(desktopName: "telegram-desktop", sender: sender)
+        let app = LinuxApplication(host: host, center: center, launcherBadge: badge)
+        host.loop = { _, app in
+            app.dockBadgeLabel = "5"
+            app.terminate()
+        }
+        app.run()
+        XCTAssertEqual(sender.messages.count, 2)
     }
 }

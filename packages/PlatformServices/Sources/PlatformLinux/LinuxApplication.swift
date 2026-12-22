@@ -31,6 +31,7 @@ public protocol LinuxApplicationHost: AnyObject {
 public final class LinuxApplication: PlatformApplication {
     private let host: LinuxApplicationHost
     private let center: NotificationCenter
+    public let launcherBadge: LinuxLauncherBadge?
     private var terminating = false
     private var modalResults: [Int?] = []
     public private(set) var isRunning = false
@@ -38,9 +39,10 @@ public final class LinuxApplication: PlatformApplication {
     public private(set) var isHidden = false
     public weak var delegate: AnyObject?
 
-    public init(host: LinuxApplicationHost, center: NotificationCenter = .default) {
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcherBadge: LinuxLauncherBadge? = nil) {
         self.host = host
         self.center = center
+        self.launcherBadge = launcherBadge
     }
 
     public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
@@ -58,6 +60,7 @@ public final class LinuxApplication: PlatformApplication {
         if !terminating { host.run(self) }
         if !terminating {
             terminating = true
+            launcherBadge?.shutdown()
             post(.willTerminate)
         }
         isRunning = false
@@ -67,6 +70,7 @@ public final class LinuxApplication: PlatformApplication {
     public func terminate() {
         guard isRunning, !terminating else { return }
         terminating = true
+        launcherBadge?.shutdown()
         post(.willTerminate)
         host.quit()
     }
@@ -146,7 +150,10 @@ public final class LinuxApplication: PlatformApplication {
     }
     public var dockBadgeLabel: String? {
         get { host.badge }
-        set { if host.badge != newValue { host.badge = newValue } }
+        set {
+            if host.badge != newValue { host.badge = newValue }
+            launcherBadge?.count = newValue.flatMap { Int64($0) }.flatMap { $0 > 0 ? $0 : nil }
+        }
     }
     public var icon: PlatformApplicationIcon? {
         get { host.icon }
