@@ -59,9 +59,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 23 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 24 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 28 | Newcomer | 2 | 0 | – |
-| 25 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
-| 26 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 27 | [@MAKSIM496](https://github.com/MAKSIM496) | 24 | Newcomer | 8 | 0 | – |
+| 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 27 | Newcomer | 9 | 0 | – |
+| 26 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
+| 27 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 28 | [@polikhronidi](https://github.com/polikhronidi) | 13 | Newcomer | 2 | 0 | – |
 | 29 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 30 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
