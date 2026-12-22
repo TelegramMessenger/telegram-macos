@@ -342,7 +342,7 @@ public class ShareStoryObject: ShareObject {
             if let date { extraAttributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: nil)) }
             return context.engine.sharePeerWithSendAs(peerId) |> mapToSignal { peer, sendAs in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
-                let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date)
+                let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, sendPaidMessageStars: sendPaidMessageStars[peerId])
                 let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: extraAttributes, sendAs: sendAs, replyTo: replyId) : nil
                 return caption.map { $0 |> then(forward) } ?? forward
             }
