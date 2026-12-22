@@ -241,6 +241,12 @@ struct InstantPageSource {
             return false
         case let .list(items, ordered): return appendList(items, ordered: ordered, place)
         case let .blockQuote(children, caption, collapsed):
+            if children.contains(where: { instantPageRichTextFromBlocks([$0]) == .empty }) {
+                partial = true
+                let count = blocks.count
+                append(caption == .empty ? children : children + [.footer(caption)], in: place.nested("quote"))
+                return blocks.count > count
+            }
             let id = nextId()
             partial = partial || children.contains { if case .paragraph = $0 { false } else { true } }
             row("quote", id, place, ["parts": .list(children.map { runs(instantPageRichTextFromBlocks([$0]), id) }), "caption": runs(caption, id), "collapsed": .bool(collapsed == true)])

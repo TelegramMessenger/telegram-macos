@@ -77,20 +77,22 @@ func blockGap(upper, lower) {
 func markerWidths() = map(doc.lists, numbers => reduce(listNumbers(numbers), 0, (w, n) => max(w, ceil(text.drawingSize(n, ["size": doc.fonts.paragraph.size, "weight": "regular"])[0]))))
 func blockEdges(b, frame) {
     let first = b.index == 0
-    let top = first && frame.kind == "item" ? frame.top : (first && frame.kind == "post" ? 0 : blockGap(b.upper, b.block))
-    let bottom = b.index < b.count - 1 ? 0 : (frame.kind == "item" ? frame.bottom : (frame.kind == "post" ? 4 : blockGap(b.block, "")))
+    let inner = frame.kind == "item" || frame.kind == "quote"
+    let top = first && inner ? frame.top : (first && frame.kind == "post" ? 0 : blockGap(b.upper, b.block))
+    let bottom = b.index < b.count - 1 ? 0 : (inner ? frame.bottom : (frame.kind == "post" ? 4 : blockGap(b.block, "")))
     return ["top": top, "bottom": bottom]
 }
 func itemEdges(b, edges) = ["top": b.item == 0 ? edges.top : 18, "bottom": b.item == b.items - 1 ? edges.bottom : 0]
 func enter(frame, p, markers) {
-    let edges = p.kind == "item" ? itemEdges(p, blockEdges(p, frame)) : ["top": 0, "bottom": 0]
+    let edges = p.kind == "item" ? itemEdges(p, blockEdges(p, frame)) : (p.kind == "quote" ? blockEdges(p, frame) : ["top": 0, "bottom": 0])
+    let embed = p.kind == "post" || p.kind == "quote"
     return [
         "kind": p.kind,
         "top": edges.top,
         "bottom": edges.bottom,
-        "leading": frame.leading + (p.kind == "post" ? 20 : (p.kind == "item" ? (p.ordered ? 12 : 20) + markers[p.list] : 0)),
-        "depth": frame.depth + (p.kind == "post" ? 1 : 0),
-        "bar": p.kind == "post" ? frame.leading : frame.bar
+        "leading": frame.leading + (embed ? 20 : (p.kind == "item" ? (p.ordered ? 12 : 20) + markers[p.list] : 0)),
+        "depth": frame.depth + (embed ? 1 : 0),
+        "bar": embed ? frame.leading : frame.bar
     ]
 }
 func frameOf(b, markers) = reduce(b.path, ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0], (frame, p) => enter(frame, p, markers))

@@ -365,6 +365,15 @@ test "nested blocks take their place from the lists, posts and details around th
     expect(mergeRecord(placed(doc.blocks[7], [0, 24]), ["topSpacing": 10, "bottomSpacing": 25, "leadingInset": 17, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[7], [0, 24]))
 }
 
+test "blocks inside a quote are indented and take the space around the quote" {
+    set(doc: ["blocks": [
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 2, "path": [["kind": "quote", "block": "blockQuote", "upper": "paragraph", "index": 1, "count": 3]]],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "paragraph", "index": 1, "count": 2, "path": [["kind": "quote", "block": "blockQuote", "upper": "paragraph", "index": 1, "count": 3]]]
+    ]])
+    expect(mergeRecord(placed(doc.blocks[0], []), ["topSpacing": 27, "bottomSpacing": 0, "leadingInset": 37, "embedDepth": 1, "embedBarX": 17]) == placed(doc.blocks[0], []))
+    expect(mergeRecord(placed(doc.blocks[1], []), ["topSpacing": 25, "bottomSpacing": 0, "leadingInset": 37, "embedDepth": 1, "embedBarX": 17]) == placed(doc.blocks[1], []))
+}
+
 test "ordered lists number themselves unless the page numbers them" {
     expect(listNumbers([nil, nil]) == ["1.", "2."])
     expect(listNumbers(["10", nil, "12"]) == ["10.", " ", "12."])
