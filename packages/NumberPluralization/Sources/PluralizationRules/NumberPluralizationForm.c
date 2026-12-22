@@ -1,4 +1,4 @@
-#import "NumberPluralizationForm.h"
+#include "PluralizationRules.h"
 
 NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
     switch (lc) {
@@ -354,19 +354,8 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
     return NumberPluralizationFormOther;
 }
 
-
-unsigned int languageCodehash(NSString *code) {
-    NSString *rawCode = code;
-    if ([rawCode hasSuffix:@"-raw"]) {
-        rawCode = [rawCode substringToIndex:[rawCode rangeOfString:@"-"].location];
-    }
-    NSRange range = [code rangeOfString:@"_"];
-    if (range.location != NSNotFound) {
-        rawCode = [code substringToIndex:range.location];
-    }
-    rawCode = [rawCode lowercaseString];
+unsigned int pluralizationLanguageHash(const char *code) {
     unsigned int lc = 0;
-    const char *s = rawCode.UTF8String;
-    for (; *s; s++) { lc = (lc << 8) + *s; }
+    for (; *code; code++) { lc = (lc << 8) + *code; }
     return lc;
 }

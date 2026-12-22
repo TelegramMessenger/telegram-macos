@@ -60,6 +60,7 @@
   "RepliesPeerIds -> SharedCore": "Uses Telegram peer IDs and namespaces.",
   "StatisticsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "StoriesUI -> ChatCore": "Uses shared message entity spans for story captions and stream messages.",
+  "NumberPluralization -> small package": "Localization and SharedCore already link this package. The rules are C; only the Swift interface that preserves their existing call sites counts toward the size limit.",
   "TelegramIconsTheme -> small package": "Core icon theme module referenced by SharedCore",
   "WalletUI -> LoomTelegramAPI": "Binds native media and signing sessions to the shared app data protocols.",
   "InputTextView -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
