@@ -163,6 +163,18 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         }
     }
 
+    func clearReadNotifies(accountId: AccountRecordId, postbox: Postbox) {
+        queue.async {
+            Platform.current.notifications.delivered { notifications in
+                _ = postbox.transaction { readNotificationIdentifiers(notifications, accountId: accountId, transaction: $0) }.start(next: { identifiers in
+                    if !identifiers.isEmpty {
+                        Platform.current.notifications.removeDelivered(identifiers: identifiers)
+                    }
+                })
+            }
+        }
+    }
+
     func clearNotifies(peerIds: Set<PeerId>, accountId: AccountRecordId) {
         guard !peerIds.isEmpty else {
             return
