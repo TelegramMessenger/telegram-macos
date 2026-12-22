@@ -14,8 +14,8 @@ test "premium mode shows the notice with the peer title after readiness" {
 }
 
 test "premium notice keeps markdown in the peer title literal" {
-    expect(literalMarkdown("**A**") == "*\u{2060}*\u{2060}A*\u{2060}*\u{2060}")
-    expect(literalMarkdown("[x](premium)") == "[x]\u{2060}(premium)")
+    expect(codepoints(literalMarkdown("**A**")) == [42, 8288, 42, 8288, 65, 42, 8288, 42, 8288])
+    expect(literalMarkdown("[x](premium)") == "[x]" + fromCodepoints([8288]) + "(premium)")
     expect(literalMarkdown("Alice") == "Alice")
 }
 

@@ -632,7 +632,8 @@ component StoryInputLive(l) {
     }.frame(width: l.w, height: l.h)
 }
 
-func literalMarkdown(text) = replace(replace(text, "*", "*\u{2060}"), "](", "]\u{2060}(")
+let wordJoiner = fromCodepoints([8288])
+func literalMarkdown(text) = replace(replace(text, "*", "*" + wordJoiner), "](", "]" + wordJoiner + "(")
 
 ZStack(alignment: .topLeading) {
     let kind = bar.ready == false ? "" : bar.kind
