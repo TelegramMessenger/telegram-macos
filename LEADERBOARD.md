@@ -77,8 +77,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 41 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 42 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
-| 43 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 44 | [@Vantorrr](https://github.com/Vantorrr) | 90 | Contributor | 6 | 1 | – |
+| 43 | [@Vantorrr](https://github.com/Vantorrr) | 93 | Contributor | 7 | 1 | – |
+| 44 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 45 | [@akamevsworld](https://github.com/akamevsworld) | 87 | Contributor | 7 | 0 | – |
 | 46 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 47 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
