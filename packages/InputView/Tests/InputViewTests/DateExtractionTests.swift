@@ -71,6 +71,17 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
+    func testNumericRelativeDatesBeforeSentencePunctuationWithoutASpace() {
+        for (text, expected) in [
+            ("in 2 days...then", ["2 days"]), ("2 days...then", ["2 days"]),
+            ("in 2 days…then", ["in 2 days"]), ("in 2 days.See you", ["2 days."]),
+            ("in 2 days...then in 3 hours", ["2 days", "in 3 hours"]),
+            ("in 2 Std. 10 min.", ["in 2 Std.", "10 min"]),
+        ] {
+            XCTAssertEqual(matched(text), expected, text)
+        }
+    }
+
     func testDecimalRelativeDatesUseTheWholeNumber() {
         for text in ["in 1.5 hours", "через 1,5 часа"] {
             let dates = extractDates(from: text, referenceDate: referenceDate)

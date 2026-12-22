@@ -58,11 +58,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         .joined(separator: "|")
 
     let numericAmount = #"(\d++(?:[.,]\d++)?+)\s*"#
-    // Точка может завершать сокращение, но не отделяет единицу от продолжения токена, как в H.264.
-    let numericUnitEnd = #"(?!\.*\w)"#
-    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)\#(numericUnitEnd)"#
+    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)(?!\w)"#
 
-    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12})\#(numericUnitEnd)"#
+    // Проверяем продолжение вида H.264 до захвата необязательной точки.
+    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
 
     let articles = ["a", "an", "one", "einer", "eine", "einem", "un", "une", "una", "uno"]
     let escapedArticles = articles.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
