@@ -59,7 +59,12 @@ public final class DesktopNotificationCenter: PlatformNotifications {
         run { $0.connect() }
     }
 
-    deinit { observation?.cancel() }
+    deinit {
+        observation?.cancel()
+        waiting.forEach { body in deliver { body(nil) } }
+        queued.forEach { finish($0, .cancelled) }
+        sent.sorted { $0.key < $1.key }.forEach { finish($0.value, .cancelled) }
+    }
 
     public var isSupported: Bool { lock.withLock { supported } }
 
