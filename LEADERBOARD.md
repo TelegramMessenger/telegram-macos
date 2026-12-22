@@ -104,3 +104,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
 | 68 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 69 | [@Zeosp](https://github.com/Zeosp) | 3 | Newcomer | 1 | 0 | – |
+| 70 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 3 | Newcomer | 1 | 0 | – |
