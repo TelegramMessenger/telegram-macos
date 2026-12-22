@@ -1,5 +1,4 @@
 import Colors
-import CoreGraphics
 import Foundation
 import PlatformServices
 import Strings
@@ -68,6 +67,10 @@ public final class InputViewTheme: ValueEquatable {
     public func withUpdatedPlaceholderColor(_ color: PlatformColor) -> InputViewTheme { copy(grayTextColor: color) }
     public func withUpdatedFontSize(_ fontSize: CGFloat) -> InputViewTheme { copy(fontSize: fontSize) }
 }
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+
 public struct SearchTheme {
     public let backgroundColor: PlatformColor
     public let searchImage:CGImage
@@ -83,8 +86,8 @@ public struct SearchTheme {
         self.textColor = textColor
         self.placeholderColor = placeholderColor
     }
-    
 }
+#endif
 
 public enum PaletteWallpaper : Equatable {
     case none
