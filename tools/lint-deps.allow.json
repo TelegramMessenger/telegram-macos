@@ -190,6 +190,7 @@
   "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
   "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
   "WidgetEngineXPC -> ContentDigest": "Remembers failing widget pages by the SHA-256 of their HTML without CommonCrypto",
+  "TelegramHelpers -> ContentDigest": "Checks the Ed25519 signature of a downloaded emoji order without CryptoKit",
   "loomc-telegram -> ContentDigest": "Writes the SHA-256 of the skin layers and the prelude into the compiled package without CommonCrypto",
   "DocumentServer -> ServiceSandbox": "Refuses to parse documents in a helper that is not sandboxed",
   "ImageDecodeServer -> ServiceSandbox": "Refuses to decode pictures in a helper that is not sandboxed",
