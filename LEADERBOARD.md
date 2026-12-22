@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
-| 31 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 32 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
-| 33 | [@Alkury](https://github.com/Alkury) | 12 | Newcomer | 4 | 0 | – |
+| 31 | [@Alkury](https://github.com/Alkury) | 15 | Newcomer | 5 | 0 | – |
+| 32 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 33 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 34 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 35 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 36 | [@ixorium1337](https://github.com/ixorium1337) | 10 | Newcomer | 1 | 0 | – |
