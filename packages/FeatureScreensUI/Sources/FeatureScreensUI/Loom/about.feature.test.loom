@@ -1,21 +1,44 @@
+test "the default introduction is Cocoon and closes without a result" {
+    expect(element("header").exists && element("footer").exists && element("feature-2").exists)
+    expect(state("button") == ["title": "Monetization.Intro.Understood"])
+    tap("dismiss")
+    expectCall("ui.done", args: [])
+    expectCall("ui.publish", count: 0)
+}
+
 test "Cocoon links can dismiss when handled internally" {
     expect(element("header").exists && element("footer").exists)
     handle("linked")
-    expectCall("ui.done")
+    expectCall("ui.done", args: [])
 }
 
-test "only premium sharing accepts" {
+test "premium sharing confirms once through the result" {
     scenario("premium")
+    handle("appear")
+    expect(state("button") == ["title": "AboutFeature.DisableSharing.DisableButton"])
     handle("primary")
-    expectCall("ui.publish", args: [true])
-    expectCall("ui.done")
+    expectCall("ui.done", args: [true])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", count: 0)
+    expectCall("navigate.premium", count: 0)
 }
 
-test "locked sharing opens its premium perk" {
+test "a dismissed sharing sheet does not confirm" {
+    scenario("premium")
+    tap("dismiss")
+    key("return")
+    expectCall("ui.done", args: [true], count: 0)
+    expectCall("ui.done", args: [], count: 2)
+}
+
+test "locked sharing opens its premium perk without confirming" {
     scenario("sharing")
+    handle("appear")
+    expect(state("button")["image"] == "icon.premiumLock")
     handle("primary")
     expectCall("navigate.premium", args: ["noforwards", true])
-    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", args: [])
+    expectCall("ui.done", args: [true], count: 0)
 }
 
 test "Grams uses the sticker and truncates the rate" {
@@ -23,5 +46,5 @@ test "Grams uses the sticker and truncates the rate" {
     expect(element("sticker").exists && !element("footer").exists)
     expect(rateText(2.737) == "2.73" && rateText(2.009) == "2" && rateText(1.209) == "1.2")
     tap("dismiss")
-    expectCall("ui.done")
+    expectCall("ui.done", args: [])
 }
