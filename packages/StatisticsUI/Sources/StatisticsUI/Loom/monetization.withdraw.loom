@@ -109,7 +109,7 @@ FillScreen(bottom: 0) {
                     .onChange { emit("input", newValue) }.onTap { emit("primary") }
             }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter() }.fillWidth()
                 .accessibility(l10n("Fragment.Star.AmountPlaceholder"), value: amountText)
-            if inRange() {
+            if !invalid() {
                 ButtonFrame(kind: .primary, shape: .capsule) {
                     let title = l10n("Fragment.Star.WithdrawInput", "#" + str(amount()))
                     let logo = markerIndex(title, "#")

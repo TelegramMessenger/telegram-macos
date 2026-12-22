@@ -18,3 +18,12 @@ test "below the minimum the limit line replaces the button" {
     handle("primary")
     expectCall("ui.done", count: 0)
 }
+
+
+test "withdraw button hides when amount exceeds available balance" {
+    set(amountText: "50000", data: ["ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(element("withdraw").exists)
+    set(data: ["ready": true, "openingBalance": 50000, "availableBalance": 20000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(!element("withdraw").exists)
+    expect(element("limit").exists)
+}
