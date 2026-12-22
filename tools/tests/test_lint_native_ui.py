@@ -514,6 +514,17 @@ class Derived:
         self.repo.write(moved, "func renamed(view: NSView) { let old = NSView() }\n")
         self.assertEqual(self.added(), ["NSView", "NSView"])
 
+    @unittest.skipIf(os.name == "nt", "Windows filenames cannot contain newlines")
+    def test_newlines_in_paths_survive_grep_and_git_snapshots(self):
+        path = "packages/FeatureUI/Sources/First\nSecond.swift"
+        self.repo.write(path, "import AppKit\nlet view = NSView()\n")
+        self.repo.git("add", path)
+        self.assertIn((path, 1, "import AppKit"), list(lint.grep(self.repo.root)))
+        self.assertEqual(self.added("--staged"), ["NSView"])
+        self.repo.git("commit", "-qm", "add view")
+        self.repo.write(path, "import AppKit\nlet view = NSView()\nlet other = NSView()\n")
+        self.assertEqual(self.added(), ["NSView"])
+
     def test_index_and_committed_range(self):
         self.repo.write(self.path, "func inserted(view: NSView) {}")
         self.repo.git("add", self.path)
