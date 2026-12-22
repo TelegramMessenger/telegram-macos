@@ -1,15 +1,18 @@
 import Foundation
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import XCTest
 
 final class WindowsApplicationTests: XCTestCase {
-    private final class Window: PlatformNamedWindow { let name = "chat" }
+    private final class Window: PlatformNamedWindow {
+        let name = "chat"
+        let watch = WindowsWindowWatch(.init(foreground: true, shown: true))
+    }
     private final class StatusItem: PlatformStatusItem {
         func remove() {}
     }
 
-    private final class Host: WindowsTaskbarBadgeHost {
+    private final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
         var loop: ((Host, WindowsApplication) -> Void)?
         var events: [() -> Void] = []
         var windows: [AnyObject] = [Window()]
@@ -30,7 +33,6 @@ final class WindowsApplicationTests: XCTestCase {
         var effectiveAppearance = PlatformAppearance.light
         var accentColor: PlatformDeviceRGBA?
         var appearanceChanged: (() -> Void)?
-        var windowChanged: ((PlatformWindowEvent) -> Void)?
         func run(_ application: WindowsApplication) { loop?(self, application) }
         func quit() { quits += 1 }
         func dispatchModalEvent(for window: AnyObject) -> Bool {
@@ -51,15 +53,11 @@ final class WindowsApplicationTests: XCTestCase {
             appearanceChanged = handler
             return PlatformBlockObservation { [weak self] in self?.appearanceChanged = nil }
         }
-        func windowState(_ window: AnyObject) -> PlatformWindowState {
-            PlatformWindowState(isKey: window === windows.first, isVisible: windows.contains { $0 === window })
+        func windowWatch(for window: AnyObject) -> WindowsWindowWatch? {
+            (windows.first { $0 === window } as? Window)?.watch
         }
         func windowHit(at point: CGPoint) -> PlatformWindowHit? {
             windows.first.map { PlatformWindowHit(window: $0, point: point) }
-        }
-        func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-            windowChanged = { if events.contains($0) { handler($0) } }
-            return PlatformBlockObservation { [weak self] in self?.windowChanged = nil }
         }
         func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
         func relaunchAfterExit() throws {}
@@ -245,20 +243,24 @@ final class WindowsApplicationTests: XCTestCase {
 
     func testWindowQueriesAndActionsUseCurrentHost() {
         let host = Host(), app = WindowsApplication(host: host)
-        let window = host.windows[0]
+        let window = Window()
+        host.windows = [window]
         var changes: [PlatformWindowEvent] = []
         let observation = app.observeWindow(window, [.close]) { changes.append($0) }
-        host.windowChanged?(.focus)
-        host.windowChanged?(.close)
-        observation.cancel()
-        XCTAssertEqual(changes, [.close])
-        XCTAssertNil(host.windowChanged)
+        window.watch.update(.init(foreground: false, shown: true))
+        XCTAssertNil(app.keyWindow)
+        window.watch.update(.init(foreground: true, shown: true))
+        XCTAssertTrue(changes.isEmpty)
         XCTAssertTrue(app.windowState(window).isKey)
         XCTAssertTrue(app.windowHit(at: CGPoint(x: 1, y: 2))?.window === window)
         XCTAssertTrue(app.hasWindow(named: "chat") && app.isVisible)
         XCTAssertTrue(app.sendAction(named: "copy:", from: app.keyWindow))
         XCTAssertFalse(app.sendAction(named: "", from: app.keyWindow))
         XCTAssertFalse(app.sendAction(named: "copy:\0", from: app.keyWindow))
+        window.watch.close()
+        observation.cancel()
+        XCTAssertEqual(changes, [.close])
+        XCTAssertEqual(app.windowState(window), PlatformWindowState())
         host.windows.removeAll()
         XCTAssertNil(app.keyWindow)
         XCTAssertFalse(app.hasWindow(named: "chat") || app.isVisible)
