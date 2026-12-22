@@ -107,10 +107,10 @@ public final class DesktopNotificationCenter: PlatformNotifications {
 
     public func removePending(identifiers: [String]) {
         run { center in
-            center.store.removePending(identifiers: identifiers)
-            let removed = center.queued.filter { identifiers.contains($0.request.identifier) }
+            let removedSent = center.store.removePending(identifiers: identifiers).compactMap { center.sent.removeValue(forKey: $0) }
+            let removedQueued = center.queued.filter { identifiers.contains($0.request.identifier) }
             center.queued.removeAll { identifiers.contains($0.request.identifier) }
-            removed.forEach { center.finish($0, .cancelled) }
+            (removedSent + removedQueued).forEach { center.finish($0, .cancelled) }
         }
     }
 
