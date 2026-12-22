@@ -98,10 +98,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
 | 62 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
 | 63 | [@tazhate](https://github.com/tazhate) | 6 | Newcomer | 2 | 0 | – |
-| 64 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 65 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 66 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 67 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
-| 68 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
-| 69 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 70 | [@Zeosp](https://github.com/Zeosp) | 3 | Newcomer | 1 | 0 | – |
+| 64 | [@Zeosp](https://github.com/Zeosp) | 6 | Newcomer | 2 | 0 | – |
+| 65 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 66 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 67 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 68 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
+| 69 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
+| 70 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
