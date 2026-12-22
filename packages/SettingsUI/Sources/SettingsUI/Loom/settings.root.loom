@@ -190,9 +190,9 @@ func icon(name) = rowIcons[name] ?? (name == "money" ? toned("icon.settingsMoney
     : name == "profileColor" ? "theme:Icon_ChannelFeature_CoverColor:accent"
     : name == "giftMask" ? "theme:Icon_Settings_GiftPremium"
     : name == "bot:cap" ? "theme:Icon_Settings_BotCap"
-    : name == "dictator" && data.dictatorIcon == false ? "icon.settingsAskQuestion"
+    : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
-func greysHostedIcon(name) = name == "dictator" && data.monochrome && data.dictatorIcon != false
+func greysHostedIcon(name) = name == "dictator" && data.monochrome
 
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)

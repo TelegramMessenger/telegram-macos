@@ -9,7 +9,7 @@ import LoomUI
 
 public protocol WallpaperChatPreview: AnyObject {
     func update(messages: [Message], presentation: TelegramPresentationTheme)
-    func height(width: CGFloat) -> CGFloat
+    func height(width: Double) -> Double
     func makeControl() -> LoomNativeControl?
 }
 

@@ -64,12 +64,12 @@ public enum EntertainmentLoomScreens {
         }
         LoomScreenRegistry.registerScreen("premium.status", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context else { return nil }
-            let peer: TelegramUser? = arguments.native("peer")
-            guard peer != nil || arguments.state["mode"]?.asString == "reaction" else { return nil }
-            let media = EmojiMedia(context, selected: peer.map { $0.emojiStatus?.fileId ?? 0 })
-            if let pick: EmojiMedia.Selection = arguments.native("callback") { return media.configuration(pick) }
-            guard let reaction: (TelegramMediaFile) -> Void = arguments.native("reactionCallback") else { return nil }
-            return media.configuration { file, _, _, _ in reaction(file) }
+            let peer: TelegramUser? = arguments.native("peer"), reaction: ((TelegramMediaFile) -> Void)? = arguments.native("reactionCallback")
+            guard peer != nil || reaction != nil else { return nil }
+            let pick: EmojiMedia.Selection = arguments.native("callback") ?? { file, gift, timeout, rect in
+                if let reaction { reaction(file) } else if let peer { context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: rect, starGift: gift) }
+            }
+            return EmojiMedia(context, selected: peer.map { $0.emojiStatus?.fileId ?? 0 }).configuration(pick)
         }
     }
 }

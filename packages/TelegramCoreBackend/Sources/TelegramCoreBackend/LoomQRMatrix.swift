@@ -3,14 +3,14 @@ import Foundation
 import LoomCore
 
 public enum LoomQRMatrix {
-    public static func make(_ payload: String, scale: CGFloat) -> Value {
+    public static func make(_ payload: String, scale: CGFloat, correction: String = "Q") -> Value {
         guard !payload.isEmpty,
               let data = payload.data(using: .isoLatin1, allowLossyConversion: false),
               let filter = CIFilter(name: "CIQRCodeGenerator") else {
             return .null
         }
         filter.setValue(data, forKey: "inputMessage")
-        filter.setValue("Q", forKey: "inputCorrectionLevel")
+        filter.setValue(correction, forKey: "inputCorrectionLevel")
         guard let output = filter.outputImage else {
             return .null
         }

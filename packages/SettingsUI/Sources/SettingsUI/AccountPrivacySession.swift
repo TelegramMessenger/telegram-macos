@@ -1,4 +1,3 @@
-import CoreGraphics
 import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
@@ -263,23 +262,4 @@ func selectivePrivacyPeerUsers(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value
 
 public func removeUntilPrivacyAndSecurity(_ navigation: LoomNavigationHost) {
     navigation.removeUntil { ($0 as? LoomScreenController)?.screenId == "settings.privacy" }
-}
-
-public enum PrivacySecurityLoomImages {
-    public static func named(_ presentation: TelegramPresentationTheme, flipRows: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
-        let icons = presentation.icons
-        let images: [String: () -> CGImage?] = [
-            "icon.privacy.twoStep": { flipRows(icons[.privacySettings_twoStep]) },
-            "icon.privacy.passcode": { flipRows(icons[.privacySettings_passcode]) },
-            "icon.privacy.blocked": { flipRows(icons[.privacySettings_blocked]) },
-            "icon.privacy.autoDelete": { flipRows(icons[.privacy_settings_autodelete]) },
-        ]
-        return images.mapValues { make in
-            var image: CGImage?
-            return {
-                if image == nil { image = make() }
-                return image
-            }
-        }
-    }
 }

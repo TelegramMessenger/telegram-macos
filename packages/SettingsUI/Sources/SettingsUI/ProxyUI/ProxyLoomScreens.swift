@@ -20,7 +20,7 @@ public enum ProxyLoomScreens {
             let type = arguments.native("type", as: ProxyType.self) ?? settings.map { ProxyType($0.connection) } ?? .socks5
             let draft = ProxyEditorDraft(settings: settings, type: type, prefill: arguments.native("prefill", as: ProxyServerSettings.self))
             var state = draft.state; state["measureButtons"] = .bool(LoomSkinHost.token("proxySettingsLayout", screen: "proxy.edit") == 1)
-            return LoomScreenConfiguration(state: state, libraries: settingsConfirmations(nil), images: makeProxyQRImages(draft: draft), configure: { controller in
+            return LoomScreenConfiguration(state: state, libraries: settingsConfirmations(nil), configure: { controller in
                 _ = (controller as? LoomScreenController)?.hostObject("proxy.editor") { draft }
             })
         }

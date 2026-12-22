@@ -1,4 +1,3 @@
-import CoreGraphics
 import AppAnalytics
 import LoomAppKit
 import LockdownDialogs
@@ -104,11 +103,7 @@ extension SettingsRootLoom {
     }
 
     func setStatus(_ control: LoomPresentationHost, _ peer: TelegramUser) {
-        let context = self.context
-        let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void = { file, starGift, timeout, fromRect in
-            context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
-        }
-        LoomScreens.popover("premium.status", for: control, context: context, state: ["mode": .string("status")], native: ["peer": peer, "callback": callback])
+        LoomScreens.popover("premium.status", for: control, context: context, state: ["mode": .string("status")], native: ["peer": peer])
     }
 
     func openHelp(_ kind: String, fromSearch: Bool, call: LoomCall) {

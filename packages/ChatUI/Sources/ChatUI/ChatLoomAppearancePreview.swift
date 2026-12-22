@@ -47,7 +47,7 @@ public final class ChatLoomAppearancePreview {
         revision += 1
     }
 
-    public func height(width: CGFloat) -> CGFloat {
+    public func height(width: Double) -> Double {
         rows(width: width).reduce(layout == .wallpaper || layout == .editor ? 0 : 24) { $0 + $1.height }
     }
 

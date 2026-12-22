@@ -121,8 +121,8 @@ func installSettingsUIHooks() {
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
     }
-    hooks.makeStatusOverlayEffect = { context, name, size in
-        let parts = name.split(separator: ":")
+    hooks.makeStatusOverlayEffect = { context, name, width, height in
+        let parts = name.split(separator: ":"), size = NSSize(width: width, height: height)
         guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
         switch parts[0] {
         case "sticker":

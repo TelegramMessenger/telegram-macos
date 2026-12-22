@@ -32,13 +32,11 @@ public struct QRCodeHooks {
 
 public enum QrCodeIcon {
     case cutout
-    case proxy
     case custom(CGImage?)
 
     var geometryChoice: QRCodeIconChoice {
         switch self {
         case .cutout: return .cutout
-        case .proxy: return .proxy
         case .custom: return .custom
         }
     }
@@ -183,22 +181,6 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor, ico
                     }
                     
                     switch icon {
-                    case .proxy:
-                        let iconScale = clipRect.size.width * 0.01111
-                        let iconSize = CGSize(width: 65.0 * iconScale, height: 79.0 * iconScale)
-                        c.translateBy(x: fittedRect.midX - iconSize.width / 2, y: fittedRect.midY + iconSize.height / 2)
-                        c.scaleBy(x: iconScale, y: -iconScale)
-                        let layers: [(NSColor, StaticString)] = [
-                            (color, "M0.0,40 C0,20.3664202 20.1230605,0.0 32.5,0.0 C44.8769395,0.0 65,20.3664202 65,40 C65,47.217934 65,55.5505326 65,64.9977957 L32.5,79 L0.0,64.9977957 C0.0,55.0825772 0.0,46.7499786 0.0,40 Z"),
-                            (backgroundColor, "M7.03608247,43.556701 L18.9836689,32.8350515 L32.5,39.871134 L45.8888139,32.8350515 L57.9639175,43.556701 L57.9639175,60.0 L32.5,71.0 L7.03608247,60.0 Z"),
-                            (color, "M24.1237113,50.5927835 L40.8762887,50.5927835 L40.8762887,60.9793814 L32.5,64.0928525 L24.1237113,60.9793814 Z"),
-                        ]
-                        for (fill, data) in layers {
-                            guard let shape = LoomEffects.vectorPath(data) else { continue }
-                            c.setFillColor(fill.cgColor)
-                            c.addPath(shape)
-                            c.fillPath()
-                        }
                     case let .custom(image):
                         if let image {
                             c.draw(image, in: image.size.aspectFitted(NSMakeSize(clipRect.width - 3, clipRect.height - 3)).centered(around: fittedRect.center))
