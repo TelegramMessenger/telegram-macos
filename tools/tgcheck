@@ -203,7 +203,7 @@ def package_manifests():
 
 
 def git_swift_paths(checkout, base, *scope):
-    for args in (["diff", "--name-only", "-z", base], ["ls-files", "-z", "--others", "--exclude-standard"]):
+    for args in (["diff", "--no-renames", "--name-only", "-z", base], ["ls-files", "-z", "--others", "--exclude-standard"]):
         command = ["git", "-C", checkout, *args, "--", *scope]
         output = subprocess.check_output(command)
         for path in output.split(b"\0"):
@@ -217,8 +217,7 @@ def dictator_changed_files(base):
     if not pin or not os.path.exists(os.path.join(checkout, ".git")):
         return set()
     folder = os.path.relpath(DICTATOR_PACKAGES, DICTATOR)
-    return {DICTATOR + "/" + path for path in git_swift_paths(checkout, pin, folder)
-            if os.path.isfile(os.path.join(checkout, path))}
+    return {DICTATOR + "/" + path for path in git_swift_paths(checkout, pin, folder)}
 
 
 def changed_files(base):

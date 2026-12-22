@@ -33,6 +33,32 @@ class SourceTests(unittest.TestCase):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_moves_keep_the_source_target_even_when_the_destination_is_not_swift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "tools/agent-harness"
+            nested.mkdir(parents=True)
+            git(root, "init", "-q")
+            git(nested, "init", "-q")
+            expected = []
+            for repo, folder in [(nested, "Packages"), (root, "packages")]:
+                source = repo / folder / "First" / "Model.swift"
+                source.parent.mkdir(parents=True)
+                source.write_text("struct Model {}\n")
+                git(repo, "config", "diff.renames", "true")
+                git(repo, "add", folder)
+                git(repo, "commit", "-qm", "Base")
+                if repo == nested:
+                    git(root, "update-index", "--add", "--cacheinfo",
+                        "160000", git(nested, "rev-parse", "HEAD"), "tools/agent-harness")
+                destination = repo / folder / "Second" / ("Model.txt" if repo == nested else "Model.swift")
+                destination.parent.mkdir()
+                git(repo, "mv", source.relative_to(repo), destination.relative_to(repo))
+                expected.append(source.relative_to(root).as_posix())
+            expected.append("packages/Second/Model.swift")
+            with patch.dict(changed_files.__globals__, ROOT=directory):
+                self.assertEqual(changed_files("HEAD"), sorted(expected))
+
     def test_missing_harness_commit_is_not_a_clean_diff(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
