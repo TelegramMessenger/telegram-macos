@@ -78,3 +78,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@Devilumen](https://github.com/Devilumen) | 3 | Newcomer | 1 | 0 | – |
 | 42 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 3 | Newcomer | 1 | 0 | – |
 | 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 3 | Newcomer | 1 | 0 | – |
+| 44 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 3 | Newcomer | 1 | 0 | – |
