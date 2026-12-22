@@ -49,18 +49,19 @@ import ChatExportUI
 import NewsUI
 import ApiCredentials
 
-private func enqueueAgentFile(_ context: any AccountContextProtocol, _ peerId: PeerId, _ path: String, _ kind: LocalAgentFile.Kind, _ caption: String, _ entities: [MessageTextEntity], _ threadId: Int64?, _ replyTo: MessageId?) -> Signal<[MessageId?], NoError> {
+private func enqueueAgentFile(_ context: any AccountContextProtocol, _ peerId: PeerId, _ path: String, _ kind: LocalAgentFile.Kind, _ caption: String, _ entities: [MessageTextEntity], _ threadId: Int64?, _ replyTo: MessageId?, _ attributes: [MessageAttribute]) -> Signal<[MessageId?], NoError> {
     let replyId = replyTo.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } ?? threadId.flatMap { $0 > 1 ? EngineMessageReplySubject(messageId: makeThreadIdMessageId(peerId: peerId, threadId: $0), quote: nil, innerSubject: nil) : nil }
     if kind == .voice, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
         let resource = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max))
         context.account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: Int64(data.count), attributes: [.Audio(isVoice: true, duration: 0, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
-        let attributes: [MessageAttribute] = entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]
-        let message = EnqueueMessage.message(text: caption, attributes: attributes, inlineStickers: [:], mediaReference: .standalone(media: file), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        let messageAttributes = attributes + (entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
+        let message = EnqueueMessage.message(text: caption, attributes: messageAttributes, inlineStickers: [:], mediaReference: .standalone(media: file), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         return enqueueMessages(account: context.account, peerId: peerId, messages: [message])
     }
     let container = MediaSenderContainer(path: path, caption: caption, isFile: kind == .document || kind == .audio)
-    return Sender.enqueue(media: [container], context: context, peerId: peerId, replyId: replyId, threadId: threadId)
+    let sending = AIAssistantForwardSending(attributes)
+    return Sender.enqueue(media: [container], context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: sending.silent, atDate: sending.atDate, sendPaidMessageStars: sending.paidStars)
 }
 
 private func localAgentResetInfo(_ info: String) -> ModalAlertData.RichText {
@@ -165,8 +166,8 @@ func installLocalAgentHooks() {
 
     registerForAccount(.localAgentOpenChat, localAgentOpenChat)
     AppActions.register(.localAgentConfirm) { localAgentConfirm($0, confirmation: $1.0, completion: $1.1) }
-    AppActions.register(.localAgentSendFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, nil) |> map { !$0.compactMap { $0 }.isEmpty } }
-    AppActions.register(.localAgentEnqueueFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, $1.6) }
+    AppActions.register(.localAgentSendFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, nil, []) |> map { !$0.compactMap { $0 }.isEmpty } }
+    AppActions.register(.aiAssistantForwardFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, $1.6, $1.7) }
     AppActions.register(.localAgentCall) { context, input in
         _ = (phoneCall(context: context, peerId: input.0, isVideo: input.1) |> deliverOnMainQueue).startStandalone(next: { applyUIPCallResult(context, $0) })
     }
