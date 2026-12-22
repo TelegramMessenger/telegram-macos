@@ -77,11 +77,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
 | 41 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 21 | Newcomer | 7 | 0 | – |
-| 43 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
-| 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
-| 45 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 46 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
-| 47 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 18 | Newcomer | 6 | 0 | – |
+| 43 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 21 | Newcomer | 7 | 0 | – |
+| 44 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
+| 45 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
+| 46 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
+| 47 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
 | 48 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 49 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 50 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
