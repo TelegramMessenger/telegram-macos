@@ -20,17 +20,20 @@ public protocol WindowsShellBus: AnyObject {
 
 public final class WindowsWorkspace: PlatformWorkspace {
     private let shell: WindowsShellBus
+    private let browser: WindowsBrowser?
     private let events: WindowsSessionEvents?
     private let base: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
 
     public init(
         shell: WindowsShellBus,
+        browser: WindowsBrowserShell? = nil,
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
+        self.browser = browser.map(WindowsBrowser.init(shell:))
         self.events = events
         self.base = base
         self.deliver = deliver
@@ -47,6 +50,12 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {
+        if let browser, WindowsBrowser.isBrowserURL(application) {
+            for url in urls where !browser.open(url, matching: application) {
+                _ = open(url)
+            }
+            return
+        }
         for url in urls {
             _ = open(url)
         }
@@ -130,7 +139,10 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
+    public func urlForApplication(toOpen url: URL) -> URL? {
+        if let browser, browser.progID(for: url) != nil { return url }
+        return base.urlForApplication(toOpen: url)
+    }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {

@@ -158,6 +158,120 @@ final class WindowsWorkspaceTests: XCTestCase {
         _ = withoutEvents.observe(.didWake) {}
         XCTAssertEqual(base.observedEvents, [.didWake])
     }
+
+    func testBrowserLookupReturnsTheProbeAndRoutesTheViewerThroughItsAssociation() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let viewer = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/viewer.html"))
+
+        XCTAssertEqual(browserWorkspace.urlForApplication(toOpen: probe), probe)
+        XCTAssertNil(browserWorkspace.urlForApplication(toOpen: viewer))
+
+        browserWorkspace.open([viewer], withApplicationAt: probe)
+
+        XCTAssertEqual(browserShell.opened.count, 1)
+        XCTAssertEqual(browserShell.opened.first?.progID, "ChromeHTML")
+        XCTAssertEqual(browserShell.opened.first?.uri, "file:///C:/Users/Alice/viewer.html")
+        XCTAssertTrue(shell.files.isEmpty)
+        XCTAssertTrue(shell.links.isEmpty)
+    }
+
+    func testBrowserEncodesSpacesUnicodeAndPunctuationInViewerPaths() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let viewer = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/%D0%9E%D1%82%D1%87%D1%91%D1%82%20(1)%23%26.html"))
+
+        browserWorkspace.open([viewer], withApplicationAt: probe)
+
+        let uri = try XCTUnwrap(browserShell.opened.first?.uri)
+        XCTAssertFalse(uri.contains(" "))
+        XCTAssertEqual(uri.removingPercentEncoding, "file:///C:/Users/Alice/Отчёт (1)#&.html")
+        XCTAssertTrue(uri.hasPrefix("file:///C:/Users/Alice/"))
+    }
+
+    func testStaleBrowserAssociationFallsBackToTheGenericFileOpen() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        browserShell.accept = false
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let viewer = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/viewer.html"))
+
+        browserWorkspace.open([viewer], withApplicationAt: probe)
+
+        XCTAssertEqual(browserShell.opened.count, 1)
+        XCTAssertEqual(shell.files, ["C:\\Users\\Alice\\viewer.html"])
+    }
+
+    func testMalformedBrowserProgIDsAreIgnored() throws {
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let viewer = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/viewer.html"))
+        for progID in ["", "Chrome HTML", "Chrome\"HTML", "Chrome\\HTML", "Chrome\nHTML", String(repeating: "A", count: 256)] {
+            browserShell.progIDs["https"] = progID
+            browserShell.opened.removeAll()
+            shell.files.removeAll()
+
+            XCTAssertNil(browserWorkspace.urlForApplication(toOpen: probe), progID)
+            browserWorkspace.open([viewer], withApplicationAt: probe)
+            XCTAssertTrue(browserShell.opened.isEmpty, progID)
+            XCTAssertEqual(shell.files, ["C:\\Users\\Alice\\viewer.html"], progID)
+        }
+    }
+
+    func testBrowserPrefersTheProbeSchemeAndFallsBackToTheOther() throws {
+        let httpsProbe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let httpProbe = try XCTUnwrap(URL(string: "http://telegram.org"))
+        let viewer = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/viewer.html"))
+
+        browserShell.progIDs["http"] = "FirefoxURL"
+        XCTAssertEqual(browserWorkspace.urlForApplication(toOpen: httpsProbe), httpsProbe)
+        browserWorkspace.open([viewer], withApplicationAt: httpsProbe)
+        XCTAssertEqual(browserShell.opened.last?.progID, "FirefoxURL")
+
+        browserShell.progIDs["https"] = "ChromeHTML"
+        browserWorkspace.open([viewer], withApplicationAt: httpsProbe)
+        XCTAssertEqual(browserShell.opened.last?.progID, "ChromeHTML")
+
+        browserShell.progIDs["http"] = nil
+        XCTAssertEqual(browserWorkspace.urlForApplication(toOpen: httpProbe), httpProbe)
+    }
+
+    func testBrowserRejectsDevicePathsAndStreams() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let device = try XCTUnwrap(URL(string: "file://./PhysicalDrive0"))
+        let stream = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/a.txt:stream"))
+
+        browserWorkspace.open([device, stream], withApplicationAt: probe)
+
+        XCTAssertTrue(browserShell.opened.isEmpty)
+    }
+
+    func testBrowserKeepsUNCViewersAndGenericOpens() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let unc = try XCTUnwrap(URL(string: "file://fileserver/share/viewer.html"))
+
+        browserWorkspace.open([unc], withApplicationAt: probe)
+        XCTAssertEqual(browserShell.opened.first?.uri, "file://fileserver/share/viewer.html")
+
+        XCTAssertTrue(browserWorkspace.openFile("\\\\fileserver\\share\\doc.pdf"))
+        XCTAssertEqual(shell.files.last, "\\\\fileserver\\share\\doc.pdf")
+    }
+
+    func testNonBrowserApplicationKeepsGenericOpenBehavior() throws {
+        browserShell.progIDs["https"] = "ChromeHTML"
+        let local = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/file.txt"))
+        let link = try XCTUnwrap(URL(string: "https://example.org/a"))
+        let editor = try XCTUnwrap(URL(string: "file:///Applications/Editor.app"))
+
+        browserWorkspace.open([local, link], withApplicationAt: editor)
+
+        XCTAssertTrue(browserShell.opened.isEmpty)
+        XCTAssertEqual(shell.files, ["C:\\Users\\Alice\\file.txt"])
+        XCTAssertEqual(shell.links, ["https://example.org/a"])
+    }
+
+    private let browserShell = FakeBrowserShell()
+    private lazy var browserWorkspace = WindowsWorkspace(shell: shell, browser: browserShell, base: base, deliver: { $0() })
 }
 
 private final class FakeShellBus: WindowsShellBus {
@@ -191,6 +305,21 @@ private final class FakeShellBus: WindowsShellBus {
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) {
         recycled.append(paths)
         completion(recycleResult)
+    }
+}
+
+private final class FakeBrowserShell: WindowsBrowserShell {
+    var progIDs: [String: String] = [:]
+    var accept = true
+    var opened: [(uri: String, progID: String)] = []
+
+    func browserProgID(for scheme: String) -> String? {
+        progIDs[scheme]
+    }
+
+    func openBrowserURI(_ uri: String, using progID: String) -> Bool {
+        opened.append((uri, progID))
+        return accept
     }
 }
 
