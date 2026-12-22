@@ -164,8 +164,10 @@ def scan(text):
             end = text.find("\n", index)
             index = length if end < 0 else end
         elif text.startswith("/*", index):
+            start = index
             end = text.find("*/", index + 2)
             index = length if end < 0 else end + 2
+            depths.extend([None] * text.count("\n", start, index))
         elif character == '"':
             start = index
             index = skip_string(index)
@@ -209,7 +211,7 @@ def format_problems(path, text, component):
             problems.append(f"indent line {number} by at least {4 * expected} spaces")
             break
     if component:
-        declarations = [line for line, depth in zip(lines, depths) if line and depth == 0 and line[0] not in ")]}"]
+        declarations = [line for line, depth in zip(lines, depths) if line and depth == 0 and line[0] not in ")]}" and not line.startswith(("//", "/*"))]
         names = [match.group(1) for line in declarations for match in [re.match(r"component\s+(\w+)\s*\(", line)] if match]
         if names != [path.stem] or len(declarations) != 1:
             problems.append(f"declare exactly one component named {path.stem}")

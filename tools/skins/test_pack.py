@@ -113,6 +113,17 @@ class LayoutTests(unittest.TestCase):
             (folder / "components" / "SectionGap.loom").write_text("component SectionGap() {\n    Spacer()\n}\n")
             self.assertNotIn("contracts", packer["package"](folder)["manifest"])
 
+    def test_multiline_block_comments_keep_line_depths_aligned(self):
+        valid = "component Card() {\n    /*\n    note\n    */\n    VStack {\n        Text(\"hi\")\n    }\n}\n"
+        self.assertEqual(packer["format_problems"](Path("Card.loom"), valid, True), [])
+
+        leading = "/*\nheader\n*/\ncomponent Card() {\n    Spacer()\n}\n"
+        self.assertEqual(packer["format_problems"](Path("Card.loom"), leading, True), [])
+
+        invalid = "component Card() {\n    /*\n    note\n    */\nText(\"unindented\")\n}\n"
+        problems = "\n".join(packer["format_problems"](Path("Card.loom"), invalid, True))
+        self.assertIn("indent line 5", problems)
+
 
 class CompiledTests(unittest.TestCase):
     def run_compile(self, folder, cli):
