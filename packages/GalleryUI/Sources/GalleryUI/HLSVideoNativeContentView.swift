@@ -1,7 +1,6 @@
 import MediaPlayerCore
 import TelegramMedia
 import AppKit
-import AVFoundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaPlayer
@@ -443,7 +442,7 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
         return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
     }
 
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
-        self.playerView.setVideoLayerGravity(gravity)
+    func setVideoLayerGravity(_ gravity: VideoGravity) {
+        self.playerView.setVideoGravity(gravity)
     }
 }

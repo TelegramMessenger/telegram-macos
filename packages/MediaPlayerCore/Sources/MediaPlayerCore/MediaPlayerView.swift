@@ -384,6 +384,16 @@ public final class MediaPlayerSurface {
     }
 }
 
+extension VideoGravity {
+    var layerGravity: AVLayerVideoGravity {
+        switch self {
+        case .resize: return .resize
+        case .resizeAspect: return .resizeAspect
+        case .resizeAspectFill: return .resizeAspectFill
+        }
+    }
+}
+
 public final class MediaPlayerView: View {
 
     public let surface = MediaPlayerSurface()
@@ -404,6 +414,10 @@ public final class MediaPlayerView: View {
 
     public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         self.surface.setVideoLayerGravity(gravity)
+    }
+
+    public func setVideoGravity(_ gravity: VideoGravity) {
+        self.setVideoLayerGravity(gravity.layerGravity)
     }
 
     public init(backgroundThread _: Bool = false) {

@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomUI
-import AVFoundation
 import Strings
 import Cocoa
 import LoomAppKit; import FoundationUtils
@@ -9,6 +8,7 @@ import SwiftSignalKit
 import Postbox
 import RangeSet
 import LoomCore
+import LoomGeometry
 import MediaPlayerCore
 import TelegramMedia
 import TelegramTheme
@@ -52,7 +52,7 @@ private final class ReleasedVideoContentView: View, UniversalVideoContentView {
     func seek(_ timestamp: Double, play: Bool) {}
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {}
     func setBaseRate(_ baseRate: Double) {}
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {}
+    func setVideoLayerGravity(_ gravity: VideoGravity) {}
 }
 
 public enum SVideoStyle {
@@ -617,13 +617,13 @@ public final class SVideoController: NSObject {
     public func toggleFullScreen() {
         guard let screen = Platform.current.screens.main else { return }
         if let window = fullScreenWindow, let state = fullScreenRestoreState {
-            let topInset = screen.safeAreaInsets.top
-            window.setFrame(NSMakeRect(screen.frame.minX + state.rect.minX, screen.frame.minY + screen.frame.height - state.rect.maxY - topInset, state.rect.width, state.rect.height), display: true, animate: true)
+            let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
+            window.setFrame(layout.frame.cgRect, display: true, animate: true)
             window.orderOut(nil)
             view.frame = state.rect
             state.view.addSubview(view)
             view.set(isInFullScreen: false)
-            mediaPlayer.setVideoLayerGravity(.resizeAspectFill)
+            mediaPlayer.setVideoLayerGravity(layout.gravity)
             window.removeAllHandlers(for: self)
             if let window = self.window {
                 setHandlersOn(window: window)
@@ -632,9 +632,10 @@ public final class SVideoController: NSObject {
             fullScreenWindow = nil
             fullScreenRestoreState = nil
         } else {
-            mediaPlayer.setVideoLayerGravity(.resizeAspect)
+            let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
+            mediaPlayer.setVideoLayerGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, view: view.superview!)
-            let fsWindow = Window(contentRect: NSMakeRect(view.frame.minX, screen.frame.height - view.frame.maxY, view.frame.width, view.frame.height), styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
+            let fsWindow = Window(contentRect: layout.frame.cgRect, styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
             fsWindow.set(escape: { [weak self] _ in
