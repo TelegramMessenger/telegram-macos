@@ -95,7 +95,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@MrJackcall](https://github.com/MrJackcall) | 47 | Newcomer | 11 | 0 | – |
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 41 | Newcomer | 4 | 0 | – |
-| 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 36 | Newcomer | 10 | 0 | 6 |
+| 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 62 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 63 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
 | 64 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
