@@ -3,6 +3,19 @@
 
 import PackageDescription
 
+#if os(Windows) || os(Linux)
+let package = Package(
+    name: "CallVideoLayer",
+    targets: [
+        .target(name: "CallVideoLayer", path: "Sources", exclude: [
+            "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
+            "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
+            "PrivateCallVideoLayer.swift", "VideoSource.swift"
+        ]),
+        .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"])
+    ]
+)
+#else
 let package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
@@ -44,3 +57,4 @@ let package = Package(
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"])
     ]
 )
+#endif
