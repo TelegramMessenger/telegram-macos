@@ -363,6 +363,21 @@ class TgdocsMcpServerTests(unittest.TestCase):
         self.assertEqual(replies[6]["error"]["code"], -32601)
         self.assertNotIn(None, replies)
 
+    def test_positive_search_limit_and_show_page(self):
+        for name, args, key in (("search", {"query": "linux"}, "limit"), ("show", {"id": "START_HERE"}, "page")):
+            with self.subTest(tool=name):
+                invalid = [0, -1, 1.5, True, False, None, "2", [], {}]
+                cases = [{**args, key: value} for value in invalid] + [args, {**args, key: 1}, {**args, key: 1.0}]
+                replies = self.session(*(
+                    {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": case}}
+                    for i, case in enumerate(cases)
+                ))
+                for i in range(len(invalid)):
+                    self.assertEqual(replies[i]["error"]["code"], -32602)
+                    self.assertIn(key, replies[i]["error"]["message"])
+                for i in range(len(invalid), len(cases)):
+                    self.assertFalse(replies[i]["result"]["isError"])
+
     def test_invalid_params_and_flag_like_queries(self):
         replies = self.session(
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},

@@ -25,24 +25,33 @@ def text(value):
     return " " + value if value.startswith("-") else value
 
 
+def positive_integer(arguments, key):
+    value = arguments[key]
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if type(value) is not int or value < 1:
+        raise InvalidParams("%s must be a positive integer" % key)
+    return str(value)
+
+
 TOOLS = [
     {
         "name": "search",
         "description": "Ranked search over every Telegram for macOS doc section, task recipe, module card and Loom library: paths, lines, excerpts and the top hit's text. Start here for any question about the codebase.",
         "inputSchema": {"type": "object", "properties": {
             "query": {"type": "string", "description": "English words, e.g. \"add a toggle to Settings General\""},
-            "limit": {"type": "integer", "description": "Hits to return (default 8)"}},
+            "limit": {"type": "integer", "minimum": 1, "description": "Hits to return (default 8)"}},
             "required": ["query"]},
-        "argv": lambda a: ["search", text(a["query"])] + (["--limit", str(int(a["limit"]))] if a.get("limit") else []),
+        "argv": lambda a: ["search", text(a["query"])] + (["--limit", positive_integer(a, "limit")] if "limit" in a else []),
     },
     {
         "name": "show",
         "description": "One doc section by id (from search), path or path:line, in 8 KB pages.",
         "inputSchema": {"type": "object", "properties": {
             "id": {"type": "string", "description": "Section id such as START_HERE/7-testing, or docs/HOW_TO.md:40"},
-            "page": {"type": "integer", "description": "Page number (default 1)"}},
+            "page": {"type": "integer", "minimum": 1, "description": "Page number (default 1)"}},
             "required": ["id"]},
-        "argv": lambda a: ["show", text(a["id"])] + ([str(int(a["page"]))] if a.get("page") else []),
+        "argv": lambda a: ["show", text(a["id"])] + ([positive_integer(a, "page")] if "page" in a else []),
     },
     {
         "name": "how",
