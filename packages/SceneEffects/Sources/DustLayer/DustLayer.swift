@@ -3,7 +3,9 @@ import PlatformServices
 import FoundationUtils
 import LoomUI
 import MetalEngine
-import MetalKit
+import Foundation
+import Metal
+import LoomAppKit
 
 func isChipM2OrHigher() -> Bool {
     var size = 0
@@ -17,15 +19,12 @@ func isChipM2OrHigher() -> Bool {
     return generation >= 2
 }
 
-private final class BundleMarker: NSObject {
-}
-
 private let preferredRenderScale: CGFloat = 3.0
 private let maxRenderWidth: CGFloat = 8192.0
 private let maxRenderHeight: CGFloat = 16384.0
 
 func sceneEffectsResourceBundle() -> Bundle? {
-    for candidate in [Bundle.main.resourceURL, Bundle(for: BundleMarker.self).resourceURL, Bundle.main.bundleURL] {
+    for candidate in [Bundle.main.resourceURL, Bundle(for: DustLayer.self).resourceURL, Bundle.main.bundleURL] {
         if let url = candidate?.appendingPathComponent("SceneEffects_SceneEffects.bundle"), let bundle = Bundle(url: url) {
             return bundle
         }
@@ -86,11 +85,11 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         var particleBufferIsInitialized: Bool = false
         var particleBuffer: SharedBuffer?
         
-        init?(frame: CGRect, image: CGImage, allocation: DustAllocation) {
+        init?(frame: CGRect, image: LoomTextureSource, allocation: DustAllocation) {
             self.allocation = allocation
             self.frame = frame
             
-            guard let texture = try? MTKTextureLoader(device: MetalEngine.shared.device).newTexture(cgImage: image, options: [.SRGB: false as NSNumber]) else {
+            guard let texture = image.upload(to: MetalEngine.shared.device, privateStorage: false) else {
                 return nil
             }
             self.texture = texture
@@ -193,7 +192,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
     
     @discardableResult
-    public func addItem(frame: CGRect, image: CGImage) -> Bool {
+    public func addItem(frame: CGRect, image: LoomTextureSource) -> Bool {
         guard Self.isAvailable, !Platform.current.accessibility.reduceMotion, items.count < 128 else { return false }
         let available = items.reduce(DustAllocation.capacity) { $0 - $1.allocation.slots }
         guard let allocation = DustAllocation(size: frame.size, available: available),
@@ -297,10 +296,10 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 }
 
-public func ApplyDustAnimation(in window: NSWindow, frame: CGRect, image: CGImage, superview: DustLayer? = nil) -> DustLayer? {
+public func ApplyDustAnimation(in window: PlatformWindow, frame: CGRect, image: LoomTextureSource, superview: DustLayer? = nil) -> DustLayer? {
     applyDustAnimations(in: window, superview: superview) { view in
-        guard let content = window.contentView else { return false }
-        return view.addItem(frame: content.convert(frame, from: nil), image: image)
+        guard let content = window.contentHost else { return false }
+        return view.addItem(frame: content.rect(frame, fromHost: nil), image: image)
     }
 }
 
@@ -309,7 +308,7 @@ public func ApplyDustAnimations(for views: [LoomView], superview: DustLayer? = n
     return applyDustAnimations(in: window, superview: superview) { view in
         var started = false
         for source in views where source.window === window {
-            if let image = source.snapshotBitmap(in: source.bounds)?.cgImage, view.addItem(frame: source.convert(source.bounds, to: window.contentView), image: image) {
+            if let image = source.snapshotBitmap(in: source.bounds)?.cgImage, view.addItem(frame: source.rect(source.bounds, toHost: window.contentHost), image: image) {
                 started = true
             }
         }
@@ -317,8 +316,8 @@ public func ApplyDustAnimations(for views: [LoomView], superview: DustLayer? = n
     }
 }
 
-private func applyDustAnimations(in window: NSWindow, superview: DustLayer?, add: (DustLayer) -> Bool) -> DustLayer? {
-    guard DustLayer.isAvailable, let content = window.contentView, let contentLayer = content.layer else { return nil }
+private func applyDustAnimations(in window: PlatformWindow, superview: DustLayer?, add: (DustLayer) -> Bool) -> DustLayer? {
+    guard DustLayer.isAvailable, let content = window.contentHost as? MacSnapshotHost, let contentLayer = content.layer else { return nil }
     let existing = superview.flatMap { $0.superlayer === contentLayer ? $0 : nil }
     let view = existing ?? DustLayer()
     if existing == nil {

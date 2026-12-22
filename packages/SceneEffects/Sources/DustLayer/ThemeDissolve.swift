@@ -1,8 +1,7 @@
 import LoomAppKit
 import SceneSimulation
 import Metal
-import MetalKit
-import QuartzCore
+import Foundation
 import PlatformServices
 
 final class ThemeDissolveRenderer {
@@ -28,13 +27,8 @@ final class ThemeDissolveRenderer {
         return library
     }
 
-    func texture(_ image: CGImage) -> MTLTexture? {
-        let options: [MTKTextureLoader.Option: Any] = [
-            .SRGB: false as NSNumber,
-            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
-            .textureStorageMode: NSNumber(value: MTLStorageMode.private.rawValue)
-        ]
-        return try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: options)
+    func texture(_ image: LoomTextureSource) -> MTLTexture? {
+        image.upload(to: device, privateStorage: true)
     }
 
     func encode(_ buffer: MTLCommandBuffer, target: MTLTexture, snapshot: MTLTexture, uniforms: ThemeDissolveUniforms) {
@@ -55,58 +49,16 @@ final class ThemeDissolveRenderer {
     }
 }
 
-final class ThemeDissolveLayer {
-    let surface = CALayer()
-    let snapshotLayer = CALayer()
-    let metalLayer = CAMetalLayer()
-
-    init(frame: NSRect, image: CGImage, scale: CGFloat, drawableSize: CGSize) {
-        surface.frame = frame
-        surface.zPosition = 10_000
-        surface.masksToBounds = true
-        let bounds = surface.bounds
-        snapshotLayer.frame = bounds
-        snapshotLayer.contents = image
-        snapshotLayer.contentsGravity = .resize
-        snapshotLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        metalLayer.frame = bounds
-        metalLayer.device = MTLCreateSystemDefaultDevice()
-        metalLayer.contentsScale = scale
-        metalLayer.drawableSize = drawableSize
-        metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
-        metalLayer.isOpaque = false
-        metalLayer.presentsWithTransaction = false
-        if #available(macOS 10.13.2, *) {
-            metalLayer.maximumDrawableCount = 3
-        }
-        metalLayer.colorspace = image.colorSpace
-        metalLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        surface.addSublayer(snapshotLayer)
-        surface.addSublayer(metalLayer)
-    }
-
-
-    func fade(_ duration: TimeInterval, completion: @escaping () -> Void) {
-        Platform.current.compositor.begin(animated: nil)
-        CATransaction.setAnimationDuration(duration)
-        CATransaction.setCompletionBlock(completion)
-        surface.opacity = 0
-        Platform.current.compositor.commit()
-    }
-
-}
-
 final class ThemeDissolveRun {
     private static var active: [ObjectIdentifier: ThemeDissolveRun] = [:]
 
     private enum Source {
-        case snapshot(CGImage)
+        case snapshot(LoomTextureSource)
         case metal(ThemeDissolveRenderer, MTLTexture)
     }
 
-    let view: ThemeDissolveLayer
-    private let snapshot: CGImage
+    let view: LoomSnapshotSurface
+    private let snapshot: LoomTextureSource
     private var source: Source
     private let style: ThemeDissolveStyle
     private let size: CGSize
@@ -120,7 +72,7 @@ final class ThemeDissolveRun {
     private var finished = false
     private var observers: [NSObjectProtocol] = []
 
-    init(window: NSWindow, contentView: NSView, image: CGImage, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
+    init(window: MacSnapshotWindow, contentView: MacSnapshotHost, image: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
         let scale = window.backingScaleFactor, size = contentView.frame.size
         self.windowID = ObjectIdentifier(window)
         self.mirrored = bubbled ?? !intoDark
@@ -130,55 +82,50 @@ final class ThemeDissolveRun {
         self.size = size
         self.grid = style.grid(for: size)
         self.seed = Float(UInt32.random(in: 0 ..< 60_000))
-        self.view = ThemeDissolveLayer(frame: contentView.bounds, image: image, scale: scale, drawableSize: CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()))
+        self.view = LoomSnapshotSurface(frame: contentView.bounds, image: image, scale: scale, drawableSize: CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()))
     }
 
-    static func cancel(in window: NSWindow) -> Bool {
+    static func cancel(in window: MacSnapshotWindow) -> Bool {
         guard let run = active[ObjectIdentifier(window)] else { return false }
         run.finish()
         return true
     }
 
-    fileprivate static func begin(in window: NSWindow, snapshot: CGImage, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> Bool {
+    fileprivate static func begin(in window: MacSnapshotWindow, snapshot: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> Bool {
         assert(Thread.isMainThread)
         guard let aligned = alignedSnapshot(snapshot, for: window), let run = make(in: window, snapshot: aligned, style: style, intoDark: intoDark, bubbled: bubbled) else { return false }
         return run.start(in: window)
     }
 
-    fileprivate static func make(in window: NSWindow, snapshot: CGImage, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> ThemeDissolveRun? {
-        guard ThemeDissolve.isAvailable, let contentView = window.contentView, !contentView.bounds.isEmpty else { return nil }
+    fileprivate static func make(in window: MacSnapshotWindow, snapshot: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> ThemeDissolveRun? {
+        guard ThemeDissolve.isAvailable, let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty else { return nil }
         return ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
     }
 
-    static func alignedSnapshot(_ snapshot: CGImage, for window: NSWindow) -> CGImage? {
-        guard let contentView = window.contentView, !contentView.bounds.isEmpty, !contentView.frame.isEmpty else { return nil }
-        let scale = window.backingScaleFactor
-        let width = contentView.frame.width * scale, height = contentView.frame.height * scale
-        guard abs(CGFloat(snapshot.width) - width) <= 2 else { return nil }
-        if abs(CGFloat(snapshot.height) - height) <= 2 { return snapshot }
-        let titlebar = window.frame.height * scale - height
-        guard titlebar > 2, abs(CGFloat(snapshot.height) - window.frame.height * scale) <= 2 else { return nil }
-        let inset = titlebar.rounded()
-        return snapshot.cropping(to: CGRect(x: 0, y: inset, width: CGFloat(snapshot.width), height: max(1, CGFloat(snapshot.height) - inset)))
+    static func alignedSnapshot(_ snapshot: LoomTextureSource, for window: MacSnapshotWindow) -> LoomTextureSource? {
+        guard let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty, !contentView.frame.isEmpty else { return nil }
+        guard let crop = SnapshotCrop.resolve(pixels: CGSize(width: snapshot.width, height: snapshot.height),
+            content: contentView.frame.size, windowHeight: window.frame.height, scale: window.backingScaleFactor) else { return nil }
+        switch crop {
+        case .unchanged: return snapshot
+        case let .region(rect): return snapshot.cropped(to: rect)
+        }
     }
 
-    fileprivate func start(in window: NSWindow) -> Bool {
+    fileprivate func start(in window: MacSnapshotWindow) -> Bool {
         assert(Thread.isMainThread)
-        guard let contentView = window.contentView, Self.alignedSnapshot(snapshot, for: window) != nil else { return false }
+        guard let contentView = window.contentHost as? MacSnapshotHost, Self.alignedSnapshot(snapshot, for: window) != nil else { return false }
         _ = Self.cancel(in: window)
         guard startLink(display: Platform.current.screens.screen(for: window.frame)?.displayID) else { return false }
         attach(to: contentView, in: window)
         return true
     }
 
-    fileprivate func cover(_ window: NSWindow) -> Bool {
-        guard let contentView = window.contentView else {
+    fileprivate func cover(_ window: MacSnapshotWindow) -> Bool {
+        guard let contentView = window.contentHost as? MacSnapshotHost else {
             return false
         }
-        view.surface.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        view.snapshotLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        contentView.wantsLayer = true
-        contentView.layer?.addSublayer(view.surface)
+        view.attach(to: contentView, resize: true)
         return true
     }
 
@@ -186,9 +133,8 @@ final class ThemeDissolveRun {
         view.fade(0.25) { [view] in view.surface.removeFromSuperlayer() }
     }
 
-    func attach(to contentView: NSView, in window: NSWindow) {
-        contentView.wantsLayer = true
-        contentView.layer?.addSublayer(view.surface)
+    func attach(to contentView: MacSnapshotHost, in window: MacSnapshotWindow) {
+        view.attach(to: contentView)
         Self.active[windowID] = self
         let center = NotificationCenter.default
         for name in [Platform.current.application.notification(.windowDidResize), Platform.current.application.notification(.windowWillClose), Platform.current.application.notification(.windowDidChangeBacking)] {
@@ -230,7 +176,7 @@ final class ThemeDissolveRun {
         guard !finished else {
             return
         }
-        view.snapshotLayer.contents = nil
+        view.hideSnapshot()
     }
 
     private func tick(now: Double) {
@@ -264,34 +210,16 @@ final class ThemeDissolveRun {
         let announce = !pacing.presented
         lock.unlock()
 
-        guard let drawable = view.metalLayer.nextDrawable(), let buffer = renderer.queue.makeCommandBuffer() else {
-            lock.lock()
-            pacing.complete()
-            lock.unlock()
-            return
-        }
-        renderer.encode(buffer, target: drawable.texture, snapshot: texture, uniforms: style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: seed, mirrored: mirrored))
-        if announce {
-            if #available(macOS 10.15.4, *) {
-                drawable.addPresentedHandler { [weak self] _ in
-                    self?.signal(.presented)
-                }
-            } else {
-                buffer.addCompletedHandler { [weak self] _ in
-                    self?.signal(.presented)
-                }
-            }
-        }
-        buffer.addCompletedHandler { [weak self] _ in
-            guard let self else {
-                return
-            }
+        let uniforms = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: seed, mirrored: mirrored)
+        let presented: (() -> Void)? = announce ? { [weak self] in self?.signal(.presented) } : nil
+        view.submit(queue: renderer.queue, encode: { buffer, target in
+            renderer.encode(buffer, target: target, snapshot: texture, uniforms: uniforms)
+        }, presented: presented) { [weak self] in
+            guard let self else { return }
             self.lock.lock()
             self.pacing.complete()
             self.lock.unlock()
         }
-        buffer.present(drawable)
-        buffer.commit()
     }
 
     private func stopLink() {
@@ -306,7 +234,7 @@ final class ThemeDissolveRun {
         guard !finished else {
             return
         }
-        view.metalLayer.isHidden = true
+        view.hideRenderer()
         view.fade(0.2) { [weak self] in self?.finish() }
     }
 
@@ -342,17 +270,17 @@ public enum ThemeDissolve {
     }
 
     @discardableResult
-    public static func cancel(in window: NSWindow) -> Bool {
+    public static func cancel(in window: MacSnapshotWindow) -> Bool {
         assert(Thread.isMainThread)
         return ThemeDissolveRun.cancel(in: window)
     }
 
     @discardableResult
-    public static func start(in window: NSWindow, snapshot: CGImage, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
+    public static func start(in window: MacSnapshotWindow, snapshot: LoomTextureSource, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
         return ThemeDissolveRun.begin(in: window, snapshot: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
     }
 
-    public static func cover(in window: NSWindow, snapshot: CGImage) -> ThemeDissolveCover? {
+    public static func cover(in window: MacSnapshotWindow, snapshot: LoomTextureSource) -> ThemeDissolveCover? {
         assert(Thread.isMainThread)
         let image = ThemeDissolveRun.alignedSnapshot(snapshot, for: window) ?? snapshot
         guard let run = ThemeDissolveRun.make(in: window, snapshot: image, style: .radialFromCenter, intoDark: true, bubbled: nil), run.cover(window) else { return nil }
@@ -361,11 +289,11 @@ public enum ThemeDissolve {
 }
 
 public final class ThemeDissolveCover {
-    private weak var window: NSWindow?
+    private weak var window: MacSnapshotWindow?
     private let run: ThemeDissolveRun
     private var revealed = false
 
-    fileprivate init(window: NSWindow, run: ThemeDissolveRun) {
+    fileprivate init(window: MacSnapshotWindow, run: ThemeDissolveRun) {
         self.window = window
         self.run = run
     }

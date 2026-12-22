@@ -72,7 +72,11 @@ extension NotificationCenter {
 
 private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
-extension NSWindow: @retroactive PlatformWindow {
+public protocol MacSnapshotWindow: PlatformWindow {
+    var frame: CGRect { get }
+}
+
+extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
@@ -85,6 +89,7 @@ extension NSWindow: @retroactive PlatformWindow {
 }
 
 public protocol MacSnapshotHost: PlatformHost {
+    var layer: CALayer? { get }
     var alphaValue: CGFloat { get set }
     var snapshotScale: CGFloat { get }
     func attachSnapshotLayer(_ layer: CALayer)
