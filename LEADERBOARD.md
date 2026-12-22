@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2174 | Legend | 365 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2177 | Legend | 366 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1279 | Legend | 73 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -69,9 +69,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 33 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 34 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 35 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 37 | [@TheStalin1](https://github.com/TheStalin1) | 24 | Newcomer | 8 | 0 | – |
+| 35 | [@TheStalin1](https://github.com/TheStalin1) | 27 | Newcomer | 9 | 0 | – |
+| 36 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 38 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 39 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
 | 40 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
