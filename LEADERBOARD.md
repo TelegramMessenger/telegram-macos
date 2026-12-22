@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2190 | Legend | 68 | 12 | – |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2193 | Legend | 69 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1772 | Legend | 231 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1687 | Legend | 46 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1246 | Legend | 62 | 11 | – |
@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 18 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 19 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 20 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
-| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 58 | Contributor | 17 | 0 | – |
+| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 61 | Contributor | 18 | 0 | – |
+| 21 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 22 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 23 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 24 | [@synt2x](https://github.com/synt2x) | 35 | Newcomer | 2 | 0 | – |
@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
 | 41 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
 | 42 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
-| 43 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
+| 43 | [@starsinc1708](https://github.com/starsinc1708) | 9 | Newcomer | 3 | 0 | – |
 | 44 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
 | 45 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
 | 46 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
