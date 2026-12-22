@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import InputDataUI
 
 struct QrStudioExportPatternItem {
     enum Content: Equatable {
@@ -58,6 +59,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         let bounds = CGRect(origin: .zero, size: size)
         let k = card.width / max(1.0, scene.screenCard.width)
         let squeeze = QrStudioEdgeSqueeze(size: size)
+        let motion = LoomMotionPlan("qr.motion", bundle: .module)
 
         func draw(_ item: QrStudioExportPatternItem, image: @autoclosure () -> CGImage?) {
             let (point, scale) = squeeze.apply(QrStudioExportLayout.map(item.point, screenCard: scene.screenCard, card: card))
@@ -85,7 +87,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
             qrStudioDrawMesh(colors, in: bounds, context: context)
             for item in items {
                 guard case let .sticker(index) = item.content, stickers.indices.contains(index) else { continue }
-                draw(item, image: stickers[index].image(phase: QrStudioExportMotion.phase(hash: item.hash), at: 0.0))
+                draw(item, image: stickers[index].image(group: qrStudioPhaseGroup(hash: item.hash), at: 0.0, motion: motion))
             }
         case let .gift(inner, outer, symbol, model, items):
             let center = QrStudioExportLayout.map(CGPoint(x: scene.screenSize.width * 0.5, y: scene.screenSize.height * 0.5), screenCard: scene.screenCard, card: card)
@@ -99,7 +101,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
             }
             if let model {
                 for item in items where item.content == .model {
-                    draw(item, image: model.image(phase: QrStudioExportMotion.phase(hash: item.hash), at: 0.0))
+                    draw(item, image: model.image(group: qrStudioPhaseGroup(hash: item.hash), at: 0.0, motion: motion))
                 }
             }
         }
