@@ -378,6 +378,15 @@ class TgdocsCommandTests(unittest.TestCase):
                 if "utf8" not in name:
                     self.assertTrue(any("first" in line for line in lines), lines)
 
+    def test_where_literal_flags(self):
+        for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:
+            result = self.run_json("where", query)
+            self.assertTrue(result["found"], query)
+            self.assertIn("text", result["kinds"], query)
+            text = "\n".join(line for section in result["sections"] for line in section["lines"])
+            self.assertIn(expected, text, query)
+            self.assertIn(query, text, query)
+
     def test_where_root_file_line(self):
         result = self.run_json("where", "CONTRIBUTING.md:1")
         self.assertEqual(result["kinds"], ["path"])

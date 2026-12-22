@@ -908,7 +908,7 @@ def command_modules(args, as_json):
 
 def command_where(args, as_json):
     import tgdocs_where as tw
-    query = " ".join(a for a in args if not a.startswith("--")).strip()
+    query = " ".join(args).strip()
     if not query:
         sys.stderr.write("usage: tgdocs where \"<string, key, screen id, lib.function, hook, type or function>\"\n")
         return 2
