@@ -130,6 +130,11 @@ public enum ScreenCaptureLaunchError {
     }
 }
 
+func mutedAfterScreenCapturePicker(mutedAtOpen: Bool, isMuted: Bool, wantsToSpeak: Bool) -> Bool {
+    let changedInPicker = wantsToSpeak == mutedAtOpen
+    return changedInPicker ? !wantsToSpeak : isMuted
+}
+
 public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
     return combineLatest(
         account.postbox.preferencesView(keys: [PreferencesKeys.voipConfiguration, ApplicationSpecificPreferencesKeys.voipDerivedState]),
@@ -895,8 +900,14 @@ public class PCallSession {
             if let captureSelectWindow = captureSelectWindow {
                 captureSelectWindow.orderFrontRegardless()
             } else {
-                self.captureSelectWindow = CallsCoreHooks.shared.presentScreenCapturePicker(CallsCoreHooks.shared.devicesContext(sharedContext), self.isMuted, self.accountContext, { [weak self] source, value in
-                    self?.enableScreenCapture(source)
+                let mutedAtOpen = self.isMuted
+                self.captureSelectWindow = CallsCoreHooks.shared.presentScreenCapturePicker(CallsCoreHooks.shared.devicesContext(sharedContext), mutedAtOpen, self.accountContext, { [weak self] source, wantsToSpeak in
+                    guard let self else { return }
+                    let isMuted = mutedAfterScreenCapturePicker(mutedAtOpen: mutedAtOpen, isMuted: self.isMuted, wantsToSpeak: wantsToSpeak)
+                    if isMuted != self.isMuted {
+                        self.setIsMuted(isMuted)
+                    }
+                    self.enableScreenCapture(source)
                 })
             }
         } else {
