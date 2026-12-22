@@ -1047,6 +1047,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         LoomScreens.present(context.modal, for: window, style: .sheet.animated(animateSignIn), replacesSameClass: true, ordersFront: true)
         revealLaunchWindow()
+        if let url = pendingURL { processURL(url) }
         #if !APP_STORE
         services.observeUpdater(context.account.postbox, primary: nil)
         #endif
