@@ -45,3 +45,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 12 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
 | 13 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
+| 14 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
