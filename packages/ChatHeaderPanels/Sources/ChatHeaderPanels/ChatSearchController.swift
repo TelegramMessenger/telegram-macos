@@ -286,7 +286,7 @@ final class ChatSearchController {
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
         let transparent = theme.colors.grayBackground.withAlphaComponent(0.5)
-        searchView.searchTheme = SearchTheme(transparent, theme.search.searchImage, theme.search.clearImage, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
+        searchView.searchTheme = SearchTheme(transparent, theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
         rowLoom?.updateLocalizationAndTheme(theme: theme)
         updateSearchState(refreshCounter: true)
     }

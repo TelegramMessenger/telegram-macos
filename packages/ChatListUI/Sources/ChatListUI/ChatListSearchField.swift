@@ -162,6 +162,6 @@ public final class ChatListSearchField: NSObject {
     }
 
     static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
-        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
+        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.image(.iconSearchField, scale: imageScale), clearImage: theme.image(.iconSearchClear, scale: imageScale), placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
     }
 }

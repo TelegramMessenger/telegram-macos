@@ -637,7 +637,7 @@ private extension ThemeFontFamily {
 
 public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.enabled, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
     
-    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon.cgColor), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon.cgColor), { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
+    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, palette.grayIcon, { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
 }
 
 

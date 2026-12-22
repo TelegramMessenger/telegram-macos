@@ -8,7 +8,7 @@ import LoomTelegram
 import LoomUI
 public extension LoomSearchField.Style {
     init(_ theme: SearchTheme) {
-        self.init(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage,
+        self.init(background: theme.backgroundColor.cgColor, searchImage: theme.image(.iconSearchField), clearImage: theme.image(.iconSearchClear),
                   placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor,
                   font: .normal(.text), cornerRadius: 15, imageScale: System.backingScale)
     }

@@ -854,7 +854,7 @@ enum TelegramThemeContentImages {
         guard width > 0, height > 0, let source = image.cgImage(scale: scale, size: bounds.size) else { return nil }
         return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: LoomRasterSpace.sRGB) { context in
             context.draw(source, in: bounds)
-            if let data = context.data { filter.applyBGRA(bytes: data, width: width, height: height, bytesPerRow: context.bytesPerRow) }
+            filter.apply(toNative: context)
         }.map { LoomImage($0, size: size) }
     }
 }

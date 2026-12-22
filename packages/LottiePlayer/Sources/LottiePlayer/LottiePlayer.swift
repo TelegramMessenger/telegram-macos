@@ -107,9 +107,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
         self.key = key
         self.frame = frame
         self.webpData = webpData
-        let image = webpData.image
-        let filter = ContentFilter.current
-        _image = filter.isIdentity ? image : image.map(filter.apply(to:))
+        _image = webpData.image.map(filterFrameIfNeeded)
     }
     
     func releaseData() {
@@ -201,10 +199,14 @@ private func frameLayoutFits(_ count: Int, width: Int, height: Int, bytesPerRow:
     return !overflow && count >= length
 }
 
-private func filterFrameIfNeeded(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
-    let filter = ContentFilter.current
-    guard !filter.isIdentity, frameLayoutFits(pixels.count, width: width, height: height, bytesPerRow: bytesPerRow) else { return }
-    filter.apply(&pixels, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: LoomBitmap.bgra))
+private func filterFrameIfNeeded(_ image: CGImage) -> CGImage {
+    let filter = ContentFilter.current, bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    guard !filter.isIdentity else { return image }
+    let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+    return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: space) { context in
+        context.draw(image, in: bounds)
+        filter.apply(toNative: context)
+    } ?? image
 }
 
 func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
@@ -232,17 +234,14 @@ func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow:
     let bufferSize = height * bytesPerRow
     let pool = LottieFrameBufferPool.shared
     if var destination = pool.take(bufferSize), let displayColorSpace = convertPixelsToDisplayColorSpace(source: source, destination: &destination, width: width, height: height, bytesPerRow: bytesPerRow) {
-        filterFrameIfNeeded(&destination, width: width, height: height, bytesPerRow: bytesPerRow)
-        let image = LoomBitmap.image(destination, width: width, height: height, bytesPerRow: bytesPerRow, space: displayColorSpace)
+        let image = LoomBitmap.image(destination, width: width, height: height, bytesPerRow: bytesPerRow, space: displayColorSpace).map(filterFrameIfNeeded)
         pool.give(destination, size: bufferSize)
         return image
     }
-    var pixels = source
-    filterFrameIfNeeded(&pixels, width: width, height: height, bytesPerRow: bytesPerRow)
-    return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
+    return LoomBitmap.image(source, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
-private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bufferSize: Int) -> CGImage? {
+private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, bufferSize: Int) -> CGImage? {
     let scale = CGFloat(backingScale)
     let contextWidth = Int(max(size.width, 1) * scale)
     let contextHeight = Int(max(size.height, 1) * scale)
@@ -256,15 +255,14 @@ private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale
     }
     var canvas = [UInt8](repeating: 0, count: length)
     canvas.replaceSubrange(0 ..< bufferSize, with: pixels[0 ..< bufferSize])
-    filterFrameIfNeeded(&canvas, width: width, height: height, bytesPerRow: contextBytesPerRow)
-    return LoomBitmap.image(canvas, width: contextWidth, height: contextHeight, bytesPerRow: contextBytesPerRow, space: deviceColorSpace)
+    return LoomBitmap.image(canvas, width: contextWidth, height: contextHeight, bytesPerRow: contextBytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
 func makeFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
     if canMakeDirectFrameImage(size: size, backingScale: backingScale, width: width, height: height) {
         return makeDirectFrameImage(source: pixels, width: width, height: height, bytesPerRow: bytesPerRow)
     }
-    return makeContextFrameImage(pixels, size: size, backingScale: backingScale, width: width, height: height, bufferSize: height * bytesPerRow)
+    return makeContextFrameImage(pixels, size: size, backingScale: backingScale, bufferSize: height * bytesPerRow)
 }
 
 private func returnFramePixels(_ pixels: [UInt8]?, bufferSize: Int) {
