@@ -27,7 +27,7 @@ Options: --dd <DerivedData/Build> (or TGCHECK_DD), --warnings, --verbose (print 
   Default: debug for packages, debug and release for --app. --changed also checks the app target when Telegram-Mac/ files changed.
 It never builds dependencies: they come from the newest DerivedData that has all of them (Debug app builds, dd-* folders,
 agent-scratch/*/dd), preferring one built from this checkout. Errors in a dependency's API mean that DerivedData is older than your tree: pass a newer --dd or build once.
-Exit 0 when every target typechecks, 1 on errors, 2 when no DerivedData has the dependencies."""
+Exit 0 when every target typechecks, 1 on errors, 2 when the required toolchain or DerivedData is unavailable."""
 
 SKIP_DIRS = {".build", ".swiftpm", "Loom", "Fixtures", "fixtures"}
 DICTATOR = "tools/agent-harness"
@@ -482,7 +482,14 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     if missing and not explicit_dd:
         return 2, ["no DerivedData has every dependency of %s; closest %s lacks %s" % (target["name"], build, ", ".join(missing[:8]))]
     products = os.path.join(build, "Products", "Debug")
-    sdk = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], stdout=subprocess.PIPE).stdout.decode().strip()
+    try:
+        lookup = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], capture_output=True)
+    except OSError as error:
+        return 2, ["%s: cannot run xcrun to locate the macOS SDK: %s" % (target["name"], error)]
+    sdk = lookup.stdout.decode("utf-8", "replace").strip()
+    if lookup.returncode or not sdk:
+        reason = lookup.stderr.decode("utf-8", "replace").strip() or "no SDK path returned"
+        return 2, ["%s: xcrun could not locate the macOS SDK: %s" % (target["name"], reason)]
     os.makedirs(scratch, exist_ok=True)
     extra = []
     stub = os.path.join(scratch, "BundleModuleStub.swift")
@@ -553,7 +560,11 @@ def check_1013(arguments, scratch):
                    "--scratch-path", scratch_path]
         environment = dict(os.environ, DEVELOPER_DIR="/Library/Developer/CommandLineTools")
         print("$ DEVELOPER_DIR=/Library/Developer/CommandLineTools " + " ".join(command))
-        result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            print("%s: cannot run xcrun for the macOS 10.13 build: %s" % (target["name"], error))
+            return 2
         lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if "error:" in l]
         print("%s: %s" % (target["name"], "ok at macOS 10.13" if result.returncode == 0 else "failed"))
         for line in lines[:40]:
