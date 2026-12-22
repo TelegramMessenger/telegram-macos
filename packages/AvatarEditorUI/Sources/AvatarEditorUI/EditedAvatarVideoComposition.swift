@@ -56,11 +56,11 @@ func editedAvatarVideoComposition(track: AVAssetTrack, duration: CMTime, selecti
 }
 
 func prepareEditedAvatarVideo(_ asset: AVAsset) -> (composition: AVMutableComposition, track: AVMutableCompositionTrack)? {
-    guard asset.duration.isNumeric, asset.duration > .zero, let source = asset.tracks(withMediaType: .video).first, EditedAvatarVideoGeometry(naturalSize: source.naturalSize, transform: source.preferredTransform) != nil else { return nil }
+    guard let source = asset.tracks(withMediaType: .video).first, source.timeRange.duration.isNumeric, source.timeRange.duration > .zero, EditedAvatarVideoGeometry(naturalSize: source.naturalSize, transform: source.preferredTransform) != nil else { return nil }
     let composition = AVMutableComposition()
     guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
     do {
-        try track.insertTimeRange(CMTimeRange(start: .zero, duration: asset.duration), of: source, at: .zero)
+        try track.insertTimeRange(source.timeRange, of: source, at: .zero)
         track.preferredTransform = source.preferredTransform
         return (composition, track)
     } catch {
