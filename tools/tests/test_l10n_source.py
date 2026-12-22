@@ -211,6 +211,10 @@ for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
         source = """for L in models.map({ (L: Model) -> Int in L.label.count }) { print(L) }
 for L in models.map({ L -> Int in L.label.count }) { print(L) }
 for L in models.map({ (_ L: Model) in L.label.count }) { print(L) }
+for L in models.map({ (`L`: Model) in L.label.count }) { print(L) }
+for L in models.map({ [unowned(safe) L = models[0]] _ in L.label.count }) { print(L) }
+for L in models.map({ [`L` = models[0]] _ in L.label.count }) { print(L) }
+for L in models.map({ `L` in L.label.count }) { print(L) }
 for L in models.map({ [L = Model(label: L.common.cancel)] _ in L.label.count }) { print(L) }
 for L in try models.map({ (L: Model) throws -> Int in L.label.utf8.count }) { print(L) }
 for L in try models.map({ (L: Model) throws(Problem) in L.label.utf8.count }) { print(L) }

@@ -586,6 +586,9 @@ def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int
 def _closure_l_shadow_start(
     tokens: list[Token], start: int, balanced: dict[int, int], in_loop_sequence: bool
 ) -> int | None:
+    def is_local_l(index):
+        return _words(tokens, index, "L") or (in_loop_sequence and _words(tokens, index, "`L`"))
+
     shadow_start = start - 1
     if in_loop_sequence:
         while _words(tokens, start, "@") and start + 1 < len(tokens) and tokens[start + 1].kind == "word":
@@ -595,9 +598,10 @@ def _closure_l_shadow_start(
         if in_loop_sequence:
             shadow_start = balanced[start]
             for begin, end in _split(tokens, start + 1, shadow_start, balanced):
-                if _words(tokens, begin, "weak") or _words(tokens, begin, "unowned"):
-                    begin += 1
-                if _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, "=")):
+                if begin == end:
+                    continue
+                _, name_end = _split(tokens, begin, end, balanced, "=")[0]
+                if is_local_l(name_end - 1):
                     found = True
                     break
         start = balanced[start] + 1
@@ -611,13 +615,13 @@ def _closure_l_shadow_start(
             _, name_end = _split(tokens, begin, end, balanced, ":")[0]
             if name_end != begin + 1 and (not in_loop_sequence or name_end == end):
                 continue
-            if _words(tokens, name_end - 1, "L"):
+            if is_local_l(name_end - 1):
                 found = True
                 break
         start = closing + 1
     else:
         while start < len(tokens) and tokens[start].kind == "word" and tokens[start].text != "in":
-            found = found or tokens[start].text == "L"
+            found = found or is_local_l(start)
             start += 1
             if not _words(tokens, start, ","):
                 break
