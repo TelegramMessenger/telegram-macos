@@ -39,8 +39,8 @@ state canClose = true
 
 func minStars() = details.minOfferStars ?? minStarsConfig ?? 125
 func maxStars() = maxStarsConfig ?? 100000
-func minTon() = minTonConfig ?? 1
-func maxTon() = maxTonConfig ?? 10000
+func minTon() = minTonConfig ?? 10000000
+func maxTon() = maxTonConfig ?? 1000000000000000
 func starBalance() = stars.balance ?? 0
 func tonBalance() = ton.balance ?? 0
 func amount(raw, code) = code == "TON" ? tonAmountEntry(raw) : text.number(raw)
