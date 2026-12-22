@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import PlatformServices
 

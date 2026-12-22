@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import LoomCore
 import SwiftSignalKit
 
@@ -155,9 +154,9 @@ final class NewsViewedTracker {
 
     private let store: NewsViewedStore
     private var current: String?
-    private var since: CFTimeInterval = 0
+    private var since: TimeInterval = 0
     private let timer = MetaDisposable()
-    private var shownSince: [String: CFTimeInterval] = [:]
+    private var shownSince: [String: TimeInterval] = [:]
     private let shownTimer = MetaDisposable()
     var isVisible: () -> Bool = { true }
 
@@ -172,7 +171,7 @@ final class NewsViewedTracker {
 
     func reading(_ identity: String?) {
         guard identity != current else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if let current, store.state(current) == nil, now - since < NewsViewedTracker.readAfter {
             store.mark(current, .skimmed)
         }
@@ -189,8 +188,8 @@ final class NewsViewedTracker {
     }
 
     func shown(_ identities: [String]) {
-        let now = CACurrentMediaTime()
-        var next: [String: CFTimeInterval] = [:]
+        let now = ProcessInfo.processInfo.systemUptime
+        var next: [String: TimeInterval] = [:]
         for identity in identities where store.state(identity) != .read {
             next[identity] = shownSince[identity] ?? now
         }
@@ -204,7 +203,7 @@ final class NewsViewedTracker {
             shownTimer.set(nil)
             return
         }
-        let wait = max(0, earliest + NewsViewedTracker.readAfter - CACurrentMediaTime())
+        let wait = max(0, earliest + NewsViewedTracker.readAfter - ProcessInfo.processInfo.systemUptime)
         shownTimer.set(newsAfter(wait) { [weak self] in
             self?.markShown()
         })
@@ -215,7 +214,7 @@ final class NewsViewedTracker {
             shownSince = [:]
             return
         }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         for (identity, since) in shownSince where now - since >= NewsViewedTracker.readAfter - 0.01 {
             store.mark(identity, .read)
             shownSince[identity] = nil

@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import LoomCore
 
 public enum ChatHistoryTrace {
@@ -16,7 +15,7 @@ public enum ChatHistoryTrace {
 
     public static func log(_ message: @autoclosure () -> String) {
         guard enabled else { return }
-        let line = String(format: "%9.3f %@ ", CACurrentMediaTime() - origin, Thread.isMainThread ? "M" : "q") + message()
+        let line = String(format: "%9.3f %@ ", ProcessInfo.processInfo.systemUptime - origin, Thread.isMainThread ? "M" : "q") + message()
         if printsToConsole {
             print(line)
         }

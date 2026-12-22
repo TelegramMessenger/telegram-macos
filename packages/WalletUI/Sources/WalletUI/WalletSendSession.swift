@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomAppKit
 import SwiftSignalKit
 import Postbox
@@ -398,7 +398,7 @@ public final class WalletSendSession {
         let state = stateValue.with { $0 }
         let peer = state.selectedPeer ?? walletSendLinkedPeer(state)
         let title = peer.map { environment.peerTitle($0._asPeer(), compact: false) } ?? ""
-        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), CACurrentMediaTime())
+        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), ProcessInfo.processInfo.systemUptime)
     }
 
     public func subscribe(_ update: @escaping () -> Void) -> () -> Void {

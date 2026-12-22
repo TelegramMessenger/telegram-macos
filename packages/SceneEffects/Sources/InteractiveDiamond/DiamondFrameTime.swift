@@ -1,8 +1,8 @@
-import QuartzCore
+import Foundation
 
 @inline(__always)
-func diamondFrameTime() -> CFTimeInterval {
-    return CACurrentMediaTime()
+func diamondFrameTime() -> TimeInterval {
+    return ProcessInfo.processInfo.systemUptime
 }
 
 @inline(__always)

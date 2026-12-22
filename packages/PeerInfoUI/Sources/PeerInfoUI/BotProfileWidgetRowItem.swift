@@ -1,5 +1,5 @@
+import Foundation
 import InputDataUI; import ChatCore
-import QuartzCore
 import HostedRows
 import LoomAppKit
 import LoomUI
