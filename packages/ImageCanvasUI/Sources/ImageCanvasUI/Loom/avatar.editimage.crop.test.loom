@@ -358,6 +358,21 @@ test "paste drag undo and redo restore the same image handle" {
     expect(count(state("items")) == 0)
 }
 
+test "reset clears the paste history in both directions" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    handle("insertImages", args: [[["id": "a", "image": "asset:a", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("insertImages", args: [[["id": "b", "image": "asset:b", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("canvasCommand", args: ["undo"])
+    expect(selectedItem == "a" && count(undoStack) == 1 && count(redoStack) == 1)
+    handle("canvasCommand", args: ["reset"])
+    expect(count(undoStack) == 0 && count(redoStack) == 0)
+    handle("canvasCommand", args: ["redo"])
+    expect(items == [] && selectedItem == "")
+    handle("canvasCommand", args: ["undo"])
+    expect(items == [] && selectedItem == "")
+}
+
 test "Rotate cycles through all four orientations" {
     expect(nextOrientation(nil) == "right")
     expect(nextOrientation("right") == "down")
