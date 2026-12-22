@@ -96,8 +96,9 @@ def repo_path(root, path):
     return os.path.relpath(path, root).replace(os.sep, "/")
 
 
-def parse_manifest(root, manifest_path):
-    text = read(manifest_path) or ""
+def parse_manifest(root, manifest_path, text=None):
+    if text is None:
+        text = read(manifest_path) or ""
     package_dir = os.path.dirname(manifest_path)
     name_match = PACKAGE_NAME.search(text)
     deps = []
