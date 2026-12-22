@@ -25,7 +25,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         }
         switch url.scheme?.lowercased() {
         case "http", "https": guard url.host?.isEmpty == false else { return false }
-        case "mailto", "tel": guard !url.path.isEmpty else { return false }
+        case "mailto", "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
         default: return false
         }
         return bus.openURI(url.absoluteString)

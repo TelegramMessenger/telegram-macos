@@ -147,7 +147,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
             guard url.host?.isEmpty == false else { return nil }
             return string
         case "mailto", "tel":
-            guard !url.path.isEmpty else { return nil }
+            guard URLComponents(string: string)?.percentEncodedPath.isEmpty == false else { return nil }
             return string
         default:
             return nil
