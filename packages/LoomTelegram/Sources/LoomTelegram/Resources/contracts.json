@@ -7590,6 +7590,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 240, height: 64, quote: true, dark: false"
     },
+    "RichEditorQuoteToggle": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The 16 point disc in the top trailing corner of a long quote in the rich text editor, with an arrow that points down while the quote is collapsed and up while it is open. The document owns position and the hit area.",
+      "parameters": ["collapsed"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "collapsed: true"
+    },
     "RichEditorTableFrame": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The frame of a table in the rich text editor, in two layers drawn around the cell text: under (over: false) shades the first row inside the rounded outline and fills coloured cells; over draws the grid lines and the rounded outer border. border is the line width (0 for a borderless table); cells carry x, y, w, h and a hex colour, verticals and horizontals the left or top edge of each inner line, all relative to the table.",
