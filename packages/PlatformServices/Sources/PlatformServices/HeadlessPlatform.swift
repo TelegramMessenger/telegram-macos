@@ -229,6 +229,8 @@ public final class HeadlessWindows {
         observers.values.filter { $0.window === window }.count
     }
 
+    public var keyWindow: AnyObject? { records.first { $0.window != nil && $0.state.isKey }?.window }
+
     public func state(of window: AnyObject) -> PlatformWindowState {
         records.first { $0.window === window }?.state ?? PlatformWindowState()
     }
@@ -311,6 +313,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
     var isActive: Bool { windows.applicationIsActive }
     var isHidden: Bool { windows.applicationIsHidden }
+    var keyWindow: AnyObject? { windows.keyWindow }
     func activate(ignoringOtherApps: Bool) {}
     func activateCooperatively() {}
     func hide() {}
