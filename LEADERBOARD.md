@@ -137,3 +137,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 100 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
 | 101 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 102 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
+| 103 | [@ZHURIk29](https://github.com/ZHURIk29) | 3 | Newcomer | 1 | 0 | – |
