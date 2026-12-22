@@ -55,4 +55,48 @@ final class SamplePluginTests: PluginArchiveTestCase {
             XCTAssertEqual(mock.requests.count, 0, "\(slug) leaked reads while denied")
         }
     }
+
+    func testQuickRepliesKeepsTheFormUntilTheSaveIsApproved() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("quick-replies", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .populated)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        var decisions: [(Bool) -> Void] = []
+        runtime.confirmLocalWrite = { _, _, done in decisions.append(done) }
+        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        view.publish("tab", "create")
+        view.publish("newTitle", "Greeting")
+        view.publish("newSlug", "hello")
+        func save() throws {
+            view.updateNow()
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "save-template"))))
+        }
+
+        try save()
+        XCTAssertTrue(waitFor { decisions.count == 1 })
+        decisions[0](false)
+        XCTAssertTrue(waitFor { view.runtime.value(of: "errMsg") != .string("") })
+        XCTAssertEqual(view.runtime.value(of: "newTitle"), .string("Greeting"))
+        XCTAssertEqual(view.runtime.value(of: "newSlug"), .string("hello"))
+        XCTAssertEqual(view.runtime.value(of: "notice"), .string(""))
+
+        try save()
+        XCTAssertTrue(waitFor { decisions.count == 2 })
+        decisions[1](true)
+        XCTAssertTrue(waitFor { view.runtime.value(of: "newTitle") == .string("") })
+        XCTAssertEqual(view.runtime.value(of: "tab"), .string("browse"))
+        XCTAssertEqual(view.runtime.value(of: "notice"), .string("Template saved to your library."))
+    }
+
+    private func waitFor(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        return condition()
+    }
 }
