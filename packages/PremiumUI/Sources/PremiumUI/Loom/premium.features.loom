@@ -72,7 +72,7 @@ func resolvedLimits() = data.limits ?? (accountLimits == nil ? nil : [
     "favoriteStickers": accountLimits.max.favedStickers, "bio": accountLimits.max.aboutLength,
     "captions": accountLimits.max.captionLength, "folders": accountLimits.max.folders,
     "chatsInFolder": accountLimits.max.folderChats,
-    "uploadBytes": floor(accountLimits.free.uploadParts / 2) * 1024 * 1024
+    "uploadBytes": floor(accountLimits.max.uploadParts / 2) * 1024 * 1024
 ])
 func resolvedFree() = data.free ?? (accountLimits == nil ? nil : [
     "channels": accountLimits.free.channels, "pins": accountLimits.free.pinnedChats,

@@ -50,7 +50,7 @@ func showGiftLink() = !data.gift.sent && data.gift.unclaimed && data.gift.hasCod
 func boardingLimits() = data.limits ?? (accountLimits == nil ? [:] : [
     "channels": accountLimits.max.channels, "folders": accountLimits.max.folders,
     "pins": accountLimits.max.pinnedChats, "publicLinks": accountLimits.max.publicLinks,
-    "uploadBytes": floor(accountLimits.free.uploadParts / 2) * 1024 * 1024
+    "uploadBytes": floor(accountLimits.max.uploadParts / 2) * 1024 * 1024
 ])
 func giftFullLink(gift) = gift.fullLink ?? (gift.rawSlug != nil ? (gift.prefix ?? "") + "giftcode/" + gift.rawSlug : nil)
 func giftSlug(gift) = gift.rawSlug ?? gift.slug

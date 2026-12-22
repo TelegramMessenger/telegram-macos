@@ -269,3 +269,10 @@ test "a directly opened feature keeps the displayed period when offers reorder" 
     expect(feature.button.offer.months == 12)
     expectCall("ui.request", args: [["openFeature", "stories", 12, false]], count: 1)
 }
+
+test "the upload perk shows the Premium file size" {
+    set(accountLimits: ["free": ["uploadParts": 4000], "max": ["uploadParts": 8000]])
+    set(data: [...data, "limits": nil])
+    expect(element("more_upload").exists)
+    expect(boardingLimits().uploadBytes == 4194304000)
+}
