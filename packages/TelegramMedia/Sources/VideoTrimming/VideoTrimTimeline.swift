@@ -6,7 +6,6 @@ import PlatformServices
 
 public final class VideoTrimTimeline {
     public static let handleWidth = VideoTrimModel.handleWidth
-    static let maximumThumbnails: CGFloat = 64
 
     private struct Run {
         let start: Double
@@ -34,9 +33,7 @@ public final class VideoTrimTimeline {
     private var observers: [Int: Observer] = [:]
     private var observerCounter = 0
     private let thumbnailsDisposable = MetaDisposable()
-    private var requestedThumbnails: (count: Int, size: CGSize)?
-    private var thumbnailRequest = 0
-    private var appliedThumbnailRequest = 0
+    private var thumbnailRequests = VideoTrimThumbnailRequests()
     private var voiceOverTimer: Foundation.Timer?
     private var crossingTimers: [Foundation.Timer] = []
     private var crossingRun = 0
@@ -208,35 +205,17 @@ public final class VideoTrimTimeline {
     }
 
     public func requestThumbnails(asset: AVAsset, composition: AVVideoComposition? = nil, displaySize: CGSize, generateThumbnails: @escaping (AVAsset, AVVideoComposition?, CGSize, Int) -> Signal<([CGImage], Bool), NoError>) {
-        let width = model.stripWidth
-        guard width.isFinite, width > 1, displaySize.width.isFinite, displaySize.height.isFinite, displaySize.width > 0, displaySize.height > 0 else { return }
-        let aspect = max(0.5, displaySize.width / displaySize.height)
-        var thumbWidth = ceil(VideoTrimModel.stripHeight * aspect)
-        if ceil(width / thumbWidth) > VideoTrimTimeline.maximumThumbnails {
-            thumbWidth = ceil(width / VideoTrimTimeline.maximumThumbnails)
-        }
-        let thumbnailSize = NSMakeSize(thumbWidth, VideoTrimModel.stripHeight)
-        let pixelSize = thumbnailSize.multipliedByScreenScale()
-        guard pixelSize.width.isFinite, pixelSize.height.isFinite, pixelSize.width > 0, pixelSize.height > 0, pixelSize.width <= 4096, pixelSize.height <= 4096, let count = Int(exactly: ceil(width / thumbWidth)), count > 0, count <= Int(VideoTrimTimeline.maximumThumbnails) else { return }
-        if let requested = requestedThumbnails, requested.count == count, requested.size == pixelSize {
-            return
-        }
-        requestedThumbnails = (count, pixelSize)
-        thumbnailRequest += 1
-        let request = thumbnailRequest
-        let signal = generateThumbnails(asset, composition, thumbnailSize, count) |> deliverOnMainQueue
+        guard let request = thumbnailRequests.begin(stripWidth: model.stripWidth, displaySize: displaySize, pixelSize: { $0.multipliedByScreenScale() }) else { return }
+        let signal = generateThumbnails(asset, composition, request.size, request.count) |> deliverOnMainQueue
         thumbnailsDisposable.set(signal.start(next: { [weak self] images, _ in
-            guard let self, self.thumbnailRequest == request, !images.isEmpty else { return }
-            let isFirst = self.appliedThumbnailRequest != request
-            self.appliedThumbnailRequest = request
-            self.applyThumbnails(images, width: thumbWidth, replacing: isFirst)
+            guard let self, let update = self.thumbnailRequests.update(for: request, imageCount: images.count) else { return }
+            self.applyThumbnails(images, width: request.size.width, replacing: update == .replace)
         }))
     }
 
     public func cancelThumbnails() {
-        thumbnailRequest += 1
+        thumbnailRequests.cancel()
         thumbnailsDisposable.set(nil)
-        requestedThumbnails = nil
     }
 
     public func press(x: CGFloat) {
