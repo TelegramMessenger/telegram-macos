@@ -86,6 +86,8 @@ def masked_source(text):
             if token == "\n":
                 stack.pop()
         elif mode and mode != "(":
+            if mode.startswith("#") and token == r'\"':
+                token = '"'
             if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
                 stack.pop()
             elif token == "\\" + mode.rstrip('"') + "(":

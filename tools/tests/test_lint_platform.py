@@ -75,6 +75,13 @@ class LintPlatformTests(unittest.TestCase):
         self.assertEqual(found, {"packages/Feature/Sources/Feature/Feature.swift":
                                  {"application": 2, "cursor": 1, "input": 1, "pasteboard": 1}})
 
+    def test_raw_string_ending_in_a_backslash_does_not_expose_service_names(self):
+        source = r'let path = #"NSWorkspace\"#' + '\n// NSPasteboard.general\nNSCursor.arrow.set()'
+        masked = lint.masked_source(source)
+        self.assertNotIn("NSWorkspace", masked)
+        self.assertNotIn("NSPasteboard", masked)
+        self.assertEqual(masked.splitlines()[2], "NSCursor.arrow.set()")
+
     def test_native_hosts_are_scanned_but_window_bindings_and_callback_types_are_allowed(self):
         path = "packages/LoomNative/Sources/LoomNative/Editor.swift"
         self.write(path, """override func readSelection(from board: NSPasteboard) -> Bool {

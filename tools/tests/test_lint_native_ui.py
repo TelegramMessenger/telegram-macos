@@ -151,6 +151,13 @@ class ScanTests(unittest.TestCase):
         repo.write("packages/Loom/Sources/LoomCore/Settings.swift", FEATURE)
         self.assertEqual(totals(repo.counts()), {})
 
+    def test_raw_string_ending_in_a_backslash_keeps_the_next_view_visible(self):
+        source = r'let path = ##"NSView()\"##' + '\nlet real = NSView()\n' + r'let other = ##"text"##'
+        masked = lint.swift_source(source)
+        self.assertEqual(len(masked), len(source))
+        self.assertEqual(masked.count("NSView"), 1)
+        self.assertIn("let real = NSView()", masked)
+
     def test_a_hash_inside_a_plain_string_ends_with_the_string(self):
         source = 'let a = "#" + hex(1)\nlet b = NSView()\nlet c = #"a "b" c"#\nlet d = NSView()\nlet e = "x#"\nlet f = NSView()'
         masked = lint.swift_source(source)
