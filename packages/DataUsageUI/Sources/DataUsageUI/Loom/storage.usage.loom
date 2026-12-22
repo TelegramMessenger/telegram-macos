@@ -98,7 +98,9 @@ on key(name) {
 on pickCategory(k) {
     let o = others()
     let every = everyId(o)
-    let rest = filter(every, x => !(k == "other" ? contains(o, x) || x == "other" : x == k))
+    let rest = k == "other"
+        ? filter(every, x => contains(unselected, x) || (x != "other" && !contains(o, x)))
+        : filter(every, x => x != k)
     if sameSet(unselected, rest) {
         unselected = []
     } else if pieSize(k, o) > 0 {
