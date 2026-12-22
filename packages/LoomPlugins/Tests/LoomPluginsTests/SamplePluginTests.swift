@@ -7,11 +7,60 @@ import LoomTelegramAPI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
+private final class ChatPageBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        mock.start(source, arguments: arguments, emit: { value in
+            guard source == .chatsList || source == .chatsFolderChats,
+                  case let .record(page) = value, case let .list(fields)? = page.values.first else { return emit(value) }
+            emit(LoomShape.builder(["hasEarlier", "hasLater", "isLoading", "items", "nextCursor"]).make(fields))
+        }, complete: complete)
+    }
+}
+
 final class SamplePluginTests: PluginArchiveTestCase {
     private let slugs = [
         "inbox-zero", "chat-insights", "smart-search", "translate-summarize", "quick-replies",
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
+
+    func testSamplesKeepLoadedDataWhenTappingTheSelectedItem() throws {
+        let cases: [(slug: String, tab: String?, id: String, slot: String)] = [
+            ("smart-search", nil, "filter-files", "searchPage"),
+            ("inbox-zero", nil, "folder-2", "folderChats"),
+            ("inbox-zero", nil, "chat-peer:2:42", "mentions"),
+            ("chat-insights", nil, "peer-peer:2:42", "rangePage"),
+            ("chat-insights", nil, "range-week", "rangePage"),
+            ("gift-stars-tracker", nil, "gfilter-all", "peerGifts"),
+            ("gift-stars-tracker", "ledger", "txdir-all", "transactions"),
+            ("link-collector", "chats", "chat-peer:2:42", "linkPage")
+        ]
+        for (slug, tab, id, slot) in cases {
+            let folder = pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)
+            let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+            let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+            try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+            let backend = ChatPageBackend()
+            let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+            let peer = LoomPluginPeer(namespace: 2, id: 42)
+            let panel = try XCTUnwrap(package.manifest.extensions.first { $0.id == "panel" })
+            let context: LoomPluginContext = panel.point == .floatingPanel ? .floatingPanel(peer) : .sidePanel(peer, message: nil)
+            let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+            let session = try runtime.open(item, context: context)
+            defer { session.cancel() }
+            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 2000)))
+            if let tab { view.publish("tab", .string(tab)) }
+
+            XCTAssertTrue(waitFor {
+                view.updateNow()
+                return view.element(id: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
+            }, id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id), id)), id)
+            XCTAssertNotEqual(view.runtime.value(of: slot), .string("__loading__"), id)
+        }
+    }
 
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
