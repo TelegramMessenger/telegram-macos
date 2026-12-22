@@ -127,6 +127,13 @@ test "bid estimates use dates at a tie and respect gaps in published ranks" {
     expect(estimatedBid(300).outbid == true)
 }
 
+test "a higher bid asks only for the Stars that are missing" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 500, "myMinimum": 600, "accountPeer": "7", "balance": 100, "top": []])
+    set(amount: 700)
+    handle("primary")
+    expectCall("navigate.buyStars", args: [200], count: 1)
+}
+
 test "bid slider grabs the knob then snaps on the first drag only" {
     set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7", "balance": 600, "top": []])
     handle("change", args: ["data"])
