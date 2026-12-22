@@ -98,17 +98,19 @@ public final class WindowsLocation: PlatformLocation {
 }
 
 private final class WindowsLocationRequest {
+    typealias Completion = (Result<PlatformLocationFix, PlatformLocationError>) -> Void
+
     private let host: WindowsLocationHost
     private let query: WindowsLocationQuery
     private let schedule: WindowsLocation.Schedule
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
-    private var completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)?
+    private var completion: Completion?
     private var isFinished = false
-    private var hasAccess = false
+    private var accessAnswered = false
     private var observations: [PlatformObservation] = []
 
-    init(host: WindowsLocationHost, query: WindowsLocationQuery, schedule: @escaping WindowsLocation.Schedule, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) {
+    init(host: WindowsLocationHost, query: WindowsLocationQuery, schedule: @escaping WindowsLocation.Schedule, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping Completion) {
         self.host = host
         self.query = query
         self.schedule = schedule
@@ -118,31 +120,28 @@ private final class WindowsLocationRequest {
 
     func start() {
         guard lock.withLock({ !isFinished }) else { return }
-        host.requestAccess { [self] in answered($0) }
+        host.requestAccess { [weak self] in self?.answered($0) }
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
         end()
+        _ = takeCompletion()
     }
 
     private func answered(_ status: Int32) {
+        let isFirst = lock.withLock {
+            defer { accessAnswered = true }
+            return !isFinished && !accessAnswered
+        }
+        guard isFirst else { return }
         switch WindowsLocationAccess(rawValue: status) {
-        case .allowed: locate()
+        case .allowed:
+            keep(schedule(query.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
+            guard lock.withLock({ !isFinished }) else { return }
+            keep(host.requestReading(query) { [weak self] in self?.received($0) })
         case .denied: finish(.failure(refusal()))
         case .unspecified, nil: finish(.failure(.unavailable))
         }
-    }
-
-    private func locate() {
-        let isFirst: Bool = lock.withLock {
-            defer { hasAccess = true }
-            return !isFinished && !hasAccess
-        }
-        guard isFirst else { return }
-        keep(schedule(query.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
-        guard lock.withLock({ !isFinished }) else { return }
-        keep(host.requestReading(query) { [weak self] in self?.received($0) })
     }
 
     private func received(_ reply: WindowsLocationReply) {
@@ -167,12 +166,13 @@ private final class WindowsLocationRequest {
 
     private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>) {
         guard end() else { return }
-        onMain { [self] in
-            let completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
+        onMain { [self] in takeCompletion()?(result) }
+    }
+
+    private func takeCompletion() -> Completion? {
+        lock.withLock {
+            defer { completion = nil }
+            return completion
         }
     }
 
