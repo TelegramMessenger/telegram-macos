@@ -204,7 +204,7 @@ struct NewPollState: Equatable {
         }
 
         let solution: TelegramMediaPollResults.Solution?
-        if !self.quizExplanation.string.isEmpty {
+        if mode.isQuiz && (!self.quizExplanation.string.isEmpty || self.solutionMedia != nil) {
             solution = TelegramMediaPollResults.Solution(text: self.quizExplanation.string, entities: self.quizExplanation.textInputState().messageTextEntities(), media: self.solutionMedia?.media)
         } else {
             solution = nil
