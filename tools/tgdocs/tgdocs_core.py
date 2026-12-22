@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 15
+INDEX_VERSION = 16
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -60,7 +60,7 @@ def read_text(path):
         return None
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
-    return data.decode("utf-8", "replace")
+    return data.decode("utf-8-sig", "replace")
 
 
 def mtime(path):
