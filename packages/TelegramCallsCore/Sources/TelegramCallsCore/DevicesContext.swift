@@ -42,7 +42,7 @@ private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     Signal { subscriber in
         let defAudioDevice = AVCaptureDevice.default(for: .audio)
         let defVideoDevice = AVCaptureDevice.default(for: .video)
-        let videoDevices = DALDevices()
+        let videoDevices = (AVCaptureDevice.devices(for: .video) + AVCaptureDevice.devices(for: .muxed)).filter { $0.isConnected && !$0.isSuspended }
         let audioDevices = AVCaptureDevice.devices(for: .audio)
 
         func defaultFirst(_ devices: [AVCaptureDevice], _ device: AVCaptureDevice?) -> [AVCaptureDevice] {

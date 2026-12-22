@@ -52,6 +52,18 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertNil(TelegramFilterCategory(category: []).icon)
     }
 
+    func testEveryFilterCategoryHasItsOwnBadgeIcon() {
+        let categories: [ChatListFilterPeerCategories] = [
+            .contacts, .nonContacts, .groups, .channels, .bots, .excludeRead, .excludeMuted, .excludeArchived,
+            .existingChats, .newChats, .premiumUsers, .miniApps,
+        ]
+        let icons = categories.compactMap { TelegramFilterCategory.badges[$0.rawValue]?.icon }
+        XCTAssertEqual(icons.count, categories.count)
+        XCTAssertEqual(Set(icons).count, categories.count)
+        XCTAssertEqual(icons.first, .themed(.chat_filter_private_chats_avatar, colorIndex: 5))
+        XCTAssertEqual(icons.suffix(2), [.premium(.iconPeerPremium), .premium(.iconFilterBots)])
+    }
+
     func testUniquePeersKeepFirstOccurrencesInOrder() {
         let first = user(firstName: "Ada", lastName: nil)
         let second = channel(flags: [])

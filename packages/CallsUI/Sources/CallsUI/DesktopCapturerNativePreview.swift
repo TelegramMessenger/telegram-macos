@@ -1,4 +1,5 @@
 import AVFoundation
+import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -51,7 +52,7 @@ final class DesktopCaptureCameraPreview {
     convenience init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity) {
         self.init(
             input: try? AVCaptureDeviceInput(device: camera.device),
-            isMirrored: shouldBeMirrored(camera.device),
+            isMirrored: Platform.current.input.mirrorsCameraPreview(deviceID: camera.device.uniqueID),
             gravity: gravity
         )
     }

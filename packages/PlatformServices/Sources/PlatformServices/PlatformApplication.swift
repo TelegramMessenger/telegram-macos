@@ -135,4 +135,9 @@ public protocol PlatformInput: AnyObject {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation?
     var mouseLocation: CGPoint { get }
     var pressedMouseButtons: Int { get }
+    func mirrorsCameraPreview(deviceID: String) -> Bool
+}
+
+public extension PlatformInput {
+    func mirrorsCameraPreview(deviceID: String) -> Bool { false }
 }

@@ -1,7 +1,8 @@
-import QuartzCore
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramIconsTheme
 import LoomAppKit
 #if SHARE
 import TelegramThemeShare
@@ -51,20 +52,25 @@ public final class TelegramStoryRepostPeerObject: SyntheticPeer {
     }
 }
 
+enum FilterBadgeIcon: Hashable {
+    case themed(TelegramIconsTheme.Key, colorIndex: Int)
+    case premium(TelegramThemeImage)
+}
+
 public final class TelegramFilterCategory: SyntheticPeer {
-    private static let badges: [ChatListFilterPeerCategories.RawValue: (title: () -> String, colorIndex: Int?, icon: () -> CGImage)] = [
-        ChatListFilterPeerCategories.contacts.rawValue: ({ L.chatList.filterContacts }, 5, { theme.icons[.chat_filter_private_chats_avatar] }),
-        ChatListFilterPeerCategories.nonContacts.rawValue: ({ L.chatList.filterNonContacts }, 1, { theme.icons[.chat_filter_non_contacts_avatar] }),
-        ChatListFilterPeerCategories.groups.rawValue: ({ L.chatList.filterGroups }, 2, { theme.icons[.chat_filter_large_groups_avatar] }),
-        ChatListFilterPeerCategories.channels.rawValue: ({ L.chatList.filterChannels }, 0, { theme.icons[.chat_filter_channels_avatar] }),
-        ChatListFilterPeerCategories.bots.rawValue: ({ L.chatList.filterBots }, 6, { theme.icons[.chat_filter_bots_avatar] }),
-        ChatListFilterPeerCategories.excludeRead.rawValue: ({ L.chatList.filterReadChats }, 3, { theme.icons[.chat_filter_read_avatar] }),
-        ChatListFilterPeerCategories.excludeMuted.rawValue: ({ L.chatList.filterMutedChats }, 0, { theme.icons[.chat_filter_muted_avatar] }),
-        ChatListFilterPeerCategories.excludeArchived.rawValue: ({ L.chatList.filterArchive }, 5, { theme.icons[.chat_filter_archive_avatar] }),
-        ChatListFilterPeerCategories.existingChats.rawValue: ({ L.chatList.filterExistingChats }, 2, { theme.icons[.chat_filter_existing_chats] }),
-        ChatListFilterPeerCategories.newChats.rawValue: ({ L.chatList.filterNewChats }, 2, { theme.icons[.chat_filter_new_chats] }),
-        ChatListFilterPeerCategories.premiumUsers.rawValue: ({ L.chatList.filterPremiumUsers }, nil, { TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(.white) }),
-        ChatListFilterPeerCategories.miniApps.rawValue: ({ L.chatList.filterMiniApps }, nil, { TelegramThemeHooks.shared.image(.iconFilterBots).precomposed(.white) }),
+    static let badges: [ChatListFilterPeerCategories.RawValue: (title: () -> String, icon: FilterBadgeIcon)] = [
+        ChatListFilterPeerCategories.contacts.rawValue: ({ L.chatList.filterContacts }, .themed(.chat_filter_private_chats_avatar, colorIndex: 5)),
+        ChatListFilterPeerCategories.nonContacts.rawValue: ({ L.chatList.filterNonContacts }, .themed(.chat_filter_non_contacts_avatar, colorIndex: 1)),
+        ChatListFilterPeerCategories.groups.rawValue: ({ L.chatList.filterGroups }, .themed(.chat_filter_large_groups_avatar, colorIndex: 2)),
+        ChatListFilterPeerCategories.channels.rawValue: ({ L.chatList.filterChannels }, .themed(.chat_filter_channels_avatar, colorIndex: 0)),
+        ChatListFilterPeerCategories.bots.rawValue: ({ L.chatList.filterBots }, .themed(.chat_filter_bots_avatar, colorIndex: 6)),
+        ChatListFilterPeerCategories.excludeRead.rawValue: ({ L.chatList.filterReadChats }, .themed(.chat_filter_read_avatar, colorIndex: 3)),
+        ChatListFilterPeerCategories.excludeMuted.rawValue: ({ L.chatList.filterMutedChats }, .themed(.chat_filter_muted_avatar, colorIndex: 0)),
+        ChatListFilterPeerCategories.excludeArchived.rawValue: ({ L.chatList.filterArchive }, .themed(.chat_filter_archive_avatar, colorIndex: 5)),
+        ChatListFilterPeerCategories.existingChats.rawValue: ({ L.chatList.filterExistingChats }, .themed(.chat_filter_existing_chats, colorIndex: 2)),
+        ChatListFilterPeerCategories.newChats.rawValue: ({ L.chatList.filterNewChats }, .themed(.chat_filter_new_chats, colorIndex: 2)),
+        ChatListFilterPeerCategories.premiumUsers.rawValue: ({ L.chatList.filterPremiumUsers }, .premium(.iconPeerPremium)),
+        ChatListFilterPeerCategories.miniApps.rawValue: ({ L.chatList.filterMiniApps }, .premium(.iconFilterBots)),
     ]
 
     public var id: PeerId
@@ -87,11 +93,14 @@ public final class TelegramFilterCategory: SyntheticPeer {
     public var displayTitle: String? { Self.badges[category.rawValue]?.title() }
 
     public var icon: EmptyAvatartType? {
-        guard let badge = Self.badges[category.rawValue] else { return nil }
-        if let colorIndex = badge.colorIndex {
-            return .icon(colors: theme.colors.peerColors(colorIndex), icon: badge.icon(), iconSize: NSMakeSize(24, 24), cornerRadius: nil)
+        switch Self.badges[category.rawValue]?.icon {
+        case let .themed(key, colorIndex)?:
+            return .icon(colors: theme.colors.peerColors(colorIndex), icon: theme.icons[key], iconSize: NSMakeSize(24, 24), cornerRadius: nil)
+        case let .premium(image)?:
+            return .icon(colors: (top: premiumGradient[1], bottom: premiumGradient[0]), icon: TelegramThemeHooks.shared.image(image).precomposed(.white), iconSize: NSMakeSize(20, 20), cornerRadius: 8)
+        case nil:
+            return nil
         }
-        return .icon(colors: (top: premiumGradient[1], bottom: premiumGradient[0]), icon: badge.icon(), iconSize: NSMakeSize(20, 20), cornerRadius: 8)
     }
 }
 

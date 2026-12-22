@@ -52,6 +52,8 @@ public extension PlatformApplication {
     }
 }
 
+public var systemAppearance: NSAppearance { Platform.current.application.nativeAppearance }
+
 final class MacApplication: PlatformApplication, PlatformInput {
     fileprivate var application: NSApplication? {
         return NSApp

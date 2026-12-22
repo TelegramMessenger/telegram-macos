@@ -143,7 +143,7 @@ final class ApplicationServices {
                 }
             } else if preference.systemBased {
                 isEnabled = true
-                if #available(macOS 10.14, *) { isDark = systemAppearance.name == .darkAqua }
+                if #available(macOS 10.14, *) { isDark = Platform.current.application.nativeAppearance.name == .darkAqua }
             } else {
                 isEnabled = false
             }
