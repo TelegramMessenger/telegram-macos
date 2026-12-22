@@ -611,7 +611,11 @@ on commitField() {
 
 on picked(action) {
     if action == "open" { loomdev.openProject(menuKey) }
-    if action == "rename" { renaming = menuKey; renameText = "" }
+    if action == "rename" {
+        renaming = menuKey
+        renameText = ""
+        if hasProject() || browsing { navigator = "projects"; navigatorOpen = true }
+    }
     if action == "duplicate" { loomdev.duplicate(menuKey) }
     if action == "reveal" { loomdev.reveal(menuKey) }
     if action == "export" { loomdev.export(menuKey, draftFileName(listedProjectName(menuKey)) + ".loomplugin") }
@@ -1001,10 +1005,14 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                 }.padding(h: 4, v: 4).fillWidth()
                             }
                             if navigator == "projects" {
-                                for item in slice(filter(ws.projects, p => matches(p.name, navFilter)), 0, 64) key item.key {
+                                for item in slice(filter(ws.projects, p => matches(p.name, navFilter) || p.key == renaming), 0, 64) key item.key {
                                     Surface(role: item.key == ws.project.key ? "accent" : "plain", shape: .control) { HStack(spacing: 6) {
                                         SymbolIcon(name: item.linked ? "folder.fill" : "hammer.fill", ink: item.key == ws.project.key ? "accentText" : "accent").frame(width: 13, height: 13)
-                                        Label(text: item.name, role: .note, tone: item.key == ws.project.key ? "onAccent" : "primary").lineLimit(1).grow(1)
+                                        if renaming == item.key {
+                                            PlainTextInput(text: $renameText, placeholder: item.name).onTap { emit("rename") }.frame(height: 18).grow(1).id("renameField")
+                                        } else {
+                                            Label(text: item.name, role: .note, tone: item.key == ws.project.key ? "onAccent" : "primary").lineLimit(1).grow(1)
+                                        }
                                         if ws.addonRunner.key == item.key && ws.addonRunner.phase == "running" { SymbolIcon(name: "play.fill", ink: item.key == ws.project.key ? "accentText" : "accent").frame(width: 9, height: 9) }
                                     }.padding(h: 8).frame(height: 24).fillWidth() }.fillWidth()
                                         .onTap { loomdev.openProject(item.key) }
