@@ -1,5 +1,5 @@
 import AppAnalytics
-import CoreGraphics
+import Foundation
 import InputDataUI
 import LoomCore; import LoomAppKit
 import LoomTelegram
