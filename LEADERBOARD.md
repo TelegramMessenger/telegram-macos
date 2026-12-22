@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1958 | Legend | 293 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1961 | Legend | 294 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -75,15 +75,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 39 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 40 | [@null00x](https://github.com/null00x) | 12 | Newcomer | 4 | 0 | – |
-| 41 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 42 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 43 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 44 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
-| 45 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 46 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
-| 47 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
-| 48 | [@zetgame123](https://github.com/zetgame123) | 9 | Newcomer | 3 | 0 | – |
-| 49 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 9 | Newcomer | 3 | 0 | – |
+| 41 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 12 | Newcomer | 4 | 0 | – |
+| 42 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 43 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 44 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 45 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
+| 46 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
+| 47 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
+| 48 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
+| 49 | [@zetgame123](https://github.com/zetgame123) | 9 | Newcomer | 3 | 0 | – |
 | 50 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 9 | Newcomer | 3 | 0 | – |
 | 51 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
 | 52 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
@@ -95,10 +95,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@niikmynick](https://github.com/niikmynick) | 6 | Newcomer | 2 | 0 | – |
 | 59 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
 | 60 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
-| 61 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 62 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 63 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 64 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
+| 61 | [@tazhate](https://github.com/tazhate) | 6 | Newcomer | 2 | 0 | – |
+| 62 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 63 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 64 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 65 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
 | 66 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 67 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
