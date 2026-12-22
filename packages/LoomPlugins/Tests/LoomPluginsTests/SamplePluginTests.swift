@@ -55,4 +55,57 @@ final class SamplePluginTests: PluginArchiveTestCase {
             XCTAssertEqual(mock.requests.count, 0, "\(slug) leaked reads while denied")
         }
     }
+
+    func testTranslateSummarizeDropsResultsOfThePreviousMessage() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("translate-summarize", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = HeldTranslationBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let peer = LoomPluginPeer(namespace: 2, id: 42)
+        let first = LoomPluginContext.messageMenu(LoomPluginMessage(peer: peer, namespace: 0, id: 7))
+        let second = LoomPluginContext.messageMenu(LoomPluginMessage(peer: peer, namespace: 0, id: 8))
+        let item = try XCTUnwrap(runtime.contributions(first).first { $0.entryID == "menu" })
+        let session = try runtime.open(item, context: first)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(waitFor { backend.held.count == 1 })
+        backend.held[0]()
+        XCTAssertTrue(waitFor { view.runtime.value(of: "liveTranslation")?.asString?.isEmpty == false })
+        XCTAssertTrue(waitFor { view.runtime.value(of: "refreshing") == .bool(false) })
+        session.reinvoke(second)
+        XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
+
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(waitFor { backend.held.count == 2 })
+        session.reinvoke(first)
+        backend.held[1]()
+        XCTAssertTrue(waitFor { view.runtime.value(of: "refreshing") == .bool(false) })
+        XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
+    }
+
+    private func waitFor(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        return condition()
+    }
+}
+
+private final class HeldTranslationBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+    var held: [() -> Void] = []
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        guard source == .messagesTranslate else {
+            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
+        return {}
+    }
 }
