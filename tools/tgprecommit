@@ -265,7 +265,7 @@ def check_lint_deps(change, report):
     for candidate in ("tools/lint-deps", "tools/lint-deps.py", "tools/lint-deps/lint-deps"):
         full = os.path.join(ROOT, candidate)
         if os.path.isfile(full):
-            command = [full] if os.access(full, os.X_OK) else [sys.executable, "-B", full]
+            command = [full] if os.name != "nt" and os.access(full, os.X_OK) else [sys.executable, "-B", full]
             run_tool("dependency rules (%s)" % candidate, command, report)
             return
     report.add("dependency rules", "skip", ["tools/lint-deps is not in this tree yet"])
