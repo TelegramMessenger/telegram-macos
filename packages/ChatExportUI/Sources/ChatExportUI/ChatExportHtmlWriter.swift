@@ -499,7 +499,7 @@ final class ChatExportHtmlWriter {
                 object["type"] = "mention"
             case let .TextMention(peerId):
                 object["type"] = "mention_name"
-                object["user_id"] = peerId.toInt64()
+                object["user_id"] = chatExportPeerId(peerId)
             case .Hashtag:
                 object["type"] = "hashtag"
             case .BotCommand:

@@ -138,6 +138,10 @@ func chatExportMessageId(_ id: MessageId, in peerId: PeerId) -> Int32 {
     return id.peerId == peerId ? id.id : -id.id
 }
 
+func chatExportPeerId(_ peerId: PeerId) -> Int64 {
+    return peerId.id._internalGetInt64Value()
+}
+
 func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
     switch media {
     case let dice as TelegramMediaDice:
@@ -1006,7 +1010,7 @@ final class ChatExportRun {
         object["date_unixtime"] = "\(message.timestamp)"
         object["from"] = model.authorName
         if let authorId = model.authorId {
-            object["from_id"] = authorId.toInt64()
+            object["from_id"] = chatExportPeerId(authorId)
         }
         if let forwarded = model.forwardedFrom {
             object["forwarded_from"] = forwarded
@@ -1015,7 +1019,7 @@ final class ChatExportRun {
             object["reply_to_message_id"] = Int(replyToId)
         }
         if let replyToPeerId = model.replyToPeerId {
-            object["reply_to_peer_id"] = replyToPeerId.toInt64()
+            object["reply_to_peer_id"] = chatExportPeerId(replyToPeerId)
         }
         if model.editedSuffix != nil {
             object["edited"] = true
@@ -1434,7 +1438,7 @@ private final class FullExportRun {
                     menu.append(ExportMenuItem(title: "Personal information", counter: nil, href: "personal_information.html"))
                 }
                 let personal: [String: Any] = [
-                    "user_id": context.account.peerId.toInt64(),
+                    "user_id": chatExportPeerId(context.account.peerId),
                     "first_name": info.user?.firstName ?? "",
                     "last_name": info.user?.lastName ?? "",
                     "phone_number": (info.user?.phone).flatMap { $0.isEmpty ? nil : "+\($0)" } ?? "",
@@ -1853,7 +1857,7 @@ private final class FullExportRun {
                     continue
                 }
                 let title = peer.displayTitle
-                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: id.toInt64(), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
+                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: chatExportPeerId(id), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
             }
             return result
         }

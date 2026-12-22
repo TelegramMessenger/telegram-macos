@@ -378,6 +378,16 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(chatExportMessageId(migrated, in: supergroup), -20)
     }
 
+    func testJsonPeerIdsAreTelegramIds() {
+        let user = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_000_000_000))
+        let channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(1_234_567_890))
+        XCTAssertEqual(chatExportPeerId(user), 7_000_000_000)
+        XCTAssertEqual(chatExportPeerId(channel), 1_234_567_890)
+        let mention = MessageTextEntity(range: 0 ..< 3, type: .TextMention(peerId: user))
+        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: "Ann", entities: [mention])
+        XCTAssertEqual(runs.first?["user_id"] as? Int64, 7_000_000_000)
+    }
+
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()
