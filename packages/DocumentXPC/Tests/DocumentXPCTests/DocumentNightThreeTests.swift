@@ -3,6 +3,7 @@ import XCTest
 import PDFKit
 @testable import DocumentXPC
 @testable import DocumentServer
+@testable import DocumentTextCore
 
 final class DocumentNightThreeTests: XCTestCase {
     func testInlineMarkdownFencesTrailingMarkersAndAssistantChatLinks() throws {

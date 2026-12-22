@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 @testable import DocumentXPC
 @testable import DocumentServer
+@testable import DocumentTextCore
 
 final class DocumentExternalPreviewTests: XCTestCase {
     @available(macOS 12.0, *)

@@ -1,10 +1,10 @@
 import Foundation
-import DocumentXPC
+import DocumentRecords
 
-enum DocumentInlineMarkdownParser {
+public enum DocumentInlineMarkdownParser {
     private typealias Entity = DocumentInlineMarkdown.Entity
 
-    static func parse(data: Data, arriving: Bool, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil) -> DocumentInlineMarkdown? {
+    public static func parse(data: Data, arriving: Bool, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil) -> DocumentInlineMarkdown? {
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
         let encoding: String.Encoding
         let bytes: Data
@@ -141,6 +141,7 @@ enum DocumentInlineMarkdownParser {
         }
 
         let text = String(utf16CodeUnits: out, count: out.count)
+        #if canImport(Darwin)
         if let detector = linkDetector {
             let taken = entities.map(\.range)
             for match in detector.matches(in: text, options: [], range: NSRange(location: 0, length: out.count)) {
@@ -154,6 +155,7 @@ enum DocumentInlineMarkdownParser {
                 guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
             }
         }
+        #endif
         if lockdown != nil {
             entities.removeAll { if case .TextUrl = $0.type { return true }; return false }
         }
@@ -284,7 +286,7 @@ enum DocumentInlineMarkdownParser {
         return low < taken.count && taken[low].overlaps(range)
     }
 
-    static func wantsPage(_ input: String) -> Bool {
+    public static func wantsPage(_ input: String) -> Bool {
         var lines: [Substring] = []
         var inFence = false
         for line in input.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -315,7 +317,7 @@ enum DocumentInlineMarkdownParser {
     private static let parenFormula = try! NSRegularExpression(pattern: "(?<!\\\\)\\\\\\(.+?\\\\\\)")
     private static let dollarFormula = try! NSRegularExpression(pattern: "(?<![\\\\$])\\$(?=\\S)[^$]*?(?:\\\\[A-Za-z]+|[\\^_{}])[^$]*?(?<=\\S)\\$(?!\\$)")
 
-    static func hasInlineFormula(_ line: Substring) -> Bool {
+    public static func hasInlineFormula(_ line: Substring) -> Bool {
         let text = String(line)
         let stripped = inlineCode.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
         let range = NSRange(stripped.startIndex..., in: stripped)
@@ -326,7 +328,9 @@ enum DocumentInlineMarkdownParser {
         return (text.hasPrefix("http://") || text.hasPrefix("https://")) && text.count > 8 && !text.contains(where: { $0.isWhitespace })
     }
 
+    #if canImport(Darwin)
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    #endif
 
     private static let newline: UInt16 = 10
     private static let tab: UInt16 = 9

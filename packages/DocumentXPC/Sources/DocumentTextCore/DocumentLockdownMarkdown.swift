@@ -1,12 +1,12 @@
 import Foundation
-import DocumentXPC
+import DocumentRecords
 
-enum DocumentLockdownMarkdown {
+public enum DocumentLockdownMarkdown {
     private static func label(_ template: String, alt: String, host: String) -> String {
         template.components(separatedBy: "{alt}").map { $0.replacingOccurrences(of: "{host}", with: host) }.joined(separator: alt)
     }
 
-    static func sanitize(_ markdown: String, labels: DocumentMarkdownLockdown) -> String? {
+    public static func sanitize(_ markdown: String, labels: DocumentMarkdownLockdown) -> String? {
         guard labels.isValid, markdown.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
         guard var text = replace(#"<img\b[^<>]*>"#, in: markdown, with: { _ in "" }) else { return nil }
         guard let images = replace(#"!\[([^\[\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#, in: text, with: { groups in
@@ -33,7 +33,7 @@ enum DocumentLockdownMarkdown {
         }
     }
 
-    static func host(_ link: String) -> String? {
+    public static func host(_ link: String) -> String? {
         guard let url = URL(string: link), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty else {
             return nil
         }

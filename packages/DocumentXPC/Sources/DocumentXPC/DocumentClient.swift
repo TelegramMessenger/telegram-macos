@@ -4,6 +4,7 @@ import CommonCrypto
 import BoundedMemory
 import DocumentNative
 import DocumentRecords
+import DocumentTextCore
 
 public final class DocumentCancellation {
     public init() {}
