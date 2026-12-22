@@ -231,7 +231,7 @@ def changed_files(base):
 
 
 def sources(target):
-    top = os.path.join(ROOT, target["path"])
+    top = os.path.normpath(os.path.join(ROOT, target["path"]))
     excluded = [os.path.normpath(os.path.join(top, e)) for e in target.get("exclude", [])]
     files = []
     for directory, dirs, names in os.walk(top):

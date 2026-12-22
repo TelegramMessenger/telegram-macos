@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-changed_files = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))["changed_files"]
+tgcheck = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))
+changed_files = tgcheck["changed_files"]
 
 
 def git(root, *args):
@@ -15,6 +16,20 @@ def git(root, *args):
         "git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.org",
         "-c", "commit.gpgSign=false", *args
     ], text=True).strip()
+
+
+class SourceTests(unittest.TestCase):
+    def test_slash_delimited_target_excludes_files_and_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = {"path": "packages/Demo/Sources/Demo", "exclude": ["Skip.swift", "Icons"]}
+            top = Path(directory) / target["path"]
+            (top / "Icons").mkdir(parents=True)
+            (top / "Keep.swift").touch()
+            (top / "Skip.swift").touch()
+            (top / "Icons" / "Generated.swift").touch()
+            sources = tgcheck["sources"]
+            with patch.dict(sources.__globals__, ROOT=directory):
+                self.assertEqual(sources(target), [str(top / "Keep.swift")])
 
 
 class ChangedFilesTests(unittest.TestCase):
