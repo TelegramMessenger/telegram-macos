@@ -83,22 +83,22 @@ public enum UniqueGiftBackgroundRenderer {
         return target
     }
 
-    public static func makeImage(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: CGImage?, scale: CGFloat, colorSpace targetColorSpace: CGColorSpace? = nil) -> CGImage? {
+    public static func makeImage(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: CGImage?, scale: CGFloat, colorSpace targetColorSpace: CGColorSpace? = nil, placeholder: Bool = false) -> CGImage? {
         let pixelWidth = Int(ceil(geometry.size.width * scale))
         let pixelHeight = Int(ceil(geometry.size.height * scale))
         guard pixelWidth > 0, pixelHeight > 0, let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: 0, space: renderColorSpace(targetColorSpace), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
             return nil
         }
-        context.translateBy(x: 0.0, y: CGFloat(pixelHeight))
-        context.scaleBy(x: scale, y: -scale)
-        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil)
+        context.translateBy(x: 0.0, y: placeholder ? 0.0 : CGFloat(pixelHeight))
+        context.scaleBy(x: scale, y: placeholder ? scale : -scale)
+        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil, placeholder: placeholder)
         if layers.cornerRadius > 0.0 {
             context.addPath(CGPath(roundedRect: layers.bounds, cornerWidth: layers.cornerRadius, cornerHeight: layers.cornerRadius, transform: nil))
-            context.clip()
+            if !placeholder { context.clip() }
         }
         if let fill = layers.fill {
             context.setFillColor(color(fill))
-            context.fill(layers.bounds)
+            if placeholder && layers.cornerRadius > 0 { context.fillPath() } else { context.fill(layers.bounds) }
         }
         for layer in layers.gradients {
             draw(layer, glyph: glyph, scale: scale, in: context)
