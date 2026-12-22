@@ -17,6 +17,7 @@ import InAppSettings
 import InputDataUI; import FeatureNavigation
 import LocalAnimations
 import LoomCore
+import LoomTelegram
 import LoomUI
 import TelegramContext
 import TelegramMediaImages
@@ -411,32 +412,29 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func editContact() {
         guard let controller = getController?() else { return }
         guard LoomSkinHost.token("profileContactDialog", screen: "peerinfo.root") == 1,
-              let view = controller.peerView.with({ $0 }), view.peerIsContact, let user = peerViewMainPeer(view) as? TelegramUser,
-              let environment = (context as? LoomUIContextProviding)?.loomUI else { return controller.update(with: .Edit) }
+              let view = controller.peerView.with({ $0 }), view.peerIsContact, let user = peerViewMainPeer(view) as? TelegramUser else { return controller.update(with: .Edit) }
         let cached = view.cachedData as? CachedUserData
-        let draft = UserInfoEditingState(editingFirstName: user.firstName, editingLastName: user.lastName, editingNotes: cached?.note)
-        guard let modal = LoomScreens.make(.bundled(id: "peerinfo.contact", bundle: .module), environment: environment, account: context,
-            state: ["peerId": .string(String(user.id.toInt64())), "draft": PeerInfoEditEditing.namesDraft(draft),
-                    "phone": .string(user.phone ?? ""), "birthday": .bool(cached?.birthday != nil), "paid": .bool(user.sendPaidMessageStars != nil),
-                    "personal": .bool(user.photo.contains(where: \.isPersonal) && cached?.photo != nil)]) as? LoomScreenModal else { return controller.update(with: .Edit) }
-        modal.screen.onEvent = { [weak self, weak modal] event, values in
-            guard let self, let modal else { return }
-            switch event {
-            case "birthday": self.suggestBirthday()
-            case "suggest", "set": self.updateContactPhoto(nil, event: nil, type: event == "set" ? .set : .suggest)
-            case "reset": self.resetPhoto()
-            case "delete": self.confirmDeletion { [weak modal] in modal?.close() }
-            case "save":
-                guard values.count == 4 else { return }
-                let note = values[2].asString.map { CachedUserData.Note(text: $0, entities: LoomRichText.messageEntities($0, values[3])) }
-                let requests = self.contactRequests(values[0].asString, values[1].asString, note)
-                _ = (combineLatest(requests) |> deliverOnMainQueue).startStandalone(error: { [weak modal] _ in
-                    modal?.screen.handle("failed")
-                }, completed: { [weak modal] in modal?.close() })
-            default: break
-            }
-        }
+        guard let modal = LoomScreens.modal("peerinfo.contact", context: context, state: [
+            "peerId": .string(String(user.id.toInt64())), "phone": .string(user.phone ?? ""), "birthday": .bool(cached?.birthday != nil),
+            "draft": PeerInfoEditEditing.namesDraft(.init(editingFirstName: user.firstName, editingLastName: user.lastName, editingNotes: cached?.note)),
+            "paid": .bool(user.sendPaidMessageStars != nil), "personalPhoto": .bool(user.photo.contains(where: \.isPersonal)), "profilePhoto": .bool(cached?.photo != nil)
+        ]) else { return controller.update(with: .Edit) }
+        modal.screen.libraries = contactLibraries
         LoomScreens.present(modal, for: context.window)
+    }
+
+    private var contactLibraries: LoomLibraries {
+        let libraries = LoomLibraries([LoomTelegramLibraries.app])
+        libraries.bindAction("app.contactBirthday") { [weak self] (_: LoomCall) in self?.suggestBirthday() }
+        libraries.bindAction("app.contactPhoto") { [weak self] (suggest: Bool, _: LoomCall) in self?.updateContactPhoto(nil, event: nil, type: suggest ? .suggest : .set) }
+        libraries.bindAction("app.contactPhotoReset") { [weak self] (_: LoomCall) in self?.resetPhoto() }
+        libraries.bindAction("app.contactDelete") { [weak self] call in self?.confirmDeletion { call.send("deleted", []) } }
+        libraries.bindAction("app.contactSave") { [weak self] (first: String?, last: String?, text: String?, entities: Value, call: LoomCall) in
+            guard let self else { return }
+            let note = text.map { CachedUserData.Note(text: $0, entities: LoomRichText.messageEntities($0, entities)) }
+            _ = (combineLatest(self.contactRequests(first, last, note)) |> deliverOnMainQueue).startStandalone(error: { _ in call.send("failed", []) }, completed: { call.send("saved", []) })
+        }
+        return libraries
     }
 
     func sendMessage() { self.peerChat(self.effectivePeerId) }
