@@ -51,6 +51,17 @@ final class PortalFilePanelsTests: XCTestCase {
         XCTAssertEqual(bus.observers, 0)
     }
 
+    func testQueuedCallbackForPredictedHandleIsIgnoredAfterActualHandleArrives() {
+        let panel = open()
+        let stale = bus.captureHandler()
+        bus.reply(handle: "/other")
+        stale(PortalFileChooserResponse(code: 0, uris: ["file:///stale"]))
+        XCTAssertEqual(results, [])
+        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/other")
+        XCTAssertEqual(results, ["/a"])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
     func testCancelClosesTheRequestOnce() {
         let panel = open()
         bus.reply(handle: "/request")
@@ -208,6 +219,11 @@ private final class FakeBus: PortalBus {
 
     func reply() { reply(handle: expectedHandle) }
     func reply(handle: String?) { replies.removeLast()(handle) }
+
+    func captureHandler() -> (PortalFileChooserResponse) -> Void {
+        let target = expectedHandle
+        return lock.withLock { responses.values.first { $0.handle == target }?.handler } ?? { _ in }
+    }
 
     func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
         let target = handle ?? expectedHandle
