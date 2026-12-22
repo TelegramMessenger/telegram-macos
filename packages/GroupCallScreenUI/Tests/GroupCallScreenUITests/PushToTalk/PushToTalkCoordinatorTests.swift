@@ -83,6 +83,33 @@ final class PushToTalkCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isActive)
     }
 
+    func testSharedSpaceTogglesOnOnlyTheFirstRelease() {
+        for first in [0, 1] {
+            var coordinator = PushToTalkCoordinator()
+            coordinator.reset(sharesSpace: true)
+            XCTAssertFalse(coordinator.shouldToggle(.began, from: 0))
+            XCTAssertFalse(coordinator.shouldToggle(.began, from: 1))
+            XCTAssertTrue(coordinator.shouldToggle(ended(value(49)), from: first))
+            XCTAssertFalse(coordinator.shouldToggle(ended(value(49)), from: 1 - first))
+            XCTAssertFalse(coordinator.shouldToggle(.began, from: 1))
+            XCTAssertTrue(coordinator.shouldToggle(ended(value(49)), from: 1))
+        }
+    }
+
+    func testCancelledAndIndependentToggleShortcuts() {
+        var coordinator = PushToTalkCoordinator()
+        coordinator.reset(sharesSpace: true)
+        XCTAssertFalse(coordinator.shouldToggle(.began, from: 0))
+        XCTAssertFalse(coordinator.shouldToggle(.began, from: 1))
+        XCTAssertFalse(coordinator.shouldToggle(ended(value(49), cancelled: true), from: 0))
+        XCTAssertFalse(coordinator.shouldToggle(ended(value(49), cancelled: true), from: 1))
+        coordinator.reset()
+        XCTAssertFalse(coordinator.shouldToggle(.began, from: 0))
+        XCTAssertFalse(coordinator.shouldToggle(.began, from: 1))
+        XCTAssertTrue(coordinator.shouldToggle(ended(value(0)), from: 0))
+        XCTAssertTrue(coordinator.shouldToggle(ended(value(49)), from: 1))
+    }
+
     func testResetThenReconfigureStartsANewHold() {
         let binding = value(0), space = value(49)
         var coordinator = PushToTalkCoordinator()

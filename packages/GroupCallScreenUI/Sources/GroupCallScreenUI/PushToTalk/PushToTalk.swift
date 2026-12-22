@@ -262,14 +262,14 @@ final class PushToTalk {
             if let change = coordinator.apply(change, from: source.rawValue) {
                 process(change)
             }
-        } else if case .ended(_, isCancelled: false) = change {
+        } else if coordinator.shouldToggle(change, from: source.rawValue) {
             update(.toggle)
         }
     }
 
     private func updateSettings(_ settings: VoiceCallSettings) {
         stopSpeaking()
-        coordinator.reset()
+        coordinator.reset(sharesSpace: settings.pushToTalk?.keyCodes.contains(KeyboardKey.Space.rawValue) == true)
         configure(monitor, mode: settings.mode, event: settings.pushToTalk, source: .binding)
         configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent, source: .space)
     }
