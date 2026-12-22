@@ -1,0 +1,80 @@
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+TOOLS = Path(__file__).resolve().parents[1]
+loader = importlib.machinery.SourceFileLoader("dead_code", str(TOOLS / "dead-code"))
+spec = importlib.util.spec_from_loader("dead_code", loader)
+tool = importlib.util.module_from_spec(spec)
+loader.exec_module(tool)
+
+RAW_ITEMS = [{
+    "location": "packages/Demo/Sources/Demo/Demo.swift:1:15",
+    "kind": "struct",
+    "name": "UsedOutside",
+    "hints": ["unused"],
+    "accessibility": "public",
+    "modules": ["Demo"],
+}]
+
+
+class RipgrepTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.write("packages/Demo/Sources/Demo/Demo.swift", "public struct UsedOutside {}\n")
+        self.write("submodules/client/Use.swift", "import Demo\nlet value = UsedOutside()\n")
+        for patch in (mock.patch.object(tool, "ROOT", str(self.root)), mock.patch.dict(os.environ, {"PATH": str(self.bin)})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def write(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def install_rg(self, script):
+        rg = self.bin / "rg"
+        rg.write_text("#!/bin/sh\n" + script, encoding="utf-8")
+        rg.chmod(0o755)
+
+    def assert_stops(self, action, message):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:
+            action()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn(message, errors.getvalue())
+
+    def test_missing_rg_stops_instead_of_reporting_used_code(self):
+        self.assert_stops(lambda: tool.collect_findings(RAW_ITEMS, [], False), "needs ripgrep")
+
+    def test_failed_rg_stops_instead_of_reporting_used_code(self):
+        self.install_rg("echo broken search >&2\nexit 2\n")
+        self.assert_stops(lambda: tool.collect_findings(RAW_ITEMS, [], False), "broken search")
+
+    def test_missing_rg_is_reported_before_the_build(self):
+        with mock.patch.object(tool, "build_indexes") as build, mock.patch.object(tool, "run_periphery", return_value=[]):
+            self.assert_stops(lambda: tool.main([]), "needs ripgrep")
+        build.assert_not_called()
+
+    def test_externally_used_declaration_is_kept(self):
+        self.install_rg('case "$*" in *.swift*) echo submodules/client/Use.swift;; esac\n')
+        self.assertEqual(tool.collect_findings(RAW_ITEMS, [], False), [])
+
+    def test_search_without_matches_reports_the_declaration(self):
+        self.install_rg("exit 1\n")
+        findings = tool.collect_findings(RAW_ITEMS, [], False)
+        self.assertEqual([entry["name"] for entry in findings], ["UsedOutside"])
+
+
+if __name__ == "__main__":
+    unittest.main()
