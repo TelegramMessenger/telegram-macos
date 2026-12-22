@@ -583,13 +583,14 @@ def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int
     return index
 
 
-def _closure_l_shadow_start(
-    tokens: list[Token], start: int, balanced: dict[int, int], in_loop_sequence: bool
-) -> int | None:
+def _closure_l_scope(
+    tokens: list[Token], opening: int, balanced: dict[int, int], in_loop_sequence: bool
+) -> tuple[int, bool] | None:
     def is_local_l(index):
         return _words(tokens, index, "L") or (in_loop_sequence and _words(tokens, index, "`L`"))
 
-    shadow_start = start - 1
+    start = opening + 1
+    shadow_start = opening
     if in_loop_sequence:
         while _words(tokens, start, "@") and start + 1 < len(tokens) and tokens[start + 1].kind == "word":
             start += 2
@@ -626,10 +627,10 @@ def _closure_l_shadow_start(
             if not _words(tokens, start, ","):
                 break
             start += 1
-    if not found:
+    if not found and shadow_start == opening:
         return None
     if _words(tokens, start, "in"):
-        return shadow_start
+        return shadow_start, found
     if not in_loop_sequence:
         return None
     if _words(tokens, start, "async"):
@@ -642,7 +643,7 @@ def _closure_l_shadow_start(
         start += 2
         while start < len(tokens) and tokens[start].text not in ("in", "{", "}", ";"):
             start = balanced.get(start, start) + 1
-    return shadow_start if _words(tokens, start, "in") else None
+    return (shadow_start, found) if _words(tokens, start, "in") else None
 
 
 def _loop_header_closure(source: str, tokens: list[Token], opening: int, balanced: dict[int, int]) -> bool:
@@ -749,6 +750,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         conditional_starts = {}
         loop_pattern_end = -1
         sequence_end = len(tokens) if in_loop_sequence else 0
+        sequence_resumes = {}
         loop_starts = set()
         loop_bodies = set()
         brace_depth = 0
@@ -801,9 +803,16 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                         if _words(tokens, index + 1, "L", "in"):
                             scopes[-1]["L"] = shadowed_l
                     else:
-                        shadow_start = _closure_l_shadow_start(tokens, index + 1, balanced, index < sequence_end)
-                        if shadow_start is not None:
-                            parameter_shadows.add(shadow_start)
+                        closure = _closure_l_scope(tokens, index, balanced, index < sequence_end)
+                        if closure is not None:
+                            shadow_start, binds_l = closure
+                            if shadow_start > index:
+                                sequence_resumes[shadow_start] = sequence_end
+                                sequence_end = 0
+                            if binds_l:
+                                parameter_shadows.add(shadow_start)
+                elif text == "]" and index in sequence_resumes:
+                    sequence_end = sequence_resumes.pop(index)
                 elif text == "}" and len(scopes) > 1:
                     while conditional_shadows and conditional_shadows[-1][0] >= brace_depth:
                         conditional_shadows.pop()

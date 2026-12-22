@@ -205,6 +205,24 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertIn('translate(key: "Common.Cancel"', output)
         self.assertIn('translate(key: "Common.OK"', output)
 
+    def test_swift_for_loop_keeps_capture_initializer_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        (source / "Fixture.swift").write_text("""struct Model { let label: String }
+func render(_ models: [Model]) {
+    for L in models.filter({ !$0.label.isEmpty }).map({
+        [labels = models.map { (L: Model) -> String in L.common.cancel }]
+        item in labels + [item.label]
+    }) { print(L) }
+    print(L.common.ok)
+}
+""")
+        self.run_tool("gen")
+        self.run_tool("gen", "--check")
+        output = (source / "Strings+Fixture.swift").read_text()
+        self.assertIn('translate(key: "Common.Cancel"', output)
+        self.assertIn('translate(key: "Common.OK"', output)
+
     def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
         self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
         source = self.target("Fixture")
