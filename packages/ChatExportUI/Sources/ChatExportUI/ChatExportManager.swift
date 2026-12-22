@@ -1618,7 +1618,7 @@ private final class FullExportRun {
         if isCancelled {
             return
         }
-        if let error = jsonWriter?.writeError {
+        if let error = overview?.writeError ?? jsonWriter?.writeError {
             emit(.failed("Could not write export files: \(error.localizedDescription)"))
             return
         }
