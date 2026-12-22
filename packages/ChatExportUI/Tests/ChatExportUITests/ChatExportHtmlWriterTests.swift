@@ -161,6 +161,41 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
     }
 
+    func testLocalLinksEncodeHashAndPercentInNames() throws {
+        let directory = try makeDirectory()
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat")
+        try writer.begin()
+        try writer.appendMessage(ExportMessageModel(
+            id: 1, timestamp: 0, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
+            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
+            media: [
+                .file(src: "files/1_Invoice #12%20.pdf", thumb: nil, title: "File", status: ""),
+                .video(thumb: "thumbs/thumb.jpg", src: "video_files/1_#.mp4", duration: nil, width: nil, height: nil),
+                .sticker(src: "stickers/1_#.webp", thumb: nil, width: nil, height: nil, emoji: nil),
+                .location(latitude: 1, longitude: 2, title: "Place", address: nil),
+            ],
+            reactions: [], signature: nil
+        ))
+        let page = try String(contentsOf: writer.finish(), encoding: .utf8)
+        let overview = ExportOverviewWriter(baseURL: directory)
+        overview.writeChatsPane(
+            fileName: "chats.html", title: "Chats",
+            chats: [.init(colorIndex: 0, initials: "C", title: "C#", subtitle: nil, messagesHref: "chats/C#/messages.html", photoSrc: "chats/C#/photos/avatar.jpg")]
+        )
+        overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#.mp4")])
+        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
+        let other = try String(contentsOf: directory.appendingPathComponent("other_data.html"), encoding: .utf8)
+
+        XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520.pdf\""))
+        XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
+        XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
+        XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
+        XCTAssertTrue(chats.contains("data-src=\"chats/C%23/messages.html\""))
+        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chats/C%23/messages.html\""))
+        XCTAssertTrue(chats.contains("src=\"chats/C%23/photos/avatar.jpg\""))
+        XCTAssertTrue(other.contains("href=\"other/1_%23.mp4\""))
+    }
+
     func testOverviewKeepsTheFirstPageWriteError() throws {
         let directory = try makeDirectory()
         let writer = ExportOverviewWriter(baseURL: directory)

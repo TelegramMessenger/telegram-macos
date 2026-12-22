@@ -290,7 +290,7 @@ final class ChatExportHtmlWriter {
             "tag": href == nil ? "div" : "a",
             "linkClass": href == nil ? "" : " block_link",
             "type": type,
-            "hrefAttribute": href.map { " href=\"\(esc($0))\"" } ?? "",
+            "hrefAttribute": href.map { " href=\"\(esc(Self.localHref($0)))\"" } ?? "",
             "image": thumb.map { "<img class=\"thumb pull_left\" src=\"\(esc($0))\">\n" } ?? "<div class=\"fill pull_left\"></div>\n",
             "title": esc(title),
             "description": optionalMediaText(description, className: "description"),
@@ -395,8 +395,8 @@ final class ChatExportHtmlWriter {
         try ExportHTMLTemplate.imageAttachment.render([
             "wrap": wrap ?? "\(kind)_wrap",
             "kind": kind,
-            "href": esc(href),
-            "source": esc(source),
+            "href": esc(Self.localHref(href)),
+            "source": esc(Self.localHref(source)),
             "size": size,
         ])
     }
@@ -405,9 +405,9 @@ final class ChatExportHtmlWriter {
         try ExportHTMLTemplate.videoAttachment.render([
             "linkClass": gif ? "animated_wrap" : "video_file_wrap",
             "round": round ? " round" : "",
-            "href": esc(href),
+            "href": esc(Self.localHref(href)),
             "imageClass": gif ? "animated" : "video_file",
-            "thumbnail": esc(thumb),
+            "thumbnail": esc(Self.localHref(thumb)),
             "size": size,
             "play": gif ? "<div class=\"gif_play\">GIF</div>" : "<div class=\"video_play\"></div>",
             "duration": duration.map { "<div class=\"video_duration details\">\(esc($0))</div>" } ?? "",
@@ -890,10 +890,14 @@ final class ChatExportHtmlWriter {
 
     static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {
         if let photoSrc, !photoSrc.isEmpty {
-            return "<img class=\"userpic\" style=\"width: \(size)px; height: \(size)px\" src=\"\(escapePlain(photoSrc, convertNewlines: false))\"/>\n"
+            return "<img class=\"userpic\" style=\"width: \(size)px; height: \(size)px\" src=\"\(escapePlain(localHref(photoSrc), convertNewlines: false))\"/>\n"
         }
         let bucket = (colorIndex % 8) + 1
         return "<div class=\"userpic userpic\(bucket)\" style=\"width: \(size)px; height: \(size)px\">\n<div class=\"initials\" style=\"line-height: \(size)px\">\(escapePlain(initials, convertNewlines: false))</div>\n</div>\n"
+    }
+
+    static func localHref(_ path: String) -> String {
+        return path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
     }
 
     static func escapeAttribute(_ string: String) -> String {

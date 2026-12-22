@@ -532,7 +532,7 @@ h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; letter-spacing: -0.01em
     value.split("/").forEach(function (segment) {
       if (!segment || segment === ".") { return; }
       if (segment === "..") { segments.pop(); return; }
-      segments.push(segment);
+      segments.push(segment.replace(/%23/g, "#").replace(/%25/g, "%"));
     });
     return { kind: "local", path: segments.join("/"), fragment: fragment };
   }
