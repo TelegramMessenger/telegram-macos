@@ -116,9 +116,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 80 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 81 | [@set-night](https://github.com/set-night) | 15 | Newcomer | 5 | 0 | – |
-| 82 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 83 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 84 | [@githuber632](https://github.com/githuber632) | 12 | Newcomer | 4 | 0 | – |
+| 82 | [@githuber632](https://github.com/githuber632) | 15 | Newcomer | 5 | 0 | – |
+| 83 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 84 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 85 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 12 | Newcomer | 4 | 0 | – |
 | 86 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 87 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
