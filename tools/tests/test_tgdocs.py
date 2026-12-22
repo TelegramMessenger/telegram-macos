@@ -549,6 +549,15 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertIn(expected, text, query)
             self.assertIn(query, text, query)
 
+    def test_where_finds_visible_text_with_quotes_and_line_breaks(self):
+        visible = 'Are you sure you want to delete all message history and leave "%@"?\n\nThis action cannot be undone.'
+        escaped = visible.replace('"', '\\"').replace("\n", "\\n")
+        for query in (visible, visible.split("\n")[0], escaped, escaped.split("?")[0]):
+            with self.subTest(query):
+                result = self.run_json("where", query)
+                self.assertEqual(result["kinds"], ["ui text"])
+                self.assertEqual(result["sections"][0]["title"], "String key PeerInfo.Confirm.DeleteChat")
+
     def test_where_root_file_line(self):
         result = self.run_json("where", "CONTRIBUTING.md:1")
         self.assertEqual(result["kinds"], ["path"])
@@ -565,6 +574,22 @@ class TgdocsCommandTests(unittest.TestCase):
             result = tgdocs_where.where(root, "Sources/Test File.swift:2", {"modules": {}})
             self.assertEqual(result["kinds"], ["path"])
             self.assertEqual(result["sections"][0]["lines"][2].strip(), "2> second")
+
+    def test_plural_keys_are_found_in_loom_documents(self):
+        import tgdocs_ios
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            path = "packages/Example/Sources/Example/Loom/example.loom"
+            source = Path(root, path)
+            source.parent.mkdir(parents=True)
+            source.write_text('Text(l10nPlural("Example.Comments", count))\nText(l10nPlural("Example.CommentsHidden", count))\n', encoding="utf-8")
+            subprocess.run(["git", "-C", root, "add", "--", path], check=True)
+            for key in ("Example.Comments_ZeroValueHolder", "Example.Comments_one", "Example.Comments_other"):
+                with self.subTest(key):
+                    section = tgdocs_where.key_result(root, key, "%d Comments")[1]
+                    self.assertEqual(section, {"title": "Used in .loom", "lines": [path + ':1:Text(l10nPlural("Example.Comments", count))']})
+                    self.assertEqual(tgdocs_ios.mac_users(root, [key]), [path + "  (1 of the keys; screen)"])
 
     def test_search_invalid_options(self):
         invalid = [[], ["abc"], ["-1"], ["--limit", "2"]]

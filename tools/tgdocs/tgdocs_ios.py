@@ -623,11 +623,12 @@ def ios_type(root, data, name, modules, mac_table, by_value):
 
 
 def mac_users(root, keys, limit=6):
+    from tgdocs_where import key_patterns
     if not keys:
         return []
     command = ["git", "-C", root, "grep", "-c", "-F"]
     for key in keys[:40]:
-        command += ["-e", '"%s"' % key]
+        command += key_patterns(key)
     command += ["--", "*.loom", "packages/*/Strings+*.swift", "Telegram-Mac/Strings+*.swift"]
     try:
         output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout.decode("utf-8", "replace")
