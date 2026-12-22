@@ -68,9 +68,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 32 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
 | 33 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 34 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
-| 35 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 36 | [@ixorium1337](https://github.com/ixorium1337) | 13 | Newcomer | 2 | 0 | – |
+| 34 | [@ixorium1337](https://github.com/ixorium1337) | 16 | Newcomer | 3 | 0 | – |
+| 35 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
+| 36 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 37 | [@divefoojewi](https://github.com/divefoojewi) | 13 | Newcomer | 2 | 0 | – |
 | 38 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 39 | [@null00x](https://github.com/null00x) | 12 | Newcomer | 4 | 0 | – |
