@@ -137,6 +137,21 @@ final class LinuxFeedbackTests: XCTestCase {
         XCTAssertEqual(host.visibility, [false, true])
     }
 
+    func testFileSoundsOnlyReachTheHostForLocalURLs() throws {
+        let host = SoundHost()
+        let feedback = LinuxFeedback(cursorHost: CursorHost(), soundHost: host)
+        for value in ["file://server/share/bell.oga", "file://user@localhost/tmp/bell.oga", "file:bell.oga"] {
+            let url = try XCTUnwrap(URL(string: value))
+            XCTAssertFalse(feedback.playSystemSound(contentsOf: url))
+            XCTAssertNil(feedback.sound(contentsOf: url, byReference: true))
+        }
+        let local = try XCTUnwrap(URL(string: "file://LOCALHOST/tmp/my%20bell.oga"))
+        XCTAssertTrue(feedback.playSystemSound(contentsOf: local))
+        XCTAssertNotNil(feedback.sound(contentsOf: local, byReference: false))
+        XCTAssertEqual(host.systemURLs, [local])
+        XCTAssertEqual(host.files.map { $0.0 }, [local])
+    }
+
     func testHapticsAndSoundValidation() {
         let haptics = HapticsHost()
         let soundHost = SoundHost()
