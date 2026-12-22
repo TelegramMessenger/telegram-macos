@@ -5,16 +5,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasNavigationTests: XCTestCase {
-    private func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
-        return v
-    }
-
     func testHorizontalMovementAcrossGraphemesAndQuoteAuthor() throws {
         let view = DocumentCanvasSession()
         view.setBlocks([
@@ -45,20 +35,20 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_rightAtBlockEnd_jumpsToNextBlockStart() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let endOfA = v.boxes[0].textStart + v.boxes[0].textLength
         let next = v.nextTextPosition(after: endOfA)
         XCTAssertEqual(next, v.boxes[1].textStart)
     }
 
     func test_leftAtBlockStart_jumpsToPrevBlockEnd() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let prev = v.prevTextPosition(before: v.boxes[1].textStart)
         XCTAssertEqual(prev, v.boxes[0].textStart + v.boxes[0].textLength)
     }
 
     func testHorizontalArrowsCollapseSelectionToItsEdgesInEitherDirection() {
-        let view = canvas()
+        let view = twoParagraphCanvas()
         let start = view.boxes[0].textStart + 1
         for end in [start + 2, view.boxes[1].textStart + 2] {
             for (anchor, head) in [(start, end), (end, start)] {
@@ -76,7 +66,7 @@ final class CanvasNavigationTests: XCTestCase {
 
     func testCharacterMovementAndSelectionSkipWholeGraphemes() {
         for character in ["😀", "👩🏽‍🚀", "🇦🇪", "e\u{301}", "1️⃣"] {
-            let view = canvas()
+            let view = twoParagraphCanvas()
             view.setCaret(global: view.boxes[0].textStart + 1)
             let start = view.head
             view.commitText(character)
@@ -96,7 +86,7 @@ final class CanvasNavigationTests: XCTestCase {
 
     func testBackspaceRemovesOneGraphemeAndUndoRestoresTheCaret() {
         for character in ["😀", "👩🏽‍🚀", "🇦🇪", "e\u{301}", "1️⃣"] {
-            let view = canvas()
+            let view = twoParagraphCanvas()
             let start = view.boxes[0].textStart + 1
             view.setCaret(global: start)
             view.commitText(character)
@@ -115,14 +105,14 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_downFromFirstBlock_landsInSecondBlock() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let down = v.verticalPosition(from: v.boxes[0].textStart + 1, down: true)
         XCTAssertNotNil(v.box(containingGlobal: down))
         XCTAssertEqual(v.box(containingGlobal: down)!.box.id, BlockID("b"))
     }
 
     func test_toggleBold_overSelectionInABlock() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         v.anchor = v.boxes[0].textStart; v.head = v.boxes[0].textStart + 5
         v.toggleBold()
         XCTAssertTrue((v.boxes[0] as! BlockBox).currentParagraph().runs.allSatisfy { $0.attributes.bold })
@@ -173,7 +163,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_upAtTopOfBodyParagraph_doesNotInsert() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         v.setCaret(global: v.boxes[0].textStart)
         let count = v.boxes.count
         v.moveUp(nil)
@@ -222,7 +212,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_downAtBottomOfBodyParagraph_doesNotInsert() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         v.setCaret(global: v.boxes[1].textStart + v.boxes[1].textLength)
         let count = v.boxes.count
         v.moveDown(nil)

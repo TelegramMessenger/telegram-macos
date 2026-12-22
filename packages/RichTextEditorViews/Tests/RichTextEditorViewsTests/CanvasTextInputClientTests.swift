@@ -5,18 +5,8 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasTextInputClientTests: AppKitTestCase {
-    private func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
-        return v
-    }
-
     func test_selectedRange_tracksAnchorHead() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let a = v.boxes[0].textStart + 1
         let b = v.boxes[1].textStart + 2
         v.selectedGlobalRange = (a, b)
@@ -26,7 +16,7 @@ final class CanvasTextInputClientTests: AppKitTestCase {
     }
 
     func test_selectedRange_collapsedHasZeroLength() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let p = v.boxes[0].textStart + 3
         v.selectedGlobalRange = (p, p)
         let r = v.view.selectedRange()
@@ -35,7 +25,7 @@ final class CanvasTextInputClientTests: AppKitTestCase {
     }
 
     func test_attributedSubstring_returnsTextForGlobalRange() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let lo = v.boxes[0].textStart + 4
         let hi = v.boxes[1].textStart + 1
         var actual = NSRange(location: 0, length: 0)
@@ -46,14 +36,14 @@ final class CanvasTextInputClientTests: AppKitTestCase {
     }
 
     func test_attributedSubstring_clampsOutOfRange() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let s = v.view.attributedSubstring(forProposedRange: NSRange(location: -5, length: 10_000),
                                       actualRange: nil)
         XCTAssertNotNil(s)
     }
 
     func test_characterIndex_roundTripsKnownCaret() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let w = hostInWindow(v)
         defer { w.orderOut(nil) }
         v.frame = w.contentView!.bounds; v.layoutSubtreeIfNeeded()
@@ -67,7 +57,7 @@ final class CanvasTextInputClientTests: AppKitTestCase {
     }
 
     func test_firstRect_isInScreenCoordinates() {
-        let v = canvas()
+        let v = twoParagraphCanvas()
         let w = hostInWindow(v)
         defer { w.orderOut(nil) }
         v.frame = w.contentView!.bounds; v.layoutSubtreeIfNeeded()
