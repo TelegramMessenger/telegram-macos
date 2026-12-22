@@ -6,6 +6,9 @@ test "Overlapping hours merge and the Sunday shift carries into Monday" {
     expect(result.business[6].intervals == [["start": 1430, "end": 60]])
     expect(result.local[0].intervals == [["start": 50, "end": 120], ["start": 140, "end": 330]])
     expect(result.local[6].kind == "closed")
+    expect(result.today == 6)
+    handle("presentation", args: [result, ["1430": "11:50 PM", "60": "1:00 AM"], nil])
+    expect(result.open && result.today == "11:50 PM - 1:00 AM")
 }
 
 test "The next opening wraps the week and selects minutes, hours, or a symbolic date" {
