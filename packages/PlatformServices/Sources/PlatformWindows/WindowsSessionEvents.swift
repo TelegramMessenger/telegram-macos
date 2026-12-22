@@ -99,6 +99,7 @@ public final class WindowsSessionEvents {
         let handler: () -> Void
     }
 
+    private let bus: WindowsSessionBus
     private let deliver: (@escaping () -> Void) -> Void
     private let receiving = NSRecursiveLock()
     private let lock = NSLock()
@@ -108,8 +109,9 @@ public final class WindowsSessionEvents {
     private var observation: PlatformObservation?
 
     public init(bus: WindowsSessionBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.bus = bus
         self.deliver = deliver
-        observation = bus.observe { [weak self] signal, handled in
+        observation = self.bus.observe { [weak self] signal, handled in
             guard let self else { return handled() }
             self.receive(signal, handled: handled)
         }
