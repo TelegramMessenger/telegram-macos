@@ -41,7 +41,7 @@ func fileSizeText(size, separator) {
     let unit = size >= 1073741824 ? 1073741824 : (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1))
     let remainder = size % unit
     let whole = unit == 1 ? size : floor((size - remainder) / unit)
-    let tenth = unit == 1 ? 0 : floor(remainder / (unit == 1024 ? 102 : unit / 10))
+    let tenth = unit == 1 ? 0 : min(9, floor(remainder / (unit == 1024 ? 102 : unit / 10)))
     let text = tenth == 0 ? str(whole) : str(whole) + separator + str(tenth)
     return unit == 1073741824 ? l10n("FileSize.GB", text) : unit == 1048576 ? l10n("FileSize.MB", text) :
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)

@@ -161,6 +161,8 @@ test "link previews preserve UTF-16 ranges and keep the heading separate" {
 test "file subtitles use binary units and the locale decimal separator" {
     expect(fileSizeText(0, ".") == "0 B")
     expect(fileSizeText(1536, ",") == "1,5 KB")
+    expect(fileSizeText(2047, ".") == "1.9 KB")
+    expect(fileSizeText(1048575, ".") == "1023.9 KB")
     expect(fileSizeText(1048576, ".") == "1 MB")
     expect(fileSizeText(1610612736, ".") == "1.5 GB")
     expect(thumbnailRadius(["kind": "file", "hasDimensions": false]) == 0)
