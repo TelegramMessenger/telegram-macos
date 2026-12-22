@@ -560,7 +560,7 @@ final class ShareExtensionLoomLibrary {
         }
         cachedForumTopics.removeAll()
         if mode == "community" {
-            return subscribeCommunityChats(peerId: PeerId(id), query: query, emit: emit)
+            return subscribeCommunityChats(peerId: PeerId(id), emit: emit)
         }
         cachedCommunityPeers.removeAll()
         if mode == "search" {
@@ -671,14 +671,12 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeCommunityChats(peerId: PeerId, query: String, emit: LoomEmit) -> () -> Void {
+    private func subscribeCommunityChats(peerId: PeerId, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
         let deliver: ([Peer]) -> Void = { [weak self] allowed in
             guard let self else { return }
             self.communityChildren[id] = allowed.map { String($0.id.toInt64()) }
-            let lower = query.lowercased()
-            let filtered = query.isEmpty ? allowed : allowed.filter { $0.displayTitle.lowercased().contains(lower) }
-            emit(ShareItems(mode: "community", id: id, query: query, title: self.images.peer(peerId)?.displayTitle ?? "", rows: filtered.map(self.peerRow), communityChildren: self.communityChildren))
+            emit(ShareItems(mode: "community", id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: allowed.map(self.peerRow), communityChildren: self.communityChildren))
         }
 
         if let cached = cachedCommunityPeers[peerId] {

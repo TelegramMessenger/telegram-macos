@@ -16,7 +16,7 @@ state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state folders = nil from shareExtension.folders()
-state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, query)
+state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, itemsMode() == "community" ? "" : query)
 
 func inDestination() = count(destinations) > 0
 func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
@@ -26,11 +26,15 @@ func activeFolderIndex() = max(0, findIndex(folders, f => f.id == folderId))
 func showFolders() = !inDestination() && !searchFocused && count(folders ?? []) > 1
 func isPicked(row) = row.isCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => contains(selectedPeerIds, cid)) : contains(selectedPeerIds, row.peerId)
 func rowTitle(row) = row.isSaved ? l10n("Peer.SavedMessages") : row.title
+func communityRows() {
+    let term = lower(query)
+    return items.mode == "community" && term != "" ? filter(items.rows, row => contains(lower(rowTitle(row)), term)) : items.rows
+}
 func showsSaved() = items.saved != nil && startsWith(lower(l10n("Peer.SavedMessages")), lower(items.query))
 func sectionTitle(found) = items.mode != "search" ? items.title : items.query == "" && count(found) > 0 ? upper(l10n("Search.Separator.Recent")) : ""
 func listRows() {
     let saved = showsSaved() ? [items.saved] : []
-    let found = showsSaved() ? filter(items.rows, r => r.id != items.saved.id) : items.rows
+    let found = showsSaved() ? filter(items.rows, r => r.id != items.saved.id) : communityRows()
     let title = sectionTitle(found)
     let section = title == "" ? [] : [["id": "section:" + (items.mode == "search" ? "recent" : items.mode + ":" + items.id), "kind": "section", "title": title]]
     return saved + section + found
@@ -242,12 +246,12 @@ ZStack(alignment: .topLeading) {
         }.background(.card).fillWidth().id("topBar")
 
         ScrollView {
+            let rows = listRows()
             if items.loading {
                 LoadingState().id("loading")
-            } else if items.ready && count(listRows()) == 0 {
+            } else if items.ready && count(rows) == 0 {
                 EmptyState(icon: "icon.emptySearch").id("empty")
             } else {
-                let rows = listRows()
                 List(spacing: 0) {
                     for row, index in rows key row.id {
                         if row.kind == "section" {
