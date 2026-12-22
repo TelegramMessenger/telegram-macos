@@ -1,7 +1,8 @@
 import Foundation
 import LoomCompiler
+@_spi(CompilerService) import LoomCompilerContract
 import LoomCompilerCore
-@_spi(CompilerService) import LoomCompilerXPC
+import LoomCompilerXPC
 import LoomCore
 import LoomTelegram
 import LoomUI

@@ -46,29 +46,3 @@ extension LoomCompilerXPCInterface {
         return interface
     }
 }
-
-@_spi(CompilerService) public final class LoomCompilerReply<Value> {
-    private let lock = NSLock()
-    private let ready = DispatchSemaphore(value: 0)
-    private var result: Value?
-
-    public init() {}
-
-    public func resolve(_ value: Value) {
-        lock.lock()
-        guard result == nil else {
-            lock.unlock()
-            return
-        }
-        result = value
-        lock.unlock()
-        ready.signal()
-    }
-
-    public func wait(timeout: TimeInterval) -> Value? {
-        guard ready.wait(timeout: .now() + timeout) == .success else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        return result
-    }
-}
