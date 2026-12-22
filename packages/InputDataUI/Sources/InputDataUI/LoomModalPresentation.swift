@@ -156,6 +156,11 @@ public enum LoomModals {
     public static var backdropDismissals: Signal<(Window, NSPoint), NoError> { backdrop.signal() }
     public static func has(in window: Window? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { modal.isPresented(in: $0) } ?? true } }
     public static func blocksContent(in window: Window) -> Bool { LoomDocumentModal.presented.contains { $0.blocksContentInteraction && $0.isPresented(in: window) } }
+    public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
+        guard let view, let window = view.window, event.hostWindow === window else { return false }
+        guard let top = LoomDocumentModal.presented.last(where: { $0.isPresented(in: window) }) else { return true }
+        return top.content.map { view.isDescendant(of: $0.view) } ?? false
+    }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }

@@ -618,9 +618,10 @@ let telegramLoomLibraries: LoomLibraries = {
         guard let view = call.origin as? LoomView else { return }
         DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
     }
-    libraries.implementSource("ui.recordKeys") { args, _, update in
+    libraries.implementSource("ui.recordKeys") { args, call, update in
         guard args.first?.isTruthy == true else { return {} }
-        let monitor = Platform.current.input.monitorLocal(matching: .keyDown) { event in
+        let monitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak view = call.origin as? LoomView] event in
+            guard LoomModals.recordsKey(event, for: view) else { return event }
             if !event.isARepeat {
                 LoomRecordedKeys.presses += 1
                 update(.record(["key": .string(KeyboardShortcut(event: event)?.text ?? ""), "press": .int(LoomRecordedKeys.presses)]))
