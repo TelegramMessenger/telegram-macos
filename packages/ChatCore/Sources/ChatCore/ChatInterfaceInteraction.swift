@@ -1,4 +1,5 @@
 import InstantPageRendering
+import CoreLocation
 import Postbox
 import TelegramCore
 import LoomAppKit
