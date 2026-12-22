@@ -225,7 +225,7 @@ private final class LoomInlineLottie: LoomInlineMedia {
 extension LoomTheme {
     static func telegram(_ colors: ColorPalette, nextIcon: CGImage?, images extra: @escaping (String) -> CGImage? = { _ in nil }) -> LoomTheme {
         var cg = telegramColors(colors).mapValues(\.cgColor)
-        LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
+        LoomSkinThemeKeys.complete(&cg, dark: colors.isDark, srgb: { LoomTheme.rgb($0) }, faded: { $0.copy(alpha: $0.alpha * CGFloat($1)) ?? $0 })
         let fonts: [String: (CGFloat, String)] = [
             "largeTitle": (18, "semibold"), "title": (15, "medium"), "title2": (14, "medium"), "headline": (13, "medium"),
             "body": (13, "regular"), "row": (14, "regular"), "callout": (12, "regular"), "subheadline": (12, "regular"),

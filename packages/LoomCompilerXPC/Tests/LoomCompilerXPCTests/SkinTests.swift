@@ -527,7 +527,7 @@ extension LoomCompilerXPCTests {
             colors[key] = LoomTheme.rgb(UInt32(index * 0x0A0B0C))
         }
         colors["secondary"] = LoomTheme.rgb(0x708499)
-        LoomSkinThemeKeys.complete(&colors, dark: true)
+        LoomSkinThemeKeys.complete(&colors, dark: true, srgb: { LoomTheme.rgb($0) }, faded: { $0.copy(alpha: $0.alpha * CGFloat($1)) ?? $0 })
         for (key, base) in LoomSkinThemeKeys.derived {
             XCTAssertEqual(colors[key], colors[base], key)
         }

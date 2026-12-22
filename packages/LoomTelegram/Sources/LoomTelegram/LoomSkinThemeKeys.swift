@@ -1,6 +1,3 @@
-#if os(macOS)
-import CoreGraphics
-
 public enum LoomSkinThemeKeys {
     public static let derived: [String: String] = [
         "chatName": "text", "chatListHover": "highlight",
@@ -18,24 +15,18 @@ public enum LoomSkinThemeKeys {
         "filledButton": "accent", "filledButtonHover": "accentHighlight", "filledButtonText": "accentText",
     ]
 
-    public static func complete(_ colors: inout [String: CGColor], dark: Bool) {
+    public static func complete<Color>(_ colors: inout [String: Color], dark: Bool, srgb: (UInt32) -> Color, faded: (Color, Double) -> Color) {
         cascade(&colors)
         if colors["storyUnreadStart"] == nil { colors["storyUnreadStart"] = srgb(0x34C76F) }
         if colors["storyUnreadEnd"] == nil { colors["storyUnreadEnd"] = srgb(0x3DA1FD) }
         if colors["storyRead"] == nil {
-            colors["storyRead"] = dark ? colors["secondary"].map { $0.copy(alpha: $0.alpha * 0.5) ?? $0 } : srgb(0xD8D8E1)
+            colors["storyRead"] = dark ? colors["secondary"].map { faded($0, 0.5) } : srgb(0xD8D8E1)
         }
     }
 
-    public static func cascade(_ colors: inout [String: CGColor]) {
+    public static func cascade<Color>(_ colors: inout [String: Color]) {
         for (key, base) in derived where colors[key] == nil {
             if let color = colors[base] { colors[key] = color }
         }
     }
-
-    private static func srgb(_ hex: UInt32) -> CGColor? {
-        let channels = [CGFloat((hex >> 16) & 0xff), CGFloat((hex >> 8) & 0xff), CGFloat(hex & 0xff)].map { $0 / 255 } + [1]
-        return CGColorSpace(name: CGColorSpace.sRGB).flatMap { CGColor(colorSpace: $0, components: channels) }
-    }
 }
-#endif
