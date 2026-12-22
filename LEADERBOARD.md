@@ -75,9 +75,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@MrMeddox](https://github.com/MrMeddox) | 30 | Newcomer | 3 | 0 | – |
 | 39 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 40 | [@Zhelobov](https://github.com/Zhelobov) | 28 | Newcomer | 6 | 0 | 3 |
-| 41 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 42 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 24 | Newcomer | 7 | 0 | 3 |
+| 41 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 27 | Newcomer | 8 | 0 | 3 |
+| 42 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 43 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 44 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
 | 45 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 46 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 21 | Newcomer | 7 | 0 | – |
