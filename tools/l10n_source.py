@@ -473,7 +473,7 @@ def _conditional_binding(tokens: list[Token], index: int) -> str | None:
     token = tokens[position]
     if token.kind == "word" and token.text in CONDITION_KEYWORDS:
         return token.text
-    if token.kind != "symbol" or token.text != ",":
+    if token.kind != "symbol" or token.text not in (",", "(", "["):
         return None
     depth = 0
     for position in range(position - 1, -1, -1):
@@ -496,6 +496,8 @@ def _conditional_binding(tokens: list[Token], index: int) -> str | None:
 
 
 def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
+    if _words(tokens, start, "[") and start in balanced:
+        start = balanced[start] + 1
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
         if not _words(tokens, closing + 1, "in"):
@@ -511,6 +513,21 @@ def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]
             return found and _words(tokens, start + 1, "in")
         start += 2
     return False
+
+
+def _loop_binds_l(tokens: list[Token], index: int, balanced: dict[int, int]) -> bool:
+    start = index + 1
+    if start >= len(tokens):
+        return False
+    if tokens[start].kind == "word":
+        return tokens[start].text == "L" and _words(tokens, start + 1, "in")
+    closing = balanced.get(start)
+    if closing is None or not _words(tokens, closing + 1, "in"):
+        return False
+    return any(
+        _words(tokens, begin, "L") and end == begin + 1
+        for begin, end in _split(tokens, start + 1, closing, balanced)
+    )
 
 
 def _parameter_shadows(tokens: list[Token], balanced: dict[int, int]) -> set[int]:
@@ -636,6 +653,10 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             record(value.text, "key", value, required=not value.text.startswith("Telegram."))
                 continue
             scope = scopes[-1]
+            if text == "for" and _loop_binds_l(tokens, index, balanced):
+                conditional_shadows.append((brace_depth, scope.get("L")))
+                scope["L"] = shadowed_l
+                continue
             if text not in interesting and text not in scope:
                 continue
             if (text == "let" or text == "var") and index + 1 < tokens_len:

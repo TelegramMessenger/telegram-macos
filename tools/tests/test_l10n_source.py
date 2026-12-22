@@ -112,6 +112,41 @@ func other() {
             [(6, "alert.ok")],
         )
 
+    def test_swift_for_loop_binding_shadows_l_only_inside_the_body(self):
+        source = """func render(_ items: [Model]) {
+    for L in items { print(L.item.label) }
+    for (index, L) in items.enumerated() { print(L.item.label, index) }
+    print(L.chat.title)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(4, "chat.title")],
+        )
+
+    def test_swift_closure_capture_list_still_declares_its_parameter(self):
+        source = """items.map { [weak self] L in L.item.label }
+items.map { [weak self] in L.chat.title }
+items.map { [unowned self] (L: Model) in L.item.label }
+let visible = L.alert.ok
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(2, "chat.title"), (4, "alert.ok")],
+        )
+
+    def test_swift_case_pattern_binding_shadows_l_only_inside_the_block(self):
+        source = """func render(_ x: Model?) {
+    if case .some(let L) = x { print(L.item.label) }
+    while case .some(let L) = x { print(L.item.label) }
+    print(L.chat.title)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(4, "chat.title")],
+        )
+
     def test_metatype_alias_removal_requires_all_uses(self):
         path = Path("Swift.swift")
         start = "func text() -> String {\n    let s = Localization.strings()\n"
