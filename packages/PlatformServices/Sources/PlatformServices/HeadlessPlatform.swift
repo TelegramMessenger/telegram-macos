@@ -199,6 +199,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
     var isVisible: Bool { false }
     var icon: PlatformApplicationIcon?
+    func makeStatusItem() -> PlatformStatusItem? { nil }
     func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
     func run() {}
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }

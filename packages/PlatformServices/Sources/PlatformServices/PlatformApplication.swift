@@ -11,6 +11,10 @@ public protocol PlatformApplicationIcon: AnyObject {
     func bitmap(pixelSize: CGSize) -> CGImage?
 }
 
+public protocol PlatformStatusItem: AnyObject {
+    func remove()
+}
+
 public protocol PlatformApplication: AnyObject {
     var isRunning: Bool { get }
     var isRightToLeft: Bool { get }
@@ -21,6 +25,7 @@ public protocol PlatformApplication: AnyObject {
     @discardableResult func sendAction(named name: String, from sender: AnyObject?) -> Bool
     var isVisible: Bool { get }
     var icon: PlatformApplicationIcon? { get set }
+    func makeStatusItem() -> PlatformStatusItem?
     func setActivationPolicy(_ policy: PlatformActivationPolicy)
     func run()
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name
