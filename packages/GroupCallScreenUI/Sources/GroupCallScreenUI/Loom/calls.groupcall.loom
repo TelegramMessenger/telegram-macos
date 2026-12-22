@@ -578,7 +578,7 @@ on speakTap() {
     if isScheduled() {
         if data.canManageCall {
             calls.startVoiceChat(session)
-        } else {
+        } else if !holdsScheduledStart() {
             if !data.subscribedToScheduled {
                 ui.toast(l10n("VoiceChat.Tooltip.Subscribe"))
             }
@@ -1518,7 +1518,7 @@ component ControlsBar(viewportWidth) {
     let fs = isControlsFullscreen()
     let video = hasVideoButtons()
     let barWidth = video ? 340 : 220
-    let speakDisabled = controlsAutoHidden() || (!isScheduled() && data.networkState == "connecting")
+    let speakDisabled = controlsAutoHidden() || (isScheduled() ? holdsScheduledStart() : data.networkState == "connecting")
     let centerBottom = isFullScreenView() && data.hasMainVideo ? 85 : 60
 
     ZStack(alignment: .bottom) {
