@@ -187,6 +187,10 @@ public func isolatedCGImage(contentsOf url: URL, displayColorSpace: ImageDecodeC
     isolatedImageData(contentsOf: url).flatMap { isolatedCGImage(data: $0, displayColorSpace: displayColorSpace, sourceIdentity: isolatedFileIdentity(url, count: $0.count)) }
 }
 
+public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int) -> CGImage? {
+    ImageDecodeIcns.representation(in: data, pixels: pixels).flatMap { isolatedCGImage(data: $0, sourceIdentity: identity.map { "\($0):\(pixels)" }) } ?? isolatedCGImage(data: data, sourceIdentity: identity)
+}
+
 public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {
     guard url.isFileURL else { return nil }
     var info = stat()
