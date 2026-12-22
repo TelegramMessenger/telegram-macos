@@ -163,11 +163,11 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         }
     }
 
-    func clearNotifies(peerIds: Set<PeerId>) {
+    func clearNotifies(peerIds: Set<PeerId>, accountId: AccountRecordId) {
         guard !peerIds.isEmpty else {
             return
         }
-        let matches: (PlatformDeliveredNotification) -> Bool = { notificationPeerId($0.userInfo).map(peerIds.contains) ?? false }
+        let matches: (PlatformDeliveredNotification) -> Bool = { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) }
         removeDelivered(where: matches)
         queue.async {
             Platform.current.notifications.pending { requests in
