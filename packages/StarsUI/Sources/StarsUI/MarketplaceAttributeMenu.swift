@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
@@ -12,7 +12,7 @@ import InputDataUI
 
 final class MarketplaceAttributeImages {
     private static let prefix = "marketplaceAttribute:"
-    private static let side = NSMakeSize(18, 18)
+    private static let side = CGSize(width: 18, height: 18)
 
     private let context: any AccountContextProtocol
     private var stickers: [String: (file: TelegramMediaFile, pattern: Bool)] = [:]

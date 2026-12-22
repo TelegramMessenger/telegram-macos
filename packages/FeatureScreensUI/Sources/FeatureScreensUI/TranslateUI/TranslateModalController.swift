@@ -1,4 +1,4 @@
-import AppAnalytics; import AppKit
+import AppAnalytics
 import Foundation
 import InAppSettings
 import InputDataUI
@@ -153,11 +153,11 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     }
 }
 
-private final class TranslateRichPreviewControl: LoomNativeControl {
+private final class TranslateRichPreviewControl: LoomHostProvider {
     private let host: TranslateHost, surface: any TranslateRichPreviewSurface
     private weak var applied: (any TranslateRichLayout)?
     private var height: CGFloat = 0
-    var view: NSView { surface.view }
+    var nativeHost: LoomHost { surface.view }
     init(host: TranslateHost, surface: any TranslateRichPreviewSurface) { (self.host, self.surface) = (host, surface); surface.canCopy = false }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let preview = host.richPreview(element, width: element.frame.width) else { return }

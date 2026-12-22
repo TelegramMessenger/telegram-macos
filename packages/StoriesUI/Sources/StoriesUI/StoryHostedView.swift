@@ -1,12 +1,11 @@
-import AppKit
 import LoomCore
 import LoomUI
 
-class StoryHostedView<Content: NSView>: LoomNativeControl {
+class StoryHostedView<Content: LoomHost>: LoomHostProvider {
     let hostedView: Content
     let followsAncestorOpacity: Bool
     let followsAncestorMotion: Bool
-    var view: NSView { hostedView }
+    var nativeHost: LoomHost { hostedView }
     private let onUpdate: ((Element, LoomTheme) -> Void)?
 
     init(view: Content, followsAncestorOpacity: Bool = false, followsAncestorMotion: Bool = false, onUpdate: ((Element, LoomTheme) -> Void)? = nil) {

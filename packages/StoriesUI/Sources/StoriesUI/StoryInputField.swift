@@ -1,21 +1,21 @@
-import Cocoa
+import Foundation
 import InputTextView
 import LoomCore
 import LoomUI
 
-final class StoryInputField: LoomNativeMotionControl {
+final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     let textInteractions = TextView_Interactions()
     let textView: InputEditingSession
     var textHeight: CGFloat = 26
 
     init() {
-        textView = InputEditingSession(size: NSMakeSize(100, 34), interactions: textInteractions)
+        textView = InputEditingSession(size: CGSize(width: 100, height: 34), interactions: textInteractions)
         textView.editorAppearance = darkAppearance.colors.appearance.nsAppearance
         textView.interactions.max_height = 200
         textView.interactions.min_height = 34
     }
 
-    var view: NSView {
+    var nativeHost: LoomHost {
         textView.scrollView
     }
 
