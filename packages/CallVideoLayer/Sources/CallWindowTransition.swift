@@ -211,13 +211,17 @@ extension CallWindowTransition {
             return
         }
         overlay.show(above: window)
-        overlay.borrow(content, into: "content") {
+        dismiss(animate: { done in
+            overlay.borrow(content, into: "content", completion: done)
+        }, follow: {
+            source.follow("sourceControl", of: overlay)
+        }, hide: {
+            window.orderOut(nil)
+        }) {
             overlay.release(content)
             overlay.finish()
             completion?()
         }
-        source.follow("sourceControl", of: overlay)
-        window.orderOut(nil)
     }
 
 }

@@ -218,6 +218,24 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertEqual(attached, 2)
     }
 
+    func testDismissalHidesBeforeCompletionEvenWhenAnimationFinishesEarly() {
+        for timing in ["inline", "hiding", "later"] {
+            var events: [String] = []
+            var finish: (() -> Void)?
+            CallWindowTransition.dismiss(animate: { done in
+                finish = done
+                if timing == "inline" { done() }
+            }, follow: { events.append("follow") }, hide: {
+                if timing == "hiding" { finish?() }
+                events.append("hide")
+            }) { events.append("complete") }
+            if timing == "later" { XCTAssertEqual(events, ["follow", "hide"]) }
+            finish?()
+            finish?()
+            XCTAssertEqual(events, timing == "inline" ? ["hide", "complete"] : ["follow", "hide", "complete"])
+        }
+    }
+
     func testPresentationLifecycle() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
