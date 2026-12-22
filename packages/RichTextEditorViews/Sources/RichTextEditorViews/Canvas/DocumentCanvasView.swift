@@ -87,7 +87,6 @@ final class DocumentCanvasSession {
     )?
     var isUpdatingTextInput = false
     private lazy var markedTextPresentation = DocumentMarkedTextPresentation()
-    lazy var listMarkerInk = DocumentListMarkerInk()
 
     var emojiLayers: [String: HostedEmojiLayer] = [:]
     var emojiLayerProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiLayer?)? {
@@ -263,8 +262,10 @@ final class DocumentCanvasSession {
 
     private var caretTimer: Timer?
     private var caretPresentation: DocumentCaretPresentation?
-    var contextualBackgrounds: DocumentBlockBackgroundInk?
-    let pullQuoteInk = DocumentPullQuoteInk()
+    let decorationsBelow = LoomContextInk(document: decorationDocument)
+    let decorationsAbove = LoomContextInk(document: decorationDocument)
+    var decorations = Decorations()
+    var decoratedBoxes: [CanvasBlock] = []
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
     var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
@@ -315,7 +316,6 @@ final class DocumentCanvasSession {
         }
         view.onHostAppearanceChange = { [weak self] in
             guard let self else { return }
-            prepareContextualBlockBackgrounds()
             refreshTableSelectionInk()
             refreshCaretPresentation()
             refreshContextualPaint()
@@ -533,7 +533,6 @@ final class DocumentCanvasSession {
         if let host = _mediaBlockHost, host.frame != bounds { host.frame = bounds }
         syncMediaBlockViews()
         syncMediaGroupViews()
-        prepareContextualBlockBackgrounds()
         if abs(contentHeight - lastReportedContentHeight) > 0.5 {
             lastReportedContentHeight = contentHeight
             onContentSizeChange?()
@@ -554,7 +553,8 @@ final class DocumentCanvasSession {
         let viewport = CGRect(x: bounds.minX, y: visible.minY - 80, width: bounds.width, height: visible.height + 160)
         projectedViewport = viewport
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            var paint = blockquotePaint(in: viewport)
+            prepareDecorations(in: viewport)
+            var paint: [LoomContextPaint] = [.prepared(decorationsBelow)]
             if selFrom != selTo {
                 let focused = window?.firstResponder === view
                 let color = focused ? editorAppearance.selectionFocused : editorAppearance.selectionUnfocused
@@ -562,6 +562,7 @@ final class DocumentCanvasSession {
                 paint.append(contentsOf: rectangles.map { .fill(.rect($0), .appKit(color)) })
             }
             paint.append(contentsOf: root.contextualPaint(in: viewport))
+            paint.append(.prepared(decorationsAbove))
             if let range = markedTextState?.range {
                 let segments = selectionRects(globalFrom: range.location, globalTo: NSMaxRange(range))
                 if let mark = markedTextPresentation.paint(size: bounds.size, segments: segments, viewport: viewport,
@@ -569,7 +570,6 @@ final class DocumentCanvasSession {
                     paint.append(mark)
                 }
             }
-            paint.append(contentsOf: listMarkerPaint(in: viewport))
             if let outline = tableSelectionOutlinePaint { paint.append(outline) }
             if let handles = tableHandlePaint() { paint.append(handles) }
             if let knobs = tableResizeKnobPaint { paint.append(knobs) }

@@ -465,11 +465,11 @@ final class TableBlockBox: CanvasBlock {
         var content: [LoomContextPaint] = [.transformed(place, [ink.under])]
         content.append(contentsOf: text)
         if bordered { content.append(.transformed(place, [ink.over])) }
-        if totalW > layoutWidth {
-            let clip = CGRect(x: frame.minX, y: frame.minY, width: layoutWidth, height: frame.height)
-            return [.clipped(.rect(clip), content)]
-        }
-        return content
+        return visibleRect.map { [.clipped(.rect($0), content)] } ?? content
+    }
+
+    var visibleRect: CGRect? {
+        totalGridWidth > layoutWidth ? CGRect(x: frame.minX, y: frame.minY, width: layoutWidth, height: frame.height) : nil
     }
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
