@@ -53,9 +53,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 110 | Contributor | 4 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
 | 18 | [@elaylama](https://github.com/elaylama) | 53 | Contributor | 3 | 0 | – |
-| 19 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 20 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
-| 21 | [@sozidatel](https://github.com/sozidatel) | 50 | Contributor | 5 | 0 | – |
+| 19 | [@sozidatel](https://github.com/sozidatel) | 53 | Contributor | 6 | 0 | – |
+| 20 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 21 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
 | 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 23 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 28 | Newcomer | 2 | 0 | – |
 | 24 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
