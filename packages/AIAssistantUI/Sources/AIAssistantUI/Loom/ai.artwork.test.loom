@@ -1,0 +1,47 @@
+test "the agent mark fills its side and keeps the emoji layer" {
+    expect(element("agent").frame.width == 80 && element("agent").frame.height == 80)
+    expect(element("emoji").frame.width == 80)
+}
+
+test "night draws the same mark" {
+    scenario("emoji-night")
+    expect(element("agent").frame.width == 80 && element("emoji").exists)
+}
+
+test "an empty emoji leaves the shape alone by day" {
+    scenario("empty")
+    expect(element("agent").exists && !element("emoji").exists)
+}
+
+test "an empty emoji leaves the shape alone by night" {
+    scenario("empty-night")
+    expect(element("agent").exists && !element("emoji").exists)
+}
+
+test "a flag at twice the size" {
+    scenario("double")
+    expect(element("agent").frame.width == 160 && element("emoji").frame.width == 160)
+}
+
+test "changing palette, shape and emoji keeps one composition" {
+    set(palette: -1, shape: 11, glyph: "👨‍👩‍👧‍👦")
+    expect(element("agent").frame.width == 80 && element("emoji").exists)
+}
+
+test "automatic mode adds the badge by day" {
+    scenario("automatic")
+    expect(element("chats").frame.width == 28 && element("chats").frame.height == 22)
+    expect(element("automatic").frame.width == 11)
+}
+
+test "automatic mode adds the badge by night" {
+    scenario("automatic-night")
+    expect(element("automatic").exists)
+}
+
+test "manual mode has no badge and no padding" {
+    scenario("manual")
+    expect(element("chats").frame.width == 24 && !element("automatic").exists)
+    set(auto: true)
+    expect(element("chats").frame.width == 28 && element("automatic").exists)
+}

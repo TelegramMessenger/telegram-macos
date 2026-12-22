@@ -35,3 +35,58 @@ component AssistantHighlightLine(path, width, height, inset) {
 component LeadedLabel(text, role = "primary", tone = "", points = 19) {
     Label(text: text, role: role, tone: tone).lineHeight(points: points)
 }
+component AgentArtworkGlyph(glyph, side, size, ink, box, baseline) {
+    ZStack(alignment: .topLeading) {
+        Text(glyph).font(size: size).color("#ffffff").lineLimit(1).frame(width: box[0], height: box[1])
+            .offset(x: (side - ink[2]) / 2 - ink[0], y: (side - ink[3]) / 2 - ink[1] - baseline).pixelSnap(false)
+    }.frame(width: side, height: side)
+}
+component AgentArtwork(side, colors, path, rule, emoji) {
+    let spread = [0.205, 0.359, 0.469, 0.561, 0.644, 0.722, 0.795, 0.866, 0.935, 1.004, 1.073, 1.142, 1.213, 1.286, 1.361, 1.441, 1.525, 1.616, 1.717, 1.83, 1.962, 2.127, 2.355, 2.783]
+    ZStack(alignment: .topLeading) {
+        Circle().frame(width: side, height: side).gradient(colors: colors, start: [0.12, 0.06], end: [0.88, 0.94])
+        Rect().frame(width: side, height: side).gradient(colors: ["#ffffff@0.46", "#ffffff@0.28"], start: [0.3, 0], end: [0.7, 1])
+            .mask(["path": path, "fillRule": rule])
+        if emoji {
+            ZStack(alignment: .topLeading) {
+                for i in range(24) key i {
+                    Image("glyph").contentMode("stretch").tint("#000000@0.0136").frame(width: side, height: side)
+                        .offset(x: cos(i * 2.399963) * spread[i] * side * 0.025, y: side * 0.014 + sin(i * 2.399963) * spread[i] * side * 0.025).pixelSnap(false)
+                }
+                Image("glyph").contentMode("stretch").frame(width: side, height: side)
+            }.frame(width: side, height: side).id("emoji")
+        }
+    }.frame(width: side, height: side).cornerRadius(side / 2).clip().id("agent")
+}
+component AssistantMark(kind, side, corner) {
+    ZStack(alignment: .topLeading) {
+        if kind == "logo" { Image("source").contentMode("stretch").frame(width: side, height: side) }
+        if kind == "mark" {
+            ZStack(alignment: .topLeading) {
+                Circle().frame(width: side, height: side).gradient(colors: ["#292929", "#080808"], start: [0, 0], end: [0, 1])
+                Image("source").contentMode("stretch").frame(width: side * 1.04, height: side * 1.04).offset(x: side * -0.02, y: side * -0.02).pixelSnap(false)
+            }.frame(width: side, height: side).cornerRadius(side / 2).clip()
+        }
+        if kind == "badge" {
+            ZStack {
+                Rect().frame(width: side, height: side).gradient(colors: ["#6b5cfa", "#d954db", "#ff8c61"], stops: [0, 0.6, 1], start: [0, 0], end: [1, 1])
+                Image("sparkles").symbol(size: side * 0.5, weight: "semibold").color("#ffffff").contentMode("center").frame(width: side, height: side)
+            }.frame(width: side, height: side).cornerRadius(corner).clip()
+        }
+    }.frame(width: side, height: side)
+}
+component AssistantChatsIcon(auto, symbolWidth, symbolHeight) {
+    let pad = auto ? 4 : 0
+    let width = symbolWidth + pad
+    let height = symbolHeight + pad
+    ZStack(alignment: .topLeading) {
+        Image("source").contentMode("stretch").frame(width: symbolWidth, height: symbolHeight).offset(x: pad / 2, y: pad / 2).pixelSnap(false)
+        if auto {
+            Circle().frame(width: 14, height: 14).color("#000000").blend("destinationOut").offset(x: width - 14, y: height - 14).pixelSnap(false)
+            ZStack {
+                Circle().frame(width: 11, height: 11).color("accent")
+                Text("A").font(size: 8, weight: "heavy").color("accentText")
+            }.frame(width: 11, height: 11).offset(x: width - 12.5, y: height - 12.5).pixelSnap(false).id("automatic")
+        }
+    }.frame(width: width, height: height).id("chats")
+}

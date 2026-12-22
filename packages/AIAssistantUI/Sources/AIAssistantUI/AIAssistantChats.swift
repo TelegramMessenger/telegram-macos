@@ -1245,25 +1245,11 @@ public final class AIAssistantChats {
         guard let base = AIAssistantChats.symbol("bubble.left.and.bubble.right") else { return nil }
         guard auto else { return base }
         let scale = Platform.current.screens.main?.backingScaleFactor ?? 2
-        let symbolSize = NSMakeSize(CGFloat(base.width) / scale, CGFloat(base.height) / scale)
-        let padding: CGFloat = 4
-        let size = NSMakeSize(symbolSize.width + padding, symbolSize.height + padding)
-        let image = NSImage(size: size, flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.draw(base, in: NSRect(x: padding / 2, y: padding / 2, width: symbolSize.width, height: symbolSize.height))
-            let font = NSFont.themed(8, weight: .heavy)
-            let badge = NSRect(x: rect.maxX - 12.5, y: rect.minY + 1.5, width: 11, height: 11)
-            context.setBlendMode(.clear)
-            context.fillEllipse(in: badge.insetBy(dx: -1.5, dy: -1.5))
-            context.setBlendMode(.normal)
-            context.setFillColor(theme.colors.accent.cgColor)
-            context.fillEllipse(in: badge)
-            let letter = LoomCoreTextBackend.Label("A", font: font, color: theme.colors.underSelectedColor)
-            let letterSize = letter.size
-            letter.draw(at: NSPoint(x: badge.midX - letterSize.width / 2, y: badge.midY - letterSize.height / 2))
-            return true
-        }
-        return image.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+        let palette = theme.colors
+        let colors = LoomTheme(colors: ["accent": palette.accent.cgColor, "accentText": palette.underSelectedColor.cgColor], isDark: palette.isDark)
+        let state: [String: Value] = ["kind": .string("chats"), "auto": .bool(true),
+                                      "symbolWidth": .double(Double(base.width) / Double(scale)), "symbolHeight": .double(Double(base.height) / Double(scale))]
+        return AIAgentAvatarArtwork.render(state, images: ["source": base], theme: colors, scale: scale)
     }
 
     static func symbol(_ name: String, color: NSColor = theme.colors.text, size: CGFloat = 17) -> CGImage? {

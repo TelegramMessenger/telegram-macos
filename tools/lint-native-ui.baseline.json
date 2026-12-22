@@ -1,5 +1,5 @@
 {
-  "total": 673,
+  "total": 666,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,16 +8,14 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 590,
+    "appkit-import": 589,
     "appkit-value": 0,
-    "cg-drawing": 83
+    "cg-drawing": 77
   },
   "files": {
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarArtwork.swift": {"cg-drawing": 3},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"appkit-import": 1},
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantArtwork.swift": {"appkit-import": 1, "cg-drawing": 2},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": {"appkit-import": 1},
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift": {"appkit-import": 1, "cg-drawing": 1},
+    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantDesignCard.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantFailureCard.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantShortcuts.swift": {"appkit-import": 1},
