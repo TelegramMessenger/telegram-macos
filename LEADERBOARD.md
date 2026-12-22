@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 12 | [@Devilumen](https://github.com/Devilumen) | 321 | Core | 11 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 309 | Core | 19 | 3 | – |
-| 14 | [@TheStalin1](https://github.com/TheStalin1) | 281 | Regular | 35 | 1 | – |
+| 14 | [@TheStalin1](https://github.com/TheStalin1) | 284 | Regular | 36 | 1 | – |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 259 | Regular | 31 | 0 | – |
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
@@ -59,9 +59,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 24 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 161 | Regular | 21 | 1 | – |
+| 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 164 | Regular | 22 | 1 | – |
 | 26 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
-| 27 | [@tazhate](https://github.com/tazhate) | 156 | Regular | 50 | 0 | 6 |
+| 27 | [@tazhate](https://github.com/tazhate) | 159 | Regular | 51 | 0 | 6 |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
