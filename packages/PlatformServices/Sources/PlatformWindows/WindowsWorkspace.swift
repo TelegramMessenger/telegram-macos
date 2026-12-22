@@ -146,8 +146,16 @@ public final class WindowsWorkspace: PlatformWorkspace {
         }
         return base.urlForApplication(toOpen: url)
     }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons = shell as? WindowsFileIconShell else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
+        return WindowsFileIcons.image(forFile: path, size: pixelSize, shell: icons)
+    }
+
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons = shell as? WindowsFileIconShell else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+        return WindowsFileIcons.image(forFileExtension: ext, size: pixelSize, shell: icons)
+    }
+
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }
