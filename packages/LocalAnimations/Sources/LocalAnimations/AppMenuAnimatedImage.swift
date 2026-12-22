@@ -12,7 +12,7 @@ public typealias MenuAnimation = LocalAnimatedSticker
 
 public final class MenuRemoteAnimation {
     private let fetch = DisposableSet()
-    private let player = LottieLayerPlayer(frame: NSMakeRect(0, 0, 18, 18))
+    private let player = LottieLayerPlayer(frame: CGRect(origin: .zero, size: menuIconSize))
     private let slot = LoomLayerSlot()
 
     public init(_ context: any AccountContextProtocol, file: TelegramMediaFile, bot: Peer, thumb: LocalAnimatedSticker) {

@@ -237,7 +237,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         makeLottieRenderer = { data, color, fitzModifier in
             return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        MenuIconFrames.prepare(MenuIconFrames.stickers, color: theme.colors.text, scale: Int(System.backingScale))
+        menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }

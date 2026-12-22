@@ -429,7 +429,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     }
 
     private func scheduleRetry() {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         let next = self.pending.compactMap { name -> Double? in
             guard let failure = self.failures[name] else {
                 return nil
@@ -446,7 +446,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     }
 
     private func markFailed(_ names: [String]) {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         for name in names {
             let count = (self.failures[name]?.count ?? 0) + 1
             self.failures[name] = (count, now)
@@ -461,7 +461,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         guard self.running == nil, let account = self.account, let channelPeerId = self.channelPeerId else {
             return
         }
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         let available = self.pending.filter { self.isAvailable(key: $0) }
         self.pending.removeAll(where: { available.contains($0) })
         for name in available {
