@@ -40,7 +40,8 @@ SKIN_LAYER = (
 
 
 def files():
-    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, check=True).stdout
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard",
+                             "-z", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, check=True).stdout
     for raw in listed.split(b"\0"):
         if not raw:
             continue
