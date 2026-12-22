@@ -238,6 +238,43 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertTrue(rejectedTransport.modifications.isEmpty)
     }
 
+    func testInputRequiresAnActiveRegistration() throws {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 9, title: "Telegram", menu: sampleMenu())
+        var actions: [String] = []
+        item.onActivate = { actions.append("primary") }
+        item.onSecondaryActivate = { actions.append("secondary") }
+        item.onMenuAction = { actions.append($0) }
+        let command = try XCTUnwrap(transport.additions.first?.commands.first)
+
+        func sendInput() {
+            transport.send(.activated)
+            transport.send(.secondaryActivated)
+            transport.send(.menuItem("open"))
+            transport.send(.menuCommand(command.commandID))
+        }
+
+        sendInput()
+        transport.reply(at: 0, accepted: true)
+        transport.send(.shellLost)
+        sendInput()
+        transport.send(.taskbarCreated)
+        sendInput()
+        XCTAssertTrue(actions.isEmpty)
+        transport.reply(at: 1, accepted: true)
+        withExtendedLifetime(item) { sendInput() }
+        XCTAssertEqual(actions, ["primary", "secondary", "open", "open"])
+    }
+
+    func testDeinitRemovesRegistrationOnce() {
+        let transport = Transport()
+        var item: WindowsStatusItem? = WindowsStatusItem(transport: transport, id: 9, title: "Telegram", menu: sampleMenu())
+        transport.reply(at: 0, accepted: true)
+        XCTAssertEqual(item?.isAvailable, true)
+        item = nil
+        XCTAssertEqual(transport.removedIDs, [9])
+    }
+
     func testRepeatedRemovalIsIdempotentAndIgnoresLateEvents() {
         let transport = Transport()
         let item = WindowsStatusItem(transport: transport, id: 5, title: "Telegram", menu: sampleMenu())

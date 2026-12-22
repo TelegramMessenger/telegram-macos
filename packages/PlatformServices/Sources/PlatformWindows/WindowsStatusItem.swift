@@ -117,7 +117,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
     }
 
     deinit {
-        observation?.cancel()
+        remove()
     }
 
     public var isAvailable: Bool {
@@ -242,21 +242,19 @@ public final class WindowsStatusItem: PlatformStatusItem {
         case .activated:
             let handler: (() -> Void)?
             lock.lock()
-            handler = removed ? nil : onActivate
+            handler = available ? onActivate : nil
             lock.unlock()
             handler?()
         case .secondaryActivated:
             let handler: (() -> Void)?
             lock.lock()
-            handler = removed ? nil : onSecondaryActivate
+            handler = available ? onSecondaryActivate : nil
             lock.unlock()
             handler?()
         case let .menuCommand(commandID):
             let matched: (String, ((String) -> Void)?)?
             lock.lock()
-            if removed {
-                matched = nil
-            } else if let itemID = commandMap[commandID] {
+            if available, let itemID = commandMap[commandID] {
                 matched = (itemID, onMenuAction)
             } else {
                 matched = nil
@@ -268,7 +266,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
         case let .menuItem(itemID):
             let handler: ((String) -> Void)?
             lock.lock()
-            if !removed, let item = WindowsStatusItem.findItem(itemID, in: menu), item.isEnabled, !item.isSeparator {
+            if available, let item = WindowsStatusItem.findItem(itemID, in: menu), item.isEnabled, !item.isSeparator {
                 handler = onMenuAction
             } else {
                 handler = nil
