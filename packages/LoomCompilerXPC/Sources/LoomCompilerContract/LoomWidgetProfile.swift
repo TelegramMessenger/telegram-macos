@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import LoomUI
 
 public enum LoomWidgetProfile {
     public static let maximumSourceBytes = 64 << 10
@@ -13,16 +12,16 @@ public enum LoomWidgetProfile {
         LoomStandardLibrary.motion, LoomStandardLibrary.p2d, LoomStandardLibrary.g3d
     ].flatMap { $0.functions.map(\.name) }))
 
-    public static func validate(_ document: Document) throws {
+    public static func violation(_ document: Document) -> String? {
         if let violation = libraries.violation(document, trust: .untrusted) {
-            throw LoomCompilation.Failure(message: violation)
+            return violation
         }
         guard LoomRuntimeLimits.fitsValueBudget(document.state.map(\.initial)), document.nodes.count <= 1024, document.exprs.count <= 4096, document.actions.count <= 512,
               document.state.count <= 128, document.sources.count <= 12, document.encoded().count <= maximumDocumentBytes else {
-            throw LoomCompilation.Failure(message: "Widget exceeds 1024 views, 4096 expressions, 512 actions, 128 slots, 12 sources or 512 KiB compiled")
+            return "Widget exceeds 1024 views, 4096 expressions, 512 actions, 128 slots, 12 sources or 512 KiB compiled"
         }
-        if let violation = LoomSandboxViews.violation(document, profile: .widget) {
-            throw LoomCompilation.Failure(message: violation)
+        if let violation = LoomSandboxViews.viewViolation(document, profile: .widget) ?? LoomSandboxViews.surfaceViolation(document, profile: .widget) {
+            return violation
         }
         guard document.vectors.isEmpty, document.nodes.allSatisfy({ node in
             node.props.allSatisfy { prop in
@@ -50,7 +49,7 @@ public enum LoomWidgetProfile {
                 default: return true
                 }
             }
-        }) else { throw LoomCompilation.Failure(message: "Widget uses an unsupported view, effect or asset. Use procedural game art and SF Symbols.") }
+        }) else { return "Widget uses an unsupported view, effect or asset. Use procedural game art and SF Symbols." }
         let emitters = document.nodes.indices.filter {
             document.nodes[$0].kind == .particles || document.nodes[$0].prop(.particles) != nil
         }
@@ -62,7 +61,7 @@ public enum LoomWidgetProfile {
                 if repeated.insert(Int(index)).inserted { pending.append(contentsOf: document.nodes[Int(index)].children) }
             }
             guard emitters.count <= 4, maps.count <= 1, repeated.isDisjoint(with: emitters + maps) else {
-                throw LoomCompilation.Failure(message: "Use at most four procedural emitters and one tilemap, outside loops")
+                return "Use at most four procedural emitters and one tilemap, outside loops"
             }
         }
         func bounded(_ ops: [ActionOp]) -> Bool {
@@ -75,8 +74,9 @@ public enum LoomWidgetProfile {
             }
         }
         guard document.actions.allSatisfy({ bounded($0.ops) }) else {
-            throw LoomCompilation.Failure(message: "Widget action exceeds 128 operations")
+            return "Widget action exceeds 128 operations"
         }
+        return nil
     }
 
     private static func asset(_ key: String, _ prop: PropValue?, _ document: Document) -> LoomRecord? {

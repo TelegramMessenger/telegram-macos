@@ -12,7 +12,6 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ],
     targets: [
@@ -20,26 +19,52 @@ let package = Package(
             .product(name: "LoomTelegram", package: "LoomTelegram"),
         ]),
         .target(
-            name: "LoomCompilerXPC",
+            name: "LoomCompilerContract",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomStore", package: "LoomStore"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             ],
-            path: "Sources/LoomCompilerXPC"),
+            path: "Sources/LoomCompilerContract"),
         .target(
-            name: "LoomCompilerServer",
+            name: "LoomCompilerCore",
             dependencies: [
-                "LoomCompilerXPC",
+                "LoomCompilerContract",
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 "LoomTelegramAddons",
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            ],
+            path: "Sources/LoomCompilerCore"),
+        .target(
+            name: "LoomCompilerXPC",
+            dependencies: [
+                "LoomCompilerContract",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+            ],
+            path: "Sources/LoomCompilerXPC"),
+        .target(
+            name: "LoomCompilerServer",
+            dependencies: [
+                "LoomCompilerCore",
+                "LoomCompilerXPC",
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/LoomCompilerServer"),
+        .testTarget(
+            name: "LoomCompilerCoreTests",
+            dependencies: [
+                "LoomCompilerContract",
+                "LoomCompilerCore",
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+            ],
+            path: "Tests/LoomCompilerCoreTests"),
         .testTarget(
             name: "LoomCompilerXPCTests",
             dependencies: [

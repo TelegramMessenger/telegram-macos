@@ -90,8 +90,6 @@ public enum LoomSandboxViews {
                 reason: "message widgets and screen overlays play no sound")
     ]
 
-    public static var effectsGuide: String { LoomSandboxEffects.guide }
-
     public static var surfaceGuide: String {
         "Glass and materials: .glass(radius:, tint:, tintAlpha:, appearance:, interactive:), .glassGroup(spacing:) around several glass views, .backdrop(material:) with \(materials.dropFirst().joined(separator: ", ")); at most \(maximumSurfaces) per document, not inside for loops or lists. Toggle, StepSlider and glass use the app's native controls."
     }
@@ -106,15 +104,14 @@ public enum LoomSandboxViews {
         return props
     }
 
-    public static func violation(_ document: Document, profile: Profile) -> String? {
+    public static func viewViolation(_ document: Document, profile: Profile) -> String? {
         let allowed = kinds(profile)
         let denied = deniedProps(profile)
         for node in document.nodes {
             if !allowed.contains(node.kind) { return message(kind: node.kind, profile: profile) }
             for prop in node.props where denied.contains(prop.key) { return message(prop: prop.key, profile: profile) }
         }
-        if profile == .plugin, let effects = LoomSandboxEffects.violation(document) { return effects }
-        return surfaceViolation(document, profile: profile)
+        return nil
     }
 
     public static func surfaceViolation(_ document: Document, profile: Profile) -> String? {
