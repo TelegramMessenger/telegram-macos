@@ -8,6 +8,10 @@ import TelegramMediaImages
 import ChatPermissions
 import TelegramTheme
 
+func canManageOwnChannelPost(_ message: Message, channel: TelegramChannel) -> Bool {
+    channel.hasPermission(.sendText) && !message.flags.contains(.Incoming) && !(message.extendedMedia is TelegramMediaAction)
+}
+
 public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
 
     if case .searchHashtag = mode.customChatContents?.kind {
@@ -34,7 +38,7 @@ public func canDeleteMessage(_ message:Message, account:Account, chatLocation: C
                 if channel.flags.contains(.isCreator) {
                     return true
                 }
-                return channel.hasPermission(.deleteAllMessages)
+                return channel.hasPermission(.deleteAllMessages) || canManageOwnChannelPost(message, channel: channel)
             }
             if channel.flags.contains(.isCreator) {
                 return true
@@ -320,12 +324,7 @@ public func canEditMessage(_ message:Message, chatInteraction: any MessagePermis
             if peer.hasPermission(.pinMessages) {
                 timeInCondition = true
             }
-            if peer.hasPermission(.editAllMessages) {
-                return timeInCondition
-            } else if peer.hasPermission(.sendText) {
-                return timeInCondition && message.author?.id == chatInteraction.permissionContext.peerId
-            }
-            return false
+            return timeInCondition && (peer.hasPermission(.editAllMessages) || canManageOwnChannelPost(message, channel: peer))
         } else if case .group = peer.info {
             if !message.flags.contains(.Incoming) {
                 if peer.hasPermission(.pinMessages) {
