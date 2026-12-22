@@ -65,3 +65,15 @@ test "Directory search merges contacts and recent peers without duplicates" {
     handle("button", args: ["10"])
     expectCall("ui.ask", count: 0)
 }
+
+test "a short list can request the next page when more members arrive" {
+    expectCall("peers.moreChannelMembers", args: ["100"], count: 1)
+    set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
+    expectCall("peers.moreChannelMembers", args: ["100"], count: 2)
+}
+
+test "a filtered list does not request more pages as members arrive" {
+    set(query: "regular")
+    set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
+    expectCall("peers.moreChannelMembers", count: 2)
+}

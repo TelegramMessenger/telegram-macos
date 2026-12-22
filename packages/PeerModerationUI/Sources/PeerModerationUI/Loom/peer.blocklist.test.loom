@@ -63,3 +63,12 @@ test "Directory unban checks moderation rights and editability" {
     handle("button", args: ["7"])
     expectCall("peers.setBanned", count: 1)
 }
+
+test "a short blocklist can request another page without a new search" {
+    set(banned: ["loading": false, "more": true, "members": [["peer": ["id": "7", "title": "Bob"]]]])
+    handle("change", args: ["banned"])
+    expect(limit == 200)
+    set(banned: ["loading": false, "more": true, "members": [["peer": ["id": "7", "title": "Bob"]], ["peer": ["id": "6", "title": "Chris"]], ["peer": ["id": "5", "title": "Dana"]]]])
+    handle("change", args: ["banned"])
+    expect(limit == 300)
+}

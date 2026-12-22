@@ -173,7 +173,7 @@ if profileMediaList == 1 {
                     } else if count(directory) == 0 {
                         Label(text: l10n("News.SearchController.NoResults"), role: .secondary).textAlign(.center).padding(v: 32).fillWidth()
                     } else {
-                        LazyRows(items: directory, height: memberHeight, token: query) {
+                        LazyRows(items: directory, height: memberHeight, token: query == "" ? count(data.recent) : query) {
                             slot row(r, i) {
                                 PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), height: memberHeight, photo: pickerRowPhoto, inset: pickerRowInset, enabled: !isRemoving(r), pending: isRemoving(r), button: isRemovable(r) ? l10n("VoiceOver.Common.Remove") : "")
                                     .onTap { if !isRemoving(r) { navigate.peer(r.id) } }
