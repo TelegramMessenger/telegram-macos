@@ -136,10 +136,7 @@ public final class HLSBandwidthStore {
         let id = self.nextLoadId
         self.nextLoadId += 1
         let state = self.state(networkClass)
-        if state.activeLoads.isEmpty {
-            state.busyStart = now
-            state.lastEnd = nil
-        }
+        state.busyStart = min(state.busyStart ?? now, now)
         state.activeLoads.insert(id)
         return HLSLinkLoadToken(id: id, networkClass: networkClass)
     }
@@ -173,7 +170,7 @@ public final class HLSBandwidthStore {
             state.busyStart = nil
             state.lastEnd = nil
         } else if !isCancelled {
-            state.lastEnd = now
+            state.lastEnd = max(state.lastEnd ?? now, now)
         }
         return charged
     }
