@@ -63,10 +63,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 166 | Regular | 8 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
-| 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 31 | [@akamevsworld](https://github.com/akamevsworld) | 142 | Contributor | 10 | 0 | 10 |
-| 32 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 140 | Contributor | 6 | 1 | 10 |
+| 29 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 150 | Regular | 7 | 1 | 10 |
+| 30 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
+| 31 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
+| 32 | [@akamevsworld](https://github.com/akamevsworld) | 142 | Contributor | 10 | 0 | 10 |
 | 33 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 34 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 35 | [@starsinc1708](https://github.com/starsinc1708) | 130 | Contributor | 41 | 0 | – |
