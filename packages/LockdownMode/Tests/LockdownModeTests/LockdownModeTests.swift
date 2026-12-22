@@ -1,4 +1,5 @@
 import XCTest
+import PlatformMac
 import WebKit
 import ImageIO
 import AppKit
@@ -288,27 +289,25 @@ final class LockdownModeTests: XCTestCase {
         guard #available(macOS 14.2, *) else {
             throw XCTSkip("needs macOS 14.2")
         }
-        let suite = "LockdownModeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
-        }
+        let previous = Platform.current
+        MacPlatform.install()
+        defer { Platform.install(previous) }
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         let png = rep.representation(using: .png, properties: [:])!
         let bmp = rep.representation(using: .bmp, properties: [:])!
-        XCTAssertFalse(LockdownMode.restrictImageFormats())
-        LockdownMode.setRule(.allow, for: .rareImageFormats)
-        LockdownMode.isEnabled = true
-        XCTAssertFalse(LockdownMode.restrictImageFormats())
-        LockdownMode.setRule(.never, for: .rareImageFormats)
-        XCTAssertTrue(LockdownMode.restrictImageFormats())
-        let decodedPNG = CGImageSourceCreateWithData(png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
-        let decodedBMP = CGImageSourceCreateWithData(bmp as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
-        XCTAssertNotNil(decodedPNG)
-        XCTAssertNil(decodedBMP)
-        LockdownMode.setRule(.allow, for: .rareImageFormats)
-        XCTAssertTrue(LockdownMode.restrictImageFormats())
+        withDefaults { _ in
+            XCTAssertFalse(LockdownMode.restrictImageFormats())
+            LockdownMode.setRule(.allow, for: .rareImageFormats)
+            LockdownMode.isEnabled = true
+            XCTAssertFalse(LockdownMode.restrictImageFormats())
+            LockdownMode.setRule(.never, for: .rareImageFormats)
+            XCTAssertTrue(LockdownMode.restrictImageFormats())
+            let decodedPNG = CGImageSourceCreateWithData(png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            let decodedBMP = CGImageSourceCreateWithData(bmp as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            XCTAssertNotNil(decodedPNG)
+            XCTAssertNil(decodedBMP)
+            LockdownMode.setRule(.allow, for: .rareImageFormats)
+            XCTAssertTrue(LockdownMode.restrictImageFormats())
+        }
     }
 }
