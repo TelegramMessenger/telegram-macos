@@ -49,6 +49,23 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_missing_base_is_not_a_clean_change(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool = Path(root, "tools", "tgprecommit")
+            tool.parent.mkdir()
+            tool.write_bytes((ROOT / "tools/tgprecommit").read_bytes())
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "tools/tgprecommit"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                            "commit", "--no-gpg-sign", "-qm", "base"], cwd=root, check=True)
+            command = [sys.executable, "-B", tool, "--base"]
+            clean = subprocess.run(command + ["HEAD"], cwd=root, capture_output=True)
+            self.assertEqual(clean.returncode, 0, clean.stderr)
+            missing = subprocess.run(command + ["missing-base"], cwd=root, capture_output=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(b"missing-base", missing.stderr)
+            self.assertNotIn(b"Nothing to check", missing.stdout)
+
     def test_piped_diagnostics_preserve_unicode_paths_and_exit_codes(self):
         with tempfile.TemporaryDirectory() as root:
             tool = Path(root, "tools", "tgprecommit")
