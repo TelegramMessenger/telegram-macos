@@ -47,10 +47,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
-| 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
-| 14 | [@synt2x](https://github.com/synt2x) | 161 | Regular | 13 | 0 | – |
-| 15 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 16 | [@v0id-core](https://github.com/v0id-core) | 150 | Regular | 11 | 0 | – |
+| 13 | [@v0id-core](https://github.com/v0id-core) | 175 | Regular | 12 | 0 | – |
+| 14 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
+| 15 | [@synt2x](https://github.com/synt2x) | 161 | Regular | 13 | 0 | – |
+| 16 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 17 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 19 | [@divefoojewi](https://github.com/divefoojewi) | 104 | Contributor | 9 | 0 | 20 |
