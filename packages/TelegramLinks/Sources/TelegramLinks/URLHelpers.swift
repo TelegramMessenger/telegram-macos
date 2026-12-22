@@ -222,7 +222,7 @@ func parseSendGramsLink(_ vars: [String: String]) -> ParsedSendGramsLink {
 
 public func explicitUrl(_ url: String) -> String {
     var url = url
-    if !url.hasPrefix("http") && !url.hasPrefix("https") && url.range(of: "://") == nil {
+    if !url.hasPrefix("http:") && !url.hasPrefix("https:") && url.range(of: "://") == nil {
         url = "https://\(url)"
     }
     return url

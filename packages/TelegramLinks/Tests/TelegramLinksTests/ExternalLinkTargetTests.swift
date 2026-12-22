@@ -5,6 +5,8 @@ final class ExternalLinkTargetTests: XCTestCase {
     func testSchemesAndEmailAddresses() throws {
         let cases = [
             ("example.org/path", "http://example.org/path"),
+            ("httpbin.org/get", "http://httpbin.org/get"),
+            ("ftp.gnu.org/pub", "http://ftp.gnu.org/pub"),
             ("https://example.org/path", "https://example.org/path"),
             ("ftp://example.org/file", "ftp://example.org/file"),
             ("chat://example.org/path", "chat://example.org/path"),
