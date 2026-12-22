@@ -626,7 +626,7 @@ extension AccountContext {
         hooks.solarTimes = nightSolarTimes
         hooks.nightModeChanged = nightModeChanged
         hooks.locateNight = locateNightSchedule
-        hooks.settingsCatalog = { [weak self] recent in self.map { SettingsAgentSearch.catalog(context: $0, privacy: $0.privacy, recent: recent) } ?? .complete() }
+        hooks.settingsCatalog = { [weak self] recent in self.map { SettingsAgentSearch.catalog(context: $0, recent: recent) } ?? .complete() }
         hooks.openSetting = { [weak self] id, index, call in
             guard let self else { return call.reply() }
             SettingsAgentSearch.openResult(context: self, id: id, index: index, call: call)
