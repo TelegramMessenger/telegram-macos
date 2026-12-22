@@ -62,7 +62,7 @@ func doneEnabled() {
     let check = checkRecord()
     return effective() != "public" ? true :
         edited && username != data.addressName ? username != "" && currentCheck() && check.status == "available" :
-        selected != "public" || (data.addressName != nil && revokeList() == nil)
+        selected != "public" || (data.addressName != nil && data.addressName != "")
 }
 
 func updatedAddressName() {
