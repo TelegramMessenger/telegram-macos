@@ -129,7 +129,7 @@ final class SupportAccountContext {
         let peerId = key.peerId
         let frame = Platform.current.screens.main?.frame ?? NSMakeRect(0, 0, 1920, 1080)
         
-        let window = Window(contentRect: frame.focus(NSMakeSize(500, 600)), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
+        let window = Window(contentRect: NSMakeSize(500, 600).centered(in: frame), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
         window.minSize = NSMakeSize(400, 550)
         window.isReleasedWhenClosed = false
         installAccountWindowContent(on: window)

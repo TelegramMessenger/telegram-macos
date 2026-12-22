@@ -25,7 +25,7 @@ public final class DesktopCapturerWindow {
     fileprivate func present(_ controller: LoomScreenController) {
         let size = NSSize(width: 700, height: 600)
         let origin = Platform.current.screens.main.map {
-            NSPoint(x: floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
+            NSPoint(x: $0.frame.minX + floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
         } ?? .zero
         let window = Window(contentRect: NSRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .closable, .titled], backing: .buffered, defer: true)
         window.minSize = size

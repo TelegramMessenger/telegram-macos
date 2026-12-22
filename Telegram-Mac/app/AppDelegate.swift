@@ -108,7 +108,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if !notInitial {
                 let size = NSMakeSize(700, 550)
                 if let screen = Platform.current.screens.main {
-                    window.setFrame(NSMakeRect((screen.frame.width - size.width) / 2, (screen.frame.height - size.height) / 2, size.width, size.height), display: true)
+                    window.setFrame(size.centered(in: screen.frame), display: true)
                 }
             }
         }
