@@ -918,8 +918,9 @@ class TgdocsCommandTests(unittest.TestCase):
     def test_module_card_fields(self):
         card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
-        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
         self.assertTrue(card["tests"])
+        card = self.run_json("module", "TelegramMedia")
+        self.assertIn("videoTrim", [library["name"] for library in card["libraries"]])
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 
