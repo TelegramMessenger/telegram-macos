@@ -575,9 +575,16 @@ public final class SVideoController: NSObject {
                 .single(next) |> then(.complete() |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
             }
             mediaPlaybackStateDisposable.set(throttled.startStrict(next: { status in
-                if status.duration >= 10, case .playing = status.status {
-                    _ = updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine(account: account), messageId: message.id, state: MediaPlaybackStoredState(timestamp: status.timestamp)).startStandalone()
+                let state: MediaPlaybackStoredState?
+                switch galleryPlaybackStoredPosition(timestamp: status.timestamp, duration: status.duration, isPlaying: status.status == .playing) {
+                case .keep:
+                    return
+                case .clear:
+                    state = nil
+                case let .save(timestamp):
+                    state = MediaPlaybackStoredState(timestamp: timestamp)
                 }
+                _ = updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine(account: account), messageId: message.id, state: state).startStandalone()
             }))
         }
     }
