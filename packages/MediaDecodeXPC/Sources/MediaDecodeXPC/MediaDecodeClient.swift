@@ -13,7 +13,7 @@ public final class MediaDecodeStream {
     private let replyQueue: DispatchQueue
     private let explicitReplyQueue: DispatchQueue?
     private let audioBuffer: MediaDecodeAudioReadBuffer?
-    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput>?
+    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
 
     init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer? = nil, prefetchVideo: Bool = false) {
         self.client = client; self.token = token; self.info = info
@@ -105,7 +105,7 @@ public final class MediaDecodeClient {
         var operationDeadline: DispatchTime?
         var operationTimer: DispatchSourceTimer?
         var initialVideo: MediaDecodeVideoFrame?
-        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput>?
+        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
         var id: Int64 = 0
         var info: MediaDecodeInfo?
         var remoteGeneration: UInt64 = 0
