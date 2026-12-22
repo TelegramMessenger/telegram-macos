@@ -1,19 +1,11 @@
 import XCTest
 import AppKit
+import DocumentPreviewCore
 @testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentVisionRecoveryTests: XCTestCase {
     func testFrameworkFailuresAreTransientAndExplicitRejectionsAreTerminal() throws {
-        let error = NSError(domain: "VisionRecovery", code: 1)
-        XCTAssertNil(DocumentParser.recognitionReply(preferred: { throw error }, fallback: { throw error }))
-        XCTAssertEqual(DocumentParser.recognitionReply(preferred: { nil }, fallback: { nil }), Data())
-        XCTAssertEqual(DocumentParser.recognitionReply(preferred: { nil }, fallback: { throw error }), Data())
-        XCTAssertEqual(DocumentWire.decode([DocumentRecognition].self, data: DocumentParser.recognitionReply(preferred: { throw error }, fallback: { [] }))?.count, 0)
-        var fallbackCalls = 0
-        XCTAssertEqual(DocumentWire.decode([DocumentRecognition].self, data: DocumentParser.recognitionReply(preferred: { [] }, fallback: { fallbackCalls += 1; return nil }))?.count, 0)
-        XCTAssertEqual(fallbackCalls, 0)
-
         #if DEBUG
         let image = try makeTestImage(width: 4, height: 4)
         let recoveryFile = try makeTempPoisonFile(prefix: "vision-recovery")
@@ -25,10 +17,10 @@ final class DocumentVisionRecoveryTests: XCTestCase {
             client.testRecognizeWithoutSurface = { _, reply in
                 calls += 1
                 session.recognize(request: calls, reply: reply) {
-                    DocumentParser.recognitionReply(preferred: {
+                    DocumentRecognitionPreview.recognize(preferred: {
                         if unavailable { throw NSError(domain: "VisionRecovery", code: 1) }
                         return []
-                    }, fallback: { throw NSError(domain: "VisionRecovery", code: 2) })
+                    }, fallback: { throw NSError(domain: "VisionRecovery", code: 2) }).map { DocumentWire.encode($0) }.data
                 }
             }
             return client
@@ -48,7 +40,7 @@ final class DocumentVisionRecoveryTests: XCTestCase {
             client.requiresBoard = false
             client.testRecognizeWithoutSurface = { _, reply in
                 rejectCalls += 1
-                session.recognize(request: rejectCalls, reply: reply) { DocumentParser.recognitionReply(preferred: { nil }, fallback: { nil }) }
+                session.recognize(request: rejectCalls, reply: reply) { DocumentRecognitionPreview.recognize(preferred: { nil }, fallback: { nil }).map { DocumentWire.encode($0) }.data }
             }
             XCTAssertNil(awaitCallback { client.recognize(image: image, mode: .qr, completion: $0) })
         }

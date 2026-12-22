@@ -1,6 +1,6 @@
 import Foundation
 
-final class DocumentReceivedPDFSurfaceLease<Surface> {
+public final class DocumentReceivedPDFSurfaceLease<Surface> {
     private let lock = NSLock()
     private let lifetime: TimeInterval
     private var surface: Surface?
@@ -9,13 +9,13 @@ final class DocumentReceivedPDFSurfaceLease<Surface> {
     private var generation: UInt64 = 0
     private var expiry: DispatchWorkItem?
 
-    init(lifetime: TimeInterval = 1) {
+    public init(lifetime: TimeInterval = 1) {
         self.lifetime = lifetime
     }
 
     deinit { expiry?.cancel() }
 
-    func store(_ surface: Surface, request: Int64) {
+    public func store(_ surface: Surface, request: Int64) {
         lock.lock()
         generation &+= 1
         let generation = self.generation
@@ -39,13 +39,13 @@ final class DocumentReceivedPDFSurfaceLease<Surface> {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + lifetime, execute: expiry)
     }
 
-    func acknowledge(request: Int64) {
+    public func acknowledge(request: Int64) {
         lock.lock()
         if self.request == request { acknowledged = true }
         lock.unlock()
     }
 
-    func take(if available: (Surface) -> Bool) -> Surface? {
+    public func take(if available: (Surface) -> Bool) -> Surface? {
         lock.lock()
         defer { lock.unlock() }
         guard acknowledged, let surface, available(surface) else { return nil }
@@ -58,7 +58,7 @@ final class DocumentReceivedPDFSurfaceLease<Surface> {
         return surface
     }
 
-    func clear() {
+    public func clear() {
         lock.lock()
         generation &+= 1
         expiry?.cancel()

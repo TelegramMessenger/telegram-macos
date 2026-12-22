@@ -35,3 +35,35 @@ enum DocumentSurfaceImage {
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
+
+enum DocumentPixelSource {
+    case surface(IOSurface, colorSpace: CGColorSpace? = nil)
+    case mapped(NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int, bgra: Bool)
+
+    func snapshot() -> DocumentPixelSource? {
+        guard case let .mapped(pixels, offset, width, height, bytesPerRow, bgra) = self else { return self }
+        guard DocumentRecognitionPixels.valid(pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow) else { return nil }
+        return .mapped(pixels.copy() as! NSData, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra)
+    }
+
+    func makeImage() -> CGImage? {
+        switch self {
+        case let .surface(surface, colorSpace):
+            return DocumentSurfaceImage.make(surface, colorSpace: colorSpace ?? CGColorSpaceCreateDeviceRGB())
+        case let .mapped(pixels, offset, width, height, bytesPerRow, bgra):
+            return DocumentSurfaceImage.make(pixels: pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra)
+        }
+    }
+
+    @available(macOS 10.15, *)
+    func makePixelBuffer() -> CVPixelBuffer? {
+        switch self {
+        case let .surface(surface, _):
+            return DocumentSurfaceImage.makePixelBuffer(surface)
+        case let .mapped(pixels, offset, width, height, bytesPerRow, bgra):
+            guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false, bgra: bgra),
+                  DocumentReceivedPDFWire.initializePixels(source: pixels, offset: offset, sourceRow: bytesPerRow, surface: surface, activeRow: width * 4) else { return nil }
+            return DocumentSurfaceImage.makePixelBuffer(surface)
+        }
+    }
+}

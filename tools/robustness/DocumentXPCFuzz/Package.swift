@@ -12,6 +12,8 @@ let package = Package(
         .executableTarget(name: "DocumentFuzz", dependencies: [
             .product(name: "DocumentXPC", package: "DocumentXPC"),
             .product(name: "DocumentServer", package: "DocumentXPC"),
+            .product(name: "DocumentMessages", package: "DocumentXPC"),
+            .product(name: "DocumentPreviewCore", package: "DocumentXPC"),
             .product(name: "FuzzDriver", package: "FuzzDriver"),
         ]),
     ]

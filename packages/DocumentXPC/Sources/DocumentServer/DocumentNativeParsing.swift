@@ -3,12 +3,16 @@ import IOSurface
 import OCR
 import TGPassportMRZ
 import libphonenumber
+import DocumentMessages
+import DocumentPreviewCore
 import DocumentXPC
 import DocumentNative
 
 enum DocumentNativeParser {
     private static let phoneNumberUtility = NBPhoneNumberUtil()
     private static let contactPhoneFormatter = DocumentContactPhoneFormatter { formatPhone($0)?.formatted }
+    private static let previews = DocumentPreviewProviders.native(runtime: nil)
+
     static func parse(data: Data, kind: Int32, surface: IOSurface?) -> Data? {
         switch DocumentNativeKind(rawValue: kind) {
         case .contact:
@@ -20,23 +24,15 @@ enum DocumentNativeParser {
         case .phone:
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8) else { return nil }
             return formatPhone(source).flatMap { DocumentWire.encode($0) }
-        case .favicon:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid else { return nil }
-            return DocumentParser.renderFavicon(input).flatMap { DocumentWire.encode($0) }
-        case .sizedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid, input.size.width >= 1, input.size.height >= 1 else { return nil }
-            return DocumentParser.renderFavicon(input, imageSize: input.size).flatMap { DocumentWire.encode($0) }
+        case .favicon, .sizedImage, .preparedSVG, .boundedImage:
+            guard let kind = DocumentVectorRequest.Kind(rawValue: kind), let input = DocumentImageWire.decodeInput(data), let request = DocumentVectorRequest(kind: kind, input: input),
+                  case let .value(reply) = previews.render(request) else { return nil }
+            return reply
         case .wallpaper:
             guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return nil }
             return DocumentParser.wallpaperSVG(input).flatMap { DocumentWire.encode($0) }
-        case .preparedSVG:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
-            return DocumentParser.preparedSVG(input).flatMap { DocumentWire.encode($0) }
         case .receivedPDFPreview:
             return DocumentParser.renderReceivedPDFPreviewReply(data: data)
-        case .boundedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
-            return DocumentParser.renderBoundedReply(input)
         case nil:
             return nil
         }

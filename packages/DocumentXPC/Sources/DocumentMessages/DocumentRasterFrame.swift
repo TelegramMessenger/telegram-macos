@@ -104,6 +104,17 @@ public struct DocumentRasterFrame {
 }
 
 public enum DocumentNaturalFrame {
+    private static let failureMagic = Data([68, 79, 67, 70, 65, 73, 76, 0])
+
+    public static func failure(_ stage: String) -> Data {
+        failureMagic + Data(stage.utf8.prefix(128))
+    }
+
+    public static func diagnostic(_ data: Data) -> String? {
+        guard data.count > failureMagic.count, data.count <= failureMagic.count + 128, data.starts(with: failureMagic) else { return nil }
+        return String(data: data.dropFirst(failureMagic.count), encoding: .utf8)
+    }
+
     public static func encode(_ metadata: DocumentPDFMetadata) -> Data? {
         guard metadata.rasterSize != nil, let header = DocumentPDFWire.encode(metadata) else { return nil }
         var writer = DocumentWireWriter(data: Data(capacity: 4 + header.count))
@@ -111,12 +122,36 @@ public enum DocumentNaturalFrame {
         return writer.data
     }
 
-    public static func decode(_ data: Data) -> (metadata: DocumentPDFMetadata, width: Int, height: Int, pixelOffset: Int)? {
+    public static func encode(_ metadata: DocumentPDFMetadata, pixels: Data) -> Data? {
+        guard let size = metadata.rasterSize, pixels.count == size.width * size.height * 4 else { return nil }
+        return encode(metadata).map { $0 + pixels }
+    }
+
+    public static func decode(_ data: Data, page: Int = 0) -> (metadata: DocumentPDFMetadata, width: Int, height: Int, pixelOffset: Int)? {
         guard data.count <= DocumentRasterFrame.maximumReplyBytes else { return nil }
         var reader = DocumentWireReader(data: data, offset: 0)
-        guard let header = try? reader.content(limit: DocumentRasterFrame.maximumReplyBytes), let metadata = DocumentPDFWire.decode(header),
+        guard let header = try? reader.content(limit: DocumentRasterFrame.maximumReplyBytes), let metadata = DocumentPDFWire.decode(header), page < metadata.pageCount,
               let size = metadata.rasterSize, data.count - reader.offset == size.width * size.height * 4 else { return nil }
         return (metadata, size.width, size.height, reader.offset)
+    }
+}
+
+public enum DocumentSubjectFrame {
+    private static let maximumMetadataBytes = 1024
+
+    public static func encode(_ subject: DocumentSubject, pixels: Data) -> Data? {
+        guard subject.isValid, pixels.count == subject.width * subject.height * 4, let metadata = DocumentRecordWire.encode(subject), metadata.count <= maximumMetadataBytes else { return nil }
+        var writer = DocumentWireWriter(data: Data(capacity: 4 + metadata.count + pixels.count))
+        writer.content(metadata)
+        writer.data.append(pixels)
+        return writer.data
+    }
+
+    public static func decode(_ data: Data) -> (subject: DocumentSubject, pixels: Data)? {
+        var reader = DocumentWireReader(data: data, offset: 0)
+        guard let metadata = try? reader.content(limit: maximumMetadataBytes), let subject = DocumentRecordWire.decode(DocumentSubject.self, data: metadata), subject.isValid,
+              data.count - reader.offset == subject.width * subject.height * 4 else { return nil }
+        return (subject, data.dropFirst(reader.offset))
     }
 }
 

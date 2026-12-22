@@ -3,6 +3,7 @@ import CoreImage
 import CoreVideo
 import IOSurface
 import Vision
+import DocumentPreviewCore
 import DocumentXPC
 import DocumentNative
 import BoundedMemory
@@ -31,17 +32,9 @@ enum DocumentSubjectLifting {
         return subject(buffer)
     }
 
-    static func reply(surface: IOSurface, colorSpace: CGColorSpace, point: CGPoint?, register: (([VNRequest]) -> Void)?) -> (metadata: Data, surface: IOSurface?)? {
-        guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace) else { return nil }
-        switch lift(image: image, point: point, register: register) {
-        case .none:
-            return nil
-        case .some(.none):
-            return (Data(), nil)
-        case let .some(.some(result)):
-            guard let metadata = DocumentWire.encode(result.subject) else { return nil }
-            return (metadata, result.surface)
-        }
+    static func reply(image: CGImage?, point: CGPoint?, register: (([VNRequest]) -> Void)?) -> DocumentPreviewReply<(subject: DocumentSubject, pixels: IOSurface)> {
+        guard let image, let lifted = lift(image: image, point: point, register: register) else { return .unavailable }
+        return lifted.map { .value(($0.subject, $0.surface)) } ?? .rejected
     }
 
     private static func instances(_ observation: VNInstanceMaskObservation, at point: CGPoint?) -> IndexSet {

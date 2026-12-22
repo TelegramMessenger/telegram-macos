@@ -1,5 +1,6 @@
 import CoreGraphics; import Foundation
 import IOSurface
+import DocumentMessages
 import DocumentRecords
 
 public struct DocumentLiftedSubject {
@@ -9,7 +10,7 @@ public struct DocumentLiftedSubject {
 
 public enum DocumentSubjectWire {
     public static let maximumSide = DocumentLimits.maximumSubjectSide
-    public static let maximumColorSpaceBytes = 1024 * 1024
+    public static let maximumColorSpaceBytes = DocumentPixels.maximumColorSpaceBytes
     private static let device: UInt8 = 0
     private static let named: UInt8 = 1
     private static let icc: UInt8 = 2

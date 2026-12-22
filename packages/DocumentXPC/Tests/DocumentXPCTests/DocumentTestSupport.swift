@@ -2,6 +2,8 @@ import XCTest
 import AppKit
 import IOSurface
 import SQLite3
+import DocumentMessages
+import DocumentPreviewCore
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -40,6 +42,23 @@ final class FakeXPCConnection: NSXPCConnection {
     override func resume() { onResume?() }
     override func invalidate() { onInvalidate?(); invalidationHandler?() }
     override func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any { onProxy?(); return target }
+}
+
+extension DocumentParser {
+    private static let previews = DocumentPreviewProviders.native(runtime: nil)
+
+    static func renderNaturalReply(data: Data, page: Int, includeText: Bool) -> Data? {
+        DocumentPageRequest(data: data, page: page, includeText: includeText).flatMap { previews.render($0).data }
+    }
+
+    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true) -> (DocumentPDFMetadata, CGImage)? {
+        DocumentPageRequest(data: data, page: page, includeText: includeText).flatMap { DocumentPagePreview.render(DocumentPicture.self, request: $0) }
+    }
+
+    static func renderVector(_ kind: DocumentVectorRequest.Kind, _ input: DocumentFaviconInput) -> Data? {
+        guard let request = DocumentVectorRequest(kind: kind, input: input), case let .value(reply) = previews.render(request) else { return nil }
+        return reply
+    }
 }
 
 extension DocumentAttributedText {

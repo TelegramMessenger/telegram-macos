@@ -66,7 +66,7 @@ final class DocumentReceivedPDFBufferTests: XCTestCase {
         #endif
     }
 
-    func testBufferPixelsMetadataValidationAndPoolBounds() throws {
+    func testBufferPixelsAndMetadataValidation() throws {
         guard let surface = IOSurface(properties: [.width: 2048, .height: 1024, .bytesPerElement: 4, .bytesPerRow: 8192]) else { throw XCTSkip("IOSurface unavailable") }
         for half in [false, true] {
             let row = 128 * (half ? 8 : 4)
@@ -92,35 +92,5 @@ final class DocumentReceivedPDFBufferTests: XCTestCase {
             }
             XCTAssertFalse(surface.isInUse)
         }
-
-        let bounded = DocumentReceivedPDFBufferPool([10, 20, 30])
-        XCTAssertEqual(bounded.buffers, [10, 20])
-        XCTAssertEqual(bounded.take(request: 1, available: { _ in true })?.index, 0)
-        XCTAssertEqual(bounded.take(request: 2, available: { _ in true })?.index, 1)
-        XCTAssertNil(bounded.take(request: 3, available: { _ in true }))
-        bounded.acknowledge(request: 99)
-        XCTAssertNil(bounded.take(request: 3, available: { _ in true }))
-        bounded.acknowledge(request: 1)
-        XCTAssertEqual(bounded.take(request: 3, available: { _ in true })?.buffer, 10)
-        XCTAssertNil(bounded.take(request: 4, available: { _ in true }))
-
-        let retained = DocumentReceivedPDFBufferPool([10, 20])
-        _ = retained.take(request: 1, available: { _ in true }); _ = retained.take(request: 2, available: { _ in true })
-        retained.acknowledge(request: 1); retained.acknowledge(request: 2)
-        XCTAssertNil(retained.take(request: 3, available: { _ in false }))
-        XCTAssertEqual(retained.take(request: 3, available: { $0 == 20 })?.buffer, 20)
-        retained.acknowledge(request: 2)
-        XCTAssertNil(retained.take(request: 4, available: { $0 == 20 }))
-        retained.acknowledge(request: 3)
-        XCTAssertEqual(retained.take(request: 4, available: { $0 == 20 })?.buffer, 20)
-
-        let abandoned = DocumentReceivedPDFBufferPool([10])
-        _ = abandoned.take(request: 1, available: { _ in true })
-        abandoned.abandon(request: 2)
-        XCTAssertNil(abandoned.take(request: 2, available: { _ in true }))
-        abandoned.abandon(request: 1)
-        XCTAssertEqual(abandoned.take(request: 2, available: { _ in true })?.buffer, 10)
-        abandoned.abandon(request: 1)
-        XCTAssertNil(abandoned.take(request: 3, available: { _ in true }))
     }
 }

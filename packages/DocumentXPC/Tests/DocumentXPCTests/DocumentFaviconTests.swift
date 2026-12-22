@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import DocumentPreviewCore
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -33,7 +34,7 @@ final class DocumentFaviconTests: XCTestCase {
     func testLegacySVGFallbackKeepsRequestedSizeAndOnlyRasterPixels() throws {
         let svg = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" fill=\"red\"/></svg>".utf8)
         let input = DocumentFaviconInput(data: svg, size: CGSize(width: 20, height: 20), scale: 2, allowSVG: true)
-        let image = try XCTUnwrap(DocumentParser.renderFaviconSVG(input))
+        let image = try XCTUnwrap(DocumentVectorPreview.renderSVG(input, with: DocumentImageRenderer()))
         XCTAssertEqual(image.size, input.size)
         XCTAssertNotNil(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
         XCTAssertFalse(image.representations.contains { $0 is NSPDFImageRep })

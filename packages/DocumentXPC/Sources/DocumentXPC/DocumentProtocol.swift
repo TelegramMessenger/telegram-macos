@@ -46,7 +46,6 @@ public struct DocumentWarmupParts: OptionSet {
 
 extension DocumentLimits {
     public static let bundleName = "DocumentService.xpc"
-    public static let maximumVectorPixels = 16 * 1024 * 1024
     public static let maximumPendingBytes = 512 * 1024 * 1024
     public static let maximumQueued = 16
     public static let watchdog: TimeInterval = 120

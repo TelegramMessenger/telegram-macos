@@ -4,6 +4,8 @@ import CoreServices
 import PDFKit
 import Vision
 import IOSurface
+import DocumentMessages
+import DocumentPreviewCore
 import DocumentXPC
 import DocumentNative
 import BoundedMemory
@@ -65,128 +67,12 @@ enum DocumentParser {
     }
 
     static func renderReceivedPDFPreviewImage(data: Data) -> (DocumentPDFMetadata, CGImage)? {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, DocumentReceivedMedia.requiresPDFService(data, isLocal: false),
-              let source = NSImage(data: data), let representation = source.representations.first as? NSPDFImageRep else { return nil }
-        let imageSize = source.size
-        guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width >= 1, imageSize.height >= 1, imageSize.width <= 8192, imageSize.height <= 8192,
-              let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4) else { return nil }
-        let metadata = DocumentPDFMetadata(text: "", pageCount: representation.pageCount, pageSize: imageSize, renderedSize: CGSize(width: image.width, height: image.height), imageSize: imageSize)
-        guard metadata.isValid else { return nil }
-        return (metadata, image)
+        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, DocumentReceivedMedia.requiresPDFService(data, isLocal: false) else { return nil }
+        return DocumentPagePreview.receivedPage(DocumentPicture.self, data: data)
     }
 
-    static func renderNaturalReply(data: Data, page: Int, includeText: Bool) -> Data? {
-        var failure = "natural render"
-        guard let (metadata, image) = renderPDFNaturalImage(data: data, page: page, includeText: includeText, rejected: { failure = $0 }) else { return DocumentNaturalWire.failure(failure) }
-        return naturalReply(metadata: metadata, image: image)
-    }
-
-    static func renderBoundedReply(_ input: DocumentFaviconInput) -> Data? {
-        guard input.isValid, input.size.width >= 1, input.size.height >= 1, input.size.width <= DocumentFilePreview.maximumImageSide, input.size.height <= DocumentFilePreview.maximumImageSide,
-              let (metadata, image) = renderPDFNaturalImage(data: input.data, page: 0, includeText: false, bounds: input.size, scale: input.scale) else { return nil }
-        return naturalReply(metadata: metadata, image: image)
-    }
-
-    private static func naturalReply(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
-        DocumentNaturalWire.encode(metadata: metadata, image: image) ?? DocumentNaturalWire.failure("pixel context")
-    }
-
-    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil) -> DocumentImagePreview? {
-        guard input.isValid else { return nil }
-        var source: NSImage?
-        if let image = NSImage(data: input.data) {
-            source = image
-        } else if input.allowSVG {
-            source = renderFaviconSVG(input)
-        } else {
-            source = nil
-        }
-        if let imageSize {
-            guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width >= 1, imageSize.height >= 1, imageSize.width <= 8192, imageSize.height <= 8192,
-                  let representation = source?.bestRepresentation(for: CGRect(origin: .zero, size: imageSize), context: nil, hints: nil) else { return nil }
-            let resized = NSImage(size: imageSize)
-            resized.addRepresentation(representation)
-            source = resized
-        }
-        guard let source, source.size.width.isFinite, source.size.height.isFinite, source.size.width > 0, source.size.height > 0, source.size.width <= 8192, source.size.height <= 8192, let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil), DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), image.width * image.height * 4 <= DocumentTextAttachment.maximumBytes, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue), let pixels = context.data else { return nil }
-        context.setBlendMode(.copy)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return DocumentImagePreview(data: Data(bytes: pixels, count: image.width * image.height * 4), width: image.width, height: image.height, size: source.size)
-    }
-
-    static func renderFaviconSVG(_ input: DocumentFaviconInput) -> NSImage? {
-        guard input.isValid, input.allowSVG, DocumentSVGPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data), prepared.count >= 8 else { return nil }
-        let width = prepared.prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
-        let height = prepared.dropFirst(4).prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
-        guard width > 0, width <= 8192, height > 0, height <= 8192 else { return nil }
-        return createPreparedSvgImage(prepared, input.size, .clear, input.scale).map { NSImage(cgImage: $0, size: input.size) }
-    }
-
-    static func naturalScale(imageSize: CGSize, bounds: CGSize?, scale: CGFloat, vector: Bool) -> CGFloat? {
-        var result: CGFloat
-        if let bounds {
-            result = min(scale, bounds.width / imageSize.width, bounds.height / imageSize.height)
-        } else if vector, imageSize.width * imageSize.height * 4 > CGFloat(DocumentLimits.maximumVectorPixels) {
-            result = min(2, (CGFloat(DocumentLimits.maximumVectorPixels) / (imageSize.width * imageSize.height)).squareRoot())
-        } else {
-            return nil
-        }
-        let limit = bounds.map { (width: $0.width, height: $0.height, pixels: $0.width * $0.height) } ?? (width: 8192, height: 8192, pixels: CGFloat(DocumentLimits.maximumVectorPixels))
-        for _ in 0 ..< 64 {
-            let width = (imageSize.width * result).rounded(.up), height = (imageSize.height * result).rounded(.up)
-            if width <= limit.width, height <= limit.height, width * height <= limit.pixels { return result }
-            result *= 0.99
-        }
-        return nil
-    }
-
-    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true, bounds: CGSize? = nil, scale: CGFloat = 2, rejected: (String) -> Void = { _ in }) -> (DocumentPDFMetadata, CGImage)? {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0 else { rejected("input bounds"); return nil }
-        guard let source = NSImage(data: data) else { rejected("image import"); return nil }
-        let representation = source.representations.first as? NSPDFImageRep
-        let pageCount = representation?.pageCount ?? 1
-        guard pageCount > 0, pageCount <= 100000, page < pageCount, representation != nil || !includeText else { rejected("page selection"); return nil }
-        if let representation, representation.currentPage != page {
-            representation.currentPage = page
-            source.size = representation.size
-        }
-        let imageSize = source.size
-        guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width >= 1, imageSize.height >= 1, imageSize.width <= 8192, imageSize.height <= 8192 else { rejected("logical dimensions"); return nil }
-        let vector = representation == nil && !(source.representations.first is NSBitmapImageRep)
-        let rasterScale = naturalScale(imageSize: imageSize, bounds: bounds, scale: scale, vector: vector)
-        guard bounds == nil || rasterScale != nil else { rejected("raster bounds"); return nil }
-        let raster: CGImage?
-        if let rasterScale {
-            var rect = CGRect(origin: .zero, size: imageSize)
-            raster = source.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: rasterScale)])
-        } else {
-            raster = source.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        }
-        guard let image = raster, DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4) else { rejected("raster creation"); return nil }
-        if let bounds {
-            guard CGFloat(image.width) <= bounds.width, CGFloat(image.height) <= bounds.height else { rejected("raster bounds"); return nil }
-        } else if vector {
-            guard image.width * image.height <= DocumentLimits.maximumVectorPixels else { rejected("raster bounds"); return nil }
-        }
-        let width = image.width, height = image.height
-        let text: String
-        let pageSize: CGSize
-        if includeText {
-            guard let document = PDFDocument(data: data), let pdfPage = document.page(at: page) else { rejected("PDF text"); return nil }
-            text = pdfPage.string ?? ""
-            pageSize = pdfPage.bounds(for: .mediaBox).size
-        } else if representation != nil {
-            guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider), document.numberOfPages == pageCount, let pdfPage = document.page(at: page + 1) else { rejected("PDF geometry"); return nil }
-            text = ""
-            pageSize = pdfPage.getBoxRect(.mediaBox).size
-        } else {
-            text = ""
-            pageSize = imageSize
-        }
-        let metadata = DocumentPDFMetadata(text: text, pageCount: pageCount, pageSize: pageSize, renderedSize: CGSize(width: width, height: height), imageSize: imageSize)
-        guard metadata.isValid else { rejected("metadata"); return nil }
-        return (metadata, image)
+    static func renderFavicon(_ input: DocumentFaviconInput) -> DocumentImagePreview? {
+        DocumentVectorRequest(kind: .favicon, input: input).flatMap { DocumentVectorPreview.render($0, with: DocumentImageRenderer()) }
     }
 
     static func copyNaturalRaster(_ image: CGImage, to context: CGContext) {
@@ -304,45 +190,18 @@ enum DocumentParser {
         return DocumentTextAttachment(data: data, filename: filename, preview: preview)
     }
 
-    static func recognitionReply(preferred: () throws -> [DocumentRecognition]?, fallback: () throws -> [DocumentRecognition]?) -> Data? {
-        var rejected = false
-        do {
-            if let result = try preferred() { return DocumentWire.encode(result) ?? Data() }
-            rejected = true
-        } catch {}
-        do {
-            if let result = try fallback() { return DocumentWire.encode(result) ?? Data() }
-            rejected = true
-        } catch {}
-        return rejected ? Data() : nil
-    }
-
     private enum RecognitionFailure: Error {
         case unavailable
     }
 
     @available(macOS 10.15, *)
-    static func recognitionReply(pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
-        guard DocumentRecognitionPixels.valid(pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow) else { return Data() }
-        let storage = pixels.copy() as! NSData
-        return recognitionReply(preferred: {
-            guard let image = DocumentSurfaceImage.make(pixels: storage, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra) else { throw RecognitionFailure.unavailable }
+    static func recognize(_ source: DocumentPixelSource, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime?) -> DocumentPreviewReply<[DocumentRecognition]> {
+        guard let source = source.snapshot() else { return .rejected }
+        return DocumentRecognitionPreview.recognize(preferred: {
+            guard let image = source.makeImage() else { throw RecognitionFailure.unavailable }
             return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: register, runtime: runtime)
         }, fallback: {
-            guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false, bgra: bgra) else { throw RecognitionFailure.unavailable }
-            guard DocumentReceivedPDFWire.initializePixels(source: storage, offset: offset, sourceRow: bytesPerRow, surface: surface, activeRow: width * 4) else { throw RecognitionFailure.unavailable }
-            guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: register, runtime: runtime)
-        })
-    }
-
-    @available(macOS 10.15, *)
-    static func recognitionReply(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
-        recognitionReply(preferred: {
-            guard let image = DocumentSurfaceImage.make(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: register, runtime: runtime)
-        }, fallback: {
-            guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
+            guard let buffer = source.makePixelBuffer() else { throw RecognitionFailure.unavailable }
             return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: register, runtime: runtime)
         })
     }
@@ -408,7 +267,6 @@ enum DocumentParser {
         let handler = makeHandler()
         register?([text, qr])
         defer { register?([]) }
-        var result: [DocumentRecognition] = []
         var qrSucceeded = false
         try performRecognitionRequests(mode: mode, text: text, qr: qr, performQR: { requests in
             try makeHandler().perform(requests)
@@ -417,19 +275,105 @@ enum DocumentParser {
             try handler.perform(requests)
             if requests.contains(where: { $0 === qr }) { qrSucceeded = true }
         })
-        if mode == .text || mode == .textAndQR {
-            guard let observations = text.results, observations.count <= DocumentLimits.maximumObservations else { return nil }
-            for observation in observations {
-                guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.25 else { continue }
-                result.append(DocumentRecognition(kind: .text, text: candidate.string, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight, boundingBox: observation.boundingBox))
+        return DocumentRecognitionPreview.collect(text: mode == .qr ? [] : text.results, codes: qrSucceeded ? qr.results ?? [] : [], textRecord: { observation in
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.25 else { return nil }
+            return record(.text, candidate.string, observation)
+        }, codeRecord: { observation in
+            guard let payload = observation.payloadStringValue, !payload.isEmpty else { return nil }
+            return record(.qr, payload, observation)
+        })
+    }
+
+    @available(macOS 10.15, *)
+    private static func record(_ kind: DocumentRecognition.Kind, _ text: String, _ observation: VNRectangleObservation) -> DocumentRecognition {
+        DocumentRecognition(kind: kind, text: text, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight, boundingBox: observation.boundingBox)
+    }
+}
+
+extension CoreGraphics.CGImage: DocumentPreviewCore.DocumentRaster {}
+
+struct DocumentPicture: DocumentPageSource {
+    private let data: Data
+    private let source: NSImage
+    private let representation: NSPDFImageRep?
+
+    init?(data: Data) {
+        guard let source = NSImage(data: data) else { return nil }
+        self.data = data
+        self.source = source
+        representation = source.representations.first as? NSPDFImageRep
+    }
+
+    var pageCount: Int? { representation?.pageCount }
+    var isBitmap: Bool { source.representations.first is NSBitmapImageRep }
+    var size: CGSize { source.size }
+
+    func select(_ page: Int) {
+        guard let representation, representation.currentPage != page else { return }
+        representation.currentPage = page
+        source.size = representation.size
+    }
+
+    func image(scale: CGFloat?) -> CGImage? {
+        guard let scale else { return source.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+        var rect = CGRect(origin: .zero, size: source.size)
+        return source.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+    }
+
+    func content(page: Int, includeText: Bool) -> (text: String, size: CGSize)? {
+        if includeText {
+            guard let page = PDFDocument(data: data)?.page(at: page) else { return nil }
+            return (page.string ?? "", page.bounds(for: .mediaBox).size)
+        }
+        guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider), document.numberOfPages == pageCount, let page = document.page(at: page + 1) else { return nil }
+        return ("", page.getBoxRect(.mediaBox).size)
+    }
+}
+
+struct DocumentImageRenderer: DocumentVectorRenderer {
+    func decode(_ data: Data) -> NSImage? { NSImage(data: data) }
+    func prepare(_ svg: Data) -> Data? { prepareSvgImage(svg) }
+    func size(of image: NSImage) -> CGSize { image.size }
+
+    func image(_ bitmap: CGImage, size: CGSize) -> NSImage { NSImage(cgImage: bitmap, size: size) }
+    func bitmap(of image: NSImage) -> CGImage? { image.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+
+    func render(prepared: Data, size: CGSize, scale: CGFloat) -> CGImage? {
+        createPreparedSvgImage(prepared, size, .clear, scale)
+    }
+
+    func resize(_ image: NSImage, to size: CGSize) -> NSImage? {
+        guard let representation = image.bestRepresentation(for: CGRect(origin: .zero, size: size), context: nil, hints: nil) else { return nil }
+        let resized = NSImage(size: size)
+        resized.addRepresentation(representation)
+        return resized
+    }
+
+    func preview(_ bitmap: CGImage, size: CGSize) -> DocumentImagePreview? {
+        DocumentImagePreview(image: bitmap, size: size)
+    }
+}
+
+extension DocumentPreviewProviders where Pixels == DocumentPixelSource, Lifted == IOSurface {
+    static func native(runtime: Any?) -> DocumentPreviewProviders {
+        var recognition: Recognition?
+        var subject: Subject?
+        if #available(macOS 10.15, *) {
+            recognition = { pixels, mode, context in
+                DocumentParser.recognize(pixels, mode: mode, progress: context.progress, register: context.registerRequests, runtime: runtime as? DocumentRecognitionRuntime)
             }
         }
-        for observation in (qrSucceeded ? qr.results ?? [] : []) {
-            guard result.count < DocumentLimits.maximumObservations else { return nil }
-            if let payload = observation.payloadStringValue, !payload.isEmpty {
-                result.append(DocumentRecognition(kind: .qr, text: payload, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight, boundingBox: observation.boundingBox))
+        if #available(macOS 14.0, *) {
+            subject = { pixels, point, context in
+                DocumentSubjectLifting.reply(image: pixels.makeImage(), point: point, register: context.registerRequests)
             }
         }
-        return result.allSatisfy(\.isValid) ? result : nil
+        return DocumentPreviewProviders(page: pages(DocumentPicture.self) { DocumentNaturalWire.encode(metadata: $0, image: $1) }, vector: vectors(DocumentImageRenderer()), recognition: recognition, subject: subject)
+    }
+}
+
+extension DocumentPreviewContext {
+    func registerRequests(_ requests: [VNRequest]) {
+        register(requests.isEmpty ? nil : { cancelVisionRequests(requests) })
     }
 }

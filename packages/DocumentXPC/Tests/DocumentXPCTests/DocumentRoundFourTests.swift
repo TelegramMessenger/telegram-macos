@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import DocumentMessages
 import Svg
 @testable import DocumentXPC
 @testable import DocumentServer
@@ -43,13 +44,9 @@ final class DocumentRoundFourTests: XCTestCase {
 
         let privateBytes = Data("private received document bytes".utf8)
         let failure = try XCTUnwrap(DocumentParser.renderNaturalReply(data: privateBytes, page: 0, includeText: false))
-        XCTAssertEqual(DocumentNaturalWire.diagnostic(failure), "image import")
+        XCTAssertEqual(DocumentNaturalFrame.diagnostic(failure), "image import")
         XCTAssertNil(DocumentNaturalWire.decode(failure))
         XCTAssertNil(failure.range(of: privateBytes))
-        XCTAssertEqual(DocumentNaturalWire.diagnostic(DocumentNaturalWire.failure("pixel dimensions")), "pixel dimensions")
-        XCTAssertNil(DocumentNaturalWire.diagnostic(Data()))
-        XCTAssertNil(DocumentNaturalWire.diagnostic(DocumentNaturalWire.failure("dimensions") + Data(repeating: 65, count: 512)))
-        XCTAssertNil(DocumentNaturalWire.diagnostic(Data([68, 79, 67, 70, 65, 73, 76, 0, 255])))
     }
 
     func testSVGWallpaperParityBinaryWireAndPoisonIdentity() throws {

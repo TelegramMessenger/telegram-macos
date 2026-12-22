@@ -1,6 +1,8 @@
 import AppKit
-import PDFKit
+import DocumentMessages
+import DocumentPreviewCore
 import FuzzDriver
+import PDFKit
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -26,10 +28,12 @@ let surfaces: [IOSurface] = {
     return result
 }()
 
+let previews = DocumentPreviewProviders.native(runtime: nil)
+
 func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
     guard let pointer, count >= 1 else { return 0 }
     let buffer = UnsafeBufferPointer(start: pointer, count: count)
-    let selector = Int(buffer[0]) % 24
+    let selector = Int(buffer[0]) % 25
     let payload = Data(buffer.dropFirst())
     autoreleasepool {
         switch selector {
@@ -40,7 +44,7 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 4: _ = DocumentWire.decode(DocumentImagePreview.self, data: payload)
         case 5: _ = DocumentWire.decode(DocumentWallpaperInput.self, data: payload)
         case 6: _ = DocumentWire.decode(DocumentWallpaperResult.self, data: payload)
-        case 7: _ = DocumentNaturalWire.decode(payload); _ = DocumentNaturalWire.diagnostic(payload)
+        case 7: _ = DocumentNaturalWire.decode(payload); _ = DocumentNaturalFrame.diagnostic(payload)
         case 8:
             let (metadata, pixels) = split(payload)
             _ = DocumentReceivedPDFWire.decode(metadata: metadata, pixels: pixels as NSData)
@@ -65,14 +69,14 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             _ = DocumentReceivedPDFWire.decode(payload)
             _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(payload)
         case 12: _ = DocumentParser.renderReceivedPDFPreviewReply(data: payload)
-        case 13: _ = DocumentParser.renderNaturalReply(data: payload, page: Int(payload.first ?? 0) % 4, includeText: true)
+        case 13:
+            if let request = DocumentPageRequest(data: payload, page: Int(payload.first ?? 0) % 4, includeText: true) { _ = previews.render(request) }
         case 14:
             let (head, body) = split(payload)
             let width = Double(max(1, Int(head.first ?? 32))), height = Double(max(1, Int(head.last ?? 32)))
             let input = DocumentFaviconInput(data: body, size: CGSize(width: width, height: height), scale: 1 + CGFloat(head.count % 2), allowSVG: head.count % 3 != 0)
-            if input.isValid {
-                _ = DocumentParser.renderFavicon(input)
-                _ = DocumentParser.renderFavicon(input, imageSize: input.size)
+            for kind in [DocumentVectorRequest.Kind.favicon, .sizedImage, .boundedImage] {
+                if let request = DocumentVectorRequest(kind: kind, input: input) { _ = previews.render(request) }
             }
         case 15: _ = DocumentParser.importText(data: payload, format: .rtf)
         case 16: _ = DocumentParser.importText(data: payload, format: .rtfd)
@@ -97,7 +101,10 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             if let surface = DocumentLimits.makeSurface(width: width, height: width) {
                 _ = DocumentParser.renderPDF(data: body, page: page, width: width, height: width, surface: surface)
             }
-            _ = DocumentParser.renderPDFNatural(data: body, page: page)
+            if let request = DocumentPageRequest(data: body, page: page, includeText: true) { _ = previews.render(request) }
+        case 24:
+            _ = DocumentPreviewRequest.decode(payload)
+            _ = DocumentSubjectFrame.decode(payload)
         default:
             _ = DocumentParser.renderReceivedPDFPreviewParts(data: payload)
             _ = DocumentParser.renderReceivedPDFMappedPreviewParts(data: payload)
@@ -136,6 +143,7 @@ func makeSeeds(_ directory: String) {
     write(13, pdf, into: directory, name: "pdf-natural")
     write(22, Data([0, 0, 0, 32]) + pdf, into: directory, name: "pdf-render")
     write(23, pdf, into: directory, name: "pdf-parts")
+    write(24, DocumentPageRequest(data: pdf, page: 1, includeText: true).flatMap { DocumentPreviewRequest.page($0).encode() }, into: directory, name: "page-request")
     let metadata = DocumentPDFMetadata(text: "seed text", pageCount: 2, pageSize: CGSize(width: 72, height: 72), renderedSize: CGSize(width: 4, height: 4), imageSize: CGSize(width: 72, height: 72))
     write(0, DocumentWire.encode(metadata), into: directory, name: "pdf-meta")
     let natural = DocumentNaturalWire.encode(metadata: metadata) { context in

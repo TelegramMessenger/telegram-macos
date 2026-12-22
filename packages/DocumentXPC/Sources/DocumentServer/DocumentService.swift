@@ -2,42 +2,11 @@ import Foundation
 import IOSurface
 import Vision
 import Darwin
-import DocumentXPC
 import DocumentImportCore
+import DocumentMessages
+import DocumentPreviewCore
+import DocumentXPC
 import ServiceSandbox
-
-private final class DocumentAdmission {
-    private let lock = NSLock()
-    private var running = false
-    private var pending: [(DispatchQueue, () -> Void)] = []
-
-    func submit(on queue: DispatchQueue, _ operation: @escaping () -> Void) -> Bool {
-        lock.lock()
-        if running {
-            guard pending.count < 15 else { lock.unlock(); return false }
-            pending.append((queue, operation))
-            lock.unlock()
-        } else {
-            running = true
-            lock.unlock()
-            queue.async(execute: operation)
-        }
-        return true
-    }
-
-    func finish() {
-        lock.lock()
-        let next: (DispatchQueue, () -> Void)?
-        if pending.isEmpty {
-            running = false
-            next = nil
-        } else {
-            next = pending.removeFirst()
-        }
-        lock.unlock()
-        if let (queue, operation) = next { queue.async(execute: operation) }
-    }
-}
 
 public final class DocumentService: NSObject, NSXPCListenerDelegate {
     public static func run() -> Never {
@@ -113,28 +82,19 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
 
 final class DocumentSession: NSObject, DocumentServiceXPC {
     private static let queue = DispatchQueue(label: "org.telegram.Document.parse", qos: .userInitiated, autoreleaseFrequency: .workItem)
-    private static let admission = DocumentAdmission()
+    private static let admission = DocumentRequestLane()
     private static let subjectQueue = DispatchQueue(label: "org.telegram.Document.subject", qos: .userInitiated, autoreleaseFrequency: .workItem)
-    private static let subjectAdmission = DocumentAdmission()
+    private static let subjectAdmission = DocumentRequestLane()
     private let sandboxed: Bool
     private weak var connection: NSXPCConnection?
     private let lock = NSLock()
     private var board: IOSurface?
-    private var active: Int64?
-    private var cancelled = false
-    private var invalidated = false
-    private var requests: [VNRequest] = []
+    private let session = DocumentRequestSession()
     private var warmupRequests: [VNRequest] = []
     private var warmthReply: (() -> Void)?
     private let warmup = DocumentServiceWarmup()
-    private var runtimeStorage: Any?
-    @available(macOS 10.15, *)
-    private var recognitionRuntime: DocumentRecognitionRuntime {
-        if let runtime = runtimeStorage as? DocumentRecognitionRuntime { return runtime }
-        let runtime = DocumentRecognitionRuntime()
-        runtimeStorage = runtime
-        return runtime
-    }
+    private let recognitionRuntime: Any?
+    private let previews: DocumentPreviewProviders<DocumentPixelSource, IOSurface>
     private let receivedPDFSurfaceLease = DocumentReceivedPDFSurfaceLease<IOSurface>()
     private var receivedPDFBufferStorage: DocumentReceivedPDFBufferPool<IOSurface>?
     private var receivedPDFBuffers: DocumentReceivedPDFBufferPool<IOSurface>? {
@@ -151,13 +111,14 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     init(sandboxed: Bool, connection: NSXPCConnection? = nil) {
         self.sandboxed = sandboxed
         self.connection = connection
+        if #available(macOS 10.15, *) { recognitionRuntime = DocumentRecognitionRuntime() } else { recognitionRuntime = nil }
+        previews = .native(runtime: recognitionRuntime)
     }
 
     func invalidate() {
+        session.invalidate()
         lock.lock()
-        invalidated = true
-        cancelled = true
-        let requests = self.requests + warmupRequests
+        let requests = warmupRequests
         let warmthReply = self.warmthReply
         self.warmthReply = nil
         receivedPDFBufferStorage = nil
@@ -171,7 +132,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
 
     func retainWarmth(reply: @escaping () -> Void) {
         lock.lock()
-        guard sandboxed, !invalidated else { lock.unlock(); reply(); return }
+        guard sandboxed, !session.isInvalidated else { lock.unlock(); reply(); return }
         let previous = warmthReply
         warmthReply = reply
         lock.unlock()
@@ -197,15 +158,9 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 
     private func prewarm(parts: DocumentWarmupParts, reply: @escaping (Bool) -> Void) {
-        lock.lock()
-        let allowed = sandboxed && !invalidated
-        lock.unlock()
-        guard allowed else { reply(false); return }
+        guard sandboxed, !session.isInvalidated else { reply(false); return }
         (parts == .subject ? Self.subjectQueue : Self.queue).async { [self] in
-            lock.lock()
-            let allowed = !invalidated
-            lock.unlock()
-            guard allowed else { reply(false); return }
+            guard !session.isInvalidated else { reply(false); return }
             let ready = DocumentWatchdog.shared.guarded(marker: nil, lane: parts == .subject ? 1 : 0) {
                 if parts.contains(.pdf), !warmup.preparePDF() { return false }
                 if parts.contains(.text), !warmup.prepareText() { return false }
@@ -216,32 +171,24 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
                     #endif
                     guard #available(macOS 14.0, *), warmup.prepareSubject(register: { [weak self] requests in self?.registerWarmup(requests) }) else { return false }
                 }
-                if parts.contains(.vision), #available(macOS 10.15, *) {
-                    return warmup.prepareRecognition(runtime: recognitionRuntime)
+                if parts.contains(.vision), #available(macOS 10.15, *), let runtime = recognitionRuntime as? DocumentRecognitionRuntime {
+                    return warmup.prepareRecognition(runtime: runtime)
                 }
                 return true
             }
-            lock.lock()
-            let deliver = !invalidated
-            lock.unlock()
-            reply(ready && deliver)
+            reply(ready && !session.isInvalidated)
         }
     }
 
     func attachBoard(_ board: IOSurface) {
         guard DocumentLimits.boardWord(board) != nil else { return }
         lock.lock()
-        if active == nil && !invalidated { self.board = board }
+        if session.isIdle { self.board = board }
         lock.unlock()
     }
 
     func cancel(_ request: Int64) {
-        lock.lock()
-        guard active == request else { lock.unlock(); return }
-        cancelled = true
-        let requests = self.requests
-        lock.unlock()
-        cancelVisionRequests(requests)
+        session.cancel(request)
     }
 
     private func perform<T>(request: Int64, main: Bool = false, subject: Bool = false, empty: T?, reply: @escaping (T?) -> Void, body: @escaping () -> T?) {
@@ -250,31 +197,13 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         #if DEBUG
         if marker == nil { marker = testMarker }
         #endif
-        guard sandboxed, !invalidated, active == nil, let marker else { lock.unlock(); reply(nil); return }
-        active = request
-        cancelled = false
+        guard sandboxed, let marker, session.begin(request) else { lock.unlock(); reply(nil); return }
         lock.unlock()
-        let admission = subject ? Self.subjectAdmission : Self.admission
-        let admitted = admission.submit(on: main ? DispatchQueue.main : subject ? Self.subjectQueue : Self.queue) { [self, marker] in
-            lock.lock()
-            let shouldRun = !cancelled && !invalidated
-            lock.unlock()
-            let result = shouldRun ? DocumentWatchdog.shared.guarded(marker: marker, lane: subject ? 1 : 0, body) : nil
-            lock.lock()
-            let deliver = !cancelled && !invalidated
-            active = nil
-            if !deliver, #available(macOS 10.15, *) { (runtimeStorage as? DocumentRecognitionRuntime)?.reset() }
-            requests.removeAll()
-            lock.unlock()
-            admission.finish()
-            reply(deliver && shouldRun ? (result ?? empty) : nil)
-        }
-        if !admitted {
-            lock.lock()
-            active = nil
-            lock.unlock()
-            reply(nil)
-        }
+        session.run(in: subject ? Self.subjectAdmission : Self.admission, on: main ? DispatchQueue.main : subject ? Self.subjectQueue : Self.queue, discarded: { [recognitionRuntime] in
+            if #available(macOS 10.15, *) { (recognitionRuntime as? DocumentRecognitionRuntime)?.reset() }
+        }, body: {
+            DocumentWatchdog.shared.guarded(marker: marker, lane: subject ? 1 : 0, body) ?? empty
+        }, reply: reply)
     }
 
     private func perform(request: Int64, main: Bool = false, reply: @escaping (Data?) -> Void, body: @escaping () -> Data?) {
@@ -289,9 +218,9 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 
     func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0 else { reply(nil, nil); return }
-        perform(request: request, reply: { reply($0, nil) }) {
-            DocumentParser.renderNaturalReply(data: data, page: Int(page), includeText: includeText)
+        guard let page = DocumentPageRequest(data: data, page: Int(page), includeText: includeText) else { reply(nil, nil); return }
+        perform(request: request, empty: nil, reply: { reply($0, nil) }) { [previews] in
+            previews.render(page).data
         }
     }
 
@@ -322,7 +251,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     func prepareReceivedPDFBuffers(reply: @escaping ([IOSurface]?) -> Void) {
         Self.queue.async { [self] in
             lock.lock()
-            let allowed = sandboxed && !invalidated
+            let allowed = sandboxed && !session.isInvalidated
             let existing = receivedPDFBufferStorage
             lock.unlock()
             guard allowed else { reply(nil); return }
@@ -330,7 +259,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
             guard let first = DocumentReceivedPDFWire.makeBuffer(), let second = DocumentReceivedPDFWire.makeBuffer() else { reply(nil); return }
             let pool = DocumentReceivedPDFBufferPool([first, second])
             lock.lock()
-            let deliver = !invalidated
+            let deliver = !session.isInvalidated
             if deliver { receivedPDFBufferStorage = pool }
             lock.unlock()
             reply(deliver ? pool.buffers : nil)
@@ -406,21 +335,17 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 
     func recognize(_ surface: IOSurface, request: Int64, mode: Int32, reportProgress: Bool, reply: @escaping (Data?) -> Void) {
-        guard #available(macOS 10.15, *), DocumentLimits.validSurface(surface), let mode = DocumentRecognitionMode(rawValue: mode) else { reply(nil); return }
-        recognize(request: request, reportProgress: reportProgress, reply: reply) { progress, register in
-            DocumentParser.recognitionReply(surface: surface, mode: mode, progress: progress, register: register, runtime: self.recognitionRuntime)
-        }
+        guard DocumentLimits.validSurface(surface), let mode = DocumentRecognitionMode(rawValue: mode) else { reply(nil); return }
+        recognize(.surface(surface), request: request, mode: mode, reportProgress: reportProgress, reply: reply)
     }
 
     func recognizePixels(_ pixels: NSData, offset: Int32, request: Int64, width: Int32, height: Int32, bytesPerRow: Int32, bgra: Bool, mode: Int32, reportProgress: Bool, reply: @escaping (Data?) -> Void) {
-        guard #available(macOS 10.15, *), DocumentRecognitionPixels.valid(pixels, offset: Int(offset), width: Int(width), height: Int(height), bytesPerRow: Int(bytesPerRow)), let mode = DocumentRecognitionMode(rawValue: mode) else { reply(nil); return }
-        recognize(request: request, reportProgress: reportProgress, reply: reply) { progress, register in
-            DocumentParser.recognitionReply(pixels: pixels, offset: Int(offset), width: Int(width), height: Int(height), bytesPerRow: Int(bytesPerRow), bgra: bgra, mode: mode, progress: progress, register: register, runtime: self.recognitionRuntime)
-        }
+        guard DocumentRecognitionPixels.valid(pixels, offset: Int(offset), width: Int(width), height: Int(height), bytesPerRow: Int(bytesPerRow)), let mode = DocumentRecognitionMode(rawValue: mode) else { reply(nil); return }
+        recognize(.mapped(pixels, offset: Int(offset), width: Int(width), height: Int(height), bytesPerRow: Int(bytesPerRow), bgra: bgra), request: request, mode: mode, reportProgress: reportProgress, reply: reply)
     }
 
     func liftSubject(_ surface: IOSurface, request: Int64, colorSpace: Data, x: Double, y: Double, reply: @escaping (Data?, IOSurface?) -> Void) {
-        guard #available(macOS 14.0, *), DocumentLimits.validSurface(surface), DocumentSubjectWire.validInput(width: surface.width, height: surface.height), let space = DocumentSubjectWire.decode(colorSpace) else { reply(nil, nil); return }
+        guard DocumentLimits.validSurface(surface), DocumentSubjectWire.validInput(width: surface.width, height: surface.height), let space = DocumentSubjectWire.decode(colorSpace) else { reply(nil, nil); return }
         #if DEBUG
         Self.testLiftReceived?()
         #endif
@@ -428,47 +353,33 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         let warming = warmupRequests
         lock.unlock()
         cancelVisionRequests(warming)
-        let point: CGPoint? = x.isFinite && y.isFinite && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? CGPoint(x: x, y: y) : nil
+        let point: CGPoint? = DocumentLimits.validPoint(x: x, y: y) ? CGPoint(x: x, y: y) : nil
         perform(request: request, subject: true, empty: nil as (metadata: Data, surface: IOSurface?)?, reply: { reply($0?.metadata, $0?.surface) }) { [self] in
-            DocumentSubjectLifting.reply(surface: surface, colorSpace: space, point: point, register: { [weak self] requests in self?.register(requests) })
+            let context = DocumentPreviewContext(register: session.register)
+            switch previews.liftSubject(.surface(surface, colorSpace: space), point: point, context: context) {
+            case let .value(result): return DocumentWire.encode(result.subject).map { ($0, result.pixels) }
+            case .rejected: return (Data(), nil)
+            case .unavailable: return nil
+            }
         }
     }
 
     private func registerWarmup(_ requests: [VNRequest]) {
         lock.lock()
         warmupRequests = requests
-        let cancel = invalidated
+        let cancel = session.isInvalidated
         lock.unlock()
         if cancel { cancelVisionRequests(requests) }
     }
 
-    private func register(_ requests: [VNRequest]) {
-        lock.lock()
-        self.requests = requests
-        let cancel = cancelled || invalidated
-        lock.unlock()
-        if cancel { cancelVisionRequests(requests) }
-    }
-
-    @available(macOS 10.15, *)
-    private func recognize(request: Int64, reportProgress: Bool, reply: @escaping (Data?) -> Void, body: @escaping (((Double) -> Void)?, @escaping ([VNRequest]) -> Void) -> Data?) {
+    private func recognize(_ pixels: DocumentPixelSource, request: Int64, mode: DocumentRecognitionMode, reportProgress: Bool, reply: @escaping (Data?) -> Void) {
         recognize(request: request, reply: reply) { [self] in
             let transport = reportProgress ? DocumentRecognitionProgress { [weak self] fraction in
-                guard let self else { return }
-                self.lock.lock()
-                let deliver = !self.cancelled && !self.invalidated && self.active == request
-                self.lock.unlock()
-                if deliver { (self.connection?.remoteObjectProxy as? DocumentProgressXPC)?.progress(request, fraction: fraction) }
+                guard let self, self.session.isActive(request) else { return }
+                (self.connection?.remoteObjectProxy as? DocumentProgressXPC)?.progress(request, fraction: fraction)
             } : nil
-            let progress: ((Double) -> Void)? = transport.map { transport in { fraction in transport.update(fraction) } }
-            return body(progress, { [weak self] requests in
-                guard let self else { return }
-                self.lock.lock()
-                self.requests = requests
-                let cancel = self.cancelled || self.invalidated
-                self.lock.unlock()
-                if cancel { cancelVisionRequests(requests) }
-            })
+            let context = DocumentPreviewContext(progress: transport.map { transport in { transport.update($0) } }, register: session.register)
+            return previews.recognize(pixels, mode: mode, context: context).data
         }
     }
 
@@ -477,7 +388,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 }
 
-private func cancelVisionRequests(_ requests: [VNRequest]) {
+func cancelVisionRequests(_ requests: [VNRequest]) {
     if #available(macOS 10.15, *) {
         requests.forEach { $0.cancel() }
     }

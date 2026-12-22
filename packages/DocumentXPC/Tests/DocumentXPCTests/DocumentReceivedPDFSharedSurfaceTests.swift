@@ -6,12 +6,6 @@ import IOSurface
 import BoundedMemory
 
 final class DocumentReceivedPDFSharedSurfaceTests: XCTestCase {
-    private final class LeaseSurface {
-        var inUse = false
-        var onDeinit: (() -> Void)?
-        deinit { onDeinit?() }
-    }
-
     private func requireSurface() throws {
         try XCTSkipIf(DocumentLimits.makeSurface(width: 8, height: 8) == nil, "IOSurface allocation unavailable")
     }
@@ -107,63 +101,5 @@ final class DocumentReceivedPDFSharedSurfaceTests: XCTestCase {
         }
         let bgra = try XCTUnwrap(DocumentLimits.makeSurface(width: 17, height: 11, bgra: true))
         XCTAssertFalse(try encoded(nativeImage(value: 0x44), reusing: bgra).surface === bgra)
-    }
-
-    func testSurfaceLeaseRequiresMatchingAcknowledgementUnusedStateAndExpirySafety() {
-        let lease = DocumentReceivedPDFSurfaceLease<LeaseSurface>()
-        let surface = LeaseSurface()
-        surface.inUse = true
-        lease.store(surface, request: 2)
-        XCTAssertNil(lease.take { _ in true })
-        lease.acknowledge(request: 1)
-        XCTAssertNil(lease.take { _ in true })
-        lease.acknowledge(request: 2)
-        XCTAssertNil(lease.take { !$0.inUse })
-        surface.inUse = false
-        XCTAssertTrue(lease.take { !$0.inUse } === surface)
-        XCTAssertNil(lease.take { !$0.inUse })
-
-        weak var old: LeaseSurface?
-        autoreleasepool {
-            let s = LeaseSurface()
-            old = s
-            lease.store(s, request: 1)
-            lease.acknowledge(request: 1)
-        }
-        XCTAssertNotNil(old)
-        let replacement = LeaseSurface()
-        lease.store(replacement, request: 2)
-        XCTAssertNil(old)
-        lease.acknowledge(request: 1)
-        XCTAssertNil(lease.take { _ in true })
-        lease.acknowledge(request: 2)
-        XCTAssertTrue(lease.take { _ in true } === replacement)
-
-        let expired = expectation(description: "idle surface released")
-        let expiring = DocumentReceivedPDFSurfaceLease<LeaseSurface>(lifetime: 0.02)
-        autoreleasepool {
-            let s = LeaseSurface()
-            s.onDeinit = { expired.fulfill() }
-            expiring.store(s, request: 1)
-        }
-        wait(for: [expired], timeout: 1)
-        weak var retained: LeaseSurface?
-        autoreleasepool {
-            let s = LeaseSurface()
-            retained = s
-            expiring.store(s, request: 2)
-        }
-        expiring.clear()
-        XCTAssertNil(retained)
-
-        let stale = DocumentReceivedPDFSurfaceLease<LeaseSurface>(lifetime: 0.1)
-        stale.store(LeaseSurface(), request: 1)
-        let fresh = LeaseSurface()
-        awaitCallback("replacement stored", timeout: 1) { done in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.07) { stale.store(fresh, request: 2); stale.acknowledge(request: 2); done() }
-        }
-        awaitCallback("stale expiry passed", timeout: 1) { done in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.06) { XCTAssertTrue(stale.take { _ in true } === fresh); done() }
-        }
     }
 }

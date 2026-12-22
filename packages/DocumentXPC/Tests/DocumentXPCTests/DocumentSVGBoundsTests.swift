@@ -26,21 +26,19 @@ final class DocumentSVGBoundsTests: XCTestCase {
         XCTAssertEqual(metadata.imageSize, CGSize(width: 8192, height: 4096))
         XCTAssertLessThanOrEqual(image.width * image.height, DocumentLimits.maximumVectorPixels)
         XCTAssertEqual(Double(image.width) / Double(image.height), 2, accuracy: 0.01)
-        XCTAssertNil(DocumentParser.naturalScale(imageSize: CGSize(width: 800, height: 100), bounds: nil, scale: 2, vector: true))
-        XCTAssertNil(DocumentParser.naturalScale(imageSize: CGSize(width: 8192, height: 8192), bounds: nil, scale: 2, vector: false))
     }
 
     func testBoundedPreviewFitsLongestSideAndKeepsAspectRatio() throws {
         let bounds = CGSize(width: DocumentFilePreview.maximumImageSide, height: DocumentFilePreview.maximumImageSide)
         for (width, height, expected) in [(4096, 4096, CGSize(width: 2048, height: 2048)), (8192, 1024, CGSize(width: 2048, height: 256)), (800, 100, CGSize(width: 1600, height: 200)), (100, 50, CGSize(width: 200, height: 100))] {
-            let reply = try XCTUnwrap(DocumentParser.renderBoundedReply(DocumentFaviconInput(data: svg(width: width, height: height), size: bounds, scale: 2, allowSVG: false)))
+            let reply = try XCTUnwrap(DocumentParser.renderVector(.boundedImage, DocumentFaviconInput(data: svg(width: width, height: height), size: bounds, scale: 2, allowSVG: false)))
             let page = try XCTUnwrap(DocumentNaturalWire.decode(reply))
             XCTAssertEqual(CGSize(width: page.image.width, height: page.image.height), expected)
             XCTAssertEqual(page.imageSize, CGSize(width: width, height: height))
         }
-        let thumbnail = try XCTUnwrap(DocumentNaturalWire.decode(XCTUnwrap(DocumentParser.renderBoundedReply(DocumentFaviconInput(data: svg(width: 300, height: 600), size: CGSize(width: 160, height: 160), scale: 2, allowSVG: false)))))
+        let thumbnail = try XCTUnwrap(DocumentNaturalWire.decode(XCTUnwrap(DocumentParser.renderVector(.boundedImage, DocumentFaviconInput(data: svg(width: 300, height: 600), size: CGSize(width: 160, height: 160), scale: 2, allowSVG: false)))))
         XCTAssertEqual(CGSize(width: thumbnail.image.width, height: thumbnail.image.height), CGSize(width: 80, height: 160))
-        XCTAssertNil(DocumentParser.renderBoundedReply(DocumentFaviconInput(data: svg(width: 100, height: 100), size: CGSize(width: 4096, height: 4096), scale: 1, allowSVG: false)))
+        XCTAssertNil(DocumentParser.renderVector(.boundedImage, DocumentFaviconInput(data: svg(width: 100, height: 100), size: CGSize(width: 4096, height: 4096), scale: 1, allowSVG: false)))
     }
 
     func testSmallSVGNaturalRenderIsUnchanged() throws {

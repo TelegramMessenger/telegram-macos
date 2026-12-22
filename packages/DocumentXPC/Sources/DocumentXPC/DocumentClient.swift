@@ -600,9 +600,9 @@ public final class DocumentClient {
 
     @discardableResult
     public func renderPDFNatural(data: Data, page: Int = 0, includeText: Bool = true, completion: @escaping (DocumentPDFPage?) -> Void) -> DocumentCancellation {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0, page <= Int(Int32.max) else { return reject { completion(nil) } }
+        guard DocumentPageRequest(data: data, page: page, includeText: includeText) != nil else { return reject { completion(nil) } }
         return submit(.pdfNatural(data, page, includeText), cost: data.count) { [diagnostic] reply, surface, _ in
-            if let reply, let stage = DocumentNaturalWire.diagnostic(reply) {
+            if let reply, let stage = DocumentNaturalFrame.diagnostic(reply) {
                 diagnostic?("Document natural import rejected at: " + stage)
                 return (false, { completion(nil) })
             }
