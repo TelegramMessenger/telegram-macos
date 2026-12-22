@@ -94,6 +94,38 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertEqual(view.runtime.value(of: "notice"), .string("Template saved to your library."))
     }
 
+    func testInboxZeroMarkAllReadReachesAReplyNewerThanTheMention() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("inbox-zero", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .loading)
+        let writes = TelegramMockEngine(preset: .standard)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, writeBackend: { writes }, isPeerVisible: { _ in true })
+        var readUpTo: String?
+        runtime.confirmWrite = { proposal, authority, completion in
+            readUpTo = proposal.fields.first { $0.label == "Up to" }?.value
+            completion(proposal.approve(hostAuthority: authority))
+        }
+        let context = LoomPluginContext.floatingPanel(LoomPluginPeer(namespace: 2, id: 42))
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        func page(_ id: Int) -> Value {
+            .record(["items": .list([.record(["id": .string("message:2:42:0:\(id)"), "peerId": .string("peer:2:42"),
+                "author": .record(["title": .string("Sam")]), "text": .string("Hi"), "timestamp": .int(id)])])])
+        }
+        view.publish("selectedPeer", "peer:2:42")
+        view.updateNow()
+        view.publish("mentions", page(100))
+        view.publish("replies", page(200))
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "mark-all-read") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "mark-all-read"))))
+        XCTAssertTrue(waitFor { readUpTo != nil })
+        XCTAssertEqual(readUpTo, "message:2:42:0:200")
+    }
+
     private func waitFor(_ condition: () -> Bool) -> Bool {
         let deadline = Date(timeIntervalSinceNow: 5)
         while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
