@@ -804,8 +804,7 @@ component RowGroup(pressedValue, rows, card, data, agentIcons, pending = nil) {
         .animation(duration: data.resizeDuration, curve: "easeOut")
 }
 
-component InfoCardRows(pressedValue, data, agentIcons, pending = nil) {
-    let rows = infoRows(data)
+component InfoCardRows(pressedValue, data, rows, agentIcons, pending = nil) {
     let starts = filter(range(count(rows)), i => i == 0 || !cardRow(rows[i]) || !cardRow(rows[i - 1]))
     for i, index in starts key rows[i].id {
         let end = starts[index + 1] ?? count(rows)

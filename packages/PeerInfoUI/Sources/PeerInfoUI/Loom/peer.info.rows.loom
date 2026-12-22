@@ -25,5 +25,6 @@ on rowPress(index, kind, card) {
 }
 
 VStack(spacing: 0, justify: .start) {
-    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], agentIcons: agentIcons, pending: rowPending)
+    let rows = infoRows(data)
+    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], rows: rows, agentIcons: agentIcons, pending: rowPending)
 }.fillWidth()
