@@ -91,6 +91,10 @@ public final class WindowsSharing: PlatformSharing {
         self.maxItems = max(1, maxItems)
     }
 
+    deinit {
+        cancelAll()
+    }
+
     public var pendingRequestCount: Int {
         lock.lock()
         defer { lock.unlock() }
