@@ -20,6 +20,11 @@ import LoomAppKit; import Colors; import FoundationUtils
 import WebKit
 import Strings
 
+func webAppMediaRequestUrl(_ url: String) -> String {
+    if URL(string: url) != nil { return url }
+    return url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? url
+}
+
 private func webAppOrigin(url: URL) -> String? {
     WebAppBridgeSecurity.origin(url: url)
 }
@@ -1157,7 +1162,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     }
 
     private func fetchMediaData(url: String, window: Window) -> Signal<Data, NoError> {
-        pendingToast(fetchHttpResource(url: url), for: window)
+        pendingToast(fetchHttpResource(url: webAppMediaRequestUrl(url), preserveExactUrl: true), for: window)
         |> map(Optional.init)
         |> `catch` { _ in .single(nil) }
         |> mapToSignal { value in
