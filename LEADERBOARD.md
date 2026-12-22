@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2287 | Legend | 397 | 0 | 10 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2290 | Legend | 398 | 0 | 10 |
 | 2 🥈 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1285 | Legend | 74 | 11 | 3 |
@@ -67,7 +67,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 31 | [@tazhate](https://github.com/tazhate) | 48 | Newcomer | 16 | 0 | – |
 | 32 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 33 | [@TheStalin1](https://github.com/TheStalin1) | 39 | Newcomer | 13 | 0 | – |
+| 33 | [@TheStalin1](https://github.com/TheStalin1) | 42 | Newcomer | 14 | 0 | – |
 | 34 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 35 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 32 | Newcomer | 5 | 0 | 10 |
 | 36 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
