@@ -8,15 +8,17 @@ let package = Package(
     products: [
         .library(name: "UniqueGiftRenderer", targets: ["UniqueGiftRenderer"]),
     ],
-    dependencies: [],
     targets: [
-        .target(
-            name: "UniqueGiftRenderer",
-            dependencies: [],
-            path: "Sources/UniqueGiftRenderer"),
-        .testTarget(
-            name: "UniqueGiftRendererTests",
-            dependencies: ["UniqueGiftRenderer"],
-            path: "Tests/UniqueGiftRendererTests"),
+        .target(name: "UniqueGiftRenderer"),
+        .testTarget(name: "UniqueGiftRendererTests", dependencies: ["UniqueGiftRenderer"]),
     ]
 )
+
+#if os(Linux)
+package.targets.first { $0.name == "UniqueGiftRenderer" }?.exclude = [
+    "UniqueGiftBackgroundCache.swift", "UniqueGiftBackgroundRenderer.swift", "UniqueGiftGlyphCache.swift",
+]
+package.targets.first { $0.name == "UniqueGiftRendererTests" }?.exclude = [
+    "UniqueGiftBackgroundRendererTests.swift", "UniqueGiftGlyphTests.swift",
+]
+#endif
