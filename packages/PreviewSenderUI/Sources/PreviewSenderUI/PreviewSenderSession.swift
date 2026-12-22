@@ -157,12 +157,6 @@ private final class PreviewSenderPreparedMedia: Comparable {
         let semaphore = DispatchSemaphore(value: 0)
         var generated: Media!
 
-        if let container = container as? ArchiverSenderContainer {
-            for url in container.files {
-                try? FileManager.default.copyItem(atPath: url.path, toPath: container.path + "/" + url.path.nsstring.lastPathComponent)
-            }
-        }
-
         _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: runQueue).start(next: { media, _ in
             generated = media
             semaphore.signal()
@@ -259,6 +253,14 @@ private func previewPlaceholderResource(color: NSColor) -> TelegramMediaResource
         }
         return current
     }[key]
+}
+
+func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
+    let dir = NSTemporaryDirectory() + "tg_temp_archive_\(id)_\(UInt(bitPattern: files.hashValue))"
+    if (try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: false)) != nil {
+        for url in files { try? FileManager.default.copyItem(atPath: url.path, toPath: dir + "/" + url.lastPathComponent) }
+    }
+    return ArchiverSenderContainer(path: dir, files: files)
 }
 
 private struct PreviewSenderMediaPreparation {
@@ -995,9 +997,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 }
             }
             if state.mode == .archive {
-                let dir = NSTemporaryDirectory() + "tg_temp_archive_\(archiveRandomId)"
-                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
-                containers.append(ArchiverSenderContainer(path: dir, files: urls))
+                containers.append(previewArchive(id: archiveRandomId, files: urls))
             }
             let effectiveCollage = state.isCollage && urls.count > 1
             let previews = containers.enumerated().map { index, container in

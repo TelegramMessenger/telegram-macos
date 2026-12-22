@@ -524,7 +524,7 @@ func installPreviewSenderChatHooks() {
         ChatAgentGlow(layer: host, rect: rect, cornerRadius: cornerRadius, environment: telegramLoomUI)
     }
     hooks.archiveResourceReady = { resource in
-        archiver.archive(.resource(resource)) |> map { status in
+        archiver.archive(.resource(resource), startIfNeeded: true) |> map { status in
             switch status {
             case .waiting, .fail, .none:
                 return false
