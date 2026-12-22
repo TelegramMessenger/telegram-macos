@@ -1,4 +1,5 @@
 import AppKit
+import EditorButtonLayout
 import LoomUI
 import RichTextEditorCore
 
@@ -95,25 +96,8 @@ final class ButtonRowBox {
     }
 
     func nearestPillIndex(toCanvasPoint point: CGPoint) -> Int? {
-        guard !pillFrames.isEmpty else {
-            return nil
-        }
-        if let hit = pillIndex(atCanvasPoint: point) {
-            return hit
-        }
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        var best = 0
-        var bestDistance = CGFloat.greatestFiniteMagnitude
-        for (index, rect) in pillFrames.enumerated() {
-            let dx = max(rect.minX - local.x, 0.0, local.x - rect.maxX)
-            let dy = max(rect.minY - local.y, 0.0, local.y - rect.maxY)
-            let distance = dx * dx + dy * dy
-            if distance < bestDistance {
-                bestDistance = distance
-                best = index
-            }
-        }
-        return best
+        return ButtonRowLayout.nearestIndex(to: local, in: pillFrames)
     }
 
     func pillCanvasRect(_ index: Int) -> CGRect? {
