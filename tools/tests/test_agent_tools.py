@@ -1,5 +1,7 @@
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -22,6 +24,7 @@ def load(name):
 
 tgcheck = load("tgcheck")
 tgprecommit = load("tgprecommit")
+tgtest = load("tgtest")
 
 
 class FakeChange:
@@ -123,6 +126,36 @@ class PrecommitTests(unittest.TestCase):
         text = result.stdout.decode()
         self.assertIn("markdown links", text)
         self.assertEqual(result.returncode, 0, text)
+
+
+class TgtestTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = directory.name
+        self.package = os.path.join(self.root, "packages", "Example")
+        tests = Path(self.package, "Tests", "ExampleTests")
+        tests.mkdir(parents=True)
+        (tests / "PanelTests.swift").write_text("final class PanelTests: XCTestCase {}")
+
+    @mock.patch.object(tgtest, "run_package")
+    def test_missing_class_stops_a_partial_plan(self, run):
+        with mock.patch.object(tgtest, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(tgtest.main(["PanelTests|MissingTests"]), 2)
+        self.assertIn("MissingTests", output.getvalue())
+        run.assert_not_called()
+
+    @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
+    def test_each_filter_must_match_a_discovered_test(self, run):
+        listing = subprocess.CompletedProcess([], 0, stdout="OtherTests.Other/testA\nExampleTests.PanelTests/testOpen\n")
+        with mock.patch.object(subprocess, "run", return_value=listing), contextlib.redirect_stdout(io.StringIO()) as output:
+            for serial, names in [(True, ["MissingTests"]), (False, ["PanelTests", "MissingTests"])]:
+                with self.subTest(serial=serial):
+                    self.assertFalse(tgtest.run_package(self.package, names, 2, serial, False, self.root))
+            self.assertIn("no tests matched MissingTests", output.getvalue())
+            run.assert_not_called()
+            self.assertTrue(tgtest.run_package(self.package, ["ExampleTests", "PanelTests"], 2, True, False, self.root))
+            run.assert_called_once()
 
 
 class TgcheckTests(unittest.TestCase):

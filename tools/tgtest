@@ -22,6 +22,7 @@ USAGE = """tgtest: run Swift package tests on every core, for local development.
   --serial      one process, in order, as a bare swift test runs them
   --no-retry    report parallel failures without running them again alone
 
+Every requested class or target must match at least one test.
 Tests run as parallel processes. A test that fails under that load runs again alone: when it passes, it is reported
 as timing-sensitive, not failed. Exit 1 when a test fails alone. On a 36-core Mac Studio every test of packages/Loom
 takes about 1 minute instead of 7 serially."""
@@ -102,16 +103,21 @@ def selector(package, name):
 def run_package(package, classes, workers, serial, retry, scratch):
     name = os.path.relpath(package, ROOT)
     tag = re.sub(r"\W", "-", name)
-    filter_arguments = ["--filter", "|".join(selector(package, c) for c in classes)] if classes else []
+    filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")
     print("%s: building tests" % name, flush=True)
-    code, seconds = run_swift_test_build(package, build_log)
+    code, seconds, listing = run_swift_test_build(package, build_log, bool(filters))
     if code != 0:
         print("%s: the test build failed (%.0f s), see %s" % (name, seconds, build_log))
         for line in failure_lines(build_log):
             print("  " + line)
         return False
     print("%s: built in %.0f s" % (name, seconds), flush=True)
+    missing = [c for c, pattern in filters.items() if not re.search(pattern, listing, re.MULTILINE)]
+    if missing:
+        print("%s: no tests matched %s" % (name, ", ".join(missing)))
+        return False
+    filter_arguments = ["--filter", "|".join(filters.values())] if filters else []
     log_path = os.path.join(scratch, tag + ".log")
     if serial:
         code, seconds = run_swift_test(package, ["--skip-build"] + filter_arguments, log_path)
@@ -151,11 +157,17 @@ def run_package(package, classes, workers, serial, retry, scratch):
     return not real
 
 
-def run_swift_test_build(package, log_path):
+def run_swift_test_build(package, log_path, list_tests):
     started = time.time()
+    if list_tests:
+        command = ["swift", "test", "--package-path", package, "list"]
+    else:
+        command = ["swift", "build", "--build-tests", "--package-path", package]
     with open(log_path, "w") as log:
-        code = subprocess.call(["swift", "build", "--build-tests", "--package-path", package], stdout=log, stderr=subprocess.STDOUT)
-    return code, time.time() - started
+        result = subprocess.run(command, stdout=subprocess.PIPE if list_tests else log, stderr=log, text=True, errors="replace")
+        if result.stdout:
+            log.write(result.stdout)
+    return result.returncode, time.time() - started, result.stdout
 
 
 def main(arguments):
@@ -192,7 +204,7 @@ def main(arguments):
         plan, missing = locate(names)
         for name in missing:
             print("no test class %s under packages/*/Tests" % name)
-        if missing and not plan:
+        if missing:
             return 2
     else:
         plan = {os.path.join(ROOT, "packages", "Loom"): []}
