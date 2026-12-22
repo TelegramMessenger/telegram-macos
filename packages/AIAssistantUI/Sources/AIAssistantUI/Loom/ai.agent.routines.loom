@@ -1,13 +1,13 @@
 func routineInterval(minutes) =
     minutes <= 0 ? l10n("AIRoutine.EditorController.Once")
     : minutes == 10080 ? l10n("AIRoutine.EditorController.EveryWeek")
-    : minutes % 10080 == 0 ? l10n("AIRoutine.EditorController.EveryWeeks_other", minutes / 10080)
+    : minutes % 10080 == 0 ? l10nPlural("AIRoutine.EditorController.EveryWeeks", minutes / 10080)
     : minutes == 1440 ? l10n("AIRoutine.EditorController.EveryDay")
-    : minutes % 1440 == 0 ? l10n("AIRoutine.EditorController.EveryDays_other", minutes / 1440)
+    : minutes % 1440 == 0 ? l10nPlural("AIRoutine.EditorController.EveryDays", minutes / 1440)
     : minutes == 60 ? l10n("AIRoutine.EditorController.EveryHour")
-    : minutes % 60 == 0 ? l10n("AIRoutine.EditorController.EveryHours_other", minutes / 60)
+    : minutes % 60 == 0 ? l10nPlural("AIRoutine.EditorController.EveryHours", minutes / 60)
     : minutes == 1 ? l10n("AIRoutine.EditorController.EveryMinute")
-    : l10n("AIRoutine.EditorController.EveryMinutes_other", minutes)
+    : l10nPlural("AIRoutine.EditorController.EveryMinutes", minutes)
 
 func hookChats(chatCount, names) =
     chatCount == 0 ? nil
