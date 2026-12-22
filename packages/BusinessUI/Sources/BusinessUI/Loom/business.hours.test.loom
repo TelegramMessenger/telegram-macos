@@ -172,6 +172,16 @@ test "the time zone row opens the picker with the loaded zones and takes back on
     expect(hours.timezone == "UTC" && changed)
 }
 
+test "an unavailable time zone can be replaced from the loaded list" {
+    set(zones: [["id": "UTC", "title": "UTC", "offset": 0]])
+    set(hours: editable(["timezone": "Asia/Calcutta", "intervals": [[540, 1080]]]))
+    expect(element("timezone").exists)
+    tap("timezone")
+    expectCall("ui.modal", args: ["business.timezones", ["data": ["ready": true, "timezones": [["id": "UTC", "title": "UTC", "utcOffset": 0]], "selected": nil]], "zoneResult"], count: 1)
+    handle("zoneResult", args: [["id": "UTC", "title": "UTC", "offset": 0, "utc": "UTC+0"]])
+    expect(hours.timezone == "UTC" && changed)
+}
+
 test "the picker waits for the time zone list" {
     set(zones: nil)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [], "saved": nil])
