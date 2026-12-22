@@ -92,3 +92,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@Shk337](https://github.com/Shk337) | 3 | Newcomer | 1 | 0 | – |
 | 56 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
 | 57 | [@LDY55](https://github.com/LDY55) | 3 | Newcomer | 1 | 0 | – |
+| 58 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
