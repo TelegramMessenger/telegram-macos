@@ -67,6 +67,20 @@ class ToolchainTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_package_lookup_stops_at_the_checkout_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            lookup = tgcheck["package_dir_of"]
+            with patch.dict(lookup.__globals__, ROOT=str(root)):
+                for package in (root / "Demo", root.with_name("repo-copy") / "Demo"):
+                    package.mkdir(parents=True)
+                    (package / "Package.swift").touch()
+                    source = package / "File.swift"
+                    source.touch()
+                    expected = str(package) if package.parent == root else None
+                    self.assertEqual(lookup(str(source)), expected)
+
     def test_package_root_target_does_not_typecheck_its_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

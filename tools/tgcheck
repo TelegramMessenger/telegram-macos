@@ -127,7 +127,7 @@ def read(path):
 
 def package_dir_of(path):
     directory = os.path.dirname(os.path.abspath(path)) if os.path.isfile(path) else os.path.abspath(path)
-    while directory.startswith(ROOT) and directory != ROOT:
+    while directory.startswith(ROOT + os.sep):
         if os.path.isfile(os.path.join(directory, "Package.swift")):
             return directory
         directory = os.path.dirname(directory)
