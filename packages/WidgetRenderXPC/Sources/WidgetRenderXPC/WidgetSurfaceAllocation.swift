@@ -1,6 +1,5 @@
 import Foundation
 import IOSurface
-import CoreVideo
 import CoreGraphics
 
 public final class WidgetSurfaceAllocation {
@@ -17,7 +16,7 @@ public final class WidgetSurfaceAllocation {
         let height = surface.height
         let stride = surface.bytesPerRow
         let bytes = surface.allocationSize
-        guard surface.pixelFormat == kCVPixelFormatType_32BGRA, surface.bytesPerElement == 4, surface.planeCount == 0,
+        guard surface.pixelFormat == WidgetSurfaceLayout.bgraPixelFormat, surface.bytesPerElement == 4, surface.planeCount == 0,
               WidgetSurfaceLayout.acceptable(width: width, height: height, stride: stride, allocation: bytes) else { return nil }
         return (width, height, stride, bytes)
     }
