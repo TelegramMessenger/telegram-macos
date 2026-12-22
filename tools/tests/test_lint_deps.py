@@ -276,10 +276,12 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
 
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
-        self.core()
+        self.core(("LoomAppKit",))
         repo = self.repo
+        repo.package("LoomNative", simple("LoomNative", ["LoomAppKit"]),
+                     repo.swift("LoomNative", extra="@_exported import LoomAppKit\n"))
         repo.package("Colors", simple("Colors"), repo.swift("Colors"))
-        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomNative", "Colors"))
+        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomAppKit", "Colors"))
         repo.package("ThingXPC", simple("ThingXPC", ["LoomNative"]), repo.swift("ThingXPC", "LoomNative"))
         result = repo.analyze()
         self.assertEqual(found(result, "foundation_ui"), {("FoundationUtils", "SharedCore")})
