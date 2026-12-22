@@ -195,8 +195,8 @@ public final class MprisMediaControls: PlatformMediaControls {
         case .previous: command = .previousTrack
         case let .seek(offset):
             guard player.canSeek, let length = player.metadata.length else { return nil }
-            let target = currentPosition(at: now()) + Double(offset) / 1_000_000
-            command = target > Double(length) / 1_000_000 ? .nextTrack : .seek(max(0, target))
+            let position = Self.microseconds(currentPosition(at: now()))
+            command = offset > length - position ? .nextTrack : .seek(Double(max(0, position + offset)) / 1_000_000)
         case let .setPosition(trackID, position):
             guard player.canSeek, trackID == player.metadata.trackID, let length = player.metadata.length, (0 ... length).contains(position) else { return nil }
             command = .seek(Double(position) / 1_000_000)
