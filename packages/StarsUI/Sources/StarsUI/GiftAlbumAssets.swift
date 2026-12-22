@@ -57,11 +57,10 @@ private final class PeerMediaGiftsChipImages {
             return playingStickerRequest(holder)
         }
         if name.hasPrefix("emoji:" + Self.addPrefix) {
-            guard let context, let rgba = UInt32(name.dropFirst(("emoji:" + Self.addPrefix).count), radix: 16) else {
+            guard let context, let tint = GiftCardsLoom.hexColor(name.dropFirst(("emoji:" + Self.addPrefix).count)) else {
                 update(nil, false)
                 return nil
             }
-            let tint = CGColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255)
             let file = starsBundleStickerFile("menu_add")
             let holder: InlineStickerItemLayer
             holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .framesCount(1), tint: tint, contentDidUpdate: { image in
