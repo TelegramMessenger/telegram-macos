@@ -1,7 +1,6 @@
 import XCTest
 import InputDataUI
 import LoomCore
-import LoomTelegram
 import LoomUI
 @testable import FeatureScreensUI
 
@@ -33,15 +32,16 @@ final class PasscodeLoomScreensTests: XCTestCase {
         }
     }
 
-    func testSettingsPasscodeMeasuresInputWithoutAccount() throws {
+    func testSettingsPasscodeBuildsLibrariesWithoutAccount() throws {
         PasscodeLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("settings.passcode"))
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        _ = try XCTUnwrap(entry.makeConfiguration?(environment, nil, LoomScreenArguments()))
-        var native = environment.context
-        native.libraries = LoomTelegramLibraries.registry()
-        native.libraries.implementAction("passcodeSettings.measure") { _, call in call.send("measured", [.int(PasscodeLoomScreens.measure(call))]) }
-        let view = LoomView(document: try entry.source.bundledDocument(), frame: .init(x: 0, y: 0, width: 480, height: 640), native: native, trust: .app)
+        let config = try XCTUnwrap(entry.makeConfiguration?(environment, nil, LoomScreenArguments()))
+        let libraries = try XCTUnwrap(config.libraries)
+        let document = try entry.source.bundledDocument()
+        var native = LoomUIContext(theme: .light, localize: { $0 })
+        native.libraries = libraries
+        let view = LoomView(document: document, frame: .init(x: 0, y: 0, width: 480, height: 640), native: native, trust: .app)
         let field = view.secretField("passcode.new")
         XCTAssertTrue(field.isAttached)
         for (passcode, level) in [("x7k2m9", 1), ("x7k2m9p", 2)] {
