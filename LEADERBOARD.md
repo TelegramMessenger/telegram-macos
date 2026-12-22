@@ -94,7 +94,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 57 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
 | 58 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 59 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 60 | [@shttrkk](https://github.com/shttrkk) | 41 | Newcomer | 4 | 0 | – |
+| 60 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 61 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 62 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 63 | [@waitmyhomie](https://github.com/waitmyhomie) | 35 | Newcomer | 2 | 0 | – |
