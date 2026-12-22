@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@citr00n](https://github.com/citr00n) | 46 | Newcomer | 6 | 0 | – |
 | 63 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 64 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
-| 65 | [@set-night](https://github.com/set-night) | 40 | Newcomer | 6 | 0 | – |
+| 65 | [@set-night](https://github.com/set-night) | 43 | Newcomer | 7 | 0 | – |
 | 66 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 67 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 39 | Newcomer | 4 | 0 | 13 |
 | 68 | [@ludislav](https://github.com/ludislav) | 37 | Newcomer | 5 | 0 | – |
