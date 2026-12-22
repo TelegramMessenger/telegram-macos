@@ -312,6 +312,10 @@ private final class MarkdownConversionContext {
     }
 }
 
+func markdownWebpageId(fileId: MediaId) -> MediaId {
+    MediaId(namespace: Namespaces.Media.LocalWebpage, id: fileId.id)
+}
+
 public func markdownWebpage(context: any AccountContextProtocol, file: FileMediaReference) -> Signal<(webPage: TelegramMediaWebpage, fileURL: URL)?, NoError> {
     guard #available(macOS 12.0, *) else {
         return .single(nil)
@@ -402,7 +406,7 @@ private func markdownWebpage(context: any AccountContextProtocol, file: FileMedi
     )
     
     return TelegramMediaWebpage(
-        webpageId: MediaId(namespace: 0, id: 0),
+        webpageId: markdownWebpageId(fileId: file.media.fileId),
         content: .Loaded(
             TelegramMediaWebpageLoadedContent(
                 url: fileURL.absoluteString,
