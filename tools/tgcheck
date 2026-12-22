@@ -627,7 +627,13 @@ def main(argv):
     status = 0
     for argument in arguments:
         path = argument if os.path.isabs(argument) else os.path.join(ROOT, argument)
-        if os.path.relpath(path, ROOT).startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
+        try:
+            relative = os.path.relpath(path, ROOT)
+        except ValueError:
+            print("%s is outside the checkout" % argument, file=sys.stderr)
+            status = 2
+            continue
+        if relative.startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
             app = True
             continue
         owning, problem = resolve(argument)
