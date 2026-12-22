@@ -310,6 +310,24 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_show_line_with_repeated_page_prefix(self):
+        prefix = "a" * 80
+        body = "## Demo\n" + prefix + "X" * 4000 + "\n" + prefix + "Y" * 4000
+        sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({
+            "sections": [tgdocs_core.pack_section(s) for s in sections],
+            "postings": postings, "lengths": lengths,
+        })
+        self.assertEqual(tgdocs_core.resolve_show(index, "test.md:2"), 0)
+        self.assertEqual(tgdocs_core.resolve_show(index, "test.md:3"), 1)
+
+    def test_page_lines_with_blank_lines_and_utf8_continuations(self):
+        line = "猫" * 6000
+        body = "## Demo\n\n" + line + "\n\n" + line
+        sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+        self.assertEqual([s["line"] for s in sections], [1, 3, 3, 3, 5, 5, 5])
+
     def test_long_lines_keep_their_tail_and_fit_the_byte_limit(self):
         limit = tgdocs_core.PAGE_BYTES
         for line in ("a" * (2 * limit) + "tail", "猫" * 4000, "x" * (limit - 1) + "🐈end", " " * limit + "end"):

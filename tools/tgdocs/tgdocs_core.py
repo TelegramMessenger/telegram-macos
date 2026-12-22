@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 10
+INDEX_VERSION = 11
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -296,17 +296,25 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
             section_id = base_id
             title = doc_title
         pages = page_split(body)
+        offset = 0
+        line_number = block["line"]
         for number, page in enumerate(pages, 1):
+            # Pages omit boundary newlines but can also split a single long line.
+            while body.startswith("\n", offset):
+                offset += 1
+                line_number += 1
             out.append({
                 "id": section_id if number == 1 else "%s~%d" % (section_id, number),
                 "title": title if number == 1 else "%s (%d)" % (title, number),
                 "path": path,
-                "line": block["line"] + (0 if number == 1 else body[: body.find(page[:80])].count("\n") if page[:80] in body else 0),
+                "line": line_number,
                 "kind": kind,
                 "prior": prior,
                 "text": page,
                 "keys": "",
             })
+            offset += len(page)
+            line_number += page.count("\n")
     return out
 
 
