@@ -178,6 +178,8 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText) {
     let arranged = hasWidgets ? arrangeWidgetRows(sized, width) : sized
     paginationHeights = map(arranged, row => row.height)
     let displayed = displayRows(arranged, newKind)
+    let appendingSearchResults = newKind == "searchMessages" && kind == newKind && !resetToTop
+        && count(displayed) > count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
     rows = displayed
     kind = newKind
     updateAudioRows()
@@ -201,7 +203,7 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText) {
                 if hasExplicitIndex {
                     if canSelect(row) { nextSelected = row.id }
                     nextHighlighted = ""
-                    nextCenter = row.id
+                    if !appendingSearchResults || row.id != selected { nextCenter = row.id }
                 }
                 if newKind == "emoji" && nextSelected != "" { nextCell = initialEmojiCell(row) }
             }

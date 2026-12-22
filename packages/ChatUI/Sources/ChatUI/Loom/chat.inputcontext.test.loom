@@ -220,6 +220,43 @@ test "Search suggestions fit below the search bar and use the same viewport" {
     expectCall("ui.chooseSuggestion", args: ["second", false, ""], count: 1)
 }
 
+test "Appending search results keeps the selection without revealing it again" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[["id": "a", "kind": "message", "detail": "First"]], "searchMessages", 0, true, "query"])
+    handle("placed")
+    expectCall("ui.reveal", args: ["a", false, false], count: 1)
+
+    handle("update", args: [rows + [["id": "b", "kind": "message", "detail": "Second"]], "searchMessages", 0, false, "query"])
+    handle("placed")
+    expect(selected == "a" && count(rows) == 2)
+    expectCall("ui.reveal", count: 1)
+    expectCall("ui.scrollTop", count: 1)
+
+    handle("update", args: [rows + [["id": "c", "kind": "message", "detail": "Third"]], "searchMessages", 1, false, "query"])
+    handle("placed")
+    expect(selected == "b")
+    expectCall("ui.reveal", args: ["b", false, false], count: 1)
+
+    handle("update", args: [rows + [["id": "d", "kind": "message", "detail": "Fourth"]], "searchMessages", 1, true, "query"])
+    handle("placed")
+    expectCall("ui.scrollTop", count: 2)
+    expectCall("ui.reveal", args: ["b", false, false], count: 2)
+}
+
+test "A longer replacement search still reveals the same first match" {
+    set(kind: "searchMessages", selected: "a", rows: [
+        ["id": "a", "kind": "message", "detail": "First"],
+        ["id": "b", "kind": "message", "detail": "Old"]
+    ])
+    handle("update", args: [[
+        rows[0],
+        ["id": "c", "kind": "message", "detail": "New"],
+        ["id": "d", "kind": "message", "detail": "Another"]
+    ], "searchMessages", 0, false, "new query"])
+    handle("placed")
+    expectCall("ui.reveal", args: ["a", false, false], count: 1)
+}
+
 test "An explicit height preserves the Stories popup cap" {
     handle("update", args: [[], "mentions", -1, false])
     handle("fitPopup", args: [520, 520, 410, 450, 40, 150, false, true, 200, 0])
