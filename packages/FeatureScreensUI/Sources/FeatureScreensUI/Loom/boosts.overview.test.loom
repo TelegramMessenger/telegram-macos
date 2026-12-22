@@ -49,3 +49,12 @@ test "free slots read from the raw status boost this peer" {
     handle("accept")
     expectCall("boosts.boost", args: ["-1000042", 3], count: 1)
 }
+
+test "a group reads its own boost levels and a channel reads the channel ones" {
+    expectCall("account.config", args: ["channel_profile_bg_icon_level_min"])
+    set(facts: [...facts, "peer": [...facts.peer, "group": true]])
+    expectCall("account.config", args: ["group_profile_bg_icon_level_min"])
+    expectCall("account.config", args: ["group_emoji_status_level_min"])
+    expectCall("account.config", args: ["group_wallpaper_level_min"])
+    expectCall("account.config", args: ["group_custom_wallpaper_level_min"])
+}

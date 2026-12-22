@@ -11,3 +11,8 @@ test "a pattern fills the tile, or repeats across it when it fits narrower over 
     expect(tilePattern(["imageWidth": 100, "imageHeight": 1000, "colors": [1, 2], "intensity": 40], true) == ["width": 50, "height": 500, "x": 0, "y": -360, "repeat": 2, "blend": false, "intensity": 0.4])
     expect(tilePattern(["imageWidth": 200, "imageHeight": 400, "colors": []], false) == ["width": 250, "height": 500, "x": -75, "y": 0, "repeat": 1, "blend": false, "intensity": 0.5])
 }
+
+test "a group reads its own custom wallpaper level" {
+    set(isGroup: true)
+    expectCall("account.config", args: ["group_custom_wallpaper_level_min"])
+}

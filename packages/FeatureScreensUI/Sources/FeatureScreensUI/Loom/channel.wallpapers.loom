@@ -15,8 +15,8 @@ import channelWallpapers
 import text
 import ui
 
-state customWallpaperLevel = nil from account.config("channel_custom_wallpaper_level_min")
 state isGroup = false
+state customWallpaperLevel = nil from account.config(isGroup ? "group_custom_wallpaper_level_min" : "channel_custom_wallpaper_level_min")
 state titleKey = "ChannelWallpaper.Title"
 state data = ["ready": false, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""] from channelWallpapers.state()
 state picked = ""
