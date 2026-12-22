@@ -56,6 +56,7 @@ let package = Package(
             name: "ChatListUITests",
             dependencies: [
                 "ChatListUI",
+                "StoryStripInput",
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

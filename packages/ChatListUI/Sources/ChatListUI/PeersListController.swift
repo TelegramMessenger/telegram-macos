@@ -16,6 +16,7 @@ import ChatModeTypes
 import AppAnalytics
 import LoomCore
 import LoomUI
+import StoryStripInput
 
 extension StoryRevealModel {
     var interfaceState: StoryListChatListRowItem.InterfaceState {
@@ -1065,7 +1066,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
     }
 
     private(set) lazy var storyRevealDriver: StoryRevealDriver = {
-        let driver = StoryRevealDriver(table: self.storyRevealBody, model: self.storyReveal)
+        let driver = StoryRevealDriver(table: self.storyRevealBody, model: self.storyReveal, frames: LoomScreenFrames.shared)
         driver.didChange = { [weak self] previous, tracking in
             self?.storyRevealDidChange(from: previous, tracking: tracking)
         }
@@ -1110,8 +1111,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
         guard allowed else {
             return false
         }
-        let input = StoryRevealModel.input(event, time: StoryRevealDriver.eventTime(event, now: CACurrentMediaTime()))
-        return self.storyRevealDriver.handle(input)
+        return self.storyRevealDriver.handle(phase: StoryStripPhase(event.phase), momentum: StoryStripPhase(event.momentumPhase), deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, timestamp: event.timestamp)
     }
 
     public func toggleStoriesState() {

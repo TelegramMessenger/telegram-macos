@@ -1,4 +1,4 @@
-import AppKit
+import StoryStripInput
 import XCTest
 @testable import ChatListUI
 
@@ -16,20 +16,35 @@ final class ChatListFolderSwipeTests: XCTestCase {
 
     func testOutwardCenterSwipeAtTheEndOfThePagerDoesNotOpenRowActions() {
         let swipe = ChatListFolderSwipe()
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: [], dx: 0, dy: 0, startsInCenter: true))
-        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .changed, momentum: [], dx: -30, dy: 3))
-        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .changed, momentum: [], dx: -6, dy: 40))
-        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .ended, momentum: [], dx: 0, dy: 0))
-        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: [], momentum: .ended, dx: 0, dy: 0))
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: [], dx: -30, dy: 0))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: 0, dy: 0, startsInCenter: true))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .changed, momentum: .none, dx: -30, dy: 3))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .changed, momentum: .none, dx: -6, dy: 40))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .ended, momentum: .none, dx: 0, dy: 0))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .none, momentum: .ended, dx: 0, dy: 0))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: -30, dy: 0))
     }
 
     func testVerticalScrollAndEdgeRevealPassThrough() {
         let swipe = ChatListFolderSwipe()
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: [], dx: 2, dy: 6, startsInCenter: true))
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .changed, momentum: [], dx: 80, dy: 2))
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .ended, momentum: [], dx: 0, dy: 0))
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: [], dx: 20, dy: 0))
-        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .changed, momentum: [], dx: 40, dy: 0))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: 2, dy: 6, startsInCenter: true))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .changed, momentum: .none, dx: 80, dy: 2))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .ended, momentum: .none, dx: 0, dy: 0))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: 20, dy: 0))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .changed, momentum: .none, dx: 40, dy: 0))
+    }
+
+    func testStationaryAndOtherPhasesKeepConsumingAnActiveSwipe() {
+        let swipe = ChatListFolderSwipe()
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: -30, dy: 0, startsInCenter: true))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .stationary, momentum: .none, dx: 0, dy: 0))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .other, momentum: .none, dx: 0, dy: 0))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .changed, momentum: .none, dx: -6, dy: 0))
+    }
+
+    func testScrollWithoutPhasesIsNotConsumed() {
+        let swipe = ChatListFolderSwipe()
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .none, momentum: .none, dx: -30, dy: 0, startsInCenter: true))
+        XCTAssertTrue(swipe.consumesUnpagedScroll(phase: .began, momentum: .none, dx: -30, dy: 0, startsInCenter: true))
+        XCTAssertFalse(swipe.consumesUnpagedScroll(phase: .none, momentum: .none, dx: -30, dy: 0))
     }
 }

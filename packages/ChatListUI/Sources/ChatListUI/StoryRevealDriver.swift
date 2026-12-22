@@ -1,6 +1,6 @@
-import Cocoa
-import LoomAppKit
-import LoomUI
+import Foundation
+import LoomCore
+import StoryStripInput
 
 protocol StoryRevealScrollTarget: AnyObject {
     var revealOffset: CGFloat { get }
@@ -15,19 +15,21 @@ protocol StoryRevealBody: StoryRevealScrollTarget {
 final class StoryRevealDriver {
     let model: StoryRevealModel
     weak var table: StoryRevealScrollTarget?
-    private var link: LoomFrameLink?
+    private let frames: LoomFrameDriver
+    private var cancelFrames: (() -> Void)?
     private let now: () -> Double
 
     var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
 
-    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = CACurrentMediaTime) {
+    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), frames: LoomFrameDriver, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.table = table
         self.model = model
+        self.frames = frames
         self.now = now
     }
 
     deinit {
-        self.link?.invalidate()
+        self.cancelFrames?()
     }
 
     private struct Snapshot: Equatable {
@@ -38,6 +40,11 @@ final class StoryRevealDriver {
 
     private var snapshot: Snapshot {
         return Snapshot(fraction: self.model.fraction, animating: self.model.isAnimating, tracking: self.model.isTracking)
+    }
+
+    func handle(phase: StoryStripPhase, momentum: StoryStripPhase, deltaX: CGFloat, deltaY: CGFloat, precise: Bool, timestamp: Double) -> Bool {
+        let time = StoryRevealDriver.eventTime(timestamp, now: self.now())
+        return self.handle(StoryRevealInput(phase: StoryRevealInput.Phase(phase), momentum: StoryRevealInput.Momentum(momentum), deltaX: deltaX, deltaY: deltaY, precise: precise, time: time))
     }
 
     func handle(_ input: StoryRevealInput) -> Bool {
@@ -102,14 +109,14 @@ final class StoryRevealDriver {
             self.scrollTable(by: delta)
         }
         if self.model.isAnimating {
-            if self.link == nil {
-                self.link = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
+            if self.cancelFrames == nil {
+                self.cancelFrames = self.frames.loomFrames(maxFps: 0, { [weak self] _ in
                     self?.tick()
                 })
             }
-        } else if let link = self.link {
-            link.invalidate()
-            self.link = nil
+        } else if let cancelFrames = self.cancelFrames {
+            self.cancelFrames = nil
+            cancelFrames()
         }
     }
 
@@ -128,41 +135,43 @@ final class StoryRevealDriver {
         }
     }
 
-    static func eventTime(_ event: NSEvent, now: Double) -> Double {
-        return abs(now - event.timestamp) < 0.5 ? min(event.timestamp, now) : now
+    static func eventTime(_ timestamp: Double, now: Double) -> Double {
+        return abs(now - timestamp) < 0.5 ? min(timestamp, now) : now
     }
 }
 
-extension StoryRevealModel {
-    static func input(_ event: NSEvent, time: Double) -> StoryRevealInput {
-        let phase: StoryRevealInput.Phase
-        switch event.phase {
+extension StoryRevealInput.Phase {
+    init(_ phase: StoryStripPhase) {
+        switch phase {
         case .began:
-            phase = .began
+            self = .began
         case .changed:
-            phase = .changed
+            self = .changed
         case .stationary:
-            phase = .stationary
+            self = .stationary
         case .ended:
-            phase = .ended
+            self = .ended
         case .cancelled:
-            phase = .cancelled
+            self = .cancelled
         case .mayBegin:
-            phase = .mayBegin
-        default:
-            phase = .none
+            self = .mayBegin
+        case .none, .other:
+            self = .none
         }
-        let momentum: StoryRevealInput.Momentum
-        switch event.momentumPhase {
+    }
+}
+
+extension StoryRevealInput.Momentum {
+    init(_ phase: StoryStripPhase) {
+        switch phase {
         case .began:
-            momentum = .began
+            self = .began
         case .changed, .stationary:
-            momentum = .changed
+            self = .changed
         case .ended, .cancelled:
-            momentum = .ended
-        default:
-            momentum = .none
+            self = .ended
+        case .none, .mayBegin, .other:
+            self = .none
         }
-        return StoryRevealInput(phase: phase, momentum: momentum, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, time: time)
     }
 }

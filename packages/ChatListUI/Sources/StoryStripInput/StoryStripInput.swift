@@ -6,7 +6,7 @@ package enum StoryRevealAxis {
 }
 
 package enum StoryStripPhase: Equatable {
-    case none, mayBegin, began, changed, ended, cancelled, other
+    case none, mayBegin, began, changed, stationary, ended, cancelled, other
 }
 
 package enum StoryStripScrollRoute: Equatable {
