@@ -128,6 +128,12 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(code, 1)
         self.assertIn("sounds 0 -> 1", output)
 
+    def test_path_filter_treats_brackets_literally(self):
+        selected = "packages/Feature/Sources/Feature/Item[1].swift"
+        self.write(selected, FEATURE)
+        self.write("packages/Feature/Sources/Feature/Item1.swift", FEATURE)
+        self.assertEqual(lint.candidate_files(self.root, [selected]), [selected])
+
     def test_path_filter_matches_the_full_scan_subset(self):
         spaced = "packages/Feature/Sources/Feature/Has Space.swift"
         untracked = "packages/Feature/Sources/Feature/Untracked.swift"
