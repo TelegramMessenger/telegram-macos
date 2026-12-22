@@ -27,3 +27,14 @@ test "an empty language result keeps the search editor available" {
     set(packs: packSections(data), query: "zz-no-match")
     expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)
 }
+
+test "removing Simplified Chinese keeps Traditional Chinese selected" {
+    set(data: ["current": "en", "baseLanguage": "en", "saved": [], "official": [], "ignoredCodes": ["zh-Hans", "zh-Hant"], "translationLanguages": [
+        ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"], "localizationKey": "Translate.Language.Chinese_Simplified"],
+        ["language": "Chinese (Traditional)", "codes": ["zh-TW"], "localizationKey": "Translate.Language.Chinese_Traditional"]
+    ]])
+    expect(count(where(ignoreMenu(), "icon", "menu_check_selected")) == 2)
+    handle("ignore", args: ["zh-CN"])
+    expectCall("language.doNotTranslate", args: ["zh-Hans"], count: 1)
+    expectCall("language.doNotTranslate", args: ["zh-Hant"], count: 0)
+}
