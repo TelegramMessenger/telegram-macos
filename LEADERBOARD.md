@@ -53,8 +53,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 18 | [@zweeltow](https://github.com/zweeltow) | 75 | Contributor | 2 | 1 | – |
-| 19 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
-| 20 | [@sozidatel](https://github.com/sozidatel) | 53 | Contributor | 6 | 0 | – |
+| 19 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
+| 20 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 21 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 23 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
