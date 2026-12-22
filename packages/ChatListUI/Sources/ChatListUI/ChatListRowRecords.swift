@@ -4,7 +4,6 @@ import ColorPalette
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import ObjcUtils
 import TelegramContext
 import Localization
 import InlineStickerLayer
@@ -615,7 +614,7 @@ enum ChatListLoomRows {
     }
 
     private static let previewCharacterLimit = 2 * ChatListPreviewText.previewCharactersPerLine
-    private static let rowPresentation = Atomic(value: ChatListShell())
+    static let rowPresentation = Atomic(value: ChatListShell())
 
     static func draftCaption(_ draft: EngineChatList.Draft) -> Value? {
         let limit = previewCharacterLimit
@@ -684,13 +683,13 @@ enum ChatListLoomRows {
         return CGFloat(count * 24)
     }
 
-    static func record(_ entry: UIChatListEntry, key: String, next: String = "", groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache? = nil, topicsOverride: Bool? = nil,
+    static func record(_ entry: UIChatListEntry, key: String, next: String = "", groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache, topicsOverride: Bool? = nil,
                        previousFolderTagTopicWidth: CGFloat = 0, topicCache: @autoclosure () -> TopicPreviewCache? = nil,
                        activityCache: @autoclosure () -> ActivityCache? = nil, ignoresDraft: Bool = false) -> Value? {
         guard case let .chat(item, activities, addition, _, _, selectedForum, appearMode, hideContent, _, _, canPreview, assistantReply) = entry else { return nil }
         let renderedPeer = item.renderedPeer
         guard let peer = renderedPeer.chatMainPeer?._asPeer() else {
-            return peerlessRecord(entry, key: key, groupId: groupId, context: context)
+            return peerlessRecord(entry, key: key, groupId: groupId, context: context, dates: dates)
         }
         var thread: (id: Int64, data: MessageHistoryThreadData)?
         if case let .forum(threadId) = item.id, let data = item.threadData {
@@ -755,7 +754,7 @@ enum ChatListLoomRows {
                 localtime_r(&instant, &local)
                 topicYMD = .list([.int(Int(local.tm_year) + 1900), .int(Int(local.tm_mon) + 1), .int(Int(local.tm_mday))])
             }
-            date = dates?.format(timestamp) ?? DateUtils.string(forMessageListDate: timestamp)
+            date = dates.label(timestamp)
         }
 
         let closedTopic = thread?.data.isClosed == true
@@ -985,13 +984,13 @@ enum ChatListLoomRows {
         return .record(fields)
     }
 
-    static func peerlessRecord(_ entry: UIChatListEntry, key: String, groupId: EngineChatList.Group, context: any AccountContextProtocol) -> Value? {
+    static func peerlessRecord(_ entry: UIChatListEntry, key: String, groupId: EngineChatList.Group, context: any AccountContextProtocol, dates: DateCache) -> Value? {
         guard case let .chat(item, _, _, _, _, _, appearMode, hideContent, _, _, _, _) = entry else { return nil }
         let messages = item.messages.map { $0._asMessage() }
         let message = messages.first
         var date = ""
         if let message {
-            date = DateUtils.string(forMessageListDate: Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
+            date = dates.label(Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
         let caption = item.draft.flatMap { draftCaption($0) }
         let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
@@ -1028,7 +1027,7 @@ enum ChatListLoomRows {
         }
     }
 
-    static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, context: any AccountContextProtocol, dates: DateCache? = nil) -> Value? {
+    static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, context: any AccountContextProtocol, dates: DateCache) -> Value? {
         guard case let .group(_, group, _, hideStatus, _, hideContent, storyState) = entry, group.id != .root else { return nil }
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
@@ -1039,7 +1038,7 @@ enum ChatListLoomRows {
         var date = ""
         if let message = group.topMessage?._asMessage() {
             let timestamp = Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference))
-            date = dates?.format(timestamp) ?? DateUtils.string(forMessageListDate: timestamp)
+            date = dates.label(timestamp)
         }
         var text: Value = .spans(.empty)
         var peers: [Value] = []

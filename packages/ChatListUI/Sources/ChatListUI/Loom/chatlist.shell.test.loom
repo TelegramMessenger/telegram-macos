@@ -669,6 +669,46 @@ test "custom forum rails share the swipe distance and never attach to full width
     expect(!state("decision").retainRail && state("decision").left == 0)
 }
 
+test "a row date becomes a time at local midnight and changes once a minute" {
+    handle("rowDate", args: [1784073540 - dateParts(1784073540).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "Tue")
+    handle("rowDate", args: [1784073599 - dateParts(1784073599).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "Tue")
+    handle("rowDate", args: [1784073600 - dateParts(1784073600).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "00:00")
+    handle("rowDate", args: [1784073659 - dateParts(1784073659).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "00:00")
+    handle("rowDate", args: [1784073660 - dateParts(1784073660).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "00:01")
+    handle("rowDate", args: [1784159999 - dateParts(1784159999).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "23:59")
+    handle("rowDate", args: [1784160000 - dateParts(1784160000).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "16.07.26")
+    handle("rowDate", args: [1783555200 - dateParts(1783555200).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "Thu")
+    handle("rowDate", args: [1783555199 - dateParts(1783555199).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "8.07.26")
+}
+
+test "row dates follow the clock and day order of the locale and keep an invalid time readable" {
+    handle("rowDate", args: [1784073600 - dateParts(1784073600).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "12:00 AM")
+    handle("rowDate", args: [1784116800 - dateParts(1784116800).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "12:00 PM")
+    handle("rowDate", args: [1784120700 - dateParts(1784120700).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "1:05 PM")
+    handle("rowDate", args: [1783468800 - dateParts(1783468800).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "7/8/26")
+    handle("rowDate", args: [1767225599 - dateParts(1767225599).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "12/31/25")
+    handle("rowDate", args: [1767225599 - dateParts(1767225599).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "-"]]])
+    expect(state("decision") == "31-12-25")
+    handle("rowDate", args: [0 - dateParts(0).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
+    expect(state("decision") == "1.01.-30")
+    handle("rowDate", args: [-1 - dateParts(-1).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(state("decision") == "12/31/-31")
+}
+
 test "topic search stays scoped while forum metadata is loading" {
     handle("configure", args: [["mode": "forum", "tokens": ["forumRailWidth": 76]]])
     handle("beginSearch", args: [["mode": "forum", "focus": true]])

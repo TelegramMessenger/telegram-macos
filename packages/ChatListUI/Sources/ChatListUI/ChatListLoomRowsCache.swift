@@ -1,6 +1,5 @@
 import InputDataUI
 import Foundation
-import ObjcUtils
 import Localization
 import LoomCore
 import Postbox
@@ -13,73 +12,29 @@ import LoomAppKit; import FoundationUtils
 
 extension ChatListLoomRows {
     final class DateCache {
-        private var dayStart: Double = 0
-        private var todayStart: Int32 = 0
-        private var todayEnd: Int32 = 0
         private(set) var refreshAt: Double = 0
-        private var gmtOffset: Int32 = 0
-        private var timeZoneId = ""
+        private var clock = Value.null
+        private var timeZone: TimeZone?
         private var language: TelegramLocalization?
-        private var minutes: [Int32: String] = [:]
-        private var days: [Int32: (start: Int32, end: Int32, text: String)] = [:]
-        private var lastDay: (start: Int32, end: Int32, text: String) = (0, 0, "")
+        private(set) var labels: [Int32: String] = [:]
 
         func prepare(now: Date, dayStart: Double, calendar: Calendar = .current) {
-            let lang = appCurrentLanguage
-            let tz = calendar.timeZone
-            let offset = Int32(tz.secondsFromGMT(for: now))
-            let tzId = tz.identifier
-            if self.dayStart == dayStart && self.language === lang && self.gmtOffset == offset && self.timeZoneId == tzId { return }
-            self.dayStart = dayStart
-            self.language = lang
-            self.gmtOffset = offset
-            self.timeZoneId = tzId
-            self.todayStart = Int32(clamping: Int64(dayStart))
-            let next = calendar.dateInterval(of: .day, for: now)?.end.timeIntervalSince1970 ?? (dayStart + 86_400)
-            self.todayEnd = Int32(clamping: Int64(next))
-            self.refreshAt = next + 1
-            minutes.removeAll(keepingCapacity: true)
-            days.removeAll(keepingCapacity: true)
-            lastDay = (0, 0, "")
+            let current: Value = ["day": .double(dayStart), "dates": LoomDateSettings.value]
+            if clock == current && timeZone == calendar.timeZone && language === appCurrentLanguage { return }
+            clock = current
+            timeZone = calendar.timeZone
+            language = appCurrentLanguage
+            refreshAt = (calendar.dateInterval(of: .day, for: now)?.end.timeIntervalSince1970 ?? (dayStart + 86_400)) + 1
+            labels.removeAll(keepingCapacity: true)
         }
 
-        func format(_ timestamp: Int32) -> String {
-            guard timestamp > 0 && todayEnd > todayStart else {
-                return DateUtils.string(forMessageListDate: timestamp) ?? ""
-            }
-            if timestamp >= todayStart && timestamp < todayEnd {
-                let minute = timestamp / 60
-                if let cached = minutes[minute] { return cached }
-                let formatted = DateUtils.string(forMessageListDate: timestamp) ?? ""
-                minutes[minute] = formatted
-                return formatted
-            }
-            if timestamp >= lastDay.start && timestamp < lastDay.end {
-                return lastDay.text
-            }
-            let hint = (timestamp &+ gmtOffset) / 86_400
-            if let entry = days[hint], timestamp >= entry.start && timestamp < entry.end {
-                lastDay = entry
-                return entry.text
-            }
-            var t = time_t(timestamp)
-            var info = tm()
-            localtime_r(&t, &info)
-            info.tm_hour = 0
-            info.tm_min = 0
-            info.tm_sec = 0
-            info.tm_isdst = -1
-            let start = Int32(clamping: Int64(mktime(&info)))
-            info.tm_mday += 1
-            info.tm_isdst = -1
-            let end = Int32(clamping: Int64(mktime(&info)))
-            let formatted = DateUtils.string(forMessageListDate: timestamp) ?? ""
-            if timestamp >= start && timestamp < end {
-                let entry = (start, end, formatted)
-                days[hint] = entry
-                lastDay = entry
-            }
-            return formatted
+        func label(_ timestamp: Int32) -> String {
+            let minute = timestamp > 0 ? timestamp / 60 : timestamp
+            if let label = labels[minute] { return label }
+            if labels.count >= 1_440 { labels.removeAll(keepingCapacity: true) }
+            let label = ChatListLoomRows.rowPresentation.with { $0.decide("rowDate", .int(Int(timestamp)), clock) }.asString ?? ""
+            labels[minute] = label
+            return label
         }
     }
 
