@@ -18,7 +18,12 @@ struct GalleryPhotoPreviewSize {
     let magnification: CGFloat
 
     var renderSize: NSSize {
-        NSSize(width: ceil(base.width * magnification), height: ceil(base.height * magnification))
+        let size = NSSize(width: ceil(base.width * magnification), height: ceil(base.height * magnification))
+        let limit = CGFloat(8192)
+        if max(size.width, size.height) > limit {
+            return size.aspectFitted(NSSize(width: limit, height: limit))
+        }
+        return size
     }
 
     func correctedSize(decoded: NSSize, scale: CGFloat) -> NSSize? {
