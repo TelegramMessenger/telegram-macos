@@ -596,7 +596,7 @@ final class ShareExtensionLoomLibrary {
             var contains: Set<PeerId> = Set()
             var entries: [(peer: Peer, index: ChatListIndex)] = []
 
-            for item in chatList.items {
+            for item in chatList.items where item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat {
                 if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
                     if !fromSetIds.contains(peer.id), !contains.contains(peer.id) {
                         if peer.canSendMessage(false) {
