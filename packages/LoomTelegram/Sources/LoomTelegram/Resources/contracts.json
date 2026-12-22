@@ -9611,6 +9611,27 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 319, glow: 0.12, animated: false"
     },
+    "QrStudioCodeShape": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The dots, corners and eyes of a QR code, side points wide. A large code comes as bands of rows that share one frame.",
+      "parameters": ["shape", "side", "ink"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "shape: [\"M0 0H252V252H0Z\"], side: 200"
+    },
+    "QrStudioCardInk": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "Everything the exported QR card prints in ink: the code with the disc under the logo, and the username line placed by qr.username.",
+      "parameters": ["ink", "height", "shape", "logo", "line"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "ink: \"#050506\", height: 319, shape: [\"M0 0H252V252H0Z\"], logo: 50, line: [\"text\": \"DUROV\", \"size\": 24, \"x\": 95, \"sign\": 24, \"body\": 88, \"signTop\": 270, \"top\": 270]"
+    },
+    "QrStudioCardFace": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The exported QR card: a white plate, its ink, the colours of the chosen theme over the ink and the logo image.",
+      "parameters": ["height", "ink", "colors", "shape", "logo", "line", "plane"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "height: 319, ink: \"#050506\", colors: [\"#b33f55\", \"#195a8e\"], shape: [\"M0 0H252V252H0Z\"], logo: 50, line: [\"text\": \"DUROV\", \"size\": 24, \"x\": 95, \"sign\": 24, \"body\": 88, \"signTop\": 270, \"top\": 270]"
+    },
     "QrStudioCaption": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "QR card username or code label with optional equal-width countdown digits.",

@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 struct QrStudioColor: Equatable {
     var r, g, b: CGFloat
@@ -204,9 +203,4 @@ func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circul
 
 func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
     qrStudioMeshPixels(colors: colors, width: side, height: side, circularMask: true)
-}
-
-func qrStudioSwatchImage(colors: [QrStudioColor], side: Int) -> CGImage? {
-    let pixels = qrStudioSwatchPixels(colors: colors, side: side)
-    return pixels.isEmpty ? nil : qrStudioPixelsImage(pixels, width: side, height: side, premultipliedAlpha: true)
 }

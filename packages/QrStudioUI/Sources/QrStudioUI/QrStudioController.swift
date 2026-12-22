@@ -623,7 +623,7 @@ public enum QrCard {
 
         private func makeExportScene(canvas: QrStudioExportCanvas, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
             let build: (CGImage?) -> Disposable = { [weak self] plane in
-                guard let self, let state = self.cardState, let cardImage = QrStudioCardExport.image(state: state, code: self.codeView, scale: canvas.scale * 1.5, plane: plane) else {
+                guard let self, let state = self.cardState, let cardImage = qrStudioCardImage(state: state, code: self.codeView.code, plane: plane ?? self.codeView.planeImage, scale: canvas.scale * 1.5) else {
                     completion(nil)
                     return EmptyDisposable
                 }
@@ -888,7 +888,10 @@ public enum QrCard {
         private func render(name: String, scale: CGFloat) -> CGImage? {
             let suffix = name.dropFirst("qrStudio:".count)
             guard suffix.hasPrefix("palette:") else { return nil }
-            return self.session?.palette(for: String(suffix.dropFirst("palette:".count))).flatMap { qrStudioSwatchImage(colors: $0.colors, side: Int(48.0 * scale)) }
+            return self.session?.palette(for: String(suffix.dropFirst("palette:".count))).flatMap { palette in
+                let side = Int(48.0 * scale)
+                return qrStudioPixelsImage(qrStudioSwatchPixels(colors: palette.colors, side: side), width: side, height: side, premultipliedAlpha: true)
+            }
         }
     }
 

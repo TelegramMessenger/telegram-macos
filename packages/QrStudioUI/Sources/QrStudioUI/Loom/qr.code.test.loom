@@ -1,0 +1,42 @@
+test "neighbours join, corners fill and lonely dots stay round" {
+    expect(cell([false, false, false], [false, true, false], [false, false, false], 1, 240, 240) == "M244 252a4 4 0 0 1 -4 -4V244a4 4 0 0 1 4 -4H248a4 4 0 0 1 4 4V248a4 4 0 0 1 -4 4Z")
+    expect(cell([false, false, false], [false, true, true], [false, true, false], 1, 96, 0) == "M96 12V4a4 4 0 0 1 4 -4")
+    expect(cell([false, false, false], [true, true, false], [false, false, false], 1, 96, 0) == "H104a4 4 0 0 1 4 4V8a4 4 0 0 1 -4 4Z")
+    expect(cell([true, true, true], [true, true, true], [true, true, true], 1, 0, 0) == "")
+    expect(cell([false, true, true], [false, false, true], [false, false, false], 1, 96, 12) == "M108 12h-3q3 0 3 3Z")
+    expect(cell([true, true, true], [true, false, true], [true, true, true], 1, 0, 0) == "M0 0h3q-3 0 -3 3ZM12 0h-3q3 0 3 3ZM12 12h-3q3 0 3 -3ZM0 12h3q-3 0 -3 -3Z")
+    expect(cell([false, true, false], [true, false, true], [false, true, false], 1, 0, 0) == "")
+}
+
+test "eyes replace their cells and the logo clears the middle" {
+    expect(eye(0, 0, 25) && eye(24, 6, 25) && eye(6, 24, 25))
+    expect(!eye(24, 24, 25) && !eye(7, 0, 25) && !eye(17, 7, 25))
+    expect(underLogo(12, 12, 25) && underLogo(15, 12, 25) && !underLogo(16, 12, 25))
+    expect(contains(marker([0, 0]), "M25.2 0H58.8a25.2 25.2 0 0 1 25.2 25.2V58.8"))
+    expect(contains(marker([0, 0]), "M26.4 12a14.4 14.4 0 0 0 -14.4 14.4V57.6"))
+    expect(contains(marker([0, 0]), "M34.8 24H49.2a10.8 10.8 0 0 1 10.8 10.8V49.2"))
+}
+
+test "the shape fills the square it is given" {
+    set(shape: ["M0 0L0 0M252 252L252 252M0 0H252V120H0Z", "M0 0L0 0M252 252L252 252M0 120H252V252H0Z"])
+    expect(element("shape").frame.width == 200)
+    expect(element("shape").frame.height == 200)
+}
+
+test "usual codes stay one shape and the largest one splits into bands that fit a path" {
+    expect(band(29) >= 29 && band(41) >= 41 && band(49) >= 49)
+    expect(band(177) == 13 && ceil(177 / band(177)) == 14)
+    expect(band(177) * 177 * count(cell([false, false, false], [false, true, false], [false, false, false], 1, 2112, 2112)) / 4 < 64 * 1024)
+    expect(band(177) * 177 * count(cell([true, true, true], [true, false, true], [true, true, true], 1, 2112, 2112)) / 4 < 64 * 1024)
+}
+
+test "bands reach under each other wherever the ink goes on" {
+    expect(overlap([false, true, false], [false, true, false], 1, 96, 120) == "M98 120h8v8h-8Z")
+    expect(overlap([true, true, false], [true, true, true], 1, 96, 120) == "M96 120h12v8h-12Z")
+    expect(overlap([false, true, true], [false, true, true], 1, 96, 120) == "M98 120h10v8h-10Z")
+    expect(overlap([false, true, false], [false, false, false], 1, 96, 120) == "")
+    expect(overlap([true, false, false], [true, true, false], 1, 96, 120) == "M96 120h3v8h-3Z")
+    expect(overlap([true, false, true], [true, true, true], 1, 96, 120) == "M96 120h3v8h-3ZM105 120h3v8h-3Z")
+    expect(overlap([true, false, true], [false, true, false], 1, 96, 120) == "")
+    expect(fillers([true, true, true], [true, true, true], 1, 96, 112) == "")
+}

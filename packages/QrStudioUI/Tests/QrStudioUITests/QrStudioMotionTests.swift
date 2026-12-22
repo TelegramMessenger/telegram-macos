@@ -1,4 +1,3 @@
-import QuartzCore
 import XCTest
 @testable import QrStudioUI
 
@@ -83,7 +82,7 @@ final class QrStudioMotionTests: XCTestCase {
     func testLatticeHashIsStableAndCoversScreen() {
         XCTAssertEqual(QrStudioLattice.hash(3, -7), QrStudioLattice.hash(3, -7))
         XCTAssertNotEqual(QrStudioLattice.hash(3, -7), QrStudioLattice.hash(-7, 3))
-        let lattice = QrStudioLattice(dx: 86, dy: 70, velocity: CGVector(dx: -3.5, dy: -5.5), lag: 0.04 ... 0.26, orbit: 3 ... 10)
+        let lattice = QrStudioLattice(dx: 86, dy: 70, velocity: SIMD2(-3.5, -5.5), lag: 0.04 ... 0.26, orbit: 3 ... 10)
         let cells = lattice.cells(in: CGSize(width: 400, height: 800), at: 12, offset: .zero, margin: 117, drift: QrStudioDrift(), tilt: .zero)
         XCTAssertGreaterThan(cells.count, 60)
         XCTAssertEqual(Set(cells.map { "\($0.r):\($0.c)" }).count, cells.count)

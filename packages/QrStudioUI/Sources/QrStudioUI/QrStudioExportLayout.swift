@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 enum QrStudioExportCanvas: Equatable {
     case screen(size: CGSize, scale: CGFloat)

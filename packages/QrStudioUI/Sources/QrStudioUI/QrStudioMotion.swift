@@ -1,6 +1,4 @@
 import Foundation
-import CoreGraphics
-import simd
 
 enum QrStudioCurve {
     static func smooth(_ x: Double) -> Double { x * x * (3.0 - 2.0 * x) }
@@ -193,13 +191,13 @@ struct QrStudioLattice {
 
     var dx: CGFloat
     var dy: CGFloat
-    var velocity: CGVector
+    var velocity: SIMD2<Double>
     var lag: ClosedRange<Double>
     var orbit: ClosedRange<CGFloat>
 
     private func shift(_ w: SIMD2<Double>, _ flow: SIMD2<Double>, _ pan: CGSize) -> CGPoint {
-        let speed = Double(hypot(self.velocity.dx, self.velocity.dy))
-        let angle = Double(atan2(self.velocity.dy, self.velocity.dx))
+        let speed = hypot(self.velocity.x, self.velocity.y)
+        let angle = atan2(self.velocity.y, self.velocity.x)
         return CGPoint(
             x: CGFloat(speed * (w.x * cos(angle) - w.y * sin(angle)) + flow.x) + pan.width,
             y: CGFloat(speed * (w.x * sin(angle) + w.y * cos(angle)) + flow.y) + pan.height

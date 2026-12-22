@@ -36,7 +36,7 @@ final class QrStudioCodePillTests: XCTestCase {
         XCTAssertTrue(state.removeFee)
         XCTAssertFalse(state.expires)
         XCTAssertEqual(QrStudioBurn.front(state, width: 200, at: 25), 0, accuracy: 0.001)
-        XCTAssertNil(QrStudioBurn.cutPath(front: QrStudioBurn.front(state, width: 200, at: 25), rect: CGRect(x: 0, y: 0, width: 200, height: 24), time: 25, liquid: 0))
+        XCTAssertTrue(QrStudioBurn.cutOutline(front: QrStudioBurn.front(state, width: 200, at: 25), rect: CGRect(x: 0, y: 0, width: 200, height: 24), time: 25, liquid: 0).isEmpty)
     }
 
     func testRenewWhileExpiringPoursFromCurrentLevel() {
