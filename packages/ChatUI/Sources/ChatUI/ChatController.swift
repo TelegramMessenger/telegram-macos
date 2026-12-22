@@ -33,6 +33,13 @@ import ChatHistoryPosition
 
 private var nextClientId: Int32 = 1
 
+private extension ChatHistoryLocationInput {
+    var keptScrollTarget: MessageId? {
+        guard case let .Scroll(.message(target), _, _, _, _, _) = content, keptMessageIds.contains(target.id) else { return nil }
+        return target.id
+    }
+}
+
 private func cachedPeerDataIsEqual(_ lhs: CachedPeerData?, _ rhs: CachedPeerData?) -> Bool {
     if let lhs, let rhs {
         return lhs.isEqual(to: rhs)
@@ -362,6 +369,9 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
             if case .Navigation = location, let historyView = self.historyView,
                historyView.locationInput.chatLocation == chatLocation, historyView.locationInput.tag == currentLocation?.tag {
                 keptMessageIds = Set(historyView.originalView?.entries.map { $0.message.id } ?? [])
+            } else if case let .Scroll(.message(target), _, _, _, _, _) = location,
+                      currentLocation?.chatLocation == chatLocation, currentLocation?.keptScrollTarget == target.id {
+                keptMessageIds = [target.id]
             } else {
                 keptMessageIds = []
             }
@@ -1333,7 +1343,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
                 view = _view
                 isLoading = chatHistoryViewAwaitsMessages(_view, location: chatLocation, peer: currentPeer)
                 reportedUpdateType = _type
-                scrollPosition = searchStateUpdated || !isNewHistoryViewUpdate ? nil : _scrollPosition
+                scrollPosition = isNewHistoryViewUpdate && (!searchStateUpdated || update.2.keptScrollTarget != nil) ? _scrollPosition : nil
 
             }
 

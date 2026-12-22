@@ -221,7 +221,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             chatInteraction.sendCommand(command)
         case let .message(message):
             onSearchMessageSelected(message)
-            chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
+            chatInteraction.focusMessageId(nil, .init(searchMessage: message), .CenterEmpty)
         case .inlineRestricted, .contextMediaResult: break
         }
         return false

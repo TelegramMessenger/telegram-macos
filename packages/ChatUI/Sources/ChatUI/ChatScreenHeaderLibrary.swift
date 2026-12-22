@@ -17,7 +17,7 @@ enum ChatScreenHeaderLibrary {
     static func search(_ chatInteraction: ChatInteraction) -> ChatSearchInteractions {
         let context = chatInteraction.interactionContext
         return ChatSearchInteractions(jump: { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+            chatInteraction?.focusMessageId(nil, .init(searchMessage: message), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         }, calendarAction: { [weak chatInteraction] date in
             chatInteraction?.jumpToDate(date)
         }, cancel: { [weak chatInteraction] in
