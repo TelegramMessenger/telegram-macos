@@ -25,7 +25,6 @@ struct QRCodeCorners: OptionSet, Equatable, Sendable {
 enum QRCodeIconChoice: Equatable, Sendable {
     case none
     case cutout
-    case proxy
     case custom
 
     var hasCenterCutout: Bool {

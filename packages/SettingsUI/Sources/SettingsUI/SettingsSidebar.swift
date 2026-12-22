@@ -343,7 +343,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                                    "normalLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(picker.premiumBlocked)]
         record["update"] = source.update
         record["dictator"] = source.dictator
-        record["dictatorIcon"] = .bool(SettingsDictatorHooks.shared.icon() != nil)
         record["proxy"] = ["servers": .int(source.proxy.servers), "enabled": .bool(source.proxy.enabled), "status": .string(source.proxy.status)]
         record["walletBalance"] = source.walletBalance.map { .string(String($0)) }
         if let stars = source.stars {
@@ -558,7 +557,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
         let context = self.context
         overlay.view.overlayEffects = { name, size in
-            SettingsHooks.shared.makeStatusOverlayEffect(context, name, size)
+            SettingsHooks.shared.makeStatusOverlayEffect(context, name, Double(size.width), Double(size.height))
         }
         overlay.view.onEmit = { [weak self, weak overlay] (name: String, _: [Value]) in
             switch name {
@@ -657,10 +656,6 @@ final class SettingsRootImages: LoomImageSource {
 
     private func hosted(_ name: String) -> CGImage? {
         let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
-        guard parts.count == 3 else { return nil }
-        switch parts[2] {
-        case "dictator": return SettingsDictatorHooks.shared.icon()
-        default: return botIcons[parts[2]]
-        }
+        return parts.count == 3 ? botIcons[parts[2]] : nil
     }
 }

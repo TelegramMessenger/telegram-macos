@@ -2035,9 +2035,6 @@ func installAIAssistantHooks() {
         AIAssistantService.shared.refresh()
         LoomScreens.present("ai.dictator", context: context)
     }
-    var settings = SettingsDictatorHooks()
-    settings.icon = { DictatorArtwork.icon(size: 20) }
-    SettingsDictatorHooks.shared = settings
 }
 
 private func agentAppSettings() -> [LocalAgentAppSetting] {

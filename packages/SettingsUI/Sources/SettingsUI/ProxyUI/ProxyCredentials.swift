@@ -1,4 +1,3 @@
-import QuartzCore
 import LoomTelegramAPI
 import LoomAppKit
 import TelegramCore
@@ -132,14 +131,12 @@ final class ProxyEditorDraft {
     private let savedSecret: String
     private let savedPassword: String
     private let original: String
-    private let qrPrefix = proxyQRImagePrefix + UUID().uuidString + ":"
     private weak var view: LoomView?
     private var secretPreloaded = false
     private var passwordPreloaded = false
     private var refresh: (() -> Void)?
     private var generation = 0
-    private var qrId = 0
-    private var currentLink = ""
+    private var code: (link: String, matrix: Value) = ("", "")
 
     init(settings: ProxyServerSettings?, type: ProxyType, prefill: ProxyServerSettings? = nil) {
         self.settings = settings
@@ -218,7 +215,7 @@ final class ProxyEditorDraft {
         return server.isEmpty ? "" : server.link
     }
 
-    func start(view: LoomView?, args: LoomProxyFields, update: @escaping (Value) -> Void) -> () -> Void {
+    func start(view: LoomView?, args: LoomProxyFields, matrix: @escaping (String) -> Value, update: @escaping (Value) -> Void) -> () -> Void {
         if let view = view, view !== self.view {
             self.view = view
             secretPreloaded = false
@@ -230,7 +227,9 @@ final class ProxyEditorDraft {
         let current = generation
         let publish: () -> Void = { [weak self] in
             guard let self = self else { return }
-            update(self.preview(args))
+            let link = self.link(args)
+            if link != self.code.link { self.code = (link, link.isEmpty ? "" : matrix(link)) }
+            update(["qr": self.code.matrix])
         }
         refresh = publish
         publish()
@@ -238,20 +237,6 @@ final class ProxyEditorDraft {
             guard let self = self, self.generation == current else { return }
             self.refresh = nil
         }
-    }
-
-    private func preview(_ args: LoomProxyFields) -> Value {
-        let link = self.link(args)
-        if link != currentLink {
-            currentLink = link
-            qrId += 1
-        }
-        return .record(["qr": .string(link.isEmpty ? "" : qrPrefix + "\(qrId)")])
-    }
-
-    func imageLink(_ name: String) -> String? {
-        guard !currentLink.isEmpty, name == qrPrefix + "\(qrId)" else { return nil }
-        return currentLink
     }
 
     func check(_ args: LoomProxyFields) -> Value {
@@ -279,26 +264,6 @@ final class ProxyEditorDraft {
         let link = converted.isEmpty ? "" : converted.link
         fields["changed"] = .bool(link != original)
         return .record(fields)
-    }
-}
-
-private let proxyQRImagePrefix = "proxyqr:"
-
-func makeProxyQRImages(draft: ProxyEditorDraft) -> LoomImageSource {
-    LoomChainedImageSource(.prefix(proxyQRImagePrefix), fallback: nil) { name, _, _, _, update in
-        guard let link = draft.imageLink(name) else { return nil }
-        let disposable = (qrCode(string: link, color: theme.colors.text, backgroundColor: theme.colors.grayBackground, icon: .proxy)
-            |> map { generator -> CGImage? in
-                let imageSize = CGSize(width: 256, height: 256)
-                let context = generator.1(TransformImageArguments(corners: LoomImageOptions(), imageSize: imageSize, boundingSize: imageSize))
-                return context?.makeImage()
-            }
-            |> deliverOnMainQueue).start(next: { image in
-                update(image, false)
-            })
-        return LoomImageRequest(cancel: {
-            disposable.dispose()
-        })
     }
 }
 
@@ -338,8 +303,8 @@ extension ProxyLoomScreens {
         else if let navigation = call.ownerScreen?.navigationController { LoomScreens.open(controller, in: navigation) }
     }
 
-    public static func preview(_ call: LoomCall, fields: LoomProxyFields, update: @escaping (Value) -> Void) -> () -> Void {
-        editor(call)?.start(view: call.origin as? LoomView, args: fields, update: update) ?? {}
+    public static func preview(_ call: LoomCall, fields: LoomProxyFields, matrix: @escaping (String) -> Value, update: @escaping (Value) -> Void) -> () -> Void {
+        editor(call)?.start(view: call.origin as? LoomView, args: fields, matrix: matrix, update: update) ?? {}
     }
 
     public static func check(_ call: LoomCall, fields: LoomProxyFields) -> Value? { editor(call)?.check(fields) }

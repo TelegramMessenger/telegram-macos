@@ -1312,7 +1312,9 @@ private let loomThemeImageSpecs: [String: LoomImageSpec] = {
     ]
     for (name, key) in directIcons { table[name] = .icon(key) }
     for (name, key) in [("icon.joinGroupCallClose", TelegramIconsTheme.Key.glass_close), ("icon.quickSwitcherAddAccount", TelegramIconsTheme.Key.account_add_account), ("icon.callOutgoing", TelegramIconsTheme.Key.callOutgoing)] { table[name] = .uprightIcon(key) }
-    for (name, key) in [("icon.folderShareCreate", TelegramIconsTheme.Key.group_invite_via_link), ("icon.folderShareLink", TelegramIconsTheme.Key.folder_invite_link), ("icon.folderShareRevokedLink", TelegramIconsTheme.Key.folder_invite_link_revoked)] { table[name] = .rowsFlippedIcon(key) }
+    for (name, key) in [("icon.folderShareCreate", TelegramIconsTheme.Key.group_invite_via_link), ("icon.folderShareLink", TelegramIconsTheme.Key.folder_invite_link), ("icon.folderShareRevokedLink", TelegramIconsTheme.Key.folder_invite_link_revoked),
+                        ("icon.privacy.twoStep", TelegramIconsTheme.Key.privacySettings_twoStep), ("icon.privacy.passcode", TelegramIconsTheme.Key.privacySettings_passcode),
+                        ("icon.privacy.blocked", TelegramIconsTheme.Key.privacySettings_blocked), ("icon.privacy.autoDelete", TelegramIconsTheme.Key.privacy_settings_autodelete)] { table[name] = .rowsFlippedIcon(key) }
     for (name, key, path) in [("icon.chatListComposeOptions", TelegramIconsTheme.Key.chatActions, \ColorPalette.accent), ("icon.authProxyEnable", TelegramIconsTheme.Key.proxyEnable, \ColorPalette.text), ("icon.authProxyEnabled", TelegramIconsTheme.Key.proxyEnabled, \ColorPalette.text), ("icon.authProxyState", TelegramIconsTheme.Key.proxyState, \ColorPalette.text), ("icon.chatEntertainment.hover", TelegramIconsTheme.Key.chatEntertainment, \ColorPalette.accent), ("icon.chatEntertainmentSticker.hover", TelegramIconsTheme.Key.chatEntertainmentSticker, \ColorPalette.accent)] { table[name] = .highlightIcon(key, path) }
     for (name, key) in [("icon.galleryShare", TelegramIconsTheme.Key.galleryShare), ("icon.galleryMore", TelegramIconsTheme.Key.galleryMore), ("icon.galleryZoomIn", TelegramIconsTheme.Key.galleryZoomIn), ("icon.galleryZoomOut", TelegramIconsTheme.Key.galleryZoomOut), ("icon.galleryRotate", TelegramIconsTheme.Key.galleryRotate), ("icon.galleryFastSave", TelegramIconsTheme.Key.galleryFastSave)] { table[name] = .icon(key); table[name + "Dim"] = .dimIcon(key) }
     let darkOrText: [(String, TelegramIconsTheme.Key)] = [
@@ -1448,6 +1450,7 @@ private func renderLoomCustomImage(_ name: String, presentation: TelegramPresent
     case "icon.widgetCarouselPrevious": return TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true)
     case "icon.quickSwitcherAddAccountActive": return loomUprightImage(TelegramThemeHooks.shared.image(.iconAccountAddAccount).precomposed(colors.underSelectedColor, flipVertical: true))
     case "icon.affiliateLinkBadge": return TelegramThemeHooks.shared.image(.iconAffiliateLinkSmallBadge).cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)])
+    case "icon.dictator", "icon.dictator:installed": return DictatorArtwork.icon(size: 20)
     case "ai.logo": return AIAssistantArtwork.dictatorLogo(size: 84) ?? AIAssistantArtwork.badge(size: 84)
     case "icon.inviteLinkAccentGlyph": return TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed((colors.underSelectedColor.usingColorSpace(.sRGB) ?? colors.underSelectedColor).lightness < 0.5 ? .black : .white)
     case "icon.passcodeTouchId": return NSImage(cgImage: icons[.passcodeTouchId], size: NSMakeSize(16, 16)).precomposed()
@@ -1504,7 +1507,6 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
         ChatListRowItem.namedImages(icons: icons, upright: loomUprightImage),
         NetworkUsageLoomImages.named(presentation, flipRows: loomRowsFlipped),
         StorageUsageLoomImages.named(flipRows: loomRowsFlipped),
-        PrivacySecurityLoomImages.named(presentation, flipRows: loomRowsFlipped),
     ] { for (name, image) in source { fallbacks[name] = image } }
     if #unavailable(macOS 11.0) {
         fallbacks["symbol:pin.fill:12:gray"] = fallbacks["icon.chatListPinned"]

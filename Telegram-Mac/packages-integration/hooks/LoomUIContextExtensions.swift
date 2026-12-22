@@ -394,7 +394,7 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: (ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
+            proxy: (ProxyLoomScreens.observe, { ProxyLoomScreens.preview($0, fields: $1, matrix: { LoomQRMatrix.make($0, scale: System.backingScale, correction: "M") }, update: $2) }, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
                     ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: window($0)) }),
             speech: SpeechModels.shared.settings() |> map { snapshot in

@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import ColorPalette
 import Postbox
@@ -18,7 +18,7 @@ public protocol SettingsAvatarVideoLayer: LoomHostedLayer {
 
 public protocol AppearanceDrawnPreview: AnyObject {
     func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme)
-    func height(width: CGFloat) -> CGFloat
+    func height(width: Double) -> Double
     func makeControl() -> LoomNativeControl?
 }
 
@@ -55,7 +55,7 @@ public protocol SettingsChatController: AnyObject {
 public struct SettingsHooks {
     public var makeDrawnChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
     public var makeThemeChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
-    public var makeStatusOverlayEffect: (any AccountContextProtocol, String, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
+    public var makeStatusOverlayEffect: (any AccountContextProtocol, String, _ width: Double, _ height: Double) -> LoomOverlayEffect? = { _, _, _, _ in nil }
     public var makeAvatarVideoLayer: (any AccountContextProtocol, TelegramMediaImage.VideoRepresentation, String) -> (any SettingsAvatarVideoLayer)? = { _, _, _ in nil }
     public var importWallpaperImage: (Account, Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> = { _, _ in .single(nil) }
     public let themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?
@@ -112,13 +112,4 @@ private struct SettingsSearchPlaceholderInAppLink: SettingsSearchInAppLinkValue 
     var settingsSearchInAppLink: SettingsSearchInAppLink {
         return .other
     }
-}
-
-public struct SettingsDictatorHooks {
-    public var icon: () -> CGImage? = { nil }
-
-    public init() {
-    }
-
-    public static var shared = SettingsDictatorHooks()
 }

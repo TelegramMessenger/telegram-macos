@@ -622,16 +622,14 @@ test "cards lose their corners when they have the page's color" {
     expect(cardRadius() == 20)
 }
 
-test "row icons are theme images, gray in a monochrome theme, and only bot and Dictator pictures are hosted" {
+test "row icons are theme images, gray in a monochrome theme, and only bot pictures are hosted" {
     set(data: ["ready": true, "g": 3, "monochrome": false])
     expect(icon("money") == "icon.settingsMoney" && icon("notificationsDenied") == "theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
-    expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "settingsRoot:3:dictator" && !greysHostedIcon("dictator"))
-    set(data: ["ready": true, "g": 3, "monochrome": true])
+    expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "icon.dictator" && !greysHostedIcon("dictator"))
+    set(data: ["ready": true, "g": 3, "monochrome": true, "dictator": ["installed": true]])
     expect(icon("money") == "gray:icon.settingsMoney" && icon("notificationsDenied") == "gray:theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
-    expect(icon("dictator") == "settingsRoot:3:dictator" && icon("bot:7:file") == "settingsRoot:3:bot:7:file")
+    expect(icon("dictator") == "icon.dictator:installed" && icon("bot:7:file") == "settingsRoot:3:bot:7:file")
     expect(greysHostedIcon("dictator") && !greysHostedIcon("bot:7:file") && !greysHostedIcon("money"))
-    set(data: ["ready": true, "g": 3, "monochrome": true, "dictatorIcon": false])
-    expect(icon("dictator") == "icon.settingsAskQuestion" && !greysHostedIcon("dictator"))
 }
 
 test "a bot waits for its own picture, and one without a picture shows the cap at once" {
