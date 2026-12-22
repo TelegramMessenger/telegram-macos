@@ -30,6 +30,10 @@ public extension String {
     }
 }
 
+public func suggestedPostTonShare(_ nanotons: Int64, share: Double) -> String {
+    "\(Double(nanotons) / 1_000_000_000 * share)".prettyCurrencyNumberUsd
+}
+
 public extension StarsAmount {
     func string(_ currency: CurrencyAmount.Currency, abs _abs: Bool = false) -> String {
         switch currency {
