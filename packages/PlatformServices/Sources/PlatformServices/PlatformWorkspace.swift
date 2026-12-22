@@ -33,7 +33,12 @@ public protocol PlatformWorkspace: AnyObject {
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public extension PlatformWorkspace {
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
 }
 
 public protocol PlatformAccessibility: AnyObject {

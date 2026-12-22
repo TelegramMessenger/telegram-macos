@@ -192,6 +192,11 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
+    func testTheBaseBecomesTheDefaultApplicationForALink() {
+        workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
+        XCTAssertEqual(base.defaultSchemes, ["tg"])
+    }
+
     func testObserveRoutesThroughWindowsSessionEventsOrBase() {
         var received: [PlatformWorkspaceEvent] = []
         let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
@@ -280,6 +285,8 @@ final class FakeBaseWorkspace: PlatformWorkspace {
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
+    var defaultSchemes: [String] = []
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) { defaultSchemes.append(scheme) }
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         observedEvents.append(event)
         return PlatformBlockObservation {}

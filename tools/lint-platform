@@ -48,7 +48,8 @@ class Service:
 
 
 SERVICES = (
-    Service("workspace", "NSWorkspace", ("NSWorkspace", "NSRunningApplication"), r"\bNS(?:Workspace|RunningApplication)\b"),
+    Service("workspace", "NSWorkspace and the default link handler", ("NSWorkspace", "NSRunningApplication", "LSSetDefaultHandler"),
+            r"\b(?:NS(?:Workspace|RunningApplication)\b|LSSetDefaultHandler\w*)"),
     Service("pasteboard", "NSPasteboard", ("NSPasteboard", "draggingPasteboard"), r"\b(?:NSPasteboard(?:Item)?|draggingPasteboard)\b"),
     Service("screens", "NSScreen", ("NSScreen",), r"\bNSScreen\b"),
     Service("cursor", "NSCursor", ("NSCursor",), r"\bNSCursor\b"),
