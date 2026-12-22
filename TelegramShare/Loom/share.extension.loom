@@ -13,9 +13,10 @@ state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state foldersData = ["ready": false, "folders": [], "defaultId": 0] from shareExtension.folders()
-state items = ["ready": false, "loading": false, "rows": [], "communityChildren": [:]] from shareExtension.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false)
+state items = ["ready": false, "loading": false, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId, query)
 
 func inDestination() = count(destinations) > 0
+func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
 func hasMultipleAccounts() = count(accountsData.accounts) > 1
 func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
 func showFolders() = !inDestination() && !searchFocused && count(foldersData.folders) > 1
@@ -112,10 +113,10 @@ on activateRow(rowId) {
             }
         } else if row.kind == "peer" {
             if row.isCommunity {
-                destinations.append(["kind": "community", "peerId": row.peerId, "title": row.title, "monoforum": false])
+                destinations.append(["kind": "community", "peerId": row.peerId, "title": row.title])
                 query = ""
             } else if row.isForum && !contains(selectedPeerIds, row.peerId) {
-                destinations.append(["kind": "forum", "peerId": row.peerId, "title": row.title, "monoforum": row.isMonoforum])
+                destinations.append(["kind": row.isMonoforum ? "monoforum" : "forum", "peerId": row.peerId, "title": row.title])
                 query = ""
             } else {
                 emit("togglePeer", row.peerId, "")

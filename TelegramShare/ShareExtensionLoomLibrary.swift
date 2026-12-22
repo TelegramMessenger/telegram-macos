@@ -580,76 +580,52 @@ final class ShareExtensionLoomLibrary {
     func makeLibraries() -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension])
 
-        libraries.implementSource("shareExtension.accounts") { [weak self] _, _, update in
-            guard let self else { return {} }
-            return self.subscribeAccounts(update)
+        libraries.bind.shareExtension.accounts { [weak self] emit in
+            self?.subscribeAccounts(emit.update) ?? {}
         }
-        libraries.implementSource("shareExtension.folders") { [weak self] _, _, update in
-            guard let self else { return {} }
-            return self.subscribeFolders(update)
+        libraries.bind.shareExtension.folders { [weak self] emit in
+            self?.subscribeFolders(emit.update) ?? {}
         }
-        libraries.implementSource("shareExtension.items") { [weak self] args, call, update in
+        libraries.bind.shareExtension.items { [weak self] mode, id, query, emit in
             guard let self else { return {} }
-            if let view = call.origin as? LoomView {
+            if let view = emit.call.origin as? LoomView {
                 self.loomView = view
             }
-            let query = args[0].text
-            let focused = args[1].isTruthy
-            let folderId = Int32(args[2].asInt ?? Int(ChatListFilter.allChats.id))
-            let destKind = args[3].text
-            let destPeerId = Int64(args[4].text).map(PeerId.init)
-            let destMonoforum = args[5].isTruthy
-            return self.subscribeItems(
-                query: query,
-                focused: focused,
-                folderId: folderId,
-                destinationKind: destKind,
-                destinationPeerId: destPeerId,
-                destinationMonoforum: destMonoforum,
-                update: update
-            )
+            return self.subscribeItems(mode: mode, id: id, query: query, update: emit.update)
         }
-        libraries.implementAction("shareExtension.trackSearchSelection") { [weak self] args, _ in
-            guard let self, let raw = Int64(args[0].text) else { return }
-            let peerId = PeerId(raw)
-            _ = self.inSearchSelected.modify { current in
-                [peerId] + current.filter { $0 != peerId }
+        libraries.bind.shareExtension.trackSearchSelection { [weak self] peerId, _ in
+            _ = self?.inSearchSelected.modify { current in
+                [PeerId(peerId)] + current.filter { $0 != PeerId(peerId) }
             }
         }
-        libraries.implementAction("shareExtension.selectionChanged") { [weak self] args, _ in
-            guard let self else { return }
-            self.selectedPeerIds = (args[0].asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
-            self.applyThreadIds(args[1])
+        libraries.bind.shareExtension.selectionChanged { [weak self] peerIds, threadIds, _ in
+            self?.updateSelection(peerIds, threadIds: threadIds)
         }
-        libraries.implementAction("shareExtension.send") { [weak self] args, _ in
-            guard let self, let view = self.loomView?.superview else { return }
-            let peerIds = (args[0].asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
-            guard !peerIds.isEmpty else { return }
-            self.selectedPeerIds = peerIds
-            self.applyThreadIds(args[1])
-            self.share.perform(to: peerIds, view: view, comment: self.commentControl.commentText)
+        libraries.bind.shareExtension.send { [weak self] peerIds, threadIds, _ in
+            guard let self, let view = self.loomView?.superview, !peerIds.isEmpty else { return }
+            self.updateSelection(peerIds, threadIds: threadIds)
+            self.share.perform(to: self.selectedPeerIds, view: view, comment: self.commentControl.commentText)
         }
-        libraries.implementAction("shareExtension.cancel") { [weak self] _, _ in
+        libraries.bind.shareExtension.cancel { [weak self] _ in
             self?.share.cancel()
         }
-        libraries.implementAction("shareExtension.switchAccount") { [weak self] args, _ in
-            guard let self, let recordId = self.accountRecordIds[args[0].text] else { return }
+        libraries.bind.shareExtension.switchAccount { [weak self] accountId, _ in
+            guard let self, let recordId = self.accountRecordIds[accountId] else { return }
             self.context.sharedContext.switchToAccount(id: recordId, action: nil)
         }
-        libraries.implementAction("shareExtension.scrollTop") { [weak self] _, call in
+        libraries.bind.shareExtension.scrollTop { [weak self] call in
             let view = (call.origin as? LoomView) ?? self?.loomView
             if let view, let scroll = view.element(id: "listScroll") ?? view.firstScroll(), scroll.scrollOffset.y != 0 {
                 view.scroll(scroll, by: -scroll.scrollOffset.y)
             }
         }
-        libraries.implementAction("shareExtension.clearSearchField") { [weak self] args, call in
+        libraries.bind.shareExtension.clearSearchField { [weak self] animated, call in
             let view = (call.origin as? LoomView) ?? self?.loomView
-            let animated = args.first?.isTruthy ?? true
             if let view, let element = view.element(id: "search") {
                 view.searchField(for: element)?.cancel(animated)
             }
         }
-        libraries.implementAction("shareExtension.ready") { [weak self] _, _ in
+        libraries.bind.shareExtension.ready { [weak self] _ in
             guard let self, !self.readyDelivered else { return }
             self.readyDelivered = true
             self.onReady()
@@ -658,16 +634,13 @@ final class ShareExtensionLoomLibrary {
         return libraries
     }
 
-    private func applyThreadIds(_ value: Value) {
-        var mapped: [PeerId: Int32] = [:]
-        if case let .record(fields) = value {
-            for (peerRaw, threadValue) in fields {
-                if let p = Int64(peerRaw), let t = Int64(threadValue.text) {
-                    mapped[PeerId(p)] = Int32(clamping: t)
-                }
+    private func updateSelection(_ peerIds: [Int64], threadIds: LoomRecord) {
+        selectedPeerIds = peerIds.map { PeerId($0) }
+        share.threadIds = threadIds.reduce(into: [:]) { result, entry in
+            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value) {
+                result[PeerId(peerId)] = Int32(clamping: threadId)
             }
         }
-        share.threadIds = mapped
     }
 
     private func subscribeAccounts(_ update: @escaping (Value) -> Void) -> () -> Void {
@@ -728,28 +701,19 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeItems(
-        query: String,
-        focused: Bool,
-        folderId: Int32,
-        destinationKind: String,
-        destinationPeerId: PeerId?,
-        destinationMonoforum: Bool,
-        update: @escaping (Value) -> Void
-    ) -> () -> Void {
-        if destinationKind == "forum", let peerId = destinationPeerId {
-            return subscribeForumTopics(peerId: peerId, isMonoforum: destinationMonoforum, query: query, update: update)
+    private func subscribeItems(mode: String, id: Int64, query: String, update: @escaping (Value) -> Void) -> () -> Void {
+        if mode == "forum" || mode == "monoforum" {
+            return subscribeForumTopics(peerId: PeerId(id), isMonoforum: mode == "monoforum", query: query, update: update)
         }
-        if destinationKind == "community", let peerId = destinationPeerId {
-            cachedForumTopics.removeAll()
-            return subscribeCommunityChats(peerId: peerId, query: query, update: update)
+        cachedForumTopics.removeAll()
+        if mode == "community" {
+            return subscribeCommunityChats(peerId: PeerId(id), query: query, update: update)
         }
         cachedCommunityPeers.removeAll()
-        cachedForumTopics.removeAll()
-        if !focused {
-            return subscribeChatList(folderId: folderId, update: update)
+        if mode == "search" {
+            return subscribeSearch(query: query, update: update)
         }
-        return subscribeSearch(query: query, update: update)
+        return subscribeChatList(folderId: Int32(clamping: id), update: update)
     }
 
     private func subscribeChatList(folderId: Int32, update: @escaping (Value) -> Void) -> () -> Void {
