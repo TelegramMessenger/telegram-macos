@@ -32,7 +32,7 @@ public enum ChatServicePayloads {
             textOrigin = pill?.textOrigin ?? .zero
         }
 
-        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, truncation: TextTruncation, color: PlatformColor) {
+        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, truncation: LoomTextTruncation, color: PlatformColor) {
             func label(_ alignment: LoomTextAlignment) -> TelegramTextLayout {
                 TelegramTextLayout(text, width: width, lineLimit: 1, alignment: alignment, truncation: truncation)
             }
