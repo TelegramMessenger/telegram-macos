@@ -37,6 +37,18 @@ public final class PortalWorkspace: PlatformWorkspace {
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {
+        if application.scheme?.lowercased() == LinuxBrowser.scheme {
+            guard let browser = bus as? LinuxBrowserBus,
+                  let target = LinuxBrowser.resolve(application, on: browser) else { return }
+            let uris = urls.compactMap { url -> String? in
+                if LinuxBrowser.webScheme(url) != nil { return url.absoluteString }
+                guard let path = localPath(url, allowDirectory: false),
+                      !url.absoluteString.lowercased().contains("%2f") else { return nil }
+                return URL(fileURLWithPath: path).absoluteString
+            }
+            if !uris.isEmpty { browser.openBrowser(target, uris: uris) }
+            return
+        }
         for url in urls { open(url) }
     }
 
@@ -46,7 +58,7 @@ public final class PortalWorkspace: PlatformWorkspace {
     }
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
-        let files = urls.compactMap(localPath).map { URL(fileURLWithPath: $0) }
+        let files = urls.compactMap { localPath($0) }.map { URL(fileURLWithPath: $0) }
         guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
         var folders = Set<URL>()
         for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
@@ -54,12 +66,12 @@ public final class PortalWorkspace: PlatformWorkspace {
         }
     }
 
-    private func localPath(_ url: URL) -> String? {
+    private func localPath(_ url: URL, allowDirectory: Bool = true) -> String? {
         guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
               url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
               url.path.hasPrefix("/"), !url.absoluteString.contains("%00"),
               let type = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.type] as? FileAttributeType,
-              type == .typeRegular || type == .typeDirectory else { return nil }
+              type == .typeRegular || (allowDirectory && type == .typeDirectory) else { return nil }
         return url.path
     }
 
@@ -75,7 +87,11 @@ public final class PortalWorkspace: PlatformWorkspace {
 
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
+    public func urlForApplication(toOpen url: URL) -> URL? {
+        if let browser = bus as? LinuxBrowserBus, let scheme = LinuxBrowser.webScheme(url),
+           let target = LinuxBrowser.lookup(scheme, on: browser) { return target }
+        return base.urlForApplication(toOpen: url)
+    }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
         guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .path(path), size: pixelSize, theme: theme, load: theme.loadIcon)
