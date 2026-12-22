@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
 | 23 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 24 | [@starsinc1708](https://github.com/starsinc1708) | 97 | Contributor | 30 | 0 | – |
-| 25 | [@oviron](https://github.com/oviron) | 91 | Contributor | 10 | 0 | – |
+| 25 | [@oviron](https://github.com/oviron) | 94 | Contributor | 11 | 0 | – |
 | 26 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 27 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
