@@ -286,7 +286,7 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
     let borderWidth = bordered ? instantPageTableBorderWidth : 0.0
     let totalCellPadding = insets.left + insets.right
     let cellWidthLimit = boundingWidth - totalCellPadding
-    let columnCount = maxTableColumnCount(rows)
+    var columnCount = 0
     var minColumnWidths: [Int: CGFloat] = [:]
     var maxColumnWidths: [Int: CGFloat] = [:]
     var columnSpans: [Range<Int>: (CGFloat, CGFloat)] = [:]
@@ -313,12 +313,13 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
             if cell.colspan > 1 {
                 let span = columnSpans[columns]
                 columnSpans[columns] = (max(span?.0 ?? minimum, minimum), max(span?.1 ?? preferred, preferred))
-            } else if columns.lowerBound < columnCount {
+            } else {
                 let index = columns.lowerBound
                 minColumnWidths[index] = max(minColumnWidths[index] ?? 1.0, minimum)
                 maxColumnWidths[index] = max(maxColumnWidths[index] ?? 1.0, preferred)
             }
         }
+        columnCount = max(columnCount, nextColumn)
     }
 
     let maxContentWidth = boundingWidth - borderWidth
