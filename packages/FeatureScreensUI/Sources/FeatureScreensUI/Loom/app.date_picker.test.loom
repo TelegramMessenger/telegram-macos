@@ -1,0 +1,7 @@
+test "editing the overnight suggestion uses tonight only for a later minute" {
+    expect(editedDay(86400, 86400, ["start": 0, "hours": 23, "minutes": 52, "seconds": 10], ["hours": 23, "minutes": 58]) == 0)
+    expect(editedDay(0, 86400, ["start": 0, "hours": 23, "minutes": 52], ["hours": 0, "minutes": 15]) == 86400)
+    expect(editedDay(86400, 86400, ["start": 0, "hours": 23, "minutes": 52], ["hours": 23, "minutes": 52]) == 86400)
+    expect(editedDay(86400, nil, ["start": 0, "hours": 23, "minutes": 52], ["hours": 23, "minutes": 58]) == 86400)
+    expect(editedDay(0, nil, ["start": 0, "hours": 22, "minutes": 32], ["hours": 0, "minutes": 15]) == 0)
+}

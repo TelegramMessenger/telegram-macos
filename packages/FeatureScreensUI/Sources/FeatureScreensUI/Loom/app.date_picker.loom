@@ -25,6 +25,7 @@ state peer = false from peers.peer(peerId)
 state online = nil
 state premium = false from account.isPremium()
 state started = false
+state overnightSuggestion = nil
 state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
 state moment = 0
@@ -57,7 +58,12 @@ on change(name) {
     if name == "peer" && !started {
         started = true
         online = mode == "schedule" && peer != nil && !peer.isSelf && (peer.presence.status == "online" || peer.presence.status == "offline")
-        emit("applyDay", start ?? (app.now() + 3600))
+        let initial = start ?? (app.now() + 3600)
+        if mode == "schedule" && start == nil {
+            let suggestion = app.dateMoment(initial)
+            if !suggestion.today { overnightSuggestion = suggestion.start }
+        }
+        emit("applyDay", initial)
     }
 }
 
@@ -77,12 +83,20 @@ on applyTime(ts) {
     }
 }
 
-on pick(t) {
-    time = t
-    emit("applyTime", momentOf(day.start, t))
+func editedDay(selected, suggested, now, t) {
+    if suggested == nil { return selected }
+    return interval(t) > interval(now) ? now.start : suggested
 }
 
-on dayPicked(ts) { emit("applyDay", momentOf(app.dateMoment(ts).start, time)) }
+on pick(t) {
+    time = t
+    emit("applyTime", momentOf(editedDay(day.start, overnightSuggestion, app.dateMoment(app.now()), t), t))
+}
+
+on dayPicked(ts) {
+    overnightSuggestion = nil
+    emit("applyDay", momentOf(app.dateMoment(ts).start, time))
+}
 
 on primary() {
     if app.dateMoment(day.start).today && app.now() > moment {
