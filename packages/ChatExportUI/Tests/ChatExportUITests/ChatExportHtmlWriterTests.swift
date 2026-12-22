@@ -293,6 +293,25 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
     }
 
+    func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {
+        let chat = PeerId(1)
+        let other = PeerId(2)
+        for target in [chat, other] {
+            let replyTo = MessageId(peerId: target, namespace: Namespaces.Message.Cloud, id: 20)
+            let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+            try writer.begin()
+            try writer.appendMessage(ExportMessageModel(
+                id: 21, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "Reply",
+                forwardedFrom: nil, replyToId: replyTo.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: chat),
+                viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+            ))
+            let html = try String(contentsOf: writer.finish(), encoding: .utf8)
+            XCTAssertEqual(html.contains("GoToMessage(20)"), target == chat)
+            XCTAssertEqual(html.contains("In reply to a message in another chat"), target == other)
+        }
+        XCTAssertNil(chatExportReplyPeerId(nil, in: chat))
+    }
+
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()

@@ -128,6 +128,13 @@ private extension Message {
     }
 }
 
+func chatExportReplyPeerId(_ replyTo: MessageId?, in peerId: PeerId) -> PeerId? {
+    guard let replyTo, replyTo.peerId != peerId else {
+        return nil
+    }
+    return replyTo.peerId
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
@@ -570,7 +577,7 @@ private final class ChatExportRun {
             forwarded = info.author?.displayTitle ?? info.authorSignature ?? info.source?.displayTitle
         }
 
-        let replyToId = message.chatExportReplyAttribute?.messageId.id
+        let replyTo = message.chatExportReplyAttribute?.messageId
 
         var editedSuffix: String?
         if message.attributes.contains(where: { ($0 as? EditedMessageAttribute)?.isHidden == false }) {
@@ -588,7 +595,7 @@ private final class ChatExportRun {
 
         let media = buildMedia(message, colorIndex: colorIndex)
 
-        let model = ExportMessageModel(id: message.id.id, timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyToId, viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
+        let model = ExportMessageModel(id: message.id.id, timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo?.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: message.id.peerId), viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
         if format.includesHtml {
             try writer.appendMessage(model)
         }
@@ -953,6 +960,9 @@ private final class ChatExportRun {
         }
         if let replyToId = model.replyToId {
             object["reply_to_message_id"] = Int(replyToId)
+        }
+        if let replyToPeerId = model.replyToPeerId {
+            object["reply_to_peer_id"] = replyToPeerId.toInt64()
         }
         if model.editedSuffix != nil {
             object["edited"] = true

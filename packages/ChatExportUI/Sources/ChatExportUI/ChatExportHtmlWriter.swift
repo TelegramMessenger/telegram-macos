@@ -34,6 +34,7 @@ struct ExportMessageModel {
     var textHtml: String
     var forwardedFrom: String?
     var replyToId: Int32?
+    var replyToPeerId: PeerId?
     var viaBot: String?
     var editedSuffix: String?
     var media: [ExportMediaRender]
@@ -41,7 +42,7 @@ struct ExportMessageModel {
     public var signature: String?
     var avatarSrc: String?
 
-    init(id: Int32, timestamp: Int32, authorId: PeerId?, authorName: String, colorIndex: Int, initials: String, textHtml: String, forwardedFrom: String?, replyToId: Int32?, viaBot: String?, editedSuffix: String?, media: [ExportMediaRender], reactions: [(emoji: String, count: Int32)], signature: String?, avatarSrc: String? = nil) {
+    init(id: Int32, timestamp: Int32, authorId: PeerId?, authorName: String, colorIndex: Int, initials: String, textHtml: String, forwardedFrom: String?, replyToId: Int32?, replyToPeerId: PeerId? = nil, viaBot: String?, editedSuffix: String?, media: [ExportMediaRender], reactions: [(emoji: String, count: Int32)], signature: String?, avatarSrc: String? = nil) {
         self.id = id
         self.timestamp = timestamp
         self.authorId = authorId
@@ -51,6 +52,7 @@ struct ExportMessageModel {
         self.textHtml = textHtml
         self.forwardedFrom = forwardedFrom
         self.replyToId = replyToId
+        self.replyToPeerId = replyToPeerId
         self.viaBot = viaBot
         self.editedSuffix = editedSuffix
         self.media = media
@@ -245,7 +247,9 @@ final class ChatExportHtmlWriter {
             html += "<div class=\"forwarded_from details\">Forwarded from \(esc(forwarded))</div>\n"
         }
 
-        if let replyId = message.replyToId {
+        if message.replyToPeerId != nil {
+            html += "<div class=\"reply_to details\">In reply to a message in another chat</div>\n"
+        } else if let replyId = message.replyToId {
             html += "<div class=\"reply_to details\">In reply to <a href=\"#go_to_message\(replyId)\" onclick=\"return GoToMessage(\(replyId))\">this message</a></div>\n"
         }
 
