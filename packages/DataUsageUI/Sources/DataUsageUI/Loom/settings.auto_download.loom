@@ -67,7 +67,7 @@ SettingsPage(ready: data.ready, sections: [
     ["id": "size", "hidden": data.fileSize == nil || (groupedDownloads && sourceField != ""), "gap": 16]
 ]) {
     slot section(s) {
-        let sizeIndex = max(0, findIndex(sizeLimits, size => size == data.fileSize))
+        let sizeIndex = max(0, count(filter(sizeLimits, size => size <= data.fileSize)) - 1)
         if groupedDownloads {
             HStack(spacing: 0) {
                 ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
