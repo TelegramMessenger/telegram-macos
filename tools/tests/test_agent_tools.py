@@ -151,7 +151,7 @@ class PrecommitTests(unittest.TestCase):
                         self.assertIn(compiled, report.rows[0][2][0])
 
     def test_rename_to_markdown_still_checks_the_source_package(self):
-        old = "packages/Example/Sources/Example/Old.swift"
+        old = "packages/SettingsUI/Sources/SettingsUI/Old.swift"
         new = "docs/Example.md"
         change = tgprecommit.Change("paths", None, [])
         change.entries = [{"status": "R", "old_path": old, "path": new}]
@@ -264,6 +264,17 @@ class PrecommitTests(unittest.TestCase):
         self.assertEqual([row[1] for row in report.rows], ["skip", "skip"], report.rows)
         support = "packages/FeatureScreensUI/Tests/CrashSignalMarkerTestSupport/Removed.swift"
         self.assertEqual(tgprecommit.library_sources([support]), [support])
+
+    def test_builds_skip_the_sources_of_a_removed_package(self):
+        old = "packages/RemovedUI/Sources/RemovedUI/View.swift"
+        new = "packages/SettingsUI/Sources/SettingsUI/View.swift"
+        for entry, expected in [({"status": "R", "old_path": old, "path": new}, [[new], [new]]), ({"status": "D", "path": old}, [])]:
+            with self.subTest(entry=entry), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = tgprecommit.Change("paths", None, [])
+                change.entries = [entry]
+                tgprecommit.typecheck_targets(change, SilentReport())
+                tgprecommit.check_1013(change, SilentReport())
+                self.assertEqual([[a for a in call.args[1] if a.endswith(".swift")] for call in run.call_args_list], expected)
 
     def test_affected_tests_for_a_screen_and_a_package(self):
         change = FakeChange([
