@@ -29,7 +29,7 @@ private func settingsPeerColorsLabelColors(peer: Peer?, context: any AccountCont
 
 func peerNameColorFields(_ colors: PeerNameColors.Colors) -> [String: Value] {
     func hex(_ color: NSColor?) -> Value {
-        color.map { .string(LoomColorHex.clampedSRGB($0, omittingOpaqueAlpha: true)) } ?? .null
+        color.map { .string(LoomColorHex.clampedSRGB($0.srgba, omittingOpaqueAlpha: true)) } ?? .null
     }
     return ["main": hex(colors.main), "secondary": hex(colors.secondary), "tertiary": hex(colors.tertiary)]
 }
@@ -173,7 +173,7 @@ extension ThemePaletteSettings {
 
 enum AccentTint {
     static func hex(_ color: NSColor) -> Value {
-        .string(LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true))
+        .string(LoomColorHex.clampedSRGB(color.srgba, omittingOpaqueAlpha: true))
     }
 
     static func components(_ color: NSColor) -> Value {

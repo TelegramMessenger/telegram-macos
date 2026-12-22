@@ -1,5 +1,6 @@
 import ChatPermissions
 import CoreGraphics
+import Colors
 import Foundation
 import FeatureNavigation
 import InputDataUI
@@ -92,7 +93,7 @@ extension GroupCallInvitationFacts {
          fields: ["kind": .string(kind == .add ? "add" : "invite"), "isConference": .bool(isConference), "canAddMembers": .bool(canAddMembers),
                   "hasPeer": .bool(rights.hasPeer), "mayAdd": .bool(rights.canAddMembers), "canMakeVoiceChat": .bool(rights.canMakeVoiceChat),
                   "hasAddress": .bool(rights.hasAddress), "isSupergroup": .bool(rights.isSupergroup), "unmutedForAll": .bool(rights.unmutedForAll),
-                  "managesLinks": .bool(rights.managesLinks), "linkColor": .string(LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true))],
+                  "managesLinks": .bool(rights.managesLinks), "linkColor": .string(LoomColorHex.clampedSRGB(theme.colors.accent.srgba, omittingOpaqueAlpha: true))],
          icons: ["link": GroupCallTheme.invite_link, "listener": GroupCallTheme.invite_listener, "speaker": GroupCallTheme.invite_speaker])
     }
 

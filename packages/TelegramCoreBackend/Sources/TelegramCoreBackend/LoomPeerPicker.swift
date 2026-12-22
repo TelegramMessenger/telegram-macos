@@ -365,7 +365,7 @@ private final class PeerPickerSession {
                 nextImages[iconName] = icon
                 let sz = icon.backingSize
                 out.append(.record(["id": .string(id), "kind": .string("actionButton"), "index": .int(idx), "title": .string(title),
-                                    "color": .string(color == accent ? "accent" : LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true)),
+                                    "color": .string(color == accent ? "accent" : LoomColorHex.clampedSRGB(color.srgba, omittingOpaqueAlpha: true)),
                                     "icon": .string(iconName), "iconWidth": .double(sz.width), "iconHeight": .double(sz.height), "closes": .bool(closes)]))
             case let .separator(title):
                 out.append(.record(["id": .string("sep:\(offset)"), "kind": .string("separator"), "index": .int(offset), "title": .string(title)]))

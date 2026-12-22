@@ -42,7 +42,7 @@ struct PeerInfoCardAppearance: Equatable {
         guard case let .record(palette) = PeerInfoStructure.resolve("card", raw, document: "peerinfo.backdrop") else {
             preconditionFailure("Missing profile card palette")
         }
-        func color(_ field: String) -> NSColor { LoomColorComponents.materialColor(palette[field]) ?? .clear }
+        func color(_ field: String) -> NSColor { PeerInfoHeaderInk.material(palette[field]) ?? .clear }
         fill = color("fill")
         label = color("label")
         separator = color("separator")

@@ -124,10 +124,10 @@ public final class GiftAlbumAssets {
         chipImages.update(collections: items)
         giftCards.keep(keys)
         return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(System.liquidGlass),
-                "profileCardColor": surface.map(LoomColorComponents.srgbaRecord) ?? .null,
-                "profileLabelColor": label.map(LoomColorComponents.srgbaRecord) ?? .null,
-                "accentColor": LoomColorComponents.srgbaRecord(theme.colors.accent.cgColor),
-                "themeTextColor": LoomColorComponents.srgbaRecord(theme.colors.text.cgColor)]
+                "profileCardColor": surface.map(GiftCardsLoom.colorRecord) ?? .null,
+                "profileLabelColor": label.map(GiftCardsLoom.colorRecord) ?? .null,
+                "accentColor": GiftCardsLoom.colorRecord(theme.colors.accent.cgColor),
+                "themeTextColor": GiftCardsLoom.colorRecord(theme.colors.text.cgColor)]
     }
 
     private struct GiftCardInput: Equatable {

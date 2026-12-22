@@ -590,7 +590,7 @@ final class SelectColorSession: LoomAppDataHost {
             "emojiPackEdited": .bool(state.emojiPack != state.actualEmojiPack),
             "peer": .record(settingsPeerTitleFields(previewProfilePeer)),
             "bubbled": .bool(state.theme.bubbled),
-            "chatBackground": .string(LoomColorHex.clampedSRGB(state.theme.colors.chatBackground)),
+            "chatBackground": .string(LoomColorHex.clampedSRGB(state.theme.colors.chatBackground.srgba)),
             "rev": .int(revision),
             "boostLevel": .int(Int(state.boostLevel)),
             "boostReady": .bool(state.status != nil),

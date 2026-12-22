@@ -27,5 +27,13 @@ final class NSColorHexStringTests: XCTestCase {
         XCTAssertEqual(color.colorSpaceName, .deviceRGB)
         XCTAssertEqual(try XCTUnwrap(NSColor(hexString: "#2481cc00")).alphaComponent, 0)
     }
+
+    func testChannelsRoundTripThroughSRGB() throws {
+        let channels = SIMD4(0.25, 0.5, 0.75, 0.5)
+        let color = NSColor(srgba: channels)
+        for read in [color.srgba, try XCTUnwrap(color.cgColor.srgba)] {
+            for index in channels.indices { XCTAssertEqual(read[index], channels[index], accuracy: 0.0001) }
+        }
+    }
 }
 #endif

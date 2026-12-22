@@ -178,7 +178,7 @@ func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCach
 
 enum StarGiftLoomFormat {
     static func hex(_ color: NSColor) -> String {
-        LoomColorHex.clampedSRGB(color)
+        LoomColorHex.clampedSRGB(color.srgba)
     }
 
 }

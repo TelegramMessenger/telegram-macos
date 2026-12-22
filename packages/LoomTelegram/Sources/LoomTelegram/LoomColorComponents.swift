@@ -1,38 +1,34 @@
-#if os(macOS)
-import AppKit
 import LoomCore
+
+public enum LoomMaterialColor: Equatable {
+    case solid(SIMD4<Double>)
+    case blend(from: SIMD4<Double>, to: SIMD4<Double>, fraction: Double)
+}
 
 public enum LoomColorComponents {
     private static let rgbShape = LoomShape.builder(["blue", "green", "red"])
     private static let rgbaShape = LoomShape.builder(["alpha", "blue", "green", "red"])
 
-    public static func rgbRecord(_ rgb: NSColor) -> Value {
-        rgbShape.make(.double(Double(rgb.blueComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.redComponent)))
+    public static func rgbRecord(_ rgba: SIMD4<Double>) -> Value {
+        rgbShape.make(.double(rgba.z), .double(rgba.y), .double(rgba.x))
     }
 
-    public static func rgbaRecord(_ rgb: NSColor) -> Value {
-        rgbaShape.make(.double(Double(rgb.alphaComponent)), .double(Double(rgb.blueComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.redComponent)))
+    public static func rgbaRecord(_ rgba: SIMD4<Double>) -> Value {
+        rgbaShape.make(.double(rgba.w), .double(rgba.z), .double(rgba.y), .double(rgba.x))
     }
 
-    public static func srgbaRecord(_ color: CGColor) -> Value {
-        guard let native = NSColor(cgColor: color) else { return rgbaShape.make(.double(0), .double(0), .double(0), .double(0)) }
-        return rgbaRecord(native.usingColorSpace(.sRGB) ?? native)
+    public static func rgbaList(_ rgba: SIMD4<Double>) -> Value {
+        .list([.double(rgba.x), .double(rgba.y), .double(rgba.z), .double(rgba.w)])
     }
 
-    public static func rgbaList(_ rgb: NSColor) -> Value {
-        .list([.double(Double(rgb.redComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.blueComponent)), .double(Double(rgb.alphaComponent))])
-    }
-
-    public static func materialColor(_ value: Value?) -> NSColor? {
-        func color(_ value: Value?) -> NSColor? {
+    public static func material(_ value: Value?) -> LoomMaterialColor? {
+        func color(_ value: Value?) -> SIMD4<Double>? {
             guard let list = value?.asList, list.count == 4 else { return nil }
-            let c = list.map { CGFloat($0.asDouble ?? 0) }
-            return NSColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: c[3])
+            return SIMD4(list.map { $0.asDouble ?? 0 })
         }
-        guard case let .record(blend)? = value else { return color(value) }
+        guard case let .record(blend)? = value else { return color(value).map(LoomMaterialColor.solid) }
         guard let from = color(blend["from"]), let to = color(blend["to"]),
               let fraction = blend["fraction"]?.asDouble, fraction.isFinite else { return nil }
-        return from.blended(withFraction: CGFloat(fraction), of: to) ?? from
+        return .blend(from: from, to: to, fraction: fraction)
     }
 }
-#endif

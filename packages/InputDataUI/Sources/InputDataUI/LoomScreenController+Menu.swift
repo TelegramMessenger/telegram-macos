@@ -138,7 +138,7 @@ public final class LoomContextMenuRecords {
     public private(set) var rejection: String?
 
     public init(custom: ((ContextMenuItem) -> [String: Value]?)? = nil) { self.custom = custom }
-    public static func hex(_ color: NSColor) -> String { LoomColorHex.clampedSRGB(color) }
+    public static func hex(_ color: NSColor) -> String { LoomColorHex.clampedSRGB(color.srgba) }
 
     public func records(_ items: [ContextMenuItem]) -> Value? {
         var handlers: [() -> Void] = []

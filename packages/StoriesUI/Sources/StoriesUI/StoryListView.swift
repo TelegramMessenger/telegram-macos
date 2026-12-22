@@ -281,7 +281,7 @@ final class StoryListView {
             "edited": .bool(item.isEdited), "broadcasting": .bool(p.mediaCall != nil),
             "watchers": p.mediaCall?.members.map { .int(Int($0.totalCount)) } ?? .null,
             "isBot": .bool(entry.peer._asPeer().isBot), "isLive": .bool(item.isLiveStream),
-            "ringColor": .string(LoomColorHex.clampedSRGB(ring, omittingOpaqueAlpha: true)),
+            "ringColor": .string(LoomColorHex.clampedSRGB(ring.srgba, omittingOpaqueAlpha: true)),
             "repostName": repost.map { .string($0.name) } ?? .null, "repostId": repost?.storyId.map { .string(String($0.peerId.toInt64())) } ?? .null,
             "authorName": item.author.map { .string($0._asPeer().compactDisplayTitle) } ?? .null,
             "authorId": item.author.map { .string(String($0.id.toInt64())) } ?? .null,

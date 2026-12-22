@@ -1,4 +1,5 @@
 import Cocoa
+import Colors
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -22,7 +23,7 @@ struct InstantPageInlineDocument {
     }
 
     private static func hex(_ color: NSColor) -> Value {
-        .string(LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true))
+        .string(LoomColorHex.clampedSRGB(color.srgba, omittingOpaqueAlpha: true))
     }
 
     private static func colors(_ theme: InstantPageTheme) -> Value {

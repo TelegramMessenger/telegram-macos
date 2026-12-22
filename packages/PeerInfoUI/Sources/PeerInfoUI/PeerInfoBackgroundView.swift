@@ -24,10 +24,10 @@ final class PeerInfoBackdrop {
 
     func profileGradientColor(at y: CGFloat, sample: String = "sampleColor") -> NSColor {
         guard let runtime = screen?.view.runtime, runtime.handle(sample, [.double(y)]),
-              let value = runtime.value(of: "sample"), let color = LoomColorComponents.materialColor(value) else { return .clear }
+              let value = runtime.value(of: "sample"), let color = PeerInfoHeaderInk.material(value) else { return .clear }
         if sample == "sampleCard", case .record = value {
             runtime.handle("cardMaterial", [PeerInfoHeaderInk.rgba(color)])
-            return LoomColorComponents.materialColor(runtime.value(of: "sample")) ?? .clear
+            return PeerInfoHeaderInk.material(runtime.value(of: "sample")) ?? .clear
         }
         return color
     }

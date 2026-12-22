@@ -1,4 +1,5 @@
 import Foundation
+import Colors
 import InAppSettings
 import InlineStickerLayer
 import InputDataUI
@@ -33,8 +34,8 @@ public func PremiumBoardingFeaturesController(_ context: any AccountContextProto
         "data": .record([
             "width": .int(Int(frame.size.width)), "height": .int(Int(frame.size.height)), "initial": .string(value.rawValue),
             "accept": accept?.state ?? .null,
-            "text": .string(LoomColorHex.clampedSRGB(colors.text)),
-            "dots": .string(LoomColorHex.clampedSRGB(colors.grayIcon.withAlphaComponent(0.8))),
+            "text": .string(LoomColorHex.clampedSRGB(colors.text.srgba)),
+            "dots": .string(LoomColorHex.clampedSRGB(colors.grayIcon.withAlphaComponent(0.8).srgba)),
         ]),
     ]
     let controller = LoomScreens.make(

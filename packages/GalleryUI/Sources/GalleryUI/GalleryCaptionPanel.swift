@@ -247,7 +247,7 @@ final class GalleryCaptionPanel {
     private static func disclosureBlocks(_ section: GalleryMessageCaption.Section) -> [Value] {
         guard section.canDisclose else { return [] }
         func color(_ value: NSColor) -> Value {
-            .string(LoomColorHex.clampedSRGB(value))
+            .string(LoomColorHex.clampedSRGB(value.srgba))
         }
         return section.shape.blocks.map { block in
             let data = section.content.blockData[block.index]

@@ -35,7 +35,16 @@ enum PeerInfoHeaderInk {
     }
     static func record(_ value: Value?) -> LoomRecord { if case let .record(fields)? = value { return fields }; return [:] }
     static func colors(_ value: Value?) -> [NSColor] { (value?.asList ?? []).map(color) }
-    static func rgba(_ color: NSColor) -> Value { LoomColorComponents.rgbaList(color.usingColorSpace(.sRGB) ?? color) }
+    static func rgba(_ color: NSColor) -> Value { LoomColorComponents.rgbaList(color.srgba) }
+    static func material(_ value: Value?) -> NSColor? {
+        switch LoomColorComponents.material(value) {
+        case let .solid(color)?: return NSColor(srgba: color)
+        case let .blend(from, to, fraction)?:
+            let start = NSColor(srgba: from)
+            return start.blended(withFraction: CGFloat(fraction), of: NSColor(srgba: to)) ?? start
+        case nil: return nil
+        }
+    }
     static func rgb(_ color: NSColor) -> Value {
         let s = color.usingColorSpace(.sRGB) ?? color
         func b(_ c: CGFloat) -> Int { Int((min(1, max(0, c)) * 255).rounded()) }

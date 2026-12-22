@@ -1828,6 +1828,6 @@ final class InstantPageDocumentBuilder {
     }
 
     static func hexColor(_ color: NSColor) -> String {
-        LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true)
+        LoomColorHex.clampedSRGB(color.srgba, omittingOpaqueAlpha: true)
     }
 }

@@ -7,7 +7,7 @@ import TelegramTheme
 import LoomAppKit; import Colors
 
 public func themeThumbnailPalette(_ palette: ColorPalette) -> Value {
-    func ink(_ color: NSColor) -> Value { .string(LoomColorHex.clampedSRGB(color)) }
+    func ink(_ color: NSColor) -> Value { .string(LoomColorHex.clampedSRGB(color.srgba)) }
     return .record([
         "chatBackground": ink(palette.chatBackground), "accent": ink(palette.accent), "gray": ink(palette.grayText),
         "incoming": ink(palette.bubbleBackground_incoming), "outgoing": .list(palette.bubbleBackground_outgoing.map(ink)),

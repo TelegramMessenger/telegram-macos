@@ -1,4 +1,5 @@
 import AppKit
+import Colors
 import ColorPalette
 import FeatureNavigation
 import Foundation
@@ -110,7 +111,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
                 case "actionButton":
                     XCTAssertEqual(item["icon"]?.text, ["VoiceChat.Invite.CopyInviteLink": "icon:link", "VoiceChat.Invite.CopyListenersLink": "icon:listener", "VoiceChat.Invite.CopySpeakersLink": "icon:speaker"][item["title"]?.text ?? ""], name)
                     XCTAssertEqual(item["iconWidth"]?.asDouble, 20, name); XCTAssertEqual(item["iconHeight"]?.asDouble, 18, name)
-                    XCTAssertEqual(item["color"]?.text, LoomColorHex.clampedSRGB(dayClassicPalette.accent, omittingOpaqueAlpha: true), name)
+                    XCTAssertEqual(item["color"]?.text, LoomColorHex.clampedSRGB(dayClassicPalette.accent.srgba, omittingOpaqueAlpha: true), name)
                 default: break
                 }
             }

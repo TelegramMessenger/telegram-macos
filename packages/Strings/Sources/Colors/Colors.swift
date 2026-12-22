@@ -257,6 +257,25 @@ public extension NSColor {
     }
 }
 
+public extension NSColor {
+    convenience init(srgba: SIMD4<Double>) {
+        self.init(srgbRed: CGFloat(srgba.x), green: CGFloat(srgba.y), blue: CGFloat(srgba.z), alpha: CGFloat(srgba.w))
+    }
+
+    var srgba: SIMD4<Double> {
+        let rgb = usingColorSpace(.sRGB) ?? self
+        return SIMD4(Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent), Double(rgb.alphaComponent))
+    }
+}
+
+public extension CGColor {
+    var srgba: SIMD4<Double>? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let components = converted(to: space, intent: .defaultIntent, options: nil)?.components, components.count == 4 else { return nil }
+        return SIMD4(components.map { Double($0) })
+    }
+}
+
 public extension CGFloat {
     
     

@@ -1,5 +1,6 @@
 import InputDataUI
 import Cocoa
+import Colors
 import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
@@ -74,7 +75,7 @@ public final class GiftCardsLoom {
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,
                                 preview: option.preview, transfer: option.transferable, grid: option.profileGrid,
                                 scale: Double(System.backingScale), now: Int(Date().timeIntervalSince1970))
-        fields.surface = surface.flatMap(LoomColorHex.clampedSRGB)
+        fields.surface = surface.flatMap(\.srgba).map { LoomColorHex.clampedSRGB($0) }
         fields.toggle = option.selected
         if let generic = option.gift?.generic {
             fields.title = generic.title
@@ -105,7 +106,7 @@ public final class GiftCardsLoom {
             }.first
             if let backdrop = UniqueGiftBackgroundContent(gift: gift) {
                 fields.backdropKey = backdrops.register(backdrop)
-                fields.glassTint = LoomColorHex.clampedSRGB(backdrop.colors.cardGlassTint)
+                fields.glassTint = LoomColorHex.clampedSRGB(backdrop.colors.cardGlassTint.srgba)
             }
             let listed = option.nativeProfileGift != nil || option.nativeStarUniqueGift != nil
             fields.tonOnly = listed && unique.resellForTonOnly
@@ -127,6 +128,10 @@ public final class GiftCardsLoom {
         return .record(record.merging(["palette": currentPalette()]))
     }
 
+    static func colorRecord(_ color: CGColor) -> Value {
+        LoomColorComponents.rgbaRecord(NSColor(cgColor: color)?.srgba ?? .zero)
+    }
+
     private func currentPalette() -> Value {
         if let palette, palette.theme === theme {
             return palette.value
@@ -134,9 +139,9 @@ public final class GiftCardsLoom {
         let colors = theme.colors
         let value: Value = .record([
             "dark": .bool(colors.isDark),
-            "accent": .string(LoomColorHex.clampedSRGB(colors.accent)),
-            "background": .string(LoomColorHex.clampedSRGB(colors.background)),
-            "text": .string(LoomColorHex.clampedSRGB(colors.text)),
+            "accent": .string(LoomColorHex.clampedSRGB(colors.accent.srgba)),
+            "background": .string(LoomColorHex.clampedSRGB(colors.background.srgba)),
+            "text": .string(LoomColorHex.clampedSRGB(colors.text.srgba)),
             "filter": .record(["saturation": .double(theme.contentFilter.saturation), "tint": theme.contentFilter.tint.map { .int(Int($0)) } ?? .null]),
         ])
         palette = (theme, value)

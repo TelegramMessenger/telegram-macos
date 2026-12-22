@@ -65,7 +65,7 @@ extension StoryChromeView {
             case let .weather(_, emoji, temperature, argb):
                 sticker = weatherSticker(index: index, emoji: emoji)
                 let color = NSColor(argb: UInt32(bitPattern: argb))
-                fields["color"] = .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(1), omittingOpaqueAlpha: true))
+                fields["color"] = .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(1).srgba, omittingOpaqueAlpha: true))
                 fields["cornerRadius"] = c.cornerRadius.map(Value.double) ?? .null
                 fields["lightness"] = .double(color.lightness)
                 fields["temperature"] = .string(temperature.isFinite ? LoomLocaleFormatters.temperature(temperature) : "")

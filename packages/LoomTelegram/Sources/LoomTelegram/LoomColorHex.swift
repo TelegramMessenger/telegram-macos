@@ -1,25 +1,15 @@
-#if os(macOS)
-import AppKit
+import Foundation
 import LoomCore
 
 public enum LoomColorHex {
-    public static func clampedSRGB(_ color: NSColor, prefixed: Bool = true, omittingOpaqueAlpha: Bool = false) -> String {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        func byte(_ channel: CGFloat) -> UInt32 {
+    public static func clampedSRGB(_ color: SIMD4<Double>, prefixed: Bool = true, omittingOpaqueAlpha: Bool = false) -> String {
+        func byte(_ channel: Double) -> UInt32 {
             UInt32(max(0, min(255, (channel * 255).rounded())))
         }
-        let rgba = byte(rgb.redComponent) << 24 | byte(rgb.greenComponent) << 16 | byte(rgb.blueComponent) << 8 | byte(rgb.alphaComponent)
+        let rgba = byte(color.x) << 24 | byte(color.y) << 16 | byte(color.z) << 8 | byte(color.w)
         if omittingOpaqueAlpha, rgba & 0xff == 0xff {
             return (prefixed ? "#" : "") + String(format: "%06x", rgba >> 8)
         }
         return prefixed ? ColorRef.rgba(rgba).string : String(format: "%08x", rgba)
     }
-
-    public static func clampedSRGB(_ color: CGColor) -> String? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let components = color.converted(to: space, intent: .defaultIntent, options: nil)?.components, components.count == 4 else { return nil }
-        let rgba = components.reduce(UInt32(0)) { $0 << 8 | UInt32(max(0, min(255, ($1 * 255).rounded()))) }
-        return ColorRef.rgba(rgba).string
-    }
 }
-#endif

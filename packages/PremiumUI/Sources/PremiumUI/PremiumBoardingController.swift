@@ -139,9 +139,9 @@ final class PremiumBoardingSession {
         let colors = presentation.colors
         return .record([
             "canPay": .bool(canMakePayment),
-            "premiumColor": .string(LoomColorHex.clampedSRGB(colors.premium)),
+            "premiumColor": .string(LoomColorHex.clampedSRGB(colors.premium.srgba)),
             "monochrome": .bool(colors.parent.isMonochrome),
-            "dim": .string(LoomColorHex.clampedSRGB(colors.blackTransparent)),
+            "dim": .string(LoomColorHex.clampedSRGB(colors.blackTransparent.srgba)),
         ])
     }
 
