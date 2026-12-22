@@ -26,7 +26,7 @@ class MatrixTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.folder = self.root / "packages/Feature/Sources/Feature/Loom"
         self.prelude = self.root / verify.coverage["PRELUDE"]
         self.prelude.parent.mkdir(parents=True)
@@ -77,6 +77,19 @@ VStack { rows.Body() Cell() labels.Cell() }''')
         self.screen("missing", 'import "telegram:absent"\nRow()')
         with self.assertRaisesRegex(ValueError, "unresolved import telegram:absent"):
             self.screens()
+
+    def test_changed_host_module_reaches_direct_and_transitive_importers(self):
+        folder = self.root / verify.coverage["HOST_MODULES"]
+        dates = self.screen("dates", "component Stamp() { Icon() }", folder)
+        self.screen("rows", 'import "telegram:dates"\ncomponent Entry() { Stamp() }', folder)
+        direct = self.screen("a", 'import "telegram:dates"\nStamp()')
+        indirect = self.screen("b", 'import rows from "telegram:rows"\nrows.Entry()')
+        other = self.screen("c", "Icon()")
+        screens, modules = verify.matrix()
+        for path in (dates, dates.relative_to(self.root), folder / "dates.test.loom"):
+            self.assertEqual(verify.reached_screens(screens, modules, [path]), [direct, indirect])
+        for path in (folder / "missing.loom", self.prelude):
+            self.assertEqual(verify.reached_screens(screens, modules, [dates, path]), [direct, indirect, other])
 
     def test_unused_declarations_strings_comments_and_non_views(self):
         self.screen("text", r'''let title = "Label(\"test\") and \(str("Icon()"))"
