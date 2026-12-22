@@ -1,4 +1,5 @@
 import AudioDecodeCore
+import AudioDecodeHelperCore
 import AudioDecodeNative
 import AudioToolbox
 import Foundation
@@ -9,8 +10,6 @@ public enum AudioDecoder {
         kAudioFormatLinearPCM, kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2, kAudioFormatAppleLossless,
     ]
     static let chunkFrames = 4096
-    static let maxInputChannels: UInt32 = 8
-    static let inputRates: ClosedRange<Double> = 8000...192_000
 
     static func typeHint(_ container: LoomAudioContainer) -> AudioFileTypeID {
         switch container {
@@ -31,9 +30,7 @@ public enum AudioDecoder {
     }
 
     public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = AudioDecodeServiceInterface.limits) throws -> LoomAudioPayload {
-        guard fileExtension.utf8.count <= 8, let container = LoomAudioContainer(fileExtension: fileExtension) else { throw AudioDecodeFailure.unsupported }
-        guard !data.isEmpty, data.count <= limits.maxFileBytes else { throw AudioDecodeFailure.tooLarge }
-        guard LoomAudioContainer.matches(data, fileExtension: fileExtension) else { throw AudioDecodeFailure.unsupported }
+        let container = try AudioDecodePolicy.container(data, fileExtension: fileExtension, limits: limits)
         let source = data as CFData
         return try withExtendedLifetime(source) {
             var file: AudioFileID?
@@ -57,10 +54,10 @@ public enum AudioDecoder {
         }
         guard let format = property(file, kAudioFilePropertyDataFormat, AudioStreamBasicDescription()) else { throw AudioDecodeFailure.malformed }
         guard allowedFormats.contains(format.mFormatID) else { throw AudioDecodeFailure.unsupported }
-        guard format.mSampleRate.isFinite, inputRates.contains(format.mSampleRate),
-              (1...maxInputChannels).contains(format.mChannelsPerFrame) else { throw AudioDecodeFailure.malformed }
+        try AudioDecodePolicy.checkInput(sampleRate: format.mSampleRate, channels: format.mChannelsPerFrame)
         if format.mFormatID == kAudioFormatLinearPCM {
-            guard [8, 16, 24, 32, 64].contains(format.mBitsPerChannel), format.mFramesPerPacket == 1 else { throw AudioDecodeFailure.unsupported }
+            try AudioDecodePolicy.checkPCM(bits: format.mBitsPerChannel)
+            guard format.mFramesPerPacket == 1 else { throw AudioDecodeFailure.unsupported }
         }
         var estimatedSeconds: Double?
         if let packets = property(file, kAudioFilePropertyAudioDataPacketCount, UInt64(0)), format.mFramesPerPacket > 0 {
@@ -83,7 +80,7 @@ public enum AudioDecoder {
         guard ExtAudioFileSetProperty(reader, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout<AudioStreamBasicDescription>.size), &client) == noErr else {
             throw AudioDecodeFailure.unsupported
         }
-        let maxFrames = min(limits.maxFrames(sampleRate: Int(outRate)), (limits.maxPayloadBytes - LoomAudioPayload.headerSize) / (4 * channels))
+        let maxFrames = AudioDecodePolicy.maxFrames(sampleRate: Int(outRate), channels: channels, limits: limits)
         let initialCapacity: Int
         if let seconds = estimatedSeconds, seconds > 0 {
             initialCapacity = min(maxFrames, Int((seconds * outRate).rounded(.up)))
@@ -113,32 +110,6 @@ public enum AudioDecoder {
                 planes[c].append(contentsOf: chunk[start ..< start + Int(frames)])
             }
         }
-        guard total > 0, planes.allSatisfy({ $0.count == total }) else { throw AudioDecodeFailure.malformed }
-        let limit = LoomAudioPayload.maxAmplitude
-        var samples: [Float]
-        if channels == 1 {
-            samples = planes.removeFirst()
-            for i in 0..<samples.count {
-                let s = samples[i]
-                samples[i] = s.isFinite ? min(limit, max(-limit, s)) : 0
-            }
-        } else {
-            samples = []
-            samples.reserveCapacity(total * channels)
-            for c in 0..<channels {
-                let plane = planes[c]
-                planes[c] = []
-                for s in plane { samples.append(s.isFinite ? min(limit, max(-limit, s)) : 0) }
-            }
-        }
-        let payload = LoomAudioPayload(sampleRate: Int(outRate), channels: channels, frames: total, samples: samples)
-        do {
-            try payload.validate(limits: limits)
-        } catch LoomAudioPayloadError.limitExceeded {
-            throw AudioDecodeFailure.tooLong
-        } catch {
-            throw AudioDecodeFailure.malformed
-        }
-        return payload
+        return try AudioDecodePolicy.payload(sampleRate: Int(outRate), frames: total, planes: &planes, limits: limits)
     }
 }

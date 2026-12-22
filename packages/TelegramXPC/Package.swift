@@ -41,9 +41,16 @@ let package = Package(
             name: "AudioDecodeCore",
             dependencies: [
                 .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources/AudioDecodeCore"),
+        .target(
+            name: "AudioDecodeHelperCore",
+            dependencies: [
+                "AudioDecodeCore",
+                .product(name: "LoomAudioPayload", package: "Loom"),
+            ],
+            path: "Sources/AudioDecodeHelperCore"),
         .target(
             name: "AudioDecodeXPC",
             dependencies: [
@@ -60,6 +67,7 @@ let package = Package(
             name: "AudioDecodeServer",
             dependencies: [
                 "AudioDecodeCore",
+                "AudioDecodeHelperCore",
                 "AudioDecodeNative",
                 .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "LoomPayloadTransport", package: "Loom"),
@@ -70,6 +78,15 @@ let package = Package(
             name: "AudioDecodeServiceRunner",
             dependencies: ["AudioDecodeServer"],
             path: "Sources/AudioDecodeServiceRunner"),
+        .testTarget(
+            name: "AudioDecodeHelperCoreTests",
+            dependencies: [
+                "AudioDecodeCore",
+                "AudioDecodeHelperCore",
+                .target(name: "AudioDecodeServer", condition: .when(platforms: [.macOS])),
+                .product(name: "LoomAudioPayload", package: "Loom"),
+            ],
+            path: "Tests/AudioDecodeHelperCoreTests"),
         .testTarget(
             name: "AudioDecodeXPCTests",
             dependencies: [
