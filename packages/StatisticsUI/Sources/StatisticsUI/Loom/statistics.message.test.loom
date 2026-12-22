@@ -49,6 +49,20 @@ test "public forwards keep their dates, counters and tap targets" {
     expectCall("navigate.forward", args: ["first"])
 }
 
+test "the end of the public forwards list loads each next page once" {
+    scenario("ready")
+    expectCall("stats.loadMoreForwards", count: 0)
+    set(data: [...data, "canLoadMore": true])
+    expectCall("stats.loadMoreForwards", args: ["message:-1001:0:7"], count: 1)
+    set(data: [...data, "loadingMore": true])
+    expectCall("stats.loadMoreForwards", count: 1)
+    set(data: [...data, "loadingMore": false, "forwards": [data.forwards[0], data.forwards[1], [...data.forwards[0], "id": "f3"]]])
+    expectCall("stats.loadMoreForwards", count: 2)
+    set(data: [...data, "loadingMore": true])
+    set(data: [...data, "loadingMore": false, "canLoadMore": false])
+    expectCall("stats.loadMoreForwards", count: 2)
+}
+
 test "the document titles a message or a story" {
     handle("appear")
     expect(barTitle == "Stats.MessageTitle")

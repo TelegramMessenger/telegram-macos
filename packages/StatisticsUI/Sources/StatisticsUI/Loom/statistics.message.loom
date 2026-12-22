@@ -110,7 +110,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                         for item, index in data.forwards key item.id {
                             ForwardRow(item: item, separator: index < count(data.forwards) - 1)
                         }
-                    }.frame(height: count(data.forwards) * forwardRowHeight)
+                    }.frame(height: count(data.forwards) * forwardRowHeight).loadMore(hasMore: data.canLoadMore ?? false, loading: data.loadingMore ?? false, token: count(data.forwards))
                 }
             }
         }.frame(width: "infinity", maxWidth: 640)
@@ -123,6 +123,8 @@ func privateSharesKey(story) = story ? "Channel.Stats.Overview.Story.PrivateShar
 on appear() {
     barTitle = titleKey(isStory)
 }
+
+on loadMore(id) { stats.loadMoreForwards(postId) }
 
 on open(id) {
     if any(data.forwards, item => item.id == id) {

@@ -272,7 +272,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
     var sharedMediaSources: [String: SharedMediaSource] = [:], audioSources: [String: AudioSource] = [:], linkPreviews: [String: (String) -> AppValueSignal] = [:]
-    var memberLists: [String: MemberList] = [:], boosterLists: [PeerId: ChannelBoostersContext] = [:]
+    var memberLists: [String: MemberList] = [:], boosterLists: [PeerId: ChannelBoostersContext] = [:], postForwards: [String: StoryStatsPublicForwardsContext] = [:]
     private var articles: [String: (String, Double, @escaping (Value) -> Void) -> () -> Void] = [:]
     var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:], pollComposers: [String: PollComposer] = [:]
     var storyMediaSources: [String: StoryMediaSource] = [:], storyPosts: [String: StoryPost] = [:], viewerSources: [String: StoryAudience] = [:]
@@ -2328,6 +2328,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let peerId = peerId(inputPeerId), let pages = voterPages[cloudMessage(peerId, id)] else { return }
             if action == .loadPollVoters { pages.load(inputOption) } else { pages.copy(inputOption, using: hooks.copyPollText) }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
+        case .loadPostForwards(let inputId): postForwards[inputId]?.loadMore()
         case .newConference: newConference()
         case .deleteRecentCalls(let inputMessageIds, let inputForEveryone):
             guard let history = callHistory else { return }
