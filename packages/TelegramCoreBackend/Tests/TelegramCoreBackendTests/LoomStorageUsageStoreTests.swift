@@ -1,8 +1,31 @@
+import Postbox
 import SwiftSignalKit
 import XCTest
 @testable import TelegramCoreBackend
 
 final class LoomStorageUsageStoreTests: XCTestCase {
+    func testClearingOneFilePreservesSelectedChatsAndRemainingFiles() {
+        let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let remaining = MessageId(peerId: first.peerId, namespace: 0, id: 2)
+        let unchecked = MessageId(peerId: first.peerId, namespace: 0, id: 3)
+        let second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+        var snapshot = LoomStorageUsageSession.Snapshot()
+        snapshot.selectedPeers = [first.peerId, second.peerId]
+        snapshot.selectedMessages = [first, remaining, second]
+
+        snapshot.clearMessage(first)
+
+        XCTAssertEqual(snapshot.selectedPeers, [first.peerId, second.peerId])
+        XCTAssertEqual(snapshot.selectedMessages, [remaining, second])
+        XCTAssertEqual(snapshot.ignoreMsgIds, [first])
+
+        snapshot.clearMessage(unchecked)
+
+        XCTAssertEqual(snapshot.selectedPeers, [first.peerId, second.peerId])
+        XCTAssertEqual(snapshot.selectedMessages, [remaining, second])
+        XCTAssertEqual(snapshot.ignoreMsgIds, [first, unchecked])
+    }
+
     func testClearingInOneScreenReloadsTheStatsOfEveryOpenScreen() {
         let store = LoomStorageUsageStore()
         var cacheSize = 600

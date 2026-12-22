@@ -62,6 +62,11 @@ final class LoomStorageUsageSession {
         var selectedPeers: Set<PeerId> = []
         var editing = false
 
+        mutating func clearMessage(_ id: MessageId) {
+            ignoreMsgIds.insert(id)
+            selectedMessages.remove(id)
+        }
+
         var messages: [EngineMessage.Id: EngineMessage] {
             rawMessages.filter { !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId) }
         }
@@ -150,6 +155,7 @@ final class LoomStorageUsageSession {
                 s.exceptions = ex.filter { visibility.isVisible($0.id) }
                 s.allStats = allStats; s.appearanceHash = appearanceHash; s.totalDeviceBytes = capacity
                 if let allStats {
+                    s.selectedPeers.formIntersection(allStats.peers.keys)
                     s.stats = s.peerId.map { s.peers[$0]?.stats } ?? allStats.totalStats
                     s.msgSizes = s.stats.map(Snapshot.msgSizes) ?? [:]
                 }
@@ -346,7 +352,7 @@ final class LoomStorageUsageSession {
             case .storageMediaShowInChat: host.showInChat(message)
             case .storageMediaClear:
                 let bytes = current.allStats?.peers[message.id.peerId].flatMap { Snapshot.msgSizes($0.stats)[message.id] } ?? 0
-                update { s in s.ignoreMsgIds.insert(message.id); s.selectedMessages.remove(message.id); s.selectedPeers = [] }
+                update { $0.clearMessage(message.id) }
                 _ = engine.resources.clearStorage(messages: [EngineMessage(message)]).start(completed: refresh)
                 call.send("cleared", [.int(Int(bytes))])
             default: break
