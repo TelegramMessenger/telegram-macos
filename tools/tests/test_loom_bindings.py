@@ -1,8 +1,10 @@
 import importlib.machinery
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -55,6 +57,47 @@ class LoomBindingsTests(unittest.TestCase):
         self.assertIn('libraries.bindAsync("ui.confirm", body)', text)
         self.assertNotIn("func confirm(", text)
         self.assertNotIn("import Postbox", text)
+
+    def test_plan_finds_bindings_in_swift_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            package = root / "packages/Demo"
+            sources = package / "Sources/Demo"
+            sources.mkdir(parents=True)
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: ['
+                '.target(name: "Demo", resources: [.copy("Screen.loom")])])'
+            )
+            catalog = root / "TelegramLibraries.json"
+            catalog.write_text('[{"name":"app","functions":[{"name":"open","kind":"action"}]}]')
+            source = sources / "Demo.swift"
+            generated = sources / "LoomBindings+Demo.generated.swift"
+            with patch.object(bindings, "CATALOG", catalog):
+                source.write_text("libraries.bind.app.open(handler)")
+                expected, stale = bindings.plan(root)
+                self.assertIn("func open(", expected[generated])
+                self.assertEqual(stale, [])
+                generated.write_text(expected[generated])
+                for code in (
+                    "libraries.bind\n    .app.open(handler)",
+                    "libraries.bind.app\n    .open(handler)",
+                    "libraries.bind /* outer /* inner */ */ .app.`open`(handler)",
+                    r'print("method = \(libraries.bind.app.open)")',
+                ):
+                    with self.subTest(code=code):
+                        source.write_text(code)
+                        self.assertEqual(bindings.plan(root), (expected, []))
+                for code in (
+                    "// libraries.bind.app.open(handler)",
+                    'let example = "bind.app.open"',
+                    r'print("\(libraries.bind)".app.open)',
+                ):
+                    with self.subTest(code=code):
+                        source.write_text(code)
+                        self.assertEqual(bindings.plan(root), ({}, [generated]))
+                source.write_text("")
+                (sources / "Screen.loom").write_text('Text("bind.app.open")')
+                self.assertEqual(bindings.plan(root), ({}, [generated]))
 
     def test_codemod(self):
         catalog = {
