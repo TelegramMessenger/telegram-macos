@@ -1,3 +1,4 @@
+import PlatformServices
 import InputDataUI
 import Cocoa
 import LoomAppKit; import FoundationUtils
@@ -105,7 +106,7 @@ public final class GiftCardsLoom {
             }.first
             if let backdrop = UniqueGiftBackgroundContent(gift: gift) {
                 fields.backdropKey = backdrops.register(backdrop)
-                fields.glassTint = LoomColorHex.clampedSRGB(backdrop.colors.cardGlassTint)
+                fields.glassTint = Platform.current.glass.tintRGBA(from: backdrop.colors.center, to: backdrop.colors.edge, fraction: 0.35, alpha: 0.85).map { ColorRef.rgba($0).string }
             }
             let listed = option.nativeProfileGift != nil || option.nativeStarUniqueGift != nil
             fields.tonOnly = listed && unique.resellForTonOnly

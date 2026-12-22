@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(AppKit)
-import AppKit
-#endif
 
 struct UniqueGiftPatternRng {
     private var seed: Float
@@ -39,16 +36,6 @@ public struct UniqueGiftColors: Hashable {
     public let center: UInt32
     public let edge: UInt32
     public let pattern: UInt32
-
-    #if canImport(AppKit)
-    public var cardGlassTint: NSColor {
-        func color(_ rgb: UInt32) -> NSColor {
-            return NSColor(deviceRed: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: 1.0)
-        }
-        let centerColor = color(center)
-        return (centerColor.blended(withFraction: 0.35, of: color(edge)) ?? centerColor).withAlphaComponent(0.85)
-    }
-    #endif
 
     private init(rawCenter: UInt32, edge: UInt32, pattern: UInt32) {
         self.center = rawCenter & 0xffffff
