@@ -687,6 +687,33 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertEqual(result[0]["title"], "Declarations of default")
             self.assertEqual(result[0]["lines"], ["Example.swift:2:    case `default`"])
 
+    def test_where_objective_c_declarations(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name in ("App", "Kit"):
+                Path(root, name).mkdir()
+            Path(root, "App/Host.m").write_text("@class Missing;\n@class Sample;\n", encoding="utf-8")
+            Path(root, "Kit/Sample.h").write_text(
+                "@interface Sample : NSObject\n@end\ntypedef NS_ENUM(NSInteger, SampleKind) {\n"
+                "typedef NS_OPTIONS(NSUInteger, SampleFlags) {\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "add", "App", "Kit"], cwd=root, check=True)
+            data = {"modules": {name: {"path": name} for name in ("App", "Kit")}}
+            for name, line in (
+                ("Sample", "Kit/Sample.h:1:@interface Sample : NSObject"),
+                ("SampleKind", "Kit/Sample.h:3:typedef NS_ENUM(NSInteger, SampleKind) {"),
+                ("SampleFlags", "Kit/Sample.h:4:typedef NS_OPTIONS(NSUInteger, SampleFlags) {"),
+            ):
+                with self.subTest(name):
+                    result = tgdocs_where.identifier_result(root, data, name)
+                    self.assertEqual(result[0]["title"], "Declarations of " + name)
+                    self.assertEqual(result[0]["lines"], [line])
+                    self.assertEqual(result[1]["lines"][0], "module Kit (tgdocs module Kit)")
+            with self.subTest("Missing"):
+                result = tgdocs_where.identifier_result(root, data, "Missing")
+                self.assertEqual(result[0]["title"], "No declaration found; mentions")
+
     def test_where_literal_flags(self):
         for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:
             result = self.run_json("where", query)
