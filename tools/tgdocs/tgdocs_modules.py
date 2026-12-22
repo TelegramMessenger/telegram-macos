@@ -203,7 +203,7 @@ def scan_sources(root, top):
         in_tests = "/Tests/" in "/" + path
         if in_tests:
             classes = TEST_CLASS.findall(text)
-            if classes:
+            if classes or (re.search(r"^\s*import\s+Testing\b", text, re.M) and re.search(r"^\s*@Test\b", text, re.M)):
                 parts = path.split("/")
                 target = parts[parts.index("Tests") + 1] if "Tests" in parts and parts.index("Tests") + 1 < len(parts) - 1 else "Tests"
                 tests.setdefault(target, []).extend(classes)
@@ -557,8 +557,9 @@ def refresh_if_stale(root, data, key):
 def test_command(data, module, target, class_name):
     name = module["name"]
     if module.get("run_tests"):
-        return "%s -only-testing:%s/%s -derivedDataPath <scratchpad>/dd-%s   (xcodebuild; needs the core artefacts: tools/wt-warm.sh --link)" % (
-            module["run_tests"], target, class_name, name.lower())
+        return "%s -only-testing:%s -derivedDataPath <scratchpad>/dd-%s   (xcodebuild; needs the core artefacts: tools/wt-warm.sh --link)" % (
+            module["run_tests"], target + "/" + class_name if class_name else target, name.lower())
+    class_name = class_name or target
     if name in ("Loom", "LoomTelegram"):
         return '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter %s' % class_name
     command = "swift test --package-path %s --filter %s" % (module["path"], class_name)
@@ -669,7 +670,7 @@ def module_card(root, data, resolved, live=True):
     for target, classes in sorted(module.get("tests", {}).items()):
         unique = sorted(set(classes))
         tests.append({"target": target, "classes": unique[:12], "class_count": len(unique),
-                      "run": test_command(data, module, target, unique[0] if unique else "<Class>")})
+                      "run": test_command(data, module, target, unique[0] if unique else None)})
     flow = sorted({path for screen in screens for path in screen["flow_tests"]})
     card["tests"] = tests
     card["flow_tests"] = flow[:20]
@@ -754,8 +755,8 @@ def render_card(card):
         lines.append("")
         lines.append("Tests:")
         for test in card["tests"]:
-            lines.append("  %s: %s%s" % (test["target"], ", ".join(test["classes"][:8]), " …" if test["class_count"] > 8 else ""))
-            lines.append("    run one class: %s" % test["run"])
+            lines.append("  %s: %s%s" % (test["target"], ", ".join(test["classes"][:8]) or "Swift Testing", " …" if test["class_count"] > 8 else ""))
+            lines.append("    run %s: %s" % ("one class" if test["classes"] else "target", test["run"]))
         if card["flow_tests"]:
             lines.append("  Flow tests (LoomTelegramTests): " + ", ".join(os.path.basename(p)[:-6] for p in card["flow_tests"][:10]))
             lines.append("    run: %s" % card["flow_test_run"])
