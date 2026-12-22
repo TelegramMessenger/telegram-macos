@@ -6,7 +6,6 @@ import Postbox
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
-import TelegramUtils
 import ChatHistoryModel
 @testable import PeerMediaUI
 
@@ -271,14 +270,14 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)
         let timestamp: Int32 = 1_700_000_000
-        let expectedTitle = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
         let dateRow1 = cache.dateRow(id: messageId, timestamp: timestamp)
         let dateRow2 = cache.dateRow(id: messageId, timestamp: timestamp)
         XCTAssertEqual(dateRow1, dateRow2)
         XCTAssertEqual(dateRow1, .record([
             "id": .string("date_" + LoomMediaImages.key(messageId)),
             "kind": .string("date"),
-            "title": .string(expectedTitle),
+            "timestamp": .int(Int(timestamp)),
         ]))
+        XCTAssertNotEqual(cache.dateRow(id: messageId, timestamp: timestamp + 86400), dateRow1)
     }
 }
