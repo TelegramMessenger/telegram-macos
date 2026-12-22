@@ -31,6 +31,11 @@ func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, 
     return v
 }
 
+@available(macOS 12, *)
+func twoParagraphCanvas() -> DocumentCanvasSession {
+    makeCanvas([para("a", "Alpha"), para("b", "Beta")], width: 300, height: 200)
+}
+
 func para(_ id: String, _ text: String = "", style: ParagraphStyleName = .body, list: ListMembership? = nil) -> Block {
     .paragraph(ParagraphBlock(id: BlockID(id), style: style, list: list, runs: text.isEmpty ? [] : [TextRun(text: text)]))
 }
