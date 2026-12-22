@@ -73,6 +73,9 @@ final class ChatPresentationStateTests: XCTestCase {
         XCTAssertEqual(resolved("#ошибка", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#bug")
         XCTAssertEqual(resolved("#macOS", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#macOS")
         XCTAssertEqual(resolved("#ошибка", "#bug #fix", "#ошибка #исправить"), "#ошибка")
+        let outside = [-2 ..< 2, 3 ..< 40].map { MessageTextEntity(range: $0, type: .Hashtag) }
+        let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: outside), TranslationMessageAttribute(text: "#ошибка", entities: outside, toLang: "ru")]
+        XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: message(1, version: 0, text: "#bug").withUpdatedAttributes(attributes)), "#ошибка")
     }
 
     func testSelectionPrecedesPreviewAndPreservesFields() {
