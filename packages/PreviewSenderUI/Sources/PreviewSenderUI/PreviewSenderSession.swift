@@ -2,10 +2,9 @@ import ChatPermissions; import PlatformServices
 import FoundationUtils
 import AppAnalytics
 import ChatHistoryModel
-import Cocoa
 import ColorPalette
+import Foundation
 import ImageDecodeXPC
-import ImageIO
 import InAppSettings
 import InlineStickerLayer
 import FeatureNavigation
@@ -170,8 +169,8 @@ private final class PreviewSenderPreparedMedia: Comparable {
         guard previewPlaceholderExtensions.contains(url.pathExtension.lowercased()) else { return nil }
         let mimeType = MIMEType(container.path)
         guard mimeType.hasPrefix("image/"), !mimeType.hasPrefix("image/webp"), !mimeType.hasSuffix("gif") else { return nil }
-        guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let pixelWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let pixelHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, pixelWidth > 0, pixelHeight > 0 else { return nil }
-        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any], let pixelWidth = (properties["PixelWidth"] as? NSNumber)?.intValue, let pixelHeight = (properties["PixelHeight"] as? NSNumber)?.intValue, pixelWidth > 0, pixelHeight > 0 else { return nil }
+        let orientation = (properties["Orientation"] as? NSNumber)?.intValue ?? 1
         guard (1...8).contains(orientation) else { return nil }
         var size = orientation >= 5 ? CGSize(width: pixelHeight, height: pixelWidth) : CGSize(width: pixelWidth, height: pixelHeight)
         let longest = max(size.width, size.height)
@@ -211,12 +210,7 @@ private func isPreviewPlaceholder(_ media: Media) -> Bool {
 }
 
 private func writePreviewPlaceholderImage(color: PlatformColor, path: String) -> Bool {
-    let image = generateShapeImage(NSMakeSize(8, 8), fill: .rect(color, inset: 0), scale: 1)
-    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else {
-        return false
-    }
-    CGImageDestinationAddImage(destination, image, nil)
-    return CGImageDestinationFinalize(destination)
+    generateShapeImage(CGSize(width: 8, height: 8), fill: .rect(color, inset: 0), scale: 1).saveToFile(path)
 }
 
 private func previewPlaceholderResource(color: PlatformColor) -> TelegramMediaResource? {
@@ -326,10 +320,10 @@ private struct PreviewSenderRowEntry {
     let item: any PreviewSenderItem
 }
 
-private final class PreviewSenderRowControl: LoomNativeControl {
+private final class PreviewSenderRowControl: LoomHostProvider {
     let key: String
     weak var session: PreviewSenderSession?
-    let view: NSView
+    let nativeHost: LoomHost
     private let album: LoomEmbeddedScreen?
     var hitPolicy: LoomNativeHitPolicy { album == nil ? .none : .view }
     private let content: (any PreviewSenderMediaContentViewHost)?
@@ -343,7 +337,7 @@ private final class PreviewSenderRowControl: LoomNativeControl {
         if let single = item as? MediaPreviewRowItem, let host = single.makeContent() {
             content = host
             album = nil
-            view = host.view
+            nativeHost = host.view
         } else if item is MediaGroupPreviewRowItem, let provider = session.context as? LoomUIContextProviding {
             let media: LoomNativeControlFactory = { [weak session] element, _ in
                 guard let session, element.style.image.hasPrefix("previewSender.row:") else { return nil }
@@ -358,7 +352,7 @@ private final class PreviewSenderRowControl: LoomNativeControl {
             }
             content = nil
             album = screen
-            view = screen.view
+            nativeHost = screen.view
         } else {
             return nil
         }
@@ -390,11 +384,11 @@ private final class PreviewSenderRowControl: LoomNativeControl {
     }
 }
 
-final class PreviewSenderCaptionControl: LoomNativeControl {
+final class PreviewSenderCaptionControl: LoomHostProvider {
     private static let document = try? LoomScreenSource.bundled(id: "media.preview_sender.caption", bundle: .module).bundledDocument()
 
     private let textView: InputEditingSession
-    let view: NSView
+    let nativeHost: LoomHost
     fileprivate weak var session: PreviewSenderSession?
 
     init(textView: InputEditingSession) {
@@ -402,7 +396,7 @@ final class PreviewSenderCaptionControl: LoomNativeControl {
         guard let document = Self.document, let surface = textView.makeLoomSurface(document: document) else {
             preconditionFailure("Preview sender caption document is missing")
         }
-        self.view = surface
+        self.nativeHost = surface
         surface.onFrameSizeChange = { [weak surface] _, _ in surface?.needsLayout = true }
         surface.onHostLayout = { [weak self] in self?.layoutCaption() }
         surface.onWindowChange = { [weak self] change in
@@ -633,7 +627,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             self._urls = urls.filter { FileManager.default.fileExists(atPath: $0.path) }.uniqueElements
         }
         self.emojies = AppActions.perform(.previewSenderMakeEmojies, context, presentation ?? theme) ?? nil
-        let captionSize = NSMakeSize(202, 34)
+        let captionSize = CGSize(width: 202, height: 34)
         self.textView = InputEditingSession(size: captionSize)
         super.init()
 
@@ -761,7 +755,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         return control
     }
 
-    private var captionAnchor: NSView { textView.scrollView }
+    private var captionAnchor: ScrollView { textView.scrollView }
 
     func updateHelperLayout() {
         if let view = loomView, let box = view.element(id: "composerBox") {
@@ -925,7 +919,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
         if let appFile {
             let height = decidePresentation("singleHeight", previewWindowHeight, .double(composerHeight)).asDouble.map { CGFloat($0) }
-            let item = MediaPreviewRowItem(NSMakeSize(320, 300), media: appFile, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: height)
+            let item = MediaPreviewRowItem(CGSize(width: 320, height: 300), media: appFile, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: height)
             let entry = PreviewSenderRowEntry(key: "appFile", item: item)
             rowEntries = [entry]
             rowItemsByKey = [entry.key: item]
@@ -1107,7 +1101,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
            count >= 0, step > 0 else { return }
         let maxHeight = plan["maxHeight"]?.asDouble.map { CGFloat($0) }
         let showsRenderingPreview = plan["showsRenderingPreview"] == .bool(true)
-        let initialSize = NSMakeSize(CGFloat(plan["previewWidth"]?.asDouble ?? 320), 300)
+        let initialSize = CGSize(width: plan["previewWidth"]?.asDouble ?? 320, height: 300)
         var nextEntries: [PreviewSenderRowEntry] = []
 
         if kind == "archive" {
@@ -1822,10 +1816,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         let triggerEvent: PlatformInputEvent?
         if let menuEvent = view.menuEvent {
             triggerEvent = menuEvent
-        } else if let current = Platform.current.input.nativeEvent, current.window === view.window, current.type == .leftMouseDown || current.type == .rightMouseDown {
+        } else if let current = Platform.current.input.currentEvent, current.hostWindow === view.hostWindow, current.kind == .mouseDown || current.kind == .rightMouseDown {
             triggerEvent = current
         } else if let window = view.window {
-            let point = view.convert(NSPoint(x: anchorControl.frame.midX, y: anchorControl.frame.midY), to: nil)
+            let point = view.convert(CGPoint(x: anchorControl.frame.midX, y: anchorControl.frame.midY), to: nil)
             triggerEvent = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window)
         } else { return }
         guard let triggerEvent else { return }
@@ -1846,7 +1840,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 selectedItems.append(.init(source: .custom(effect.effect.effectSticker.fileId.id), type: .transparent))
             }
 
-            let updateEffect: (Int64, NSRect?) -> Void = { [weak self] fileId, fromRect in
+            let updateEffect: (Int64, CGRect?) -> Void = { [weak self] fileId, fromRect in
                 let effect = reactions.first(where: { $0.effectSticker.fileId.id == fileId })
                 let current = self?.chatSession.contextMessageEffect
                 let value: ChatInterfaceMessageEffect?
@@ -1864,9 +1858,9 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         })
     }
 
-    private func mediaSendFlightRect() -> (LoomView, NSRect)? {
+    private func mediaSendFlightRect() -> (LoomView, CGRect)? {
         guard let view = loomView else { return nil }
-        var rect: NSRect?
+        var rect: CGRect?
         for (key, item) in rowItemsByKey where item is MediaPreviewRowItem {
             guard let surface = rowControls[key]?.value?.view, !surface.isHidden else { continue }
             let frame = view.convert(surface.bounds, from: surface)
@@ -2316,7 +2310,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             self.removeEffectOverlay()
             self.effectOverlay = overlay
             content.addSubview(overlay.view)
-            let start = overlay.view.convert(NSPoint(x: origin.midX, y: origin.midY), from: nil)
+            let start = overlay.view.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
             let target = view.convert(view.rect(of: anchor), to: overlay.view)
             if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height), .bool(animation != nil || file.premiumEffect != nil)]) {
                 self.removeEffectOverlay()
