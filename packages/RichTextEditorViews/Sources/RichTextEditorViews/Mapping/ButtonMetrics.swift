@@ -1,11 +1,11 @@
-import AppKit
+import Foundation
 
 @available(macOS 12, *)
 public struct RichTextButtonMetrics: Equatable {
     public var inlineFontSize: CGFloat = 13.0
     public var blockFontSize: CGFloat = 14.0
-    public var inlineFontWeight: NSFont.Weight = .medium
-    public var blockFontWeight: NSFont.Weight = .semibold
+    var inlineWeightOverride: CGFloat?
+    var blockWeightOverride: CGFloat?
     public var inlineHorizontalPadding: CGFloat = 7.0
     public var blockHorizontalPadding: CGFloat = 7.0
     public var blockMinimumHorizontalPadding: CGFloat = 6.0
