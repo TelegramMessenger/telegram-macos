@@ -42,11 +42,28 @@ def strip_inline_code(line: str) -> str:
             while j < n and line[j] == "`":
                 j += 1
             ticks = j - i
-            end = line.find("`" * ticks, j)
+            # CommonMark code spans: the closing backtick run must be exactly as long as the opening one.
+            k = j
+            end = -1
+            while k < n:
+                if line[k] == "`":
+                    m = k
+                    while m < n and line[m] == "`":
+                        m += 1
+                    if m - k == ticks:
+                        end = k
+                        break
+                    k = m
+                else:
+                    k += 1
             if end != -1:
                 out.append(" " * (end + ticks - i))
                 i = end + ticks
                 continue
+            # An unmatched backtick run is literal text; its characters are not new opening runs.
+            out.append(line[i:j])
+            i = j
+            continue
         out.append(line[i])
         i += 1
     return "".join(out)
