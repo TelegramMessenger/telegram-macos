@@ -162,6 +162,27 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertFalse(any(use["path"] == extra for use in filtered))
         self.assertFalse(any(use["path"] == feature for use in filtered))
 
+    @unittest.skipUnless(os.name == "nt", "Windows path casing")
+    def test_path_filter_uses_on_disk_casing_for_matches_and_ceilings(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        alias = feature.replace("Feature.swift", "feature.swift")
+        if not os.path.isfile(os.path.join(self.root, alias)):
+            self.skipTest("case-sensitive checkout")
+        subprocess.run(["git", "-C", self.root, "add", "--", feature], check=True)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.write(feature, FEATURE + "func beep() { NSSound.beep() }\n")
+        code, output = self.run_lint("--json")
+        self.assertEqual(code, 1)
+        full = json.loads(output)
+        platform = "packages/platformmac/Sources/PlatformMac/MacWorkspace.swift"
+        for paths in ([alias], [feature.replace("Feature/", "feature/")], [feature.upper(), alias, platform]):
+            with self.subTest(paths=paths):
+                result, output = self.run_lint("--json", "--paths", *paths)
+                self.assertEqual(result, code)
+                selected = json.loads(output)
+                for key in ("total", "ceiling", "new", "fixed"):
+                    self.assertEqual(selected[key], full[key])
+
     def test_path_filter_skips_other_windows_drives(self):
         feature = "packages/Feature/Sources/Feature/Feature.swift"
         paths = [r"Z:\Outside.swift", feature, r"\\server\share\Other.swift"]
