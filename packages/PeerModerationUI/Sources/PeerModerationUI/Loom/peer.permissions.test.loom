@@ -140,6 +140,13 @@ test "exceptions request another page only when more members are available" {
     expect(state("limit") == 200)
 }
 
+test "scrolling to the end of the exceptions asks for the next page" {
+    set(restricted: ["members": [["peer": ["id": "7", "title": "Bob", "deleted": false], "ban": nil]], "loading": false, "more": true])
+    scroll(100000)
+    advance(100)
+    expect(state("limit") == 200)
+}
+
 test "opening an exception passes the ban author and dates to the editor" {
     tap("7")
     expectCall("ui.modal", args: ["peer.restricted", ["peerId": "42", "memberId": "7", "participant": "member", "banFlags": 524292, "banUntil": 0, "bannedBy": "2", "bannedAt": 100], "rightsEdited"])
