@@ -415,8 +415,12 @@ def _static_keys(
     addition = _split(tokens, start, end, balanced, "+")
     if len(addition) > 1:
         parts = [_static_keys(tokens, first, last, balanced) for first, last in addition]
-        if all(len(part) == 1 for part in parts):
-            return [("".join(part[0][0] for part in parts), parts[0][0][1])]
+        choices = [i for i, part in enumerate(parts) if len(part) > 1]
+        if all(parts) and len(choices) <= 1:
+            choice = choices[0] if choices else 0
+            prefix = "".join(part[0][0] for part in parts[:choice])
+            suffix = "".join(part[0][0] for part in parts[choice + 1:])
+            return [(prefix + key + suffix, token) for key, token in parts[choice]]
     if _words(tokens, start, "[") and (record_end := balanced.get(start)) is not None:
         if _words(tokens, record_end + 1, "[") and balanced.get(record_end + 1) == end - 1:
             pairs = _split(tokens, start + 1, record_end, balanced)
