@@ -1,5 +1,5 @@
 import LoomCore
-import LoomStore
+import LoomTelegram
 import LoomTelegramAPI
 
 public enum LoomPluginLibraries {
@@ -46,7 +46,7 @@ public enum LoomPluginLibraries {
     ])
     public static let scene3d = LoomLibrary(name: "g3d", summary: "Read-only Scene3D queries for plugins.", functions: LoomStandardLibrary.g3d.functions.filter { ["g3d.time", "g3d.path", "g3d.reachable", "g3d.nearestFree"].contains($0.name) })
     public static func declarations() -> LoomLibraries {
-        LoomLibraries([plugin, network, bot, socket, LoomStoreLibrary.declaration, TelegramReadLibrary.declaration,
+        LoomLibraries([plugin, network, bot, socket, LoomTelegramLibraries.store, TelegramReadLibrary.declaration,
                        LoomStandardLibrary.format, LoomStandardLibrary.text, LoomStandardLibrary.time, LoomStandardLibrary.motion, LoomStandardLibrary.audio,
                        LoomStandardLibrary.p2d, LoomStandardLibrary.haptic, scene3d])
     }
