@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
+import TelegramMediaImages
 import TelegramMediaResources
 import XCTest
 @testable import PreviewSenderUI
@@ -11,17 +12,44 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         super.tearDown()
     }
 
-    func testArchiveHoldsOnlyTheFilesLeftInThePreview() throws {
+    func testArchiveWaitsForARenderAndHoldsOnlyTheFilesLeftInThePreview() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let files = ["kept.txt", "removed.txt"].map(folder.appendingPathComponent)
+        let files = ["kept.txt", "edited.mp4"].map(folder.appendingPathComponent)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        try Data("kept".utf8).write(to: files[0])
         let id = arc4random()
         let both = previewArchive(id: id, files: files), one = previewArchive(id: id, files: [files[0]])
-        defer { for path in [folder.path, both.path, one.path] { try? FileManager.default.removeItem(atPath: path) } }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: both.path).sorted(), ["kept.txt", "removed.txt"])
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: one.path), ["kept.txt"])
-        XCTAssertNotEqual(both, one)
+        let render = ValuePipe<PendingVideoRenderEvent>()
+        PendingVideoRenders.shared.add(path: files[1].path, info: PendingVideoRenderInfo(duration: 1, dimensions: .zero, hasAudio: false, frame: { nil }), rendering: render.signal())
+        defer {
+            PendingVideoRenders.shared.cancel(path: files[1].path)
+            for path in [folder.path, both.path, one.path] { try? FileManager.default.removeItem(atPath: path) }
+        }
+        let started = Atomic<[String: [String]]>(value: [:])
+        var hooks = PreviewSenderChatHooks()
+        hooks.archiveResourceReady = { resource in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: resource.path).sorted()) ?? []
+            _ = started.modify { $0.merging([resource.path: names]) { $1 } }
+            return .single(true)
+        }
+        PreviewSenderChatHooks.install(hooks)
+        let readiness = PreviewSenderArchiveReadiness()
+        defer { readiness.dispose() }
+        func ready(_ path: String, _ files: [URL], within seconds: TimeInterval) -> Bool {
+            let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path)
+            readiness.observe([resource], files: files)
+            let deadline = Date().addingTimeInterval(seconds)
+            while !readiness.isReady(resource.id), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return readiness.isReady(resource.id)
+        }
+        XCTAssertFalse(ready(both.path, files, within: 0.3))
+        XCTAssertNil(started.with { $0[both.path] })
+        try Data("edited".utf8).write(to: files[1])
+        render.putNext(.completed(true))
+        XCTAssertTrue(ready(both.path, files, within: 10))
+        XCTAssertEqual(started.with { $0[both.path] }, ["edited.mp4", "kept.txt"])
+        XCTAssertTrue(ready(one.path, [files[0]], within: 10))
+        XCTAssertEqual(started.with { $0[one.path] }, ["kept.txt"])
     }
 
     func testSendChecksArchiveReadinessWhileTheArchiverReportsProgressOnItsOwnQueue() {
