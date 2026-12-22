@@ -1,6 +1,4 @@
-import Colors
 import Foundation
-import ColorPalette
 
 public enum SettingsAgentThemeTint: String {
     case neutral
@@ -8,7 +6,29 @@ public enum SettingsAgentThemeTint: String {
     case rich
 }
 
-struct AgentOKLCH: Equatable {
+public struct SettingsAgentNewTheme: Equatable {
+    public let name: String
+    public let base: String?
+    public let dark: Bool?
+    public let accent: UInt32?
+    public let bubbles: [UInt32]
+    public let tint: SettingsAgentThemeTint
+    public let wallpaper: String
+    public let colors: [String: UInt32]
+
+    public init(name: String, base: String?, dark: Bool?, accent: UInt32?, bubbles: [UInt32], tint: SettingsAgentThemeTint, wallpaper: String, colors: [String: UInt32]) {
+        self.name = name
+        self.base = base
+        self.dark = dark
+        self.accent = accent
+        self.bubbles = bubbles
+        self.tint = tint
+        self.wallpaper = wallpaper
+        self.colors = colors
+    }
+}
+
+private struct AgentOKLCH {
     var l: CGFloat
     var c: CGFloat
     var h: CGFloat
@@ -87,22 +107,40 @@ struct AgentOKLCH: Equatable {
     }
 }
 
-enum SettingsAgentThemeDesign {
-    static func readableAccent(_ accent: UInt32, dark: Bool) -> UInt32 {
+struct SettingsAgentThemeDesign {
+    let accent: UInt32
+    let bubbles: [UInt32]
+    let usePaletteTint: Bool
+    private let dark: Bool
+    private let spec: SettingsAgentNewTheme
+
+    init(_ spec: SettingsAgentNewTheme, baseAccent: @autoclosure () -> UInt32, dark: Bool, classic: Bool, tinted: Bool) {
+        self.spec = spec
+        self.dark = dark
+        usePaletteTint = tinted && spec.tint == .rich
+        accent = spec.accent.map { Self.readableAccent($0, dark: dark) } ?? baseAccent()
+        if spec.bubbles.isEmpty, spec.accent != nil, !classic {
+            bubbles = Self.bubbles(accent: accent, dark: dark)
+        } else {
+            bubbles = Self.readableBubbles(spec.bubbles)
+        }
+    }
+
+    private static func readableAccent(_ accent: UInt32, dark: Bool) -> UInt32 {
         var value = AgentOKLCH(rgb: accent)
         let range: ClosedRange<CGFloat> = dark ? 0.66 ... 0.84 : 0.48 ... 0.64
         value.l = min(max(value.l, range.lowerBound), range.upperBound)
         return value.rgb
     }
 
-    static func bubbles(accent: UInt32, dark: Bool) -> [UInt32] {
+    private static func bubbles(accent: UInt32, dark: Bool) -> [UInt32] {
         let base = AgentOKLCH(rgb: accent)
         let chroma = min(base.c, dark ? 0.13 : 0.16)
         let lightness: (CGFloat, CGFloat) = dark ? (0.47, 0.41) : (0.60, 0.54)
         return [AgentOKLCH(l: lightness.0, c: chroma, h: base.h).rotated(-8).rgb, AgentOKLCH(l: lightness.1, c: chroma, h: base.h).rotated(10).rgb]
     }
 
-    static func readableBubbles(_ colors: [UInt32]) -> [UInt32] {
+    private static func readableBubbles(_ colors: [UInt32]) -> [UInt32] {
         return colors.map { color in
             var value = AgentOKLCH(rgb: color)
             if (0.64 ... 0.82).contains(value.l) {
@@ -113,7 +151,8 @@ enum SettingsAgentThemeDesign {
         }
     }
 
-    static func wallpaper(accent: UInt32, dark: Bool, tint: SettingsAgentThemeTint) -> [UInt32] {
+    var wallpaper: [UInt32] {
+        let tint = spec.tint
         let base = AgentOKLCH(rgb: accent)
         let scale: CGFloat = tint == .neutral ? 0.45 : tint == .soft ? 0.8 : 1.15
         let stops: [(CGFloat, CGFloat, CGFloat)] = dark
@@ -124,7 +163,7 @@ enum SettingsAgentThemeDesign {
         }
     }
 
-    static func tinted(_ color: UInt32, hue: CGFloat, level: CGFloat) -> UInt32? {
+    private static func tinted(_ color: UInt32, hue: CGFloat, level: CGFloat) -> UInt32? {
         let value = AgentOKLCH(rgb: color)
         guard value.c < 0.04, value.l > 0.03, value.l < 0.985 else {
             return nil
@@ -133,31 +172,26 @@ enum SettingsAgentThemeDesign {
         return AgentOKLCH(l: value.l, c: level * weight, h: hue).rgb
     }
 
-    static func designed(base: ColorPalette, name: String, accent: UInt32?, bubbles: [UInt32], tint: SettingsAgentThemeTint) -> (text: String, accent: UInt32) {
-        let dark = base.isDark
-        let accentRGB = accent.map { readableAccent($0, dark: dark) } ?? base.accent.rgb
-        var messages = readableBubbles(bubbles)
-        if messages.isEmpty, accent != nil, base.parent != .dayClassic {
-            messages = self.bubbles(accent: accentRGB, dark: dark)
-        }
-        let color = PaletteAccentColor(PlatformColor(rgb: accentRGB), messages.isEmpty ? nil : messages.map { PlatformColor(rgb: $0) })
-        let palette = base.withoutAccentColor().withAccentColor(color, disableTint: !(base.tinted && tint == .rich)).withUpdatedName(name)
-        var text = palette.toString
-        let officialTint = base.tinted && tint == .rich
-        guard tint != .neutral, !officialTint else {
-            return (text, accentRGB)
-        }
-        let level: CGFloat = tint == .soft ? (dark ? 0.016 : 0.012) : (dark ? 0.034 : 0.026)
-        let hue = AgentOKLCH(rgb: accentRGB).h
-        for (property, value) in palette.namedColors {
-            let rgb = value.sRGB
-            let packed = UInt32((min(max(rgb.redComponent, 0), 1) * 255).rounded()) << 16 | UInt32((min(max(rgb.greenComponent, 0), 1) * 255).rounded()) << 8 | UInt32((min(max(rgb.blueComponent, 0), 1) * 255).rounded())
-            guard let shifted = tinted(packed, hue: hue, level: level) else {
-                continue
+    func text<Color>(_ base: String, colors: @autoclosure () -> [(name: String, color: Color)],
+                     sRGB: (Color) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)?) -> String {
+        var text = base
+        if spec.tint != .neutral, !usePaletteTint {
+            let level: CGFloat = spec.tint == .soft ? (dark ? 0.016 : 0.012) : (dark ? 0.034 : 0.026)
+            let hue = AgentOKLCH(rgb: accent).h
+            func byte(_ value: CGFloat) -> UInt32 {
+                UInt32((min(max(value, 0), 1) * 255).rounded())
             }
-            let alpha = rgb.alphaComponent < 0.999 ? String(format: ":%.3f", rgb.alphaComponent) : ""
-            text += "\(property) = " + String(format: "#%06x", shifted) + alpha + "\n"
+            for (property, value) in colors() {
+                guard let rgb = sRGB(value) else { continue }
+                let packed = byte(rgb.red) << 16 | byte(rgb.green) << 8 | byte(rgb.blue)
+                guard let shifted = Self.tinted(packed, hue: hue, level: level) else { continue }
+                let alpha = rgb.alpha < 0.999 ? String(format: ":%.3f", rgb.alpha) : ""
+                text += "\(property) = " + String(format: "#%06x", shifted) + alpha + "\n"
+            }
         }
-        return (text, accentRGB)
+        for (key, color) in spec.colors.sorted(by: { $0.key < $1.key }) {
+            text += "\(key) = " + String(format: "#%06x", color & 0xFFFFFF) + "\n"
+        }
+        return text
     }
 }
