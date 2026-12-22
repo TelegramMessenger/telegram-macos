@@ -68,9 +68,13 @@ class Change:
             self._fork_point = git("merge-base", self.base, "HEAD").strip() or self.base
         return self._fork_point
 
+    @staticmethod
+    def local_mode(path):
+        return "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
+
     def collect(self):
         if self.mode == "paths":
-            return [{"status": "M", "path": p, "new_mode": "", "old_mode": ""} for p in self.explicit]
+            return [{"status": "M", "path": p, "new_mode": self.local_mode(p), "old_mode": ""} for p in self.explicit]
         raw = git("-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-z", "-M", "--ignore-submodules=dirty", *self.diff_arguments(), "--", check=True)
         fields = iter(raw.split("\0"))
         entries = []
@@ -86,8 +90,7 @@ class Change:
         if self.mode != "staged":
             for path in git("ls-files", "-z", "--others", "--exclude-standard", check=True).split("\0"):
                 if path:
-                    mode = "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
-                    entries.append({"old_mode": "000000", "new_mode": mode, "status": "A", "path": path})
+                    entries.append({"old_mode": "000000", "new_mode": self.local_mode(path), "status": "A", "path": path})
         return entries
 
     def paths(self, suffixes=None, include_deleted=False):
