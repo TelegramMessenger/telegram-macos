@@ -38,7 +38,9 @@ final class LoomInputControlLimitTests: XCTestCase {
             ("name", NSRange(location: 5, length: 4), "new", "t.me/new", 8, ["new"], 0),
             ("a👨‍👩‍👧b", NSRange(location: 6, length: 8), "🇺🇳", "t.me/a🇺🇳b", 10, ["a🇺🇳b"], 0),
             ("name", NSRange(location: 9, length: 0), "123456789", "t.me/name123456", 15, ["name123456", "name123456"], 1),
-            ("name", NSRange(location: 5, length: 0), "12345678", "t.me/12345678na", 13, ["12345678na", "12345678na"], 0)
+            ("name", NSRange(location: 5, length: 0), "12345678", "t.me/12345678na", 13, ["12345678na", "12345678na"], 0),
+            ("name12345", NSRange(location: 14, length: 0), "😀", "t.me/name12345", 14, ["name12345", "name12345"], 1),
+            ("name1234", NSRange(location: 13, length: 0), "😀", "t.me/name1234😀", 15, ["name1234😀"], 0)
         ]
         for edit in cases {
             var changes: [Value] = []

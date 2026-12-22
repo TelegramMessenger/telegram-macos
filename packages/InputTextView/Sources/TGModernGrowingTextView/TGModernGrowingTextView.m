@@ -1023,7 +1023,8 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
     
     if (self.string != nil && self.string.length > 0 && self.string.length > limit) {
         
-        NSAttributedString *string = [self.attributedString attributedSubstringFromRange:NSMakeRange(0, MIN(limit, self.attributedString.string.length))];
+        BOOL splitsPair = limit > 0 && CFStringIsSurrogateHighCharacter([self.string characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self.string characterAtIndex:limit]);
+        NSAttributedString *string = [self.attributedString attributedSubstringFromRange:NSMakeRange(0, splitsPair ? limit - 1 : limit)];
         
         NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithAttributedString: string];
         NSRange selectedRange = _textView.selectedRange;
