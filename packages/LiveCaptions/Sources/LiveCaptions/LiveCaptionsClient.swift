@@ -20,7 +20,7 @@ public enum LiveCaptionsClientError: Error, Equatable {
     case loadFailed(String)
 }
 
-public final class LiveCaptionStream {
+public final class LiveCaptionStream: CaptionStreamSink {
     public let id: Int64
     private weak var client: LiveCaptionsClient?
 
@@ -73,7 +73,7 @@ public final class LiveCaptionsOrderedStream {
     deinit { abort() }
 }
 
-public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
+public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC, CaptionStreamProvider {
     private enum ModelSource {
         case paths(URL, URL)
         case files(FileHandle, FileHandle)
@@ -173,6 +173,10 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         lock.unlock()
         previous?.invalidate()
         sendLoad(model, connection: connection, completion: completion)
+    }
+
+    public func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
+        return self.openStream(languages: languages, handler: handler)
     }
 
     public func openStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> LiveCaptionStream {

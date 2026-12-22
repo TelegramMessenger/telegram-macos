@@ -1,4 +1,3 @@
-import CoreFoundation
 import Foundation
 
 public protocol CaptionStreamSink: AnyObject {
@@ -9,17 +8,6 @@ public protocol CaptionStreamSink: AnyObject {
 public protocol CaptionStreamProvider: AnyObject {
     func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink
 }
-
-#if !os(Linux)
-extension LiveCaptionStream: CaptionStreamSink {
-}
-
-extension LiveCaptionsClient: CaptionStreamProvider {
-    public func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
-        return self.openStream(languages: languages, handler: handler)
-    }
-}
-#endif
 
 public struct CallCaptionLine: Equatable {
     public let id: Int64
@@ -75,7 +63,7 @@ public final class CallCaptionsEngine {
     private var nextId: Int64 = 1
     private var closed = false
 
-    public init(provider: CaptionStreamProvider, languages: [String], configuration: Configuration = Configuration(), queue: DispatchQueue = DispatchQueue(label: "CallCaptionsEngine", qos: .userInitiated), now: @escaping () -> Double = { CFAbsoluteTimeGetCurrent() }, update: @escaping ([CallCaptionLine]) -> Void) {
+    public init(provider: CaptionStreamProvider, languages: [String], configuration: Configuration = Configuration(), queue: DispatchQueue = DispatchQueue(label: "CallCaptionsEngine", qos: .userInitiated), now: @escaping () -> Double = { Date.timeIntervalSinceReferenceDate }, update: @escaping ([CallCaptionLine]) -> Void) {
         self.provider = provider
         self.languages = languages
         self.configuration = configuration
