@@ -10,6 +10,7 @@ on:
       - 'packages/BoundedInflate/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
+      - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
       - 'tools/test-linux-parsers'
       - '.github/workflows/isolated-parsers-linux.yml'
