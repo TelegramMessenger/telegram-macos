@@ -126,7 +126,7 @@ private final class ForumTopicSession {
             self.onPick = changed
             return LoomViewSlot(picker.controller.view, owner: picker.controller)
         }
-        screen.layers = { [self] in sticker(source: $0.style.image) }
+        screen.layers = { [self] in ForumTopicSticker(source: $0.style.image, session: self) }
     }
 
     func syncPicker(_ raw: String) {
@@ -192,26 +192,47 @@ private enum ForumTopicIconSpec: Equatable {
     }
 }
 
-private extension ForumTopicSession {
-    func sticker(source: String) -> LoomHostedLayer? {
+private final class ForumTopicSticker: LoomHostedLayer {
+    let layer = LoomLayerHostSlot(plane: .content, name: "forumTopic").layer
+    private let session: ForumTopicSession
+    private let spec: ForumTopicIconSpec
+    private var sticker: InlineStickerItemLayer?
+    private var tint: CGColor?
+    private var playable = false
+    var playsMedia: Bool { true }
+
+    init?(source: String, session: ForumTopicSession) {
         let parts = source.split(separator: ":", maxSplits: 2)
         guard parts.count == 3, parts[0] == "forumTopic", parts[1] != "picker", let spec = ForumTopicIconSpec(parts[2]) else { return nil }
-        return LoomInlineStickerHost { [self] size, tint in
-            let file: TelegramMediaFile?
-            let fileId: Int64
-            if case let .emoji(id) = spec {
-                fileId = id
-                file = pickedFile.flatMap { $0.fileId.id == id ? $0 : nil }
-            } else {
-                guard let icon = spec.file(context: context, tint: tint) else { return nil }
-                file = icon
-                fileId = icon.fileId.id
-            }
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                          emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
-                guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
-                return [.init(keyPath: "", cgColor: tint)]
-            })
+        self.spec = spec
+        self.session = session
+    }
+
+    func setPlayable(_ playable: Bool) {
+        self.playable = playable
+        sticker?.isPlayable = playable
+    }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
+        guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
+        let context = session.context
+        let emoji: (id: Int64, file: TelegramMediaFile?)
+        if case let .emoji(id) = spec {
+            emoji = (id, session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil })
+        } else {
+            guard let icon = spec.file(context: context, tint: tint) else { return }
+            emoji = (icon.fileId.id, icon)
         }
+        let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
+                                             emoji: .init(fileId: emoji.id, file: emoji.file, emoji: ""), size: size, getColors: { file in
+            guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
+            return [.init(keyPath: "", cgColor: tint)]
+        })
+        self.tint = tint
+        sticker?.removeFromSuperlayer()
+        sticker = current
+        layer.addSublayer(current)
+        current.isPlayable = playable
     }
 }

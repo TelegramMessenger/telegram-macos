@@ -196,32 +196,3 @@ public final class LoomStickerEffectLayer: LoomHostedLayer {
         }))
     }
 }
-
-public final class LoomInlineStickerHost: LoomHostedLayer {
-    public let layer = CALayer()
-    public var playsMedia: Bool { true }
-    private let make: (CGSize, CGColor?) -> InlineStickerItemLayer?
-    private var sticker: InlineStickerItemLayer?
-    private var tint: CGColor?
-    private var playable = false
-
-    public init(make: @escaping (CGSize, CGColor?) -> InlineStickerItemLayer?) {
-        self.make = make
-    }
-
-    public func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable
-    }
-
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
-        guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size,
-              let current = make(size, tint) else { return }
-        self.tint = tint
-        sticker?.removeFromSuperlayer()
-        sticker = current
-        layer.addSublayer(current)
-        current.isPlayable = playable
-    }
-}

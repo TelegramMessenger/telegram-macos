@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
@@ -51,7 +52,7 @@ public final class ReactionsLoomImages: LoomImageSource {
     private static let prefix = "reaction:"
     private let postbox: Postbox
     private let available: [AvailableReactions.Reaction]
-    private var cache: [String: TransformImageResult] = [:]
+    private var cache: [String: CGImage] = [:]
 
     public init(context: any AccountContextProtocol) {
         self.postbox = context.account.postbox
@@ -62,21 +63,21 @@ public final class ReactionsLoomImages: LoomImageSource {
         name.hasPrefix(ReactionsLoomImages.prefix)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping LoomImagePipeline.Deliver) -> LoomImageRequest? {
-        if let image = cache[name]?.image {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        if let image = cache[name] {
             update(image, false)
             return nil
         }
         let id = String(name.dropFirst(ReactionsLoomImages.prefix.count))
         guard let reaction = available.first(where: { reactionId($0.value) == id }) else { return nil }
         let file = reaction.centerAnimation?._parse() ?? reaction.selectAnimation._parse()
-        let arguments = TransformImageArguments(corners: .init(), imageSize: CGSize(width: size.width * 2, height: size.height * 2), boundingSize: size, emptyColor: nil)
+        let arguments = TransformImageArguments(corners: .init(), imageSize: NSMakeSize(size.width * 2, size.height * 2), boundingSize: size, emptyColor: nil)
         let signal = chatMessageSticker(postbox: postbox, file: .standalone(media: file), small: false, scale: scale)
-            |> map { value in value.execute(arguments, value.data).map { TransformImageResult($0.makeImage(), $0.isHighQuality) } }
+            |> map { value in value.execute(arguments, value.data)?.makeImage() }
             |> deliverOnMainQueue
-        let disposable = signal.start(next: { [weak self] result in
-            guard let result, let image = result.image else { return }
-            self?.cache[name] = result
+        let disposable = signal.start(next: { [weak self] image in
+            guard let image else { return }
+            self?.cache[name] = image
             update(image, false)
         })
         return LoomImageRequest { disposable.dispose() }
