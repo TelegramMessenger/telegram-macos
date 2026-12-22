@@ -126,7 +126,7 @@ VStack(spacing: 0, alignment: .leading) {
             Separator()
 
             HStack(spacing: 8) {
-                PlainTextInput(text: $prompt, placeholder: "Message AI Assistant…").onTap { emit("send") }.frame(height: 30).grow(1).id("prompt")
+                PlainTextInput(text: $prompt, placeholder: "Message AI Assistant…").onTap { if !busy { emit("send") } }.frame(height: 30).grow(1).id("prompt")
                 if busy {
                     CompactButton(title: "Stop", kind: .destructive, size: 12, weight: "semibold", shape: .bubble).onTap { emit("stop") }.padding(h: 12, v: 5).cursor("pointingHand").id("stop")
                 } else {
