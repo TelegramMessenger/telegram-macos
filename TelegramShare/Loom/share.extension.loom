@@ -1,5 +1,6 @@
 import shareExtension
 import text
+import ui
 
 state query = ""
 state comment = ""
@@ -151,8 +152,10 @@ on sendTapped() {
     }
 }
 
-on returnPressed() {
-    if canSend() {
+on returnPressed(composing, command) {
+    if composing {
+        if !command { ui.pass() }
+    } else if canSend() {
         emit("sendTapped")
     } else {
         shareExtension.insertNewline()
@@ -272,7 +275,7 @@ ZStack(alignment: .topLeading) {
                         TextInput(text: $comment, size: commentFontSize, fill: "#00000000")
                             .lineLimit(commentLines()).caretColor(.accent).margin(v: -1).fillWidth().grow().id("comment")
                             .accessibility(l10n("PreviewSender.CommentPlaceholder"))
-                            .onTap { emit("returnPressed") }
+                            .onTap { emit("returnPressed", false, false) }
                     }.padding(leading: 5).margin(trailing: -5).fillWidth()
                 }.frame(minHeight: 50, maxHeight: 180).fillWidth().grow()
                 HStack(spacing: 0) {

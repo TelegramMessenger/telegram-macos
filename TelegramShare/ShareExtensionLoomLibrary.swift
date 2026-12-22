@@ -406,8 +406,7 @@ final class ShareExtensionLoomLibrary {
 
     private func takesReturn(_ event: NSEvent) -> Bool {
         guard LoomView.keyName(event) == "return", event.window === loomView?.window, let editor = commentEditor else { return false }
-        guard !editor.hasMarkedText() else { return event.modifierFlags.contains(.command) }
-        return loomView?.handle("returnPressed") == true
+        return loomView?.handleTaking("returnPressed", [.bool(editor.hasMarkedText()), .bool(event.modifierFlags.contains(.command))]) == true
     }
 
     private func scrollComment(_ event: NSEvent) -> Bool {
@@ -470,6 +469,7 @@ final class ShareExtensionLoomLibrary {
             self.updateSelection(peerIds, threadIds: threadIds)
             self.share.perform(to: self.selectedPeerIds, view: view, comment: comment)
         }
+        libraries.bindAction("ui.pass") { (call: LoomCall) in (call.origin as? LoomView)?.passEvent() }
         libraries.bind.shareExtension.insertNewline { call in
             let editor = (call.origin as? LoomView)?.window?.firstResponder as? NSTextView
             editor?.insertNewlineIgnoringFieldEditor(nil)
