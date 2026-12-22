@@ -131,6 +131,38 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 - For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`.
 - For markup alone check live day and night shots and skip test runs.
 
+## Check ChatHistoryPosition and Loom on Linux
+
+For [#729](https://github.com/TelegramMessenger/telegram-macos/issues/729), start at the root of a fresh `loom` checkout with Git and a Linux Swift toolchain. Skip the app quickstart, signing and framework setup. Initialize only the Loom revision pinned by the checkout.
+
+```bash
+(
+    set -e
+    git submodule update --init --depth 1 -- packages/Loom
+    logs=$(mktemp -d)
+    echo "Logs in $logs"
+    git rev-parse HEAD
+    git submodule status packages/Loom
+    swift --version
+    status=0
+    for package in ChatHistoryPosition Loom; do
+        for step in build test; do
+            log="$logs/$package-$step.log"
+            if swift "$step" --package-path "packages/$package" >"$log" 2>&1; then
+                echo "PASS $package $step"
+            else
+                echo "FAIL $package $step ($log)"
+                status=1
+                break
+            fi
+        done
+    done
+    exit "$status"
+)
+```
+
+Four passes mean both packages built and passed their tests. If the first build fails, the loop skips its tests and still checks Loom. The logs stay in the printed directory. The subshell returns a nonzero status if any step failed. Report both revisions, the Swift version and target, and the first error from each failed log. Check logs for private paths before sharing.
+
 ## Check a change before committing
 
 1. Review [AGENTS.md](../AGENTS.md) and [START_HERE §7](START_HERE.md#7-testing). For Swift run `tools/tgcheck --changed` against an existing Debug build. Add `--base origin/loom` to include committed changes or `--flavour release` for beta, stable and App Store conditions. Check new API uses with `tools/tgcheck --1013 <package>`.
