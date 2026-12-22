@@ -73,6 +73,10 @@ public struct PortalFileChooserRequest: Equatable {
         self.options = options
     }
 
+    static func makeToken() -> String {
+        "tg" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    }
+
     public static func handlePath(sender: String, token: String) -> String {
         let name = sender.drop { $0 == ":" }.replacingOccurrences(of: ".", with: "_")
         return "/org/freedesktop/portal/desktop/request/\(name)/\(token)"

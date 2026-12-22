@@ -1,3 +1,4 @@
+import SceneSimulation
 import PlatformServices
 import Metal
 import MetalKit
@@ -102,7 +103,8 @@ public final class RadialDustView {
 
 
     private func prepare(image: CGImage, scale: CGFloat, cellSize: CGFloat) {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+        guard let grid = DustGrid(size: panelRect.size, block: cellSize, limit: 1_048_576),
+              let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft]) else { return }
         guard let library = try? device.makeLibrary(source: Self.source, options: nil) else { return }
         let render = MTLRenderPipelineDescriptor()
@@ -119,7 +121,7 @@ public final class RadialDustView {
         self.texture = texture
         self.pipeline = pipeline
         self.queue = queue
-        resolution = SIMD2(UInt32(ceil(panelRect.width / cellSize)), UInt32(ceil(panelRect.height / cellSize)))
+        resolution = grid.resolution
         metal.device = device
         metal.pixelFormat = .bgra8Unorm
         metal.isOpaque = false
@@ -133,6 +135,7 @@ public final class RadialDustView {
         finished = completion
         started = ProcessInfo.processInfo.systemUptime
         Platform.current.compositor.begin(animated: false)
+        if Platform.current.accessibility.reduceMotion { texture = nil }
         if texture != nil {
             attach(metal)
             if draw(elapsed: 0) {
@@ -159,10 +162,14 @@ public final class RadialDustView {
 
     private func tick() {
         let elapsed = ProcessInfo.processInfo.systemUptime - started
-        let duration = texture == nil ? 0.2 : 0.78
-        backdrop?.alphaValue = max(0, 1 - elapsed / duration)
+        if texture != nil && Platform.current.accessibility.reduceMotion {
+            texture = nil
+            metal.removeFromSuperlayer()
+        }
+        let opacity = DustClock.fade(elapsed: elapsed, particles: texture != nil)
+        backdrop?.alphaValue = CGFloat(opacity)
         if texture != nil { _ = draw(elapsed: elapsed) }
-        if elapsed >= duration || backdrop?.window == nil {
+        if opacity == 0 || backdrop?.window == nil {
             let callback = finished
             cancel()
             callback?()

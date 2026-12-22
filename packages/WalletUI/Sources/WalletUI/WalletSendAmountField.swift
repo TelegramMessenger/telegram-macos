@@ -172,7 +172,7 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
         guard let texture = refractionMask?.texture else { return }
         let dx = CGFloat(fields["dx"]?.asDouble ?? 0)
         let dy = CGFloat(fields["dy"]?.asDouble ?? 0)
-        diamondView.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: mask.rect.offsetBy(dx: dx, dy: dy)))
+        diamondView.updateRefractionSource(.init(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: mask.rect.offsetBy(dx: dx, dy: dy)))
     }
 
     func takeTransferDiamond() -> WalletSendTransferAnimationSource? {

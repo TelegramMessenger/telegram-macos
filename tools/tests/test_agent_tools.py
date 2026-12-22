@@ -41,6 +41,10 @@ class FakeChange:
     def added_lines(self, path):
         return self.added.get(path, [])
 
+    def text(self, path):
+        lines = dict(self.added.get(path, []))
+        return "\n".join(lines.get(number, "") for number in range(1, max(lines, default=0) + 1))
+
 
 class SilentReport(tgprecommit.Report):
     def add(self, name, status, details=()):
@@ -186,7 +190,9 @@ class PrecommitTests(unittest.TestCase):
             self.assertEqual(change.added_lines(path), [(1, "let value = 1 // why")])
 
     def test_comment_detection_ignores_strings_and_markers(self):
-        problem = tgprecommit.comment_problem
+        def problem(text, suffix):
+            return tgprecommit.comment_lines(text, suffix).get(1)
+
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
         self.assertEqual(problem("// a note", ".loom"), "comment")
         self.assertEqual(problem("/* block */ let y = 2", ".swift"), "block comment")
@@ -195,6 +201,26 @@ class PrecommitTests(unittest.TestCase):
         self.assertIsNone(problem("    //TODOLANG", ".swift"))
         self.assertIsNone(problem("    label = \"Pin\" //TODOLOOM(chat.pin)", ".swift"))
         self.assertIsNone(problem("// swift-tools-version:5.9", ".swift"))
+
+    def test_comment_check_reads_multiline_strings_and_block_comments(self):
+        path = "packages/A/Sources/A/Page.swift"
+        before = 'let page = """\nhello\n"""\n/*\nold\n*/\nlet last = 1\n'
+        after = before.replace("hello\n", "hello\nsee https://telegram.org\n").replace("old\n", "old\nnew note\n") + "let pattern = /https?:\\/\\//\n"
+        for mode in ("staged", "worktree"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
+                subprocess.run(["git", "init", "-q", root], check=True)
+                source = Path(root, path)
+                source.parent.mkdir(parents=True)
+                source.write_text(before)
+                subprocess.run(["git", "-C", root, "add", path], check=True)
+                subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base"], check=True)
+                source.write_text(after)
+                if mode == "staged":
+                    subprocess.run(["git", "-C", root, "add", path], check=True)
+                    source.write_text("\n\n" + after)
+                report = SilentReport()
+                tgprecommit.check_comments(tgprecommit.Change(mode, "HEAD", []), report)
+                self.assertEqual(report.rows[0][2], [path + ":7: block comment: new note"])
 
     def test_forbidden_files(self):
         change = FakeChange([

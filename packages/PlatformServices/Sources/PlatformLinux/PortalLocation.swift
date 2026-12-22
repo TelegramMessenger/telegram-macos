@@ -97,7 +97,7 @@ private final class PortalLocationRequest {
     func start(accuracy: PlatformLocationAccuracy) {
         keep(bus.onServiceLoss { [weak self] in self?.finish(.failure(.unavailable)) })
         guard beginCall(.createSession) else { return }
-        bus.createSession(token: Self.makeToken(), accuracy: Self.level(accuracy)) { [weak self, weak bus] handle in
+        bus.createSession(token: PortalFileChooserRequest.makeToken(), accuracy: Self.level(accuracy)) { [weak self, weak bus] handle in
             if let self {
                 self.opened(handle)
             } else if let handle {
@@ -123,7 +123,7 @@ private final class PortalLocationRequest {
         keep(bus.onLocation(session: handle) { [weak self] update in
             if let fix = update.fix(receivedAt: Date()) { self?.finish(.success(fix)) }
         })
-        let token = Self.makeToken()
+        let token = PortalFileChooserRequest.makeToken()
         listen(PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token))
         guard beginCall(.start) else { return }
         bus.start(session: handle, token: token) { [weak self] in self?.started($0) }
@@ -225,9 +225,5 @@ private final class PortalLocationRequest {
         case .neighborhood: return 3
         case .street: return 4
         }
-    }
-
-    private static func makeToken() -> String {
-        "tg" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
     }
 }

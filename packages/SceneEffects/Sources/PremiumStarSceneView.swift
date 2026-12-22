@@ -3,10 +3,8 @@ import Colors; import FoundationUtils
 import LoomUI
 import SceneKit
 import SwiftSignalKit
-
-func rad2deg(_ number: Float) -> Float {
-    return number * 180.0 / .pi
-}
+import SceneSimulation
+import PlatformServices
 
 public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     class var sceneName: String { "star2" }
@@ -15,7 +13,7 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     private let tapDelay = MetaDisposable()
     private let sceneDisposable = MetaDisposable()
     private let appearanceDelay = MetaDisposable()
-    private var previousAngle: Float = 0.0
+    private var previousAngle: CGFloat = 0.0
     private var didSetReady = false
     private var starHidden: Bool?
 
@@ -50,26 +48,15 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     }
 
     @objc private func handleTap(_ gesture: NSGestureRecognizer) {
-        guard let node = self.star else {
-            return
-        }
-        var left = true
-        if let view = gesture.view {
-            let point = gesture.location(in: view)
-            let distanceFromCenter = abs(point.x - view.bounds.midX) * view.frame.width / max(1, view.bounds.width)
-            if distanceFromCenter > 60.0 {
-                return
-            }
-            if point.x > view.bounds.midX {
-                left = false
-            }
-        }
+        guard !Platform.current.accessibility.reduceMotion, let node = star, let view = gesture.view,
+              let angle = PremiumMotion.tap(offset: gesture.location(in: view).x - view.bounds.midX,
+                                            width: view.bounds.width, frameWidth: view.frame.width) else { return }
         if node.animationKeys.contains("tapRotate") {
-            self.playAppearanceAnimation(velocity: nil, mirror: left, explode: true)
+            self.playAppearanceAnimation(velocity: nil, mirror: angle < 0, explode: true)
             return
         }
         let initial = node.rotation
-        let target = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: left ? -0.6 : 0.6)
+        let target = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: angle)
         let animation = CASpringAnimation(keyPath: "rotation")
         animation.fromValue = NSValue(scnVector4: initial)
         animation.toValue = NSValue(scnVector4: target)
@@ -92,29 +79,27 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     }
 
     @objc private func handlePan(_ gesture: NSPanGestureRecognizer) {
-        guard let node = self.star else {
+        guard !Platform.current.accessibility.reduceMotion, let node = self.star else {
             return
         }
         node.removeAnimation(forKey: "rotate", blendOutDuration: 0.1)
         node.removeAnimation(forKey: "tapRotate", blendOutDuration: 0.1)
         switch gesture.state {
         case .began:
+            tapDelay.set(nil)
             self.previousAngle = 0.0
         case .changed:
             let translation = gesture.translation(in: gesture.view?.superview)
-            let x = Float(translation.x)
-            let y = Float(-translation.y)
-            let anglePan = sqrt(pow(x, 2) + pow(y, 2)) * Float.pi / 180.0
-            self.previousAngle = anglePan
-            node.rotation = SCNVector4(x: CGFloat(-y), y: CGFloat(x), z: 0, w: CGFloat(anglePan))
+            previousAngle = PremiumMotion.drag(translation)
+            node.rotation = SCNVector4(x: translation.y, y: translation.x, z: 0, w: previousAngle)
         case .ended:
             if self.previousAngle == 0 {
                 handleTap(gesture)
                 return
             }
             let velocity = gesture.velocity(in: gesture.view?.superview)
-            let smallAngle = self.previousAngle < .pi / 2 && self.previousAngle > -.pi / 2 && abs(velocity.x) < 200
-            self.playAppearanceAnimation(velocity: velocity.x, smallAngle: smallAngle, explode: !smallAngle && abs(velocity.x) > 600)
+            let release = PremiumMotion.release(angle: previousAngle, velocity: velocity.x)
+            playAppearanceAnimation(velocity: velocity.x, smallAngle: release.reset, explode: release.burst)
             node.rotation = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: 0.0)
         default:
             break
@@ -139,6 +124,7 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     public func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
         if !self.didSetReady {
             self.didSetReady = true
+            guard !Platform.current.accessibility.reduceMotion else { return }
             self.setupGradientAnimation()
             self.setupShineAnimation()
             self.playAppearanceAnimation(explode: true)
@@ -198,7 +184,7 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     }
 
     private func playAppearanceAnimation(velocity: CGFloat? = nil, smallAngle: Bool = false, mirror: Bool = false, explode: Bool = false) {
-        guard let scene = self.sceneView.scene, let node = self.star else {
+        guard !Platform.current.accessibility.reduceMotion, let scene = sceneView.scene, let node = star else {
             return
         }
         if explode, let node = scene.rootNode.childNode(withName: "swirl", recursively: false), let particles = scene.rootNode.childNode(withName: "particles", recursively: false) {
@@ -217,15 +203,10 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
         }
         let from = node.presentation.rotation
         node.removeAnimation(forKey: "tapRotate")
-        var toValue: Float = smallAngle ? 0.0 : .pi * 2.0
-        if let velocity = velocity, !smallAngle && abs(velocity) > 200 && velocity < 0.0 {
-            toValue *= -1
-        }
-        if mirror {
-            toValue *= -1
-        }
-        let to = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: CGFloat(toValue))
-        let distance = rad2deg(Float(to.w - from.w))
+        tapDelay.set(nil)
+        node.rotation = SCNVector4(x: 0, y: 1, z: 0, w: 0)
+        let spin = PremiumMotion.spin(from: from.w, velocity: velocity, reset: smallAngle, mirror: mirror)
+        let to = SCNVector4(x: 0, y: 1, z: 0, w: spin.angle)
         let springAnimation = CASpringAnimation(keyPath: "rotation")
         springAnimation.fromValue = NSValue(scnVector4: from)
         springAnimation.toValue = NSValue(scnVector4: to)
@@ -233,7 +214,7 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
         springAnimation.stiffness = 21.0
         springAnimation.damping = 5.8
         springAnimation.duration = springAnimation.settlingDuration * 0.75
-        springAnimation.initialVelocity = velocity.flatMap { abs($0 / CGFloat(distance)) } ?? 1.7
+        springAnimation.initialVelocity = spin.speed
         node.addAnimation(springAnimation, forKey: "rotate")
     }
 

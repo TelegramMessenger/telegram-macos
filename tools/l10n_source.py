@@ -264,6 +264,18 @@ def swift_code_tokens(source: str) -> Iterator[Token]:
     return walk(_tokenize(source)[0])
 
 
+def comment_starts(source: str, loom: bool = False) -> Iterator[tuple[int, str]]:
+    end = 0
+    line = 1
+    for token in [*_tokenize(source, loom=loom)[0], Token("", len(source), len(source), "symbol")]:
+        for text in source[end:token.start].split("\n"):
+            if text.strip():
+                yield line, text.strip()
+            line += 1
+        line += source.count("\n", token.start, token.end) - 1
+        end = token.end
+
+
 def _balanced(tokens: list[Token]) -> dict[int, int]:
     stack = []
     closing = {}
