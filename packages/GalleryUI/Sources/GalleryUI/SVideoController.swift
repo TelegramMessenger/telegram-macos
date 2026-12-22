@@ -8,7 +8,6 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import RangeSet
-import IOKit.pwr_mgt
 import LoomCore
 import MediaPlayerCore
 import TelegramMedia

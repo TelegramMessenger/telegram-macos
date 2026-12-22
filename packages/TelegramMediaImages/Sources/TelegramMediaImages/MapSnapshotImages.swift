@@ -2,7 +2,6 @@ import ImageDecodeXPC
 import SwiftSignalKit
 import TelegramCore
 import LoomAppKit
-import Accelerate
 import RangeSet
 import ImageIO
 import FoundationUtils
