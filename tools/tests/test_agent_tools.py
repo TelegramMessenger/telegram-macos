@@ -49,6 +49,26 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_piped_diagnostics_preserve_unicode_paths_and_exit_codes(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool = Path(root, "tools", "tgprecommit")
+            tool.parent.mkdir()
+            tool.write_bytes((ROOT / "tools/tgprecommit").read_bytes())
+            env = dict(os.environ, PYTHONIOENCODING="cp1251:strict", PYTHONPATH=str(ROOT / "tools/tgdocs"))
+            name = "例子.loomb"
+            for exists, code, message in [(False, 2, "is not a file"), (True, 1, "never commit compiled")]:
+                with self.subTest(exists=exists):
+                    if exists:
+                        Path(root, name).touch()
+                    result = subprocess.run([sys.executable, "-B", tool, name], cwd=root, env=env,
+                                            capture_output=True, timeout=30)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    output = result.stdout.decode("utf-8")
+                    self.assertIn(name, output)
+                    self.assertIn(message, output)
+                    if exists:
+                        self.assertIn("FAILED", output)
+
     def test_change_keeps_renamed_and_untracked_paths_literal(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
             def git(*args):
