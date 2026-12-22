@@ -25,6 +25,15 @@ func webAppMediaRequestUrl(_ url: String) -> String {
     return url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? url
 }
 
+func webAppMediaData(url: String) -> Signal<Data?, NoError> {
+    fetchHttpResource(url: webAppMediaRequestUrl(url), preserveExactUrl: true)
+    |> mapToSignal { value -> Signal<Data?, MediaResourceDataFetchError> in
+        if case let .dataPart(_, data, _, complete) = value, complete { return .single(data) }
+        return .complete()
+    }
+    |> `catch` { _ -> Signal<Data?, NoError> in .single(nil) }
+}
+
 private func webAppOrigin(url: URL) -> String? {
     WebAppBridgeSecurity.origin(url: url)
 }
@@ -877,15 +886,20 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         case "web_app_share_to_story":
             if let mediaUrl = json?["media_url"] as? String {
                 let text = json?["text"] as? String
-                let transfer = fetchMediaData(url: mediaUrl, window: window)
+                let transfer = pendingToast(webAppMediaData(url: mediaUrl), for: window)
                 |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-                |> map { data -> (Data, Bool) in
+                |> map { data -> (Data, Bool)? in
+                    guard let data else { return nil }
                     let encoded = isolatedCGImage(data: data).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
                     return (encoded ?? data, encoded != nil)
                 }
                 |> deliverOnMainQueue
-                _ = transfer.start(next: { [weak self] data, isImage in
+                _ = transfer.start(next: { [weak self] media in
                     guard let self else { return }
+                    guard case let (data, isImage)? = media else {
+                        self.notice("unknownError")
+                        return
+                    }
                     let tempFile = TempBox.shared.tempFile(fileName: isImage ? "image.png" : "image.mp4")
                     if (try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic)) != nil,
                        let botPeer = self.bot, let window = self.window {
@@ -1161,16 +1175,6 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         })
     }
 
-    private func fetchMediaData(url: String, window: Window) -> Signal<Data, NoError> {
-        pendingToast(fetchHttpResource(url: webAppMediaRequestUrl(url), preserveExactUrl: true), for: window)
-        |> map(Optional.init)
-        |> `catch` { _ in .single(nil) }
-        |> mapToSignal { value in
-            if case let .dataPart(_, data, _, complete)? = value, complete { return .single(data) }
-            return .complete()
-        }
-    }
-
     private func downloadFile(url: String, fileName: String, fileSize: String, bot: Peer, window: Window) {
         let name = fileName.lowercased()
         let (title, downloadKind): (String, String)
@@ -1193,8 +1197,12 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                 return
             }
             self.sendEvent(name: "file_download_requested", data: "{status: \"downloading\"}")
-            _ = self.fetchMediaData(url: url, window: window).startStandalone(next: { [weak self, weak window] data in
+            _ = pendingToast(webAppMediaData(url: url), for: window).startStandalone(next: { [weak self, weak window] data in
                 guard let self, let window else { return }
+                guard let data else {
+                    self.notice("unknownError")
+                    return
+                }
                 let tempFile = TempBox.shared.tempFile(fileName: fileName)
                 let fileURL = URL(fileURLWithPath: tempFile.path)
                 let rule = LockdownMode.effectiveRule(for: .riskyFiles)
