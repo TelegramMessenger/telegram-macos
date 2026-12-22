@@ -141,3 +141,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3 | Newcomer | 1 | 0 | – |
 | 105 | [@set-night](https://github.com/set-night) | 3 | Newcomer | 1 | 0 | – |
 | 106 | [@Asofwar](https://github.com/Asofwar) | 3 | Newcomer | 1 | 0 | – |
+| 107 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 3 | Newcomer | 1 | 0 | – |
