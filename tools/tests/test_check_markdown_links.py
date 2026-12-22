@@ -260,11 +260,58 @@ class MarkdownCodeSpanTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_escaped_backticks_respect_inline_token_order(self) -> None:
+        checker = load_checker()
+        cases = [
+            (
+                r'[x](ok.md "example \``") [broken](missing.md) `tail',
+                ["ok.md", "missing.md"],
+            ),
+            (
+                r"[x](<file\``.md>) [broken](missing.md) `tail",
+                [r"file\``.md", "missing.md"],
+            ),
+            (
+                r"[x](<folder name/file(\``.md>) [y](b.md) `tail",
+                [r"folder name/file(\``.md", "b.md"],
+            ),
+            (r"[x](<file)\``.md>) [y](b.md) `tail", [r"file)\``.md", "b.md"]),
+            (r'[x](url(1).md "example ) \``") [y](b.md) `tail', ["url(1).md", "b.md"]),
+            (r'[x](url(1).md "example ( \``") [y](b.md) `tail', ["url(1).md", "b.md"]),
+            (
+                r'<span title="> example \``"></span> [broken](missing.md) `tail',
+                ["missing.md"],
+            ),
+            (r"Example <!-- \`` --> [y](b.md) `tail", ["b.md"]),
+            (r"[x](bad title \\` ) [ignored](inside.md) `tail", []),
+            (r"< not html \``> [ignored](inside.md) `tail", []),
+            (r'](fake.md "example \``") [ignored](inside.md) `tail', []),
+            (r'[x](guide.md "malformed \`` [ignored](inside.md) `tail', []),
+            (r'`prefix <span title="` example \``"> [ignored](inside.md) `tail', []),
+            (
+                r'`prefix [x](a.md "inside ` example \``") [ignored](inside.md) `tail',
+                [],
+            ),
+            (
+                r'`<span title="example \``"></span> [ignored](inside.md)` [after](after.md)',
+                ["after.md"],
+            ),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(checker.extract_inline_links(line), expected)
+                self.assertEqual(len(checker.strip_inline_code(line)), len(line))
+
     def test_cli_reports_only_links_outside_code_spans(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             page = root / "index.md"
             cases = [
+                (
+                    r'[x](index.md "example \``") [broken](missing.md) `tail',
+                    "2 relative links: 1 broken",
+                    ["missing.md (missing target)"],
+                ),
                 ("Example `` a ``` [sample](ignored.md) `` [broken](missing.md) `tail`\n",
                  "1 relative links: 1 broken", ["missing.md (missing target)"]),
                 ("``` `[sample](ignored.md)`\n",
