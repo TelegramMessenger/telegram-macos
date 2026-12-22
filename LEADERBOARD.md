@@ -109,3 +109,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 73 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
 | 74 | [@Reitar0](https://github.com/Reitar0) | 3 | Newcomer | 1 | 0 | – |
+| 75 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 3 | Newcomer | 1 | 0 | – |
