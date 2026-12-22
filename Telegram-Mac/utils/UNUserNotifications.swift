@@ -101,9 +101,12 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
             if let text = replyText {
                 let target = fromId ?? messageId
                 let peerId = target.peerId
-                let replyToMessageId = peerId.namespace == Namespaces.Peer.CloudUser ? nil : target
                 let enqueue: (String) -> Void = { text in
-                    _ = enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: Int64(messageId.id), replyToMessageId: replyToMessageId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
+                    _ = (account.postbox.transaction { transaction in
+                        notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
+                    } |> mapToSignal { destination in
+                        enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+                    }).start()
                     ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text))
                 }
                 if let rewrite = ChatAgentHooks.shared.transform?(peerId, .send, text) {

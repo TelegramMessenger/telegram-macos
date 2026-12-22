@@ -361,4 +361,20 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertFalse(notificationBelongs(peerInfo, to: [replyPeer], accountId: other))
         XCTAssertFalse(notificationBelongs(peerInfo, to: [storyPeer], accountId: owner))
     }
+
+    func testReplyKeepsBotTopicAndLetsCoreDeriveGroupTopic() {
+        let bot = testUser(1, botFlags: [.hasForum]), user = testUser(2), group = testChannel(3, broadcast: false, flags: [.isForum])
+        func id(_ peer: Peer, _ id: Int32) -> MessageId { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id) }
+
+        let topic = notificationReplyDestination(for: id(bot, 27), peer: bot, threadId: 5)
+        XCTAssertEqual(topic.threadId, 5); XCTAssertEqual(topic.replyTo?.messageId, id(bot, 5))
+
+        for (peer, threadId) in [(bot, nil), (user, nil), (user, user.id.toInt64())] as [(TelegramUser, Int64?)] {
+            let plain = notificationReplyDestination(for: id(peer, 27), peer: peer, threadId: threadId)
+            XCTAssertNil(plain.threadId); XCTAssertNil(plain.replyTo)
+        }
+
+        let forum = notificationReplyDestination(for: id(group, 27), peer: group, threadId: 5)
+        XCTAssertNil(forum.threadId); XCTAssertEqual(forum.replyTo?.messageId, id(group, 27))
+    }
 }
