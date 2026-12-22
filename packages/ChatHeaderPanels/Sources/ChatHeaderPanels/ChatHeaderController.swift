@@ -1,5 +1,6 @@
 import ChatCore
 import ChatHistoryModel
+import HeaderStackFacts
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
@@ -50,6 +51,10 @@ public struct ChatHeaderState : Equatable {
                 if case .addContact(block, archived) = rhs { return true }
             case let .search(_, _, _, tags, selected, location):
                 if case .search(_, _, _, tags, selected, location) = rhs { return true }
+            case let .pendingRequests(count, importers):
+                if case let .pendingRequests(otherCount, otherImporters) = rhs {
+                    return HeaderPendingRequests.same(count, importers, otherCount, otherImporters)
+                }
             default:
                 return true
             }

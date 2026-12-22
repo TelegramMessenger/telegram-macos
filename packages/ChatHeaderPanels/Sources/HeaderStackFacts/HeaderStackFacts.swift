@@ -30,3 +30,9 @@ public struct HeaderStackFacts: Equatable, Sendable {
     public var visibleBounds: HeaderStackBounds? { isVisible ? bounds : nil }
     public var visibleMotion: HeaderStackMotion { isVisible ? motion : .none }
 }
+
+public enum HeaderPendingRequests {
+    public static func same<Importer: Equatable>(_ lhsCount: Int, _ lhsImporters: [Importer], _ rhsCount: Int, _ rhsImporters: [Importer]) -> Bool {
+        lhsCount == rhsCount && lhsImporters == rhsImporters
+    }
+}

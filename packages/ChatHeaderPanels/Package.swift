@@ -50,6 +50,14 @@ let package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/ChatHeaderPanels"
         ),
+        .testTarget(
+            name: "ChatHeaderPanelsTests",
+            dependencies: [
+                "ChatHeaderPanels",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ]
+        ),
     ]
 )
 #else
