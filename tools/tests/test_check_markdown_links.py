@@ -242,6 +242,24 @@ class MarkdownCodeSpanTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual([t for _, _, t in checker.inline_destinations(line) if t], expected)
 
+    def test_backslash_escapes_only_the_first_opening_backtick(self) -> None:
+        checker = load_checker()
+        cases = [
+            (r"\``[x](missing.md)`", []),
+            (r"\`[x](outside.md)`", ["outside.md"]),
+            (r"\\``[x](inside.md)``", []),
+            (r"\\\``[x](inside.md)`", []),
+            (r"`[x](inside.md)\` [real](outside.md)", ["outside.md"]),
+            (r"`[x](outside.md)\``", ["outside.md"]),
+            (r"\``[x](inside.md)\` [real](outside.md)", ["outside.md"]),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(
+                    [target for _, _, target in checker.inline_destinations(line)],
+                    expected,
+                )
+
     def test_cli_reports_only_links_outside_code_spans(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

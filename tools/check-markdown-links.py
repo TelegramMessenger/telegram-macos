@@ -9,6 +9,7 @@ from urllib.parse import unquote
 
 ESCAPE_RE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+BACKTICK_RUN_RE = re.compile(r"`+")
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
 LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
@@ -33,39 +34,41 @@ def default_files(root: Path) -> list[Path]:
 
 
 def strip_inline_code(line: str) -> str:
+    positions_by_width: dict[int, list[int]] = {}
+    for run in BACKTICK_RUN_RE.finditer(line):
+        positions_by_width.setdefault(run.end() - run.start(), []).append(run.start())
+    if not positions_by_width:
+        return line
+    for positions in positions_by_width.values():
+        positions.reverse()
+
     out: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] == "`":
-            j = i
-            while j < n and line[j] == "`":
-                j += 1
-            ticks = j - i
-            # CommonMark code spans: the closing backtick run must be exactly as long as the opening one.
-            k = j
-            end = -1
-            while k < n:
-                if line[k] == "`":
-                    m = k
-                    while m < n and line[m] == "`":
-                        m += 1
-                    if m - k == ticks:
-                        end = k
-                        break
-                    k = m
-                else:
-                    k += 1
-            if end != -1:
-                out.append(" " * (end + ticks - i))
-                i = end + ticks
-                continue
-            # An unmatched backtick run is literal text; its characters are not new opening runs.
-            out.append(line[i:j])
-            i = j
+    masked_until = 0
+    for run in BACKTICK_RUN_RE.finditer(line):
+        run_start = run.start()
+        if run_start < masked_until:
             continue
-        out.append(line[i])
-        i += 1
+
+        backslash_start = run_start
+        while backslash_start > 0 and line[backslash_start - 1] == "\\":
+            backslash_start -= 1
+        opening_start = run_start + (run_start - backslash_start) % 2
+        opening_width = run.end() - opening_start
+        if opening_width == 0:
+            continue
+
+        closing_positions = positions_by_width.get(opening_width)
+        if closing_positions is None:
+            continue
+        while closing_positions and closing_positions[-1] <= run_start:
+            closing_positions.pop()
+        if closing_positions:
+            closing_end = closing_positions.pop() + opening_width
+            out.append(line[masked_until:opening_start])
+            out.append(" " * (closing_end - opening_start))
+            masked_until = closing_end
+
+    out.append(line[masked_until:])
     return "".join(out)
 
 
