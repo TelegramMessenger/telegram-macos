@@ -142,7 +142,7 @@ component FileText(row) {
                 }
         } else {
             HStack(spacing: 2, alignment: .top) {
-                if row.status != "" {
+                if row.status != "" && row.status != "local" {
                     PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: data.accent, tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
                 }
                 TintedLabel(text: row.subtitle, font: 12.5, ink: data.secondary)
