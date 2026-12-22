@@ -93,6 +93,31 @@ class MarkdownLinkTests(unittest.TestCase):
                     if error:
                         self.assertIn(f"{target[1:-1]} ({error})", result.stdout)
 
+    def test_invalid_path_does_not_stop_link_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text("[Invalid](a%00b.md)\n[Missing](next.md)\n[Valid](index.md?x=%00)\n",
+                            encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertIn("index.md:1: a%00b.md (invalid path: NUL byte)", result.stdout)
+            self.assertIn("index.md:2: next.md (missing target)", result.stdout)
+            self.assertIn("3 relative links: 2 broken", result.stdout)
+
+    def test_backslash_pairs_before_link_labels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            lines = ["\\" * count + f"[Link]({count}.md)" for count in range(5)]
+            page.write_text("\n".join(lines), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("3 relative links: 3 broken", result.stdout)
+            for count in (0, 2, 4):
+                self.assertIn(f"index.md:{count + 1}: {count}.md (missing target)", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
