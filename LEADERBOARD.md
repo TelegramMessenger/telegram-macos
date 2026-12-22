@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1585 | Legend | 36 | 17 | – |
 | 3 🥉 | [@null-nick](https://github.com/null-nick) | 1125 | Legend | 36 | 11 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1086 | Legend | 34 | 7 | 150 |
-| 5 | [@kremnyi](https://github.com/kremnyi) | 853 | Legend | 68 | 0 | – |
+| 5 | [@kremnyi](https://github.com/kremnyi) | 863 | Legend | 69 | 0 | – |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 604 | Legend | 20 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 343 | Core | 21 | 0 | – |
@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 153 | Regular | 4 | 1 | – |
 | 14 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 15 | [@vedma1337](https://github.com/vedma1337) | 95 | Contributor | 8 | 0 | – |
+| 15 | [@vedma1337](https://github.com/vedma1337) | 105 | Contributor | 9 | 0 | – |
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 85 | Contributor | 3 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
 | 18 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
