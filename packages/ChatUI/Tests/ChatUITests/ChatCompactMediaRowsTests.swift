@@ -206,4 +206,40 @@ extension ChatHistoryMediaModeTests {
             }
         }
     }
+
+    func testRoundVideoMonoforumLeadingInsetMatchesCombinedForumGeometry() throws {
+        try cardContext { context, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            let me = user(context.peerId, name: "Me")
+            func entry(_ message: Message, _ render: ChatItemRenderType, _ monoforum: MonoforumUIState?) -> ChatHistoryEntry {
+                .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil,
+                              .init(nil, .init(monoforumState: monoforum)))
+            }
+            func row(incoming: Bool, render: ChatItemRenderType, monoforum: MonoforumUIState?) throws -> ChatCompactMediaAudioItem {
+                let message = bubbleMessage(id: incoming ? 1 : 2, flags: incoming ? [.Incoming] : [], peer: peer, author: incoming ? peer : me, media: [round])
+                let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(message, render, monoforum), interaction: interaction, presentation: theme))
+                _ = item.makeSize(size.width, oldWidth: 0)
+                return item
+            }
+            let inset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: true, isIncoming: true, isList: false)
+            XCTAssertEqual(inset, 89)
+            let base = try row(incoming: true, render: .bubble, monoforum: nil)
+            let vertical = try row(incoming: true, render: .bubble, monoforum: .vertical)
+            XCTAssertEqual(vertical.geometry.media.minX - base.geometry.media.minX, inset, accuracy: 0.5)
+            XCTAssertEqual(vertical.leftInset - base.leftInset, inset, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(vertical.geometry.media.minX, ChatCompactRowGeometry.leftInset + inset)
+            let horizontal = try row(incoming: true, render: .bubble, monoforum: .horizontal)
+            XCTAssertEqual(horizontal.geometry.media.minX, base.geometry.media.minX, accuracy: 0.5)
+            XCTAssertEqual(horizontal.leftInset, base.leftInset, accuracy: 0.5)
+            let outgoingBase = try row(incoming: false, render: .bubble, monoforum: nil)
+            let outgoingVertical = try row(incoming: false, render: .bubble, monoforum: .vertical)
+            XCTAssertEqual(outgoingVertical.geometry.media.minX, outgoingBase.geometry.media.minX, accuracy: 0.5)
+            XCTAssertEqual(outgoingVertical.leftInset, outgoingBase.leftInset, accuracy: 0.5)
+            let listBase = try row(incoming: true, render: .list, monoforum: nil)
+            let listVertical = try row(incoming: true, render: .list, monoforum: .vertical)
+            XCTAssertEqual(listVertical.geometry.media.minX - listBase.geometry.media.minX, inset, accuracy: 0.5)
+            XCTAssertEqual(listVertical.leftInset - listBase.leftInset, inset, accuracy: 0.5)
+        }
+    }
 }
