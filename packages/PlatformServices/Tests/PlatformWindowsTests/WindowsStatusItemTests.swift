@@ -55,6 +55,24 @@ final class WindowsStatusItemTests: XCTestCase {
         ]
     }
 
+    func testDisabledSubmenuIgnoresChildActions() throws {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram", menu: sampleMenu())
+        transport.reply(at: 0, accepted: true)
+        var actions: [String] = []
+        item.onMenuAction = { actions.append($0) }
+        let child = PlatformStatusMenuItem(id: "mute_1h", title: "1 hour")
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", isEnabled: false, children: [child])])
+        let old = try XCTUnwrap(transport.additions.first?.commands.first { $0.itemID == "mute_1h" })
+        transport.send(.menuCommand(old.commandID))
+        XCTAssertEqual(transport.modifications.last?.commands, [])
+        transport.send(.menuItem("mute_1h"))
+        XCTAssertEqual(actions, [])
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", children: [child])])
+        transport.send(.menuItem("mute_1h"))
+        XCTAssertEqual(actions, ["mute_1h"])
+    }
+
     func testRegistersAndDispatchesActivationAndMenuCommands() {
         let transport = Transport()
         let item = WindowsStatusItem(
