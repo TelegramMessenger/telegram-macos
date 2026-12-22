@@ -52,16 +52,17 @@ public final class LinuxGlassFactory: PlatformGlassFactory {
 
     public func updateCapability(_ value: LinuxGlassMode) {
         guard capability != value else { return }
+        let previous = (available, enabled, blurEnabled)
         capability = value
-        invalidate()
+        invalidate(notify: previous != (available, enabled, blurEnabled))
     }
 
-    private func invalidate() {
+    private func invalidate(notify: Bool = true) {
         generation = UUID()
         recording = nil
         pending.removeAll()
         prepared.removeAll()
-        center.post(name: systemLiquidGlassDidChange, object: nil)
+        if notify { center.post(name: systemLiquidGlassDidChange, object: nil) }
     }
 
     private func create(_ request: Request) -> AnyObject? {

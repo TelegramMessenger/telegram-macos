@@ -70,6 +70,25 @@ final class LinuxGlassFactoryTests: XCTestCase {
         wait(for: [changes], timeout: 1)
     }
 
+    func testDisabledBlurKeepsSettingsQuietButDiscardsPreparedGroups() {
+        let center = NotificationCenter(), host = Host()
+        let factory = LinuxGlassFactory(host: host, capability: .blur, center: center)
+        factory.blurEnabled = false
+        let token = center.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: nil) { _ in
+            XCTFail("No effective setting changed")
+        }
+        defer { center.removeObserver(token) }
+        factory.beginRecording()
+        XCTAssertNotNil(factory.makeGroup(flipped: true, spacing: 4))
+        factory.endRecording()
+        host.advance()
+        factory.updateCapability(.opaque)
+        XCTAssertNotNil(factory.makeGroup(flipped: true, spacing: 4))
+        XCTAssertEqual(host.modes, [.opaque, .opaque, .opaque])
+        factory.updateCapability(.blur)
+        XCTAssertFalse(factory.blurEnabled)
+    }
+
     func testPreparedGroupsMatchBothArgumentsAndAreConsumedOnce() {
         let host = Host(), factory = LinuxGlassFactory(host: host, capability: .blur)
         factory.beginRecording()
