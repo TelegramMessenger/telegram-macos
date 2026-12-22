@@ -8,13 +8,6 @@ import TelegramCore
 @testable import HTMLBubbles
 
 final class RemoteDocumentTests: NovaTestCase {
-    final class Space: WidgetFeedSpace {
-        var slots: [WidgetFeedSlot] = []
-        var feedViewport: CGRect { return CGRect(x: 0, y: 0, width: 440, height: 700) }
-        var feedOnScreen: Bool { return true }
-        func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { return slots }
-    }
-
     private var listener: NSXPCListener!
     private var service: WidgetRenderService!
 
@@ -34,32 +27,9 @@ final class RemoteDocumentTests: NovaTestCase {
         RemoteWidgetRenderer.endpoint = nil
     }
 
-    private func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline && !(until?() ?? false) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
-    private func show(_ state: HTMLBubbleState, height: CGFloat) throws -> (window: NSWindow, space: Space, bubble: HTMLInteractiveBubble) {
-        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 440, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.alphaValue = 0.01
-        window.orderFrontRegardless()
+    private func show(_ state: HTMLBubbleState, height: CGFloat) throws -> WidgetFeedFixture {
         let appearance = HTMLBubbleAppearance(key: "light-test", css: "", dark: false, incoming: true)
-        let space = Space()
-        let slot = try XCTUnwrap(state.twidgetSlot(appearance: appearance, width: 412, locate: { CGRect(x: 0, y: 0, width: 412, height: height) }))
-        slot.space = space
-        space.slots = [slot]
-        WidgetFeed.shared.attach(space)
-        WidgetFeed.shared.update()
-        pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
-        let bubble = try XCTUnwrap(HTMLInteractiveBubble())
-        bubble.view.frame = NSRect(x: 14, y: 10, width: 412, height: height)
-        window.contentView?.addSubview(bubble.view)
-        bubble.update(state: state, appearance: appearance, maxWidth: 412)
-        WidgetFeed.shared.update()
-        return (window, space, bubble)
+        return try WidgetFeedFixture(state: state, appearance: appearance, height: height, window: { $0.alphaValue = 0.01 })
     }
 
     func testABotDocumentIsDrawnByTheRenderService() throws {
@@ -70,27 +40,21 @@ final class RemoteDocumentTests: NovaTestCase {
         let state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
         XCTAssertFalse(state.isWidgetMessage)
         let shown = try show(state, height: 400)
-        defer {
-            WidgetFeed.shared.detach(shown.space)
-            shown.window.close()
-        }
+        defer { shown.close() }
         let remote = try XCTUnwrap(state.twidgetHost?.rendererObject as? RemoteWidgetRenderer, "a bot document was drawn in the app: \(String(describing: state.twidgetHost?.rendererObject))")
-        pump(10, until: { remote.framesShown > 0 })
+        shown.pump(10, until: { remote.framesShown > 0 })
         XCTAssertGreaterThan(remote.framesShown, 0, "no frame came back for the document: \(remote.deathReason ?? "alive")")
         let location = shown.bubble.view.convert(NSPoint(x: 40, y: 40), to: nil)
         let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: shown.window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
         shown.bubble.view.mouseMoved(with: moved)
-        pump(0.3)
+        shown.pump(0.3)
     }
 
     func testTheUnavailableWidgetPlaceholderIsDrawnByTheRenderService() throws {
         let state = HTMLWidgetStore.makeState(widget: TelegramMediaWidget(width: 0, height: 0, payload: Data([0xff])), outgoing: false)
         XCTAssertEqual(state.engine, .twidget)
         let shown = try show(state, height: 160)
-        defer {
-            WidgetFeed.shared.detach(shown.space)
-            shown.window.close()
-        }
+        defer { shown.close() }
         XCTAssertTrue(state.twidgetHost?.rendererObject is RemoteWidgetRenderer)
     }
 
@@ -115,10 +79,7 @@ final class RemoteDocumentTests: NovaTestCase {
         let appearance = HTMLBubbleAppearance(key: "light-test", css: "", dark: false, incoming: true)
         XCTAssertFalse(state.prepareRemoteTwidget(appearance: appearance, width: 412))
         let shown = try show(state, height: 160)
-        defer {
-            WidgetFeed.shared.detach(shown.space)
-            shown.window.close()
-        }
+        defer { shown.close() }
         let renderer = state.twidgetHost?.rendererObject
         XCTAssertTrue(renderer is TwidgetUnavailableRenderer, "\(String(describing: renderer))")
         XCTAssertNil(state.twidgetHost?.diagnostics.dead)
@@ -155,15 +116,12 @@ final class RemoteDocumentTests: NovaTestCase {
         let html = "<!DOCTYPE html><html><body><p>Hello</p></body></html>"
         let state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
         let shown = try show(state, height: 160)
-        defer {
-            WidgetFeed.shared.detach(shown.space)
-            shown.window.close()
-        }
-        pump(15, until: { state.twidgetHost?.rendererObject is TwidgetUnavailableRenderer })
+        defer { shown.close() }
+        shown.pump(15, until: { state.twidgetHost?.rendererObject is TwidgetUnavailableRenderer })
         XCTAssertTrue(state.isRenderServiceSuspended, "the bubble kept restarting a service that never answers")
         XCTAssertTrue(state.twidgetHost?.rendererObject is TwidgetUnavailableRenderer, "\(String(describing: state.twidgetHost?.rendererObject))")
         RemoteWidgetRenderer.endpoint = working
-        pump(10, until: { (state.twidgetHost?.rendererObject as? RemoteWidgetRenderer)?.framesShown ?? 0 > 0 })
+        shown.pump(10, until: { (state.twidgetHost?.rendererObject as? RemoteWidgetRenderer)?.framesShown ?? 0 > 0 })
         XCTAssertFalse(state.isRenderServiceSuspended)
         XCTAssertGreaterThan((state.twidgetHost?.rendererObject as? RemoteWidgetRenderer)?.framesShown ?? 0, 0, "the retry never came back to the service")
     }
