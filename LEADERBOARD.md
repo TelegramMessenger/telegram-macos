@@ -28,7 +28,7 @@ A maintainer or the review bot rates every merged pull request:
 | good | ×1.0 | merged after small fixes |
 | fair | ×0.7 | needed several rounds |
 
-The [perf arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md) pays extra points for beating a speed record: round *n* of a bench pays 50 × 1.25^(n−1), up to 300, and ×1.5 for a gain of 15% or more.
+The [perf arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md) pays extra points for beating a speed record: round *n* of a bench pays 50 × 1.25^(n−1), up to 300, and ×1.5 for a gain of 15% or more. **GPUI memory pays up to ×3** ([Loom#630](https://github.com/TelegramMessenger/Loom/issues/630)): ×1.5 from a 15% cut, ×2 from 30%, ×3 from 50%.
 
 Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 12 | [@vitalikgpt](https://github.com/vitalikgpt) | 153 | Regular | 4 | 1 | – |
 | 13 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 14 | [@atvrd](https://github.com/atvrd) | 130 | Contributor | 10 | 0 | – |
+| 14 | [@atvrd](https://github.com/atvrd) | 140 | Contributor | 11 | 0 | – |
 | 15 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 75 | Contributor | 2 | 1 | – |
 | 16 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
 | 17 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
