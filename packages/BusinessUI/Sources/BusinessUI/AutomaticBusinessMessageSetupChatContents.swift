@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
-import MapKit
 
 
 final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtocol {
