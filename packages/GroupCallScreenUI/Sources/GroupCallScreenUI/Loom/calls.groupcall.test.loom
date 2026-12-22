@@ -4961,6 +4961,14 @@ test "the volume slider mutes at zero and shows the dragged volume until it is s
     expectCall("calls.mutePeer", args: ["", "101", true])
 }
 
+test "muting with the volume slider drops the dragged volume" {
+    fixture("live-facts")
+    handle("peerVolume", args: ["101", 0.03, false])
+    expect(state("data").members[0].volume == 300)
+    handle("peerVolume", args: ["101", 0, true])
+    expect(state("data").members[0].volume == nil)
+}
+
 test "a restricted invitation offers the link only when there is one" {
     fixture("live-facts")
     handle("invitationsRestricted", args: [[["id": "7", "name": "Ada"], ["id": "8", "name": "Ben"]], ""])
