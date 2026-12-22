@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@fondton](https://github.com/fondton) | 158 | Regular | 9 | 0 | – |
 | 10 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 11 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 12 | [@letmehateu](https://github.com/letmehateu) | 130 | Contributor | 7 | 0 | – |
+| 12 | [@letmehateu](https://github.com/letmehateu) | 140 | Contributor | 8 | 0 | – |
 | 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 | – |
 | 14 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
 | 15 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
