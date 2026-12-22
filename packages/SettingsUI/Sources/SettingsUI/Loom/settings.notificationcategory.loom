@@ -15,6 +15,7 @@ state stories = false
 state category = "privateChats"
 state focus = ""
 state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category(category)
+state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
 state barTitle = ""
 state menuId = ""
 state menuHidesContent = false
@@ -129,12 +130,12 @@ SettingsPage(ready: settings.ready, sections: [
     ["hidden": !separateSound(), "header": separateSound() ? l10n("NotificationSettings.CategoryTitle." + category) : nil, "rows": [
         ["kind": "categorySwitch", "id": "enabled", "title": l10n("NotificationSettings.EnableCategory"), "on": settings.enabled],
         ["kind": "categorySwitch", "id": "audible", "title": l10n("NotificationSettings.Category.Sound"), "hidden": !settings.enabled, "on": settings.tone != "none"],
-        ["kind": "categoryTone", "id": "sound", "title": l10n("NotificationSettings.NotificationTone"), "hidden": !settings.enabled || settings.tone == "none", "value": settings.tone == "default" ? l10n("NotificationSettings.Tone.Default") : tones.categoryTitle(settings.tone, settings.toneLegacy, settings)],
+        ["kind": "categoryTone", "id": "sound", "title": l10n("NotificationSettings.NotificationTone"), "hidden": !settings.enabled || settings.tone == "none", "value": settings.tone == "default" ? l10n("NotificationSettings.Tone.Default") : tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)],
         ["kind": "switch", "id": "previews", "title": l10n("NotificationSettings.MessagesPreview"), "hidden": !settings.enabled, "on": categoryPreviews()]]],
     ["hidden": stories || separateSound(), "rows": [["kind": "switch", "id": "enabled", "title": l10n("NotificationSettings.Category.ShowNotifications"), "on": settings.enabled]]],
     ["hidden": separateSound() || (!notifying() && count(explicitExceptions()) == 0), "header": l10n("NotificationSettings.Options"), "rows": [
         ["kind": "switch", "id": "previews", "title": stories ? l10n("NotificationSettings.Category.ShowSender") : l10n("NotificationSettings.MessagesPreview"), "on": categoryPreviews()],
-        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.tone, settings.toneLegacy, settings)]]],
+        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)]]],
     ["id": "exceptions", "header": largeExceptions ? nil : l10n("NotificationSettings.Exceptions.Header")],
     ["hidden": !largeExceptions || count(explicitExceptions()) == 0, "rows": [["kind": "clearExceptions", "id": "deleteAll", "title": l10n("NotificationSettings.Exceptions.DeleteAll"), "color": "red"]]],
     ["hidden": largeExceptions || count(explicitExceptions()) == 0, "rows": [["kind": "action", "id": "deleteAll", "title": l10n("NotificationSettings.Exceptions.DeleteAll"), "color": "red"]]]

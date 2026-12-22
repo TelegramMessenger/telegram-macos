@@ -2148,3 +2148,8 @@ test "stories suggest the first five recent peers" {
     handle("exceptionPicked", args: ["3", ["title": "C"]])
     expectCall("ui.open", args: ["settings.notificationexception", ["peer": "3", "chat": ["title": "C"], "stories": true, "isNew": true, "automatic": true, "category": "stories"], "modal"], count: 1)
 }
+
+test "the sound row names the saved tone inherited from this device" {
+    set(stories: true, appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "hideSender": "default", "tone": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil, "exceptions": [], "automatic": []])
+    expect(element("sound").text == "Sound Default (Night)")
+}
