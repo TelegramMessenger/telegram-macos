@@ -1,6 +1,4 @@
 import Foundation
-import PlatformServices
-import LoomUI
 
 private struct GroupedLayoutAttempt {
     let lineCounts:[Int]
@@ -8,13 +6,26 @@ private struct GroupedLayoutAttempt {
 }
 
 public struct ChatAlbumGrid {
+    public struct Corners: OptionSet, Hashable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+
+        public static let topLeft = Corners(rawValue: 1)
+        public static let topRight = Corners(rawValue: 2)
+        public static let bottomLeft = Corners(rawValue: 4)
+        public static let bottomRight = Corners(rawValue: 8)
+        static let top: Corners = [.topLeft, .topRight]
+        static let bottom: Corners = [.bottomLeft, .bottomRight]
+    }
+
     public struct Cell {
         public let aspectRatio: CGFloat
         public var layoutFrame: CGRect = .zero
-        public var positionFlags: PlatformCorners = []
+        public var corners: Corners = []
 
         public init(size: CGSize, preview: Bool) {
-            aspectRatio = preview ? 1 : size.width / size.height
+            let ratio = size.width / size.height
+            aspectRatio = preview || !ratio.isFinite || ratio <= 0 ? 1 : ratio
         }
     }
 
@@ -32,9 +43,9 @@ public struct ChatAlbumGrid {
             return
         }
         var photos = sizes.map { Cell(size: $0, preview: preview) }
-        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: PlatformCorners) {
+        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: Corners) {
             photos[index].layoutFrame = CGRect(x: x, y: y, width: width, height: height)
-            photos[index].positionFlags = corners
+            photos[index].corners = corners
         }
 
         if sizes.count == 1 {
@@ -106,17 +117,14 @@ public struct ChatAlbumGrid {
                         let h0: CGFloat = min(w / photos[0].aspectRatio, (maxSize.height - spacing) * 0.66)
                         place(0, width: w, height: h0, corners: .top)
 
-                        var h: CGFloat = (maxSize.width - 2 * spacing) / (photos[1].aspectRatio + photos[2].aspectRatio + photos[3].aspectRatio)
-                        let w0: CGFloat = max((maxSize.width - 2 * spacing) * 0.33, h * photos[1].aspectRatio)
-                        var w2: CGFloat = max((maxSize.width - 2 * spacing) * 0.33, h * photos[3].aspectRatio)
-                        var w1: CGFloat = w - w0 - w2 - 2 * spacing
-
-                        if w1 < minWidth {
-                            w2 -= minWidth - w1
-                            w1 = minWidth
-                        }
-
-                        h = min(maxSize.height - h0 - spacing, h)
+                        let available = w - 2 * spacing
+                        let minimum = min(minWidth, available / 3)
+                        let naturalHeight = available / (photos[1].aspectRatio + photos[2].aspectRatio + photos[3].aspectRatio)
+                        let edge = max(minimum, available * 0.33)
+                        let w0 = min(max(edge, naturalHeight * photos[1].aspectRatio), available - 2 * minimum)
+                        let w2 = min(max(edge, naturalHeight * photos[3].aspectRatio), available - w0 - minimum)
+                        let w1 = available - w0 - w2
+                        let h = min(maxSize.height - h0 - spacing, naturalHeight)
                         place(1, y: h0 + spacing, width: w0, height: h, corners: [.bottomLeft])
 
                         place(2, x: w0 + spacing, y: h0 + spacing, width: w1, height: h, corners: [])
@@ -156,7 +164,7 @@ public struct ChatAlbumGrid {
                     var x: CGFloat = 0.0
 
                     for k in 0 ..< count {
-                        var corners: PlatformCorners = []
+                        var corners: Corners = []
                         if i == 0 {
                             if k == 0 { corners.insert(.topLeft) }
                             if k == count - 1 { corners.insert(.topRight) }
@@ -184,12 +192,13 @@ public struct ChatAlbumGrid {
             photos[index].layoutFrame = CGRect(x: frame.minX * stretch, y: frame.minY, width: (frame.width + spacing) * stretch - spacing, height: frame.height)
         }
         let height = photos.map { $0.layoutFrame.maxY }.max() ?? 0
-        size = CGSize(width: floorToScreenPixels(scale, width), height: floorToScreenPixels(scale, height))
+        let density = scale.isFinite && scale > 0 ? scale : 1
+        func pixel(_ value: CGFloat) -> CGFloat { floor(value * density) / density }
+        size = CGSize(width: pixel(width), height: pixel(height))
         cells = photos.map { photo in
             var photo = photo
             let frame = photo.layoutFrame
-            photo.layoutFrame = CGRect(x: floorToScreenPixels(scale, frame.minX), y: floorToScreenPixels(scale, frame.minY),
-                                       width: floorToScreenPixels(scale, frame.width), height: floorToScreenPixels(scale, frame.height))
+            photo.layoutFrame = CGRect(x: pixel(frame.minX), y: pixel(frame.minY), width: pixel(frame.width), height: pixel(frame.height))
             return photo
         }
     }

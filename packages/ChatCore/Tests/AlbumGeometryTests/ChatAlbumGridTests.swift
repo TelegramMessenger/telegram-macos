@@ -1,7 +1,28 @@
 import XCTest
-import ChatCore
+import AlbumGeometry
 
 final class ChatAlbumGridTests: XCTestCase {
+    func testMissingDimensionsAndScaleUseSquareTilesAtOneX() {
+        let grid = ChatAlbumGrid(sizes: [.zero, CGSize(width: 100, height: 0)], maxSize: CGSize(width: 303, height: 300), spacing: 2, scale: 0)
+        XCTAssertEqual(grid.cells.map(\.aspectRatio), [1, 1])
+        XCTAssertEqual(grid.cells.map(\.layoutFrame), [CGRect(x: 0, y: 0, width: 150, height: 150), CGRect(x: 152, y: 0, width: 150, height: 150)])
+    }
+
+    func testWideLeadReservesSpaceForEveryBottomTile() {
+        let sizes = [1.5, 2, 0.25, 0.25].map { CGSize(width: $0 * 100, height: 100) }
+        for width: CGFloat in [160, 302, 360] {
+            let grid = ChatAlbumGrid(sizes: sizes, maxSize: CGSize(width: width, height: 300), spacing: 2, scale: 2)
+            let row = grid.cells.dropFirst().map(\.layoutFrame)
+            XCTAssertEqual(grid.size.width, width)
+            XCTAssertEqual(row[0].minX, 0)
+            XCTAssertEqual(row[2].maxX, width, accuracy: 0.5)
+            for frame in row { XCTAssertGreaterThanOrEqual(frame.size.width, min(70, (width - 4) / 3) - 0.5) }
+            for (left, right) in zip(row, row.dropFirst()) {
+                XCTAssertEqual(right.minX - left.maxX, 2, accuracy: 0.5)
+            }
+        }
+    }
+
     func testNarrowAlbumWidensToMinimumAndKeepsSpacing() {
         let sizes = Array(repeating: CGSize(width: 180, height: 320), count: 4), limit = CGSize(width: 360, height: 320)
         let natural = ChatAlbumGrid(sizes: sizes, maxSize: limit, spacing: 2, scale: 2), widened = ChatAlbumGrid(sizes: sizes, maxSize: limit, spacing: 2, minWidth: 320, scale: 2)
@@ -32,7 +53,7 @@ final class ChatAlbumGridTests: XCTestCase {
         for (ratios, preview, scale, size, cells) in cases {
             let grid = ChatAlbumGrid(sizes: ratios.map { CGSize(width: $0 * 100, height: 100) }, maxSize: CGSize(width: 302, height: 300), spacing: 2, preview: preview, scale: scale)
             XCTAssertEqual([grid.size.width, grid.size.height], size)
-            XCTAssertEqual(grid.cells.map { [$0.layoutFrame.minX, $0.layoutFrame.minY, $0.layoutFrame.width, $0.layoutFrame.height, CGFloat($0.positionFlags.rawValue)] }, cells)
+            XCTAssertEqual(grid.cells.map { [$0.layoutFrame.minX, $0.layoutFrame.minY, $0.layoutFrame.width, $0.layoutFrame.height, CGFloat($0.corners.rawValue)] }, cells)
         }
     }
 }

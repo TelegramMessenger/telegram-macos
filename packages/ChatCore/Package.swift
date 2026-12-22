@@ -2,6 +2,11 @@
 
 import PackageDescription
 
+let albumTargets: [Target] = [
+    .target(name: "AlbumGeometry"),
+    .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
+]
+
 #if os(macOS)
 let package = Package(
     name: "ChatCore", platforms: [.macOS(.v10_13)],
@@ -20,9 +25,10 @@ let package = Package(
         .package(path: "../UniqueGiftBackground"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
+    targets: albumTargets + [
         .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
         .target(name: "ChatCore", dependencies: [
+            "AlbumGeometry",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
             "FeatureNavigation", "HTMLBubbles", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "MediaRecorder", "TelegramHelpers", "TelegramCallsCore", "TelegramContext",
@@ -36,7 +42,8 @@ let package = Package(
     ]
 )
 #else
-let package = Package(name: "ChatCore", targets: [
+let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
+                      targets: albumTargets + [
     .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
 ])
 #endif
