@@ -36,6 +36,12 @@ public final class StudioDeveloperSession: StudioModelSink {
         didSet { if isBusy { stop() } }
     }
     public weak var surface: StudioEditorSurface? {
+        willSet {
+            if surface !== newValue {
+                flushUserEdits()
+                surface?.onUserEdit = nil
+            }
+        }
         didSet { bindSurface() }
     }
     public let streamer = StudioEditStreamer()
@@ -67,7 +73,7 @@ public final class StudioDeveloperSession: StudioModelSink {
     private var history: [(role: String, text: String)] = []
     private var observation: StudioObservation?
     private let tag = UUID().uuidString
-    private var pendingSync: DispatchWorkItem?
+    private var pendingSync: (work: DispatchWorkItem, id: String, path: String, original: String, text: String)?
     private var lastRequest = ""
     private var nextID = 1
     private var externalTools: [String: [Int]] = [:]
@@ -86,7 +92,7 @@ public final class StudioDeveloperSession: StudioModelSink {
 
     deinit {
         turn?.cancel()
-        pendingSync?.cancel()
+        flushUserEdits()
     }
 
     public var isBusy: Bool {
@@ -699,28 +705,30 @@ public final class StudioDeveloperSession: StudioModelSink {
 
     private func bindSurface() {
         streamer.surface = surface
-        surface?.onUserEdit = { [weak self] _ in self?.userEdited() }
+        surface?.onUserEdit = { [weak self] text in self?.userEdited(text) }
         if let projectID, let surface, let text = studio.draftText(projectID, path: currentPath), surface.path != currentPath || surface.text != text {
             surface.show(path: currentPath, text: text)
         }
     }
 
-    private func userEdited() {
-        guard projectID != nil, !streamer.isStreaming else { return }
-        pendingSync?.cancel()
+    private func userEdited(_ text: String) {
+        guard let id = projectID, let path = surface?.path, !streamer.isStreaming else { return }
+        if let edit = pendingSync, edit.id != id || edit.path != path { flushUserEdits() }
+        guard let original = pendingSync?.original ?? studio.draftText(id, path: path) else { return }
+        pendingSync?.work.cancel()
         let work = DispatchWorkItem { [weak self] in self?.flushUserEdits() }
-        pendingSync = work
+        pendingSync = (work, id, path, original, text)
         DispatchQueue.main.asyncAfter(deadline: .now() + syncDelay, execute: work)
     }
 
     public func flushUserEdits() {
-        guard let pendingSync else { return }
-        pendingSync.cancel()
+        guard let edit = pendingSync else { return }
+        edit.work.cancel()
         self.pendingSync = nil
-        guard let projectID, let surface, let path = surface.path, !streamer.isStreaming,
-              let original = studio.draftText(projectID, path: path), original != surface.text else { return }
+        guard edit.original != edit.text, !streamer.isStreaming,
+              studio.draftText(edit.id, path: edit.path) == edit.original else { return }
         do {
-            try studio.writeByUser(projectID, files: [path: surface.text])
+            try studio.writeByUser(edit.id, files: [edit.path: edit.text])
         } catch {
             notice("\(error)", status: "failed")
         }
