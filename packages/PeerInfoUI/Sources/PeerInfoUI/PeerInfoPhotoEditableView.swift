@@ -1,11 +1,11 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 
 public final class PeerInfoUpdatingPhotoState : Equatable {
     public let progress: Float
     public let cancel: () -> Void
-    public let image: CGImage?
-    public init(progress: Float, image: CGImage? = nil, cancel: @escaping () -> Void) {
+    public let image: LoomPixelImage?
+    public init(progress: Float, image: LoomPixelImage? = nil, cancel: @escaping () -> Void) {
         self.progress = progress
         self.cancel = cancel
         self.image = image

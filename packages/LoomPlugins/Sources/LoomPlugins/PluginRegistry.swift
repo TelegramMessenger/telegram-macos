@@ -629,7 +629,7 @@ public final class LoomPluginRegistry {
                 self.packages[id] = package
                 self.didChange?()
             case .failure(let failure as LoomCompilation.Failure) where failure.transient:
-                DispatchQueue.main.asyncAfter(deadline: .now() + LoomCompilerClient.cooldown) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + LoomCompilerClient.retryDelay) { [weak self] in
                     self?.loadPackage(id)
                 }
             case .failure where current.enabled:

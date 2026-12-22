@@ -1,13 +1,13 @@
 import BoundedInflateNative
 import BoundedMemory
+import Foundation
 import LottieRenderCore
 import LottieRenderHelper
-import AppKit
 import IOSurface
-import Security
 import TLottie
 import LottieRenderXPC
 import LottieRenderBootstrap
+import ServiceSandbox
 
 public final class LottieRenderService: NSObject, NSXPCListenerDelegate {
     public static func run() -> Never {
@@ -34,7 +34,7 @@ public final class LottieRenderService: NSObject, NSXPCListenerDelegate {
     }
 
     static func warmUp() {
-        _ = LottieRenderSandbox.isSandboxed
+        _ = ServiceSandbox.isActive
         if let surface = LottieRenderXPCInterface.makeSurface(byteCount: 64, rowBytes: 64), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
             surface.unlock(options: [], seed: nil)
         }
@@ -61,7 +61,7 @@ public final class LottieRenderService: NSObject, NSXPCListenerDelegate {
             _ = lottie_render_bootstrap_drop()
         }
         connection.exportedInterface = LottieRenderXPCInterface.service()
-        let session = LottieRenderSession(sandboxed: !requiresSandbox || LottieRenderSandbox.isSandboxed)
+        let session = LottieRenderSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive)
         connection.exportedObject = session
         let key = ObjectIdentifier(connection)
         connectionsLock.lock()
@@ -188,7 +188,7 @@ final class LottieRenderSession: NSObject, LottieRenderServiceXPC {
     }
 
     func open(_ json: Data, options: Data = Data(), slot: Int32, reply: @escaping (Int64, Int32, Int32, Int32) -> Void) {
-        guard sandboxed, !json.isEmpty, json.count <= LottieRenderXPCInterface.maximumJSONSize, options.count <= 1024,
+        guard sandboxed, !json.isEmpty, json.count <= LottieRenderXPCInterface.maximumJSONSize, options.count <= LottieRenderLimits.maximumOptionsSize,
               let settings = options.isEmpty ? LottieRenderOptions() : try? JSONDecoder().decode(LottieRenderOptions.self, from: options), settings.isValid else {
             reply(0, 0, 0, 0)
             return
@@ -396,33 +396,5 @@ enum LottieRenderCrashMarker {
     static func withMarker<T>(_ marker: LottieRenderMarker?, _ body: () -> T) -> T {
         guard let marker else { return BoardWord.withoutCrashMarker(body) }
         return marker.withCrashMarker(body)
-    }
-}
-
-enum LottieRenderSandbox {
-    static let isSandboxed: Bool = {
-        return hasSandboxEntitlement && hasContainer && !canListUserHome
-    }()
-
-    static var hasSandboxEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) else {
-            return false
-        }
-        return (value as? Bool) == true
-    }
-
-    static var hasContainer: Bool {
-        return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    }
-
-    static var canListUserHome: Bool {
-        guard let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else {
-            return true
-        }
-        guard let directory = opendir(home) else {
-            return false
-        }
-        closedir(directory)
-        return true
     }
 }

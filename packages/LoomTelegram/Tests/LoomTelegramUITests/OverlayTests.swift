@@ -4,15 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomCompiler
 
-final class OverlayTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class OverlayTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         try makeButtonTestView(source, windows: &windows)
     }

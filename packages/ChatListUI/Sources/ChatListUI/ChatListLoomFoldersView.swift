@@ -1,6 +1,5 @@
-import Cocoa
-import LocalAnimations
-import LoomAppKit; import FoundationUtils
+import LocalAnimations; import Foundation
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -10,13 +9,9 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-extension ChatListFolderDropTarget: LoomHostDropTarget {
-    public var dropTypes: [NSPasteboard.PasteboardType] { [ChatListFolderDrop.pasteboardType.nativeType] }
-}
-
 final class ChatListLoomFolders {
     private(set) var item: ChatListRevealItem?
-    var forwardListScroll: ((NSEvent) -> Void)?
+    var forwardListScroll: ((PlatformInputEvent) -> Void)?
     let menus = ChatListRowLoomMenu()
     let menuDisposable = MetaDisposable()
     private(set) var menuProgress: LoomSpinnerBinding?
@@ -32,7 +27,8 @@ final class ChatListLoomFolders {
         guard let context = item.context else { return }
         if screen == nil {
             let state: [String: Value] = ["smoothText": .bool(context.window.backingScaleFactor == 1)]
-            guard let screen = LoomScreens.controller("chatlist.folders", context: context, state: state) as? LoomScreenController else { return }
+            guard let screen = LoomScreens.controller("chatlist.folders", context: context, state: state, native: ["images": ChatListRowLoomMenu.emojiImages(context: context)]) as? LoomScreenController else { return }
+            screen.isEmbeddedPage = true
             self.screen = screen
             screen.onEvent = { [weak self] event, args in
                 guard let self, let value = args.first, let item = self.item else { return }
@@ -45,7 +41,7 @@ final class ChatListLoomFolders {
                 let tab = item.tabs[index]
                 if event == "openFolder" { item.action?(tab) }
                 if event == "showFolderMenu" {
-                    let pointer = self.screen?.loomView?.menuEvent ?? Platform.current.input.nativeEvent
+                    let pointer = self.screen?.loomView?.menuEvent ?? Platform.current.input.currentEvent
                     let unread = tab == .allChats ? nil : item.counters.count(for: tab)?.count
                     self.menuDisposable.set(item.menuItems(for: tab, unreadCount: unread).start(next: { [weak self] in
                         self?.showMenu($0, tab: tab, event: pointer)
@@ -109,7 +105,7 @@ final class ChatListLoomFolders {
         }
     }
 
-    func showMenu(_ items: [ContextMenuItem], tab: ChatListFilter, event: NSEvent?) {
+    func showMenu(_ items: [ContextMenuItem], tab: ChatListFilter, event: PlatformInputEvent?) {
         guard menuProgress?.isActive != true, let screen, let view = screen.loomView else { return }
         let key = String(tab.folderSharingId)
         let id = "folder." + key
@@ -126,7 +122,7 @@ final class ChatListLoomFolders {
         _ = screen?.handle("page", [.double(Double(position)), .bool(animated)])
     }
 
-    private func handleStripScroll(_ event: NSEvent) -> Bool {
+    private func handleStripScroll(_ event: PlatformInputEvent) -> Bool {
         if forwardStoryScrollIfTracking(event) { return true }
         let delta = event.scrollingDeltaY
         guard delta != 0, let loomView = screen?.loomView, let strip = loomView.element(id: "folderStrip") else {
@@ -138,7 +134,7 @@ final class ChatListLoomFolders {
         return true
     }
 
-    private func forwardStoryScrollIfTracking(_ event: NSEvent) -> Bool {
+    private func forwardStoryScrollIfTracking(_ event: PlatformInputEvent) -> Bool {
         guard let state = item?.getCurrentStoriesState(), case .progress = state, let forwardListScroll else {
             return false
         }

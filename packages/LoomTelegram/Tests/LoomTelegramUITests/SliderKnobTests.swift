@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class SliderKnobTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class SliderKnobTests: WindowTestCase {
     private static let bipolar = """
     state v = 50
     state phases = ""

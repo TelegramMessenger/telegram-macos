@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import SwiftSignalKit
 import TelegramCore
 
@@ -34,7 +33,7 @@ enum NewsContentWarmup {
         let cache = arguments.postContentCache
         let column = max(30, min(660, rowWidth - 74))
         queue.async {
-            let started = CACurrentMediaTime()
+            let started = ProcessInfo.processInfo.systemUptime
             for source in picked {
                 var post = source
                 post.displayMode = .expanded

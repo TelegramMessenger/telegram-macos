@@ -89,7 +89,7 @@ final class StoryInputBar {
         }
         screen.view.onWindowChange = { [weak self] change in
             guard case let .attachment(window) = change, let self else { return }
-            for controller in self.recordings { controller.windowChanged(window) }
+            for controller in self.recordings { controller.setAttached(window is Window) }
         }
         if kind == .reply || kind == .liveStream {
             composer = StoryInputComposer(bar: self, isLive: kind == .liveStream)
@@ -144,7 +144,7 @@ final class StoryInputBar {
         case "more":
             if let plan = arguments.actions?.storyContextMenu(story) {
                 let anchor = controlAnchor(id: "mine.more")
-                if let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? centerEvent(of: anchor) {
+                if let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() {
                     StoryViewerLoomMenus.show(plan, event: event, for: anchor)
                 }
             }
@@ -178,7 +178,7 @@ final class StoryInputBar {
         }, pick: { _ in })
         guard !items.isEmpty else { return }
         let anchor = controlAnchor(id: "mine.views")
-        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? centerEvent(of: anchor) else { return }
+        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() else { return }
         LoomMenuHost.present(items, event: event, for: anchor, presentation: darkAppearance.colors)
     }
 
@@ -201,7 +201,7 @@ final class StoryInputBar {
     func show(_ action: String, anchor id: String) {
         guard let story else { return }
         let anchor = controlAnchor(id: id)
-        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? centerEvent(of: anchor) else { return }
+        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() else { return }
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: .record(["hasPeer": .bool(story.peerId != nil)]), handler: action) { [weak composer] pick in
             composer?.handle(pick.text, [])
         }
@@ -210,14 +210,6 @@ final class StoryInputBar {
         let menu = LoomMenuHost.menu(items, presentation: action == "copyLinkMenu" ? nil : colors, betterInside: action == "attach")
         menu.name = StoryViewerLoomMenus.name
         LoomMenuHost.present(menu, event: event, for: anchor)
-    }
-
-    private func centerEvent(of view: NSView) -> NSEvent? {
-        guard let window = view.window else {
-            return nil
-        }
-        let point = view.convert(NSMakePoint(view.bounds.midX, view.bounds.midY), to: nil)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
     }
 
     func composerPlan(_ name: String, result: String, _ arguments: [Value]) -> Value? {

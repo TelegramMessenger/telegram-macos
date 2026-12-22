@@ -12,6 +12,29 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
 ]
 
+let chatExportUITests: Target = .testTarget(
+    name: "ChatExportUITests",
+    dependencies: [
+        "ChatExportUI",
+        .product(name: "SharedCore", package: "SharedCore"),
+        .product(name: "TelegramContext", package: "TelegramContext"),
+        .product(name: "InputDataUI", package: "InputDataUI"),
+        .product(name: "LoomCore", package: "Loom"),
+    ],
+    path: "Tests/ChatExportUITests")
+
+let chatExportUI: Target = .target(
+    name: "ChatExportUI",
+    dependencies: [
+        "ExportArchive",
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")
+    ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+    path: "Sources/ChatExportUI",
+    exclude: ["Loom"],
+    resources: [.copy("Templates")],
+    plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+
 let package = Package(
     name: "ChatExportUI",
     platforms: [.macOS(.v10_13)],
@@ -20,36 +43,34 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "ExportArchive",
             path: "Sources/ExportArchive"),
-        .target(
-            name: "ChatExportUI",
-            dependencies: [
-                "ExportArchive",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom")
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/ChatExportUI",
-            exclude: ["Loom"],
-            resources: [.copy("Templates")],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        chatExportUI,
         .testTarget(
             name: "ExportArchiveTests",
             dependencies: ["ExportArchive"],
             path: "Tests/ExportArchiveTests"),
-        .testTarget(
-            name: "ChatExportUITests",
-            dependencies: [
-                "ChatExportUI",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
-            ],
-            path: "Tests/ChatExportUITests"),
+        chatExportUITests,
     ]
 )
+
+#if !os(macOS)
+package.platforms = nil
+package.products = []
+package.dependencies = []
+package.targets = [chatExportUI, chatExportUITests]
+
+chatExportUI.dependencies = []
+chatExportUI.plugins = nil
+chatExportUI.exclude += [
+    "ChatExportController.swift", "ChatExportHtmlWriter.swift", "ChatExportLoomScreens.swift",
+    "ChatExportManager.swift", "ChatExportSelection.swift", "EncryptedExport.swift", "EncryptedExportSupport.swift",
+    "ExportJsonWriter.swift", "RunningExport.swift", "Strings+ChatExportUI.swift",
+]
+chatExportUITests.dependencies = ["ChatExportUI"]
+chatExportUITests.path = "Tests/ChatExportUITests/Overview"
+#endif

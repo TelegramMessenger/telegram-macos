@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 13
+INDEX_VERSION = 15
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -48,8 +48,8 @@ ROOT = find_root()
 CACHE_DIR = os.path.join(ROOT, ".build", "tgdocs")
 
 
-def rel(path):
-    return os.path.relpath(path, ROOT)
+def rel(path, base=None):
+    return os.path.relpath(path, base or ROOT).replace(os.sep, "/")
 
 
 def read_text(path):
@@ -191,6 +191,16 @@ def github_slug(heading):
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 
 
+def next_fence(line, fence):
+    stripped = line.lstrip()
+    if fence:
+        if stripped.startswith(fence) and not stripped.rstrip().strip(fence[0]):
+            return ""
+        return fence
+    marker = re.match(r"`{3,}|~{3,}", stripped)
+    return marker.group() if marker else ""
+
+
 def page_split_with_lines(text, limit=PAGE_BYTES):
     if len(text.encode("utf-8")) <= limit:
         return [(text, 0)]
@@ -198,7 +208,7 @@ def page_split_with_lines(text, limit=PAGE_BYTES):
     current = []
     size = 0
     current_line = None
-    fence = False
+    fence = ""
     paragraph = []
     paragraph_line = 0
     psize = 0
@@ -252,8 +262,7 @@ def page_split_with_lines(text, limit=PAGE_BYTES):
         psize = 0
 
     for line_number, line in enumerate(text.split("\n")):
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         if not paragraph:
             paragraph_line = line_number
         paragraph.append(line)
@@ -271,15 +280,13 @@ def page_split(text, limit=PAGE_BYTES):
 
 def markdown_sections(text, base_id, path, kind, prior, topic=None):
     lines = text.split("\n")
-    fence = False
+    fence = ""
     doc_title = topic
     blocks = []
     current = {"heading": "", "level": 1, "line": 1, "lines": [], "trail": []}
     trail = {}
     for number, line in enumerate(lines, 1):
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         if not fence:
             match = HEADING_RE.match(line)
             if match:
@@ -359,7 +366,7 @@ def doc_sources(watch_dirs=None):
                 path = rel(full)
                 if path in exclude:
                     continue
-                inner = os.path.relpath(full, top)[:-3]
+                inner = rel(full, top)[:-3]
                 if base == "packages/Loom/docs" and inner == "README":
                     inner = "docs/README"
                 sources.append((path, prefix + inner, kind, prior))
@@ -666,11 +673,11 @@ def excerpt(text, terms, width=170):
     best = ""
     best_score = -1
     wanted = set(term for term, _ in terms)
-    fence = False
+    fence = ""
     for line in text.split("\n"):
         stripped = line.strip()
-        if stripped.startswith("```"):
-            fence = not fence
+        fence = next_fence(line, fence)
+        if stripped.startswith(("```", "~~~")):
             continue
         if not stripped or stripped.startswith("#") or set(stripped) <= set("|-: "):
             continue
@@ -761,6 +768,7 @@ def command_search(args, as_json, kinds=None, label="search"):
 
 
 def resolve_show(index, target):
+    target = target.replace(os.sep, "/")
     if index.section(target) is not None:
         return index.section(target)
     lowered = target.lower().rstrip("/")
@@ -810,7 +818,7 @@ def command_show(args, as_json):
     page = 1
     if len(args) > 1:
         try:
-            page = int(args[1]) if args[1].isdecimal() else 0
+            page = int(args[1]) if args[1].isdecimal() and len(args[1]) <= 6 else 0
         except ValueError:
             page = 0
         if page < 1:

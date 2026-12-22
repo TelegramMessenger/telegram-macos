@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 import haptic
 import motion
+import text
 import time
 
 import "./wallet.gram-format.loom"
@@ -10,6 +11,7 @@ import "./wallet.fiat-format.loom"
 import "./wallet.scramble.loom"
 import "./wallet.card.layout.loom"
 import "./wallet.card.sway.loom"
+import "./wallet.card.diamond.loom"
 import "./wallet.card.placement.loom"
 import "./wallet.sticker.rules.loom"
 
@@ -73,6 +75,7 @@ state introPace = 1
 state introLead = 0
 state addressClock = 0 from time.frame(60, introAt, addressScrambling(), true)
 state enabled = true
+state stake = nil
 state stickers = []
 state stickerMode = ""
 state stickerBase = 83.4 / 361
@@ -401,7 +404,6 @@ state palettes = []
 state shineBase = []
 state styleKeyShown = "stock"
 state styleWaveHit = false
-state diamondSpin = 0
 state diamondSpins = [0, 0]
 state diamondTint = nil
 state accentRGBA = [0.42745098039215684, 0.8627450980392157, 1, 1]
@@ -445,7 +447,7 @@ func stopSway() {
     sway = 0
 }
 
-on diamondMotion(rotation, time) {
+on diamondMotion(rotation, time, energy) {
     if rotation == nil || reduceMotion {
         spinSeen = nil
         spinRate = 0
@@ -668,7 +670,7 @@ on cancelEdit() {
 
 func playSticker(id, grow) {
     let t = stickerOf(id)
-    if t != nil && !t.hidden && t.playable && !transfer && size[0] > 0 && count(filter(players, p => p.id == id)) == 0 {
+    if t != nil && !t.hidden && t.playable && !transfer && !reduceMotion && size[0] > 0 && count(filter(players, p => p.id == id)) == 0 {
         playerRun += 1
         let run = playerRun
         players = players + [["id": id, "grow": grow, "side": stickerSide(t), "run": run]]
@@ -908,15 +910,13 @@ on style(fromStyle, toStyle, progress, o, image, aspect) {
     let ease = waveEase(progress, removing)
     let r = waveRadius(ease, removing, o)
     let isReceding = removing && fromStyle != nil && progress < 1
-    diamondSpin = 0
     if diamond && !reduceMotion && progress < 1 && (toStyle != nil || isReceding) && !styleWaveHit {
         let dx = 34 * s() - o[0]
         let dy = 91 * s() - o[1]
         let distance = max(1, sqrt(dx * dx + dy * dy))
         if isReceding ? r <= distance : r >= distance {
             styleWaveHit = true
-            diamondSpin = (dx >= 0 ? 4.6 : -4.6) * (isReceding ? -1 : 1)
-            diamondSpins = [diamondSpin, diamondSpins[1] + 1]
+            diamondSpins = cardDiamondKick(diamondSpins, (dx >= 0 ? 4.6 : -4.6) * (isReceding ? -1 : 1))
         }
     }
     if progress >= 1 {
@@ -1332,7 +1332,34 @@ component Address() {
     }.hitThrough().id("address")
 }
 
-func diamondState() = ["card": size, "frame": diamondFrame(), "width": diamondGeometry(s(), s(), gramIcon(s(), s())).width, "leftInset": diamondGeometry(s(), s(), gramIcon(s(), s())).leftInset, "rendering": !folded, "interactive": collapse <= 0 && enabled != false, "tilt": collapse <= 0 ? 6.5 * 3.141592653589793 / 180 : 0, "tint": diamondTint, "spin": diamondSpins, "decay": 0.7]
+func diamondState() = cardDiamondState(["card": size, "frame": slice(diamondFrame(), 0, 2), "side": diamondFrame()[2], "width": diamondGeometry(s(), s(), gramIcon(s(), s())).width, "leftInset": diamondGeometry(s(), s(), gramIcon(s(), s())).leftInset, "rendering": !folded, "interactive": collapse <= 0 && enabled != false, "tilt": collapse <= 0 ? 6.5 * 3.141592653589793 / 180 : 0, "tint": diamondTint, "spin": diamondSpins])
+
+let stakeIconPath = "M9.456 3.287C9.756 3.287 10.0 3.531 10.0 3.831L10.0 5.935C10.0 6.235 9.756 6.478 9.456 6.479C9.155 6.479 8.911 6.235 8.911 5.935L8.911 5.195L5.411 8.88C5.212 9.09 4.882 9.106 4.662 8.918L3.409 7.844L1.896 9.356C1.684 9.569 1.34 9.569 1.127 9.356C0.914 9.144 0.914 8.8 1.127 8.587L2.996 6.718C3.197 6.517 3.519 6.504 3.735 6.689L4.978 7.754L8.188 4.376L7.353 4.376C7.052 4.376 6.809 4.132 6.809 3.831C6.809 3.531 7.052 3.287 7.353 3.287L9.456 3.287ZM1.044 4.222C1.344 4.222 1.589 4.465 1.589 4.766L1.589 6.401C1.589 6.702 1.345 6.946 1.044 6.946C0.744 6.946 0.5 6.702 0.5 6.401L0.5 4.766C0.5 4.465 0.744 4.222 1.044 4.222ZM3.147 2.353C3.448 2.353 3.691 2.596 3.691 2.896L3.691 5.0C3.691 5.3 3.448 5.544 3.147 5.544C2.847 5.544 2.603 5.301 2.603 5.0L2.603 2.896C2.603 2.596 2.847 2.353 3.147 2.353ZM5.25 0.483C5.551 0.483 5.794 0.727 5.794 1.027L5.794 5.0C5.794 5.301 5.551 5.544 5.25 5.544C4.949 5.544 4.706 5.301 4.706 5.0L4.706 1.027C4.706 0.727 4.949 0.483 5.25 0.483Z"
+
+func stakeTextWidth(info, points) {
+    let font = ["size": points, "weight": "semibold", "design": "rounded", "digits": true]
+    return text.measure(info.amount, font)[0] + (info.reward == "" ? 0 : text.measure(" " + info.reward, font)[0])
+}
+
+component CardStake(info) {
+    let unit = s()
+    let available = 266 * unit - 1
+    let base = 12 * unit
+    let width = stakeTextWidth(info, base)
+    let fit = base * min(1, available / max(1, width))
+    let points = width <= available ? base : fit * min(1, available / max(1, stakeTextWidth(info, fit)))
+    ContentPill(fill: "#0000001A", variant: "tinted") {
+        HStack(spacing: 3 * unit, alignment: .center) {
+            InkPath(path: stakeIconPath, ink: "#FFFFFF").frame(width: 11 * unit, height: 11 * unit)
+            HStack(spacing: 0) {
+                CardText(text: info.amount, size: points, smooth: scale == 1).lineLimit(1).id("stakeAmount")
+                if info.reward != "" {
+                    CardText(text: " " + info.reward, size: points, ink: accent, smooth: scale == 1).lineLimit(1).id("stakeReward")
+                }
+            }
+        }.padding(h: 6 * unit).frame(height: 18 * unit)
+    }.id("stake").margin(leading: 18 * unit, top: 20 * unit)
+}
 
 component Face() {
     WalletCardFrame(width: size[0], height: size[1], radius: cardRadius()) {
@@ -1341,6 +1368,9 @@ component Face() {
             Stickers()
         }
         if !transfer {
+            if stake != nil {
+                Parallax(amount: 3) { CardStake(info: stake) }.hitThrough()
+            }
             Parallax(amount: 3) {
                 WalletCardShadowText(text: name, size: 14 * s(), style: "mono", smooth: scale == 1, width: size[0], emphasis: emphasis(nameBox)).lineLimit(1).pixelSnap(false)
                     .frame(maxWidth: max(1, size[0] - 96 * s()), alignment: .leading)
@@ -1371,8 +1401,8 @@ component Face() {
         if !transfer && diamond {
             Parallax(amount: 4) {
                 ZStack(alignment: .topLeading) {
-                    Media("wallet.card.diamond", state: diamondState()).accessibility(role: "none").frame(width: diamondFrame()[2], height: diamondFrame()[3]).pixelSnap(false)
-                        .onChange { emit("diamondMotion", newValue[0], newValue[1]) }.snapshotSource(["integral", "fractional", "currency"], padding: 2).margin(leading: diamondFrame()[0], top: diamondFrame()[1])
+                    CardDiamond(state: diamondState(), width: diamondFrame()[2], height: diamondFrame()[3], behind: ["integral", "fractional", "currency"])
+                        .margin(leading: diamondFrame()[0], top: diamondFrame()[1])
                 }.frame(width: size[0], height: size[1], alignment: .topLeading)
             }.hitThrough()
         }

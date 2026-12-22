@@ -1,6 +1,6 @@
 import Cocoa
 import ChatModeTypes
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -345,15 +345,15 @@ final class NewsPostRowItem: NewsRow {
     }
 
     func makePayload(width: CGFloat) -> NewsPostRowPayload {
-        let sizeStarted = CACurrentMediaTime()
+        let sizeStarted = ProcessInfo.processInfo.systemUptime
         var expandedLayout: NewsExpandedPostLayout?
         let height: CGFloat
         let nameHeight: CGFloat
         let compactTextSize: CGSize
         if isExpanded {
-            let layoutStarted = CACurrentMediaTime()
+            let layoutStarted = ProcessInfo.processInfo.systemUptime
             let layout = NewsExpandedPostLayout(context: context, post: post, width: width, cache: arguments.postContentCache)
-            let layoutEnded = CACurrentMediaTime()
+            let layoutEnded = ProcessInfo.processInfo.systemUptime
             if NewsFeedTrace.enabled, layoutEnded - sizeStarted > NewsPostContentCache.slowContent {
                 NewsFeedTrace.log("row slow \(post.identity) main \(Thread.isMainThread) compact \(NewsFeedTrace.ms(from: sizeStarted, to: layoutStarted)) ms expanded \(NewsFeedTrace.ms(from: layoutStarted, to: layoutEnded)) ms width \(width)")
             }
@@ -369,7 +369,7 @@ final class NewsPostRowItem: NewsRow {
             height = NewsRowMeasurement.compactHeight(header: max(Self.avatarSize, nameHeight), body: body.isEmpty ? nil : compactTextSize.height,
                                                        hasFile: !NewsPostFile.items(post).isEmpty, thumbnail: hasThumbnail, layout: compactLayout)
         }
-        let partsStarted = CACurrentMediaTime()
+        let partsStarted = ProcessInfo.processInfo.systemUptime
         let measure = NewsPostRowMeasure(width: width, height: height, headerHeight: max(NewsPostRowItem.avatarSize, nameHeight),
                                          nameHeight: nameHeight, compactTextSize: compactTextSize, expandedLayout: expandedLayout)
         let parts = makeRecordParts(measure)
@@ -396,10 +396,10 @@ final class NewsPostRowItem: NewsRow {
 
     @discardableResult
     func buildPayload(width: CGFloat, reason: String) -> NewsPostRowPayload {
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let made = makePayload(width: width)
         attachPayload(made)
-        NewsFeedTrace.log(String(format: "payload main %@ %.2f ms %@", post.identity, (CACurrentMediaTime() - started) * 1000, reason))
+        NewsFeedTrace.log(String(format: "payload main %@ %.2f ms %@", post.identity, (ProcessInfo.processInfo.systemUptime - started) * 1000, reason))
         return made
     }
 

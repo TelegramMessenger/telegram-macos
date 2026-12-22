@@ -1,10 +1,11 @@
 import InputDataUI
 import TelegramCore
 import Postbox
-import LoomAppKit
 import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
+
+public func welcomeChatContents(context: any AccountContextProtocol, peerId: PeerId) -> any ChatCustomContentsProtocol { WelcomeMessageSetupChatContents(context: context, peerId: peerId) }
 
 final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
     private final class Impl {
@@ -144,9 +145,4 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
 
     func loadMore() {
     }
-}
-
-public func WelcomeMessageController<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> LoomScreenHost {
-    let contents = WelcomeMessageSetupChatContents(context: context, peerId: peerId)
-    return AppActions.perform(.channelSettingsMakeCustomChatController, context, (peerId, contents)) ?? LoomScreenHost()
 }

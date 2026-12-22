@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class SelectionControlsTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class SelectionControlsTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         try makeButtonTestView(source, windows: &windows, size: NSSize(width: 300, height: 200))
     }

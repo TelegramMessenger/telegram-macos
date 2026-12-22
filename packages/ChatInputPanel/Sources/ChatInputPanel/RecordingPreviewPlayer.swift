@@ -89,7 +89,7 @@ final class RecordingPreviewPlayer {
         var position = self.position
         if let status {
             if isPlaying, status.generationTimestamp > 0 {
-                position = status.timestamp + max(0.0, CACurrentMediaTime() - status.generationTimestamp) * status.baseRate
+                position = status.timestamp + max(0.0, ProcessInfo.processInfo.systemUptime - status.generationTimestamp) * status.baseRate
             } else {
                 position = status.timestamp
             }

@@ -1,7 +1,7 @@
-import Cocoa
-import CoreText
+import LoomCore; import Foundation
+import LoomAppKit
 import TelegramCore
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import Emoji
 import TelegramTheme
 import TelegramUtils
@@ -126,7 +126,7 @@ func instantPageButtonLabelWithFittedEmoji(_ labelString: InstantPageText, prese
     var result = labelString
     result.update { span in
         guard span.emoji != nil else { return }
-        let font = span.font ?? NSFont.systemFont(ofSize: 17.0)
+        let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
         var side = font.ascender - font.descender
         if preserveBodyEmojiSize { side += 4.0 * font.pointSize / 17.0 }
         span.face.metrics = instantPageRunDelegate(ascent: font.ascender, descent: -font.descender, width: side)
@@ -141,11 +141,10 @@ func instantPageInlineButtonLabelWithInsetEmoji(_ labelString: InstantPageText) 
     string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byComposedCharacterSequences) { substring, range, _, _ in
         guard let substring, substring.isSingleEmoji,
               let span = labelString.span(at: range.location), span.emoji == nil,
-              let font = span.font,
-              let scaledFont = NSFont(descriptor: font.fontDescriptor, size: font.pointSize * instantPageInlineButtonEmojiScale) else { return }
+              let font = span.font.map({ $0.resized($0.pointSize * instantPageInlineButtonEmojiScale) }) else { return }
         result.append(labelString.slice(NSRange(start..<range.location)))
         var emoji = labelString.slice(range)
-        emoji.update { $0.face.font = scaledFont }
+        emoji.update { $0.face.font = font }
         result.append(emoji)
         start = NSMaxRange(range)
     }
@@ -158,9 +157,9 @@ private func instantPageButtonTruncatedLabel(_ labelString: InstantPageText, ava
     guard var tail = labelString.spans.last else { return labelString }
     tail.face.text = "…"
     let ellipsis = InstantPageText(tail)
-    let widthForText = availableWidth - CTLineGetTypographicBounds(ellipsis.label.line, nil, nil, nil)
+    let widthForText = availableWidth - ellipsis.label.line.width
     guard widthForText > 0 else { return ellipsis }
-    let fittingCount = CTTypesetterSuggestClusterBreak(labelString.label.typesetter, 0, widthForText)
+    let fittingCount = labelString.label.typesetter.clusterBreak(from: 0, width: widthForText)
     guard fittingCount > 0 else { return ellipsis }
     var result = labelString.slice(NSRange(location: 0, length: min(fittingCount, labelString.length)))
     result.append(tail)
@@ -173,12 +172,9 @@ func instantPageInlineButtonAttachment(button: InstantPageButton, presentation: 
 
     let preservesBodyEmojiSize = presentation == .plain
 
-    func measure(_ label: InstantPageText) -> (line: CTLine, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
-        let line = label.label.line
-        var ascent: CGFloat = 0.0
-        var descent: CGFloat = 0.0
-        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
-        return (line, width, ascent, descent)
+    func measure(_ label: InstantPageText) -> (line: TextLine, width: CGFloat, ascent: CGFloat, descent: CGFloat) {
+        let line = label.label.line, metrics = line.metrics
+        return (line, metrics.width, metrics.ascent, metrics.descent)
     }
 
     var effectiveLabel = instantPageButtonLabelWithFittedEmoji(labelString, preserveBodyEmojiSize: preservesBodyEmojiSize)
@@ -203,8 +199,8 @@ func instantPageInlineButtonAttachment(button: InstantPageButton, presentation: 
             if let labelText { residue += labelText.substring(with: range) }
             return
         }
-        let lowerX = CTLineGetOffsetForStringIndex(metrics.line, range.location, nil)
-        let upperX = CTLineGetOffsetForStringIndex(metrics.line, range.location + range.length, nil)
+        let lowerX = metrics.line.offset(at: range.location)
+        let upperX = metrics.line.offset(at: NSMaxRange(range))
         let width = abs(upperX - lowerX)
         let height = preservesBodyEmojiSize ? width : labelHeight
         let y = preservesBodyEmojiSize ? (labelHeight - height) / 2.0 : 0.0
@@ -242,8 +238,8 @@ func instantPageInlineButtonAttachment(button: InstantPageButton, presentation: 
     )
 }
 
-private func multipliedAlpha(_ color: NSColor, _ alpha: CGFloat) -> NSColor {
-    return (color.usingColorSpace(.sRGB) ?? color).withAlphaComponent(min(1, max(0, color.alphaComponent * alpha)))
+private func multipliedAlpha(_ color: PlatformColor, _ alpha: CGFloat) -> PlatformColor {
+    return color.sRGB.withAlphaComponent(min(1, max(0, color.alphaComponent * alpha)))
 }
 
 private func instantPageButtonPillColors(
@@ -251,12 +247,12 @@ private func instantPageButtonPillColors(
     theme: InstantPageTheme,
     isInline: Bool,
     isLink: Bool
-) -> (fill: NSColor?, label: NSColor) {
+) -> (fill: PlatformColor?, label: PlatformColor) {
     if isLink {
         return (nil, theme.linkColor)
     }
-    let fill: NSColor
-    let label: NSColor
+    let fill: PlatformColor
+    let label: PlatformColor
     switch color {
     case .none:
         fill = isInline ? theme.panelBackgroundColor : theme.tableHeaderColor
@@ -281,8 +277,8 @@ public func instantPageButtonColors(
     theme: InstantPageTheme,
     isInline: Bool,
     isDisabled: Bool
-) -> (fill: NSColor?, label: NSColor) {
-    let colors: (fill: NSColor?, label: NSColor)
+) -> (fill: PlatformColor?, label: PlatformColor) {
+    let colors: (fill: PlatformColor?, label: PlatformColor)
     if attachment.presentation == .plain {
         let label = attachment.labelString.spans.first?.color
         colors = (nil, label ?? theme.panelAccentColor)
@@ -313,7 +309,7 @@ private func instantPageButtonIcon(_ action: ReplyMarkupButtonAction) -> Instant
     }
 }
 
-public func instantPageButtonActionIcon(_ icon: InstantPageButtonUIIcon?) -> CGImage? {
+public func instantPageButtonActionIcon(_ icon: InstantPageButtonUIIcon?) -> LoomPixelImage? {
     guard let icon else {
         return nil
     }

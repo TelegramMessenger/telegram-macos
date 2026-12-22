@@ -1,7 +1,6 @@
 import ImageDecodeXPC
 import FoundationUtils
 import Cocoa
-import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -162,7 +161,7 @@ public struct EditedImageData : Equatable {
             context.translateBy(x: 0, y: size.height)
             context.scaleBy(x: 1, y: -1)
             for image in data.images {
-                context.draw(image.img.precomposed(flipVertical: true), in: image.rect.apply(multiplier: image.multiplier))
+                context.draw(LoomImage(image.img).precomposed(flipVertical: true), in: image.rect.apply(multiplier: image.multiplier))
             }
         }
     }
@@ -434,7 +433,7 @@ public struct EditedImageData : Equatable {
 
 }
 
-func editCanvasImage(_ name: String) -> NSImage? {
+func editCanvasImage(_ name: String) -> LoomImage? {
     TelegramVectorIcons.image(named: name)
 }
 

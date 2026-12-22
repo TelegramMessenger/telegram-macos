@@ -1,0 +1,71 @@
+component AssistantSoapBubble(s) {
+    let m = s.membrane
+    ZStack(alignment: .topLeading) {
+        if m != nil {
+            Rect().frame(width: m.w, height: m.h)
+                .gradient(type: "radial", colors: ["#ffffff@0.02", "#d1e7ff@0.1", "#add6ff@0.34"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
+                .mask(path: m.d)
+                .opacity(m.o * m.o * (1 - 0.65 * m.thin))
+                .offset(x: m.x, y: m.y)
+                .id("soap.film")
+        }
+        if s.core != nil {
+            Media("bubble.core").color("#9eccff").frame(width: 62, height: 62)
+                .opacity(s.core.o)
+                .offset(x: s.core.x - 31, y: s.core.y - 31)
+                .id("soap.core")
+        }
+        ZStack(alignment: .topLeading) {
+            for a in s.avatars key a.id {
+                ZStack(alignment: .center) {
+                    if a.more > 0 {
+                        Rect().frame(width: 26, height: 26).background("#5c85c7")
+                        Text("+\(a.more)").font(size: a.more > 9 ? 10.5625 : 12.1875, weight: "bold").color("#ffffff").lineLimit(1)
+                    } else if a.image != "" {
+                        Image(a.image).contentMode("fill").sampling("trilinear").frame(width: 26, height: 26)
+                    }
+                }.frame(width: 26, height: 26)
+                    .background("#add2ff@0.35")
+                    .cornerRadius(13)
+                    .clip()
+                    .border("#ffffff@0.55", 1)
+                    .opacity(a.o)
+                    .scale(a.k)
+                    .rotation(a.turn)
+                    .offset(x: a.x - 13, y: a.y - 13)
+                    .id("soap.avatar." + a.id)
+            }
+            if m != nil {
+                let shown = m.o * (1 - m.thin)
+                Rect().frame(width: m.w, height: m.h)
+                    .gradient(type: "conic", colors: ["#ffa3e0@0.55", "#fff39d@0.5", "#81fce0@0.45", "#9dccff@0.5", "#ffa3e0@0.55"], center: [0.5, 0.5], startAngle: 0 - m.turn)
+                    .mask(path: m.d, stroke: 3.5 * (1 - 0.7 * m.thin))
+                    .opacity(shown)
+                    .offset(x: m.x, y: m.y)
+                    .id("soap.sheen")
+                Path(m.d).contentMode("original").border("#ffffff@0.62", 1 - 0.7 * m.thin)
+                    .frame(width: m.w, height: m.h)
+                    .shadow(color: "#6ba0eb", radius: 3, x: 0, y: 0, opacity: 0.56, path: false)
+                    .opacity(m.o * (1 - 0.5 * m.thin))
+                    .offset(x: m.x, y: m.y)
+                    .id("soap.rim")
+                AssistantSoapGlint(x: m.cx - m.rx * 0.62, y: m.cy - m.ry * 0.52, w: m.rx * 0.5, h: m.ry * 0.34, o: shown)
+                AssistantSoapGlint(x: m.cx + m.rx * 0.34, y: m.cy + m.ry * 0.5, w: m.rx * 0.18, h: m.ry * 0.12, o: shown)
+            }
+            for d, i in s.drops key i {
+                let side = i % 3 == 0 ? 3 : 2
+                let shown = s.gathered < 0.6 ? s.gathered / 0.6 * 0.8 : 0.8 + (s.gathered - 0.6) / 0.4 * 0.2
+                let fade = clamp((s.gathered - 0.82) / 0.18, 0, 1)
+                Circle().frame(width: side, height: side)
+                    .background(i % 2 == 0 ? "#d1ebff@0.9" : "#ffd8f5@0.85")
+                    .scale(s.popped ? 1 : 0.4 + 0.8 * s.gathered)
+                    .opacity(s.popped ? 0 : shown * (1 - fade * fade * (3 - 2 * fade)))
+                    .offset(x: d[2] - side / 2, y: d[3] - side / 2)
+                    .keyframes(x: s.popped ? [d[0] - side / 2, d[2] - side / 2] : [], y: s.popped ? [d[1] - side / 2, d[3] - side / 2] : [], duration: 0.3, curve: "easeOut", restart: s.popped)
+                    .keyframes(opacity: s.popped ? [1, 0.8, 0] : [], times: [0, 0.4, 1], duration: 0.3, curve: "easeOut", restart: s.popped)
+                    .keyframes(scale: s.popped ? [1.2, 0.4] : [], duration: 0.3, curve: "easeOut", restart: s.popped)
+                    .id("soap.drop.\(i)")
+            }
+        }.opacity(s.o).fillWidth().fillHeight()
+    }.fillWidth().fillHeight().accessibility(role: "none")
+}

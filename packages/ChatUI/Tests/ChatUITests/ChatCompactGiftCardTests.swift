@@ -153,12 +153,12 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(unique.data.uniqueAttributes?.attributes.count, 3)
             let uLayers = try XCTUnwrap(unique.drawnCard(width: 460)).groups.flatMap(\.layers)
             XCTAssertTrue(uLayers.contains { if case let .imageSource(n, _) = $0 { return n.contains("gift:") }; return false })
-            XCTAssertEqual(try XCTUnwrap(unique.buttonText).attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, NSColor.white)
+            XCTAssertEqual(try XCTUnwrap(unique.buttonText).attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, PlatformColor.white.nsColor)
 
             let withMsg = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Happy birthday"), in: context).item)
             XCTAssertEqual(withMsg.data.uniqueAttributes?.attributes.count, 0)
             let mLayers = try XCTUnwrap(withMsg.drawnCard(width: 460)).groups.flatMap(\.layers)
-            XCTAssertTrue(mLayers.contains { if case let .imageSource(n, _) = $0 { return n == ChatLoomDrawnGiftBubble.name }; return false })
+            XCTAssertTrue(mLayers.contains { if case let .picture(_, frame, _, caps?) = $0 { return caps.top > 0 && frame.width > 0 }; return false })
             XCTAssertTrue(mLayers.contains { if case let .text(l, _) = $0 { return l.attributedString.string == "Happy birthday" }; return false })
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(withMsg.data.giftMessage).size.width, GiftMessageLayout.avatarSize + GiftMessageLayout.avatarSpacing)
         }
@@ -263,7 +263,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertLessThanOrEqual(frame.maxY, try XCTUnwrap(item.drawnCard(width: 460)?.interactiveTexts.first { $0.layout === item.buttonText }).frame.minY, label)
                     if name == "spoiler" && place == "message" {
                         XCTAssertEqual(drawn.spoilers.map(\.range), [NSRange(location: 2, length: 6)])
-                        XCTAssertEqual(drawn.spoilerColor, NSColor.white.withAlphaComponent(1).cgColor)
+                        XCTAssertEqual(drawn.spoilerColor, PlatformColor.white.withAlphaComponent(1).cgColor)
                     }
                     if name == "rtl" && place == "message" { XCTAssertEqual(drawn.emojis.map(\.range), [NSRange(location: 0, length: 2)]) }
                 }
@@ -343,14 +343,6 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertFalse(mid.isEmpty)
                 XCTAssertTrue(stride(from: area.minX, to: area.maxX, by: 1).filter { ChatLoomDrawnRowInteraction.link(at: CGPoint(x: $0, y: area.maxY + 0.5), over: [hover]) != nil }.isEmpty)
             }
-
-            let src = messageBubbleImageModern(incoming: true, fillColor: .white, neighbors: .none)
-            let img = try XCTUnwrap(ChatLoomDrawnGiftBubble.stretched(source: src.0, insets: src.1, size: CGSize(width: 160, height: 56), scale: 2))
-            let data = try XCTUnwrap(img.dataProvider?.data as Data?)
-            func alpha(_ x: Int, _ y: Int) -> UInt8 { data[y * img.bytesPerRow + x * 4 + 3] }
-            XCTAssertEqual(alpha(1, 1), 0)
-            XCTAssertEqual(alpha(img.width / 2, img.height / 2), 255)
-            XCTAssertLessThan(alpha(2, img.height - 3), 255)
         }
     }
 }

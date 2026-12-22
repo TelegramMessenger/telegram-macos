@@ -189,6 +189,28 @@ class RegistryTests(unittest.TestCase):
         reg.raw["params"]["count"] = {"type": "bucket", "values": [1, "2_5"]}
         self.assertFalse(reg.lint())
 
+    def test_unquoted_menu_items_and_flow_steps_fail(self):
+        reg = self.registry()
+        reg.raw["menus"] = {"chat.sound": {"items": [True, "mute"]}}
+        reg.raw["flows"] = {"chat.compose": {"steps": ["prepare", 2]}}
+        self.assertFalse(reg.lint())
+        self.assertEqual(reg.errors, [
+            "menus.chat.sound: value True must be a string (quote it in YAML)",
+            "flows.chat.compose steps: value 2 must be a string (quote it in YAML)",
+        ])
+
+    def test_untyped_params_fail(self):
+        for spec in [None, {"values": ["good", "bad"]}]:
+            with self.subTest(spec):
+                reg = self.registry()
+                reg.raw["params"]["mood"] = spec
+                reg.raw["events"]["chat.message.send"]["params"].update(mood={"type": "bool"}, tone={"type": "mood"})
+                self.assertFalse(reg.lint())
+                self.assertEqual(reg.errors, [
+                    "params.mood: param 'mood' has no type here or in `params`",
+                    "events.chat.message.send: param 'mood' has no type here or in `params`",
+                ])
+
     def test_flow_params_cannot_override_envelope_or_common_fields(self):
         for key in ["flow", "session_id"]:
             reg = self.registry()

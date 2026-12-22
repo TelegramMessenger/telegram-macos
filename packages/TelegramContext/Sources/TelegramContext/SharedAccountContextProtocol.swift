@@ -1,6 +1,6 @@
 import Foundation
-import AppKit
-import LoomAppKit
+import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -25,6 +25,6 @@ public protocol SharedAccountContextProtocol: AnyObject {
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
     func endCurrentCall() -> Signal<Bool, NoError>
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError>
-    func updateStatusBarImage(_ image: NSImage?) -> Void
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool)
     #endif
 }

@@ -1,6 +1,5 @@
 import AppKit
-import Postbox
-import TelegramCore
+import LoomAppKit
 import TelegramMedia
 import XCTest
 @testable import ChatUI
@@ -8,15 +7,7 @@ import XCTest
 final class ChatQuickPreviewAnchorTests: XCTestCase {
     private final class FlippedView: NSView {
         override var isFlipped: Bool { true }
-    }
-
-    private struct LegacySource: ModalPreviewProtocol {
-        let media: QuickPreviewMedia
-        let view: NSView?
-
-        func fileAtLocationInWindow(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
-            point.x >= 0 ? (media, view) : nil
-        }
+        override var acceptsFirstResponder: Bool { true }
     }
 
     func testDrawnRectangleMatchesHiddenViewForScaleInAndScaleBack() {
@@ -28,8 +19,15 @@ final class ChatQuickPreviewAnchorTests: XCTestCase {
         window.contentView = content
         let viewport = FlippedView(frame: CGRect(x: 34, y: 53, width: 280, height: 360))
         let background = FlippedView(frame: CGRect(x: 17, y: 31, width: 261, height: 395))
-        content.addSubview(viewport)
-        content.addSubview(background)
+        let host: PlatformHost = content
+        host.attachSlot(background, below: nil)
+        host.attachSlot(viewport, below: background)
+        XCTAssertTrue(content.subviews.first === viewport)
+        XCTAssertTrue(viewport.hostWindow === window)
+        XCTAssertTrue(window.makeFirstResponder(viewport))
+        XCTAssertTrue(window.hasFocus(in: host))
+        XCTAssertTrue(window.hasFocus(in: viewport))
+        XCTAssertFalse(window.hasFocus(in: background))
         viewport.setBoundsOrigin(CGPoint(x: 9, y: 20))
         background.setBoundsOrigin(CGPoint(x: 2, y: 8))
 
@@ -49,25 +47,14 @@ final class ChatQuickPreviewAnchorTests: XCTestCase {
         }
     }
 
-    func testLegacySourceUsesCurrentViewBoundsAndPreservesAnAbsentAnchor() throws {
-        let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 7), representations: [],
-                                       immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let preview = QuickPreviewMedia.image(.standalone(media: media))
+    func testAnchorUsesCurrentViewBounds() {
         let root = FlippedView(frame: CGRect(x: 0, y: 0, width: 320, height: 440))
         let image = NSView(frame: CGRect(x: 50, y: 110, width: 90, height: 44))
         root.addSubview(image)
 
-        let source: QuickPreviewSource = LegacySource(media: preview, view: image)
-        let target = try XCTUnwrap(source.previewTarget(atWindowPoint: .zero))
-        XCTAssertTrue(target.media.isValueEqual(to: preview))
-        let anchor = try XCTUnwrap(target.anchor)
+        let anchor = QuickPreviewAnchor(view: image)
         XCTAssertEqual(anchor.rect(in: root), image.convert(image.bounds, to: root))
         image.frame.size = CGSize(width: 120, height: 65)
         XCTAssertEqual(anchor.rect(in: root), image.convert(image.bounds, to: root))
-        XCTAssertNil(source.previewTarget(atWindowPoint: CGPoint(x: -1, y: 0)))
-
-        let unanchored: QuickPreviewSource = LegacySource(media: preview, view: nil)
-        let initial = try XCTUnwrap(unanchored.previewTarget(atWindowPoint: .zero))
-        XCTAssertNil(initial.anchor)
     }
 }

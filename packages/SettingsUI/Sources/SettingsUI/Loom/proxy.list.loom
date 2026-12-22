@@ -7,6 +7,8 @@ meta analytics = "settings.proxy"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+meta host = "SettingsUI.ProxyConnections"
 
 import proxy
 import navigate

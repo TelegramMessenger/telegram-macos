@@ -1,8 +1,8 @@
-import LoomCore
-import Cocoa
+import LoomCore; import PlatformServices
+import Foundation
 import InputDataUI
 import InputTextView
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 import InputView
 import Postbox
 import TelegramCore
@@ -20,14 +20,14 @@ import InlineStickerLayer
 
 
 public struct WPLayoutPresentation {
-    public let text: NSColor
+    public let text: PlatformColor
     public let activity: PeerNameColors.Colors
-    public let link: NSColor
-    public let selectText: NSColor
+    public let link: PlatformColor
+    public let selectText: PlatformColor
     public let renderType: ChatItemRenderType
     public let pattern: Int64?
 
-    public init(text: NSColor, activity: PeerNameColors.Colors, link: NSColor, selectText: NSColor, ivIcon _: CGImage, renderType: ChatItemRenderType, pattern: Int64?) {
+    public init(text: PlatformColor, activity: PeerNameColors.Colors, link: PlatformColor, selectText: PlatformColor, renderType: ChatItemRenderType, pattern: Int64?) {
         self.text = text
         self.activity = activity
         self.link = link
@@ -62,8 +62,8 @@ open class WPLayout: Equatable {
 
     public let hasText: Bool
     
-    public var insets: NSEdgeInsets = NSEdgeInsets(left: 8.0, right: 6, top: 3, bottom: 5)
-    public var imageInsets: NSEdgeInsets = NSEdgeInsets(left: 0, right: 0, top: 3, bottom: 0)
+    public var insets: PlatformEdgeInsets = PlatformEdgeInsets(top: 3, left: 8.0, bottom: 5, right: 6)
+    public var imageInsets: PlatformEdgeInsets = PlatformEdgeInsets(top: 3, left: 0, bottom: 0, right: 0)
     
     public var mediaCount: Int? {
         if let instantPage = content.instantPage, isGalleryAssemble, content.type == "telegram_album" {

@@ -22,7 +22,7 @@ let package = Package(
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -41,7 +41,7 @@ let package = Package(
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/InstantPageUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -53,12 +53,14 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "InstantPageRendering", package: "InstantPageRendering"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
+                .product(name: "TelegramMedia", package: "TelegramMedia"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/InstantPageUITests"),
     ]

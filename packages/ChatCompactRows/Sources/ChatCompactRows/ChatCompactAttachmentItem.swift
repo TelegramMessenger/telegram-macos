@@ -1,7 +1,7 @@
-import TelegramMedia
+import TelegramMedia; import PlatformServices
 import ChatCore
 import ChatDrawnRows
-import Cocoa
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
@@ -40,7 +40,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         let download: ChatHostSelectableText
         let finder: ChatHostSelectableText
 
-        init?(file: TelegramMediaFile, width: CGFloat, download: ChatTextSpans, finder: ChatTextSpans, color: NSColor) {
+        init?(file: TelegramMediaFile, width: CGFloat, download: ChatTextSpans, finder: ChatTextSpans, color: PlatformColor) {
             let title = ChatTextSpans(file.fileName ?? "Unknown.file", color: color, font: .medium(.text))
             guard let name = title.layout(width: width, lines: 1, alignment: .leading, mode: .standard, truncation: .middle)?.host,
                   let download = ChatCompactAttachmentItem.text(download, width: width),
@@ -82,7 +82,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public let parameters: ChatCompactAttachmentParameters
     public let compactReply: ChatCompactReply?
     private let neighbors: MessageBubbleImageNeighbors
-    private var mask: (CGImage, NSEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
+    private var mask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
     public var leading: Bool { layout?.leading ?? isIncoming }
     private let date: ChatHostSelectableText
     private let state, read: CGImage?
@@ -121,7 +121,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public override var height: CGFloat { layout.height + bubbleGapDelta }
     public override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != attachment.id }
     public override var instantlyResize: Bool { kind == .voice }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityLabel: String? {
         let forward: Value = if case let .from(sender)? = ChatCompactForward.accessibility(attachment) { .string(sender) } else { .null }
         return Self.accessibility.value("describeAttachment", [["file": .bool(kind == .file), "fileName": .string(file.fileName ?? "Unknown.file"), "forwardedFrom": forward]], slot: "attachmentLabel")?.asString
@@ -139,12 +139,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     private enum Media {
         case file
         case voice(AudioWaveform?, Double)
-    }
-
-    public static func isAttachmentEntry(_ entry: ChatHistoryEntry) -> Bool {
-        guard case let .MessageEntry(message, _, _, render, _, _, _) = entry,
-              message.media.count == 1, let file = message.media.first as? TelegramMediaFile else { return false }
-        return render == .bubble || (!file.isInstantVideo && !file.isVideo && !file.isMusic && !file.isAnimated && !ChatCompactChrome.showsSticker(file, in: message))
     }
 
     public static let roundTranscriptionWaveform = "DAAOAAkACQAGAAwADwAMABAADQAPABsAGAALAA0AGAAfABoAHgATABgAGQAYABQADAAVABEAHwANAA0ACQAWABkACQAOAAwACQAfAAAAGQAVAAAAEwATAAAACAAfAAAAHAAAABwAHwAAABcAGQAAABQADgAAABQAHwAAAB8AHwAAAAwADwAAAB8AEwAAABoAFwAAAB8AFAAAAAAAHwAAAAAAHgAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAAAA="
@@ -190,7 +184,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     }
 
     private static func transcription(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                                      grayText: NSColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? {
+                                      grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? {
         if entry.additionalData.usesLocalVoiceTranscription {
             return ChatCompactRowsHooks.shared.localVoiceTranscription(message, entry, interaction, presentation, grayText, incoming, bubbled)
         }
@@ -216,7 +210,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
                      timedWords: words, preview: explicit == nil && query == nil)
     }
 
-    public static func transcript(_ text: String, color: NSColor, message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    public static func transcript(_ text: String, color: PlatformColor, message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                   incoming: Bool, bubbled: Bool, query: String? = nil) -> ChatMediaVoiceLayoutParameters.Transcript {
         let mayItems = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         let interactions = TextViewInteractions()
@@ -225,7 +219,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         if let query, !query.isEmpty {
             let source = text.hasPrefix("\n") ? String(text.dropFirst()) : text
             let terms = query.lowercased().split { !$0.isLetter && !$0.isNumber }
-            var styles: [(NSRange, NSColor?, NSFont?, Any?)] = []
+            var styles: [(NSRange, PlatformColor?, LoomFont?, Any?)] = []
             source.enumerateSubstrings(in: source.startIndex..<source.endIndex, options: .byWords) { value, range, _, _ in
                 guard let word = value?.lowercased(), terms.contains(where: {
                     Double(word.commonPrefix(with: String($0)).count) > 0.63 * Double(max(word.count, $0.count))
@@ -551,13 +545,13 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         return super.accessibilityPerformPress()
     }
 
-    public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [NSAccessibilityCustomAction(name: L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
             self?.view?.accessibilityPerformShowMenu() ?? false
         }]
         if chatInteraction.presentation.canReplyInRestrictedMode {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply) { [weak self] in
+            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })
         }

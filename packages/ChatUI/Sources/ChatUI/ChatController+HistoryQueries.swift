@@ -1,55 +1,25 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
 import TelegramContext
-import TelegramTheme
 
 extension ChatController {
-    static func historyAdditionalData(_ peerId: PeerId, location: ChatLocation, mode: ChatMode) -> [AdditionalMessageHistoryViewData] {
-        var data: [AdditionalMessageHistoryViewData] = [
-            .cachedPeerData(peerId),
-            .peerNotificationSettings(peerId),
-            .preferencesEntry(PreferencesKeys.limitsConfiguration),
-            .preferencesEntry(ApplicationSpecificPreferencesKeys.autoplayMedia),
-            .preferencesEntry(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings)
-        ]
-        switch peerId.namespace {
-        case Namespaces.Peer.CloudChannel:
-            data.append(.cacheEntry(cachedChannelAdminRanksEntryId(peerId: peerId)))
-            data.append(.peer(peerId))
-        case Namespaces.Peer.CloudUser, Namespaces.Peer.SecretChat:
-            data.append(.peerIsContact(peerId))
-        default:
-            break
-        }
-        switch location {
-        case let .thread(thread):
-            if mode.isThreadMode {
-                data.append(.message(thread.effectiveTopId))
-            }
-        case .peer:
-            data.append(.cachedPeerDataMessages(peerId))
-        }
-        return data
-    }
-
     public func preloadOpeningComments() -> Signal<Bool, NoError>? {
         let location = chatLocation
         guard hiddenChatsAllowCommentsPreload(location), case let .thread(thread) = location,
               case .automatic = thread.initialAnchor, openingFocusTarget == nil else { return nil }
         let context = self.context
         let locationInput = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
-        let history = Promise<InitialThreadView>()
+        let history = Promise<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?)>()
         let updates = context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
             locationInput, count: Self.initialHistoryCount, tag: nil, orderStatistics: [],
-            additionalData: Self.historyAdditionalData(location.peerId, location: location, mode: mode)
+            additionalData: chatHistoryAdditionalData(location, mode: mode)
         ) |> deliverOn(queue)
         history.set(updates)
-        _ = commentsOpeningView.swap(history)
+        commentsOpeningView = history.get()
         return chatHistoryViewForLocation(
             .Initial(count: Self.initialHistoryCount, scrollPosition: nil), context: context, chatLocation: location,
             fixedCombinedReadStates: { nil }, tag: nil, mode: mode, chatLocationContextHolder: chatLocationContextHolder,
@@ -64,106 +34,23 @@ extension ChatController {
         |> runOn(queue)
     }
 
-    func subscribeForNewTopicEvents(peerId: PeerId?) {
-        if subscribedToPeerId != peerId {
-            if let peerId {
-                self.newTopicEventsDisposable.set((self.context.account.pendingMessageManager.newTopicEvents(peerId: peerId)
-                |> mapToSignal { event -> Signal<Int64, NoError> in
-                    if case let .didMove(fromThreadId, toThreadId) = event {
-                        if fromThreadId == EngineMessage.newTopicThreadId {
-                            return .single(toThreadId)
-                        }
-                    }
-                    return .never()
-                }
-                |> deliverOnMainQueue).startStrict(next: { [weak self] threadId in
-                    guard let self else {
-                        return
-                    }
-                    self.carryComposerOnThreadSwitch = true
-                    self.chatInteraction.updateChatLocationThread(threadId)
-                }))
-            } else {
-                self.newTopicEventsDisposable.set(nil)
-            }
-        }
-        self.subscribedToPeerId = peerId
-    }
-
-    func anchorMessageInCurrentHistoryView() -> Message? {
-        
-        let historyView = self.previousView.with { $0 }
-        if let historyView = historyView {
-            let visibleRange = self.genericView.history.visibleRows()
-            var index = 0
-            for entry in historyView.filteredEntries.reversed() {
-                if index >= visibleRange.min && index <= visibleRange.max {
-                    if case let .MessageEntry(message, _, _, _, _, _, _) = entry.entry {
-                        return message
-                    }
-                }
-                index += 1
-            }
-            
-            for entry in historyView.filteredEntries {
-                if let message = entry.appearance.entry.message {
-                    return message
-                }
-            }
-        }
-        return nil
-    }
-
     func immediateScrollState() -> ChatInterfaceHistoryScrollState? {
-        
-        var message:Message?
-        var index:Int?
-        self.genericView.history.enumerateVisibleItems(reversed: true, with: { item -> Bool in
-            
-            if let item = item as? ChatHistoryMessageRow {
-                message = item.message
-                index = item.index
-            }
-            return message == nil
-        })
-        
-        if let visibleIndex = index, let message = message {
-            let rect = genericView.history.rectOf(index: visibleIndex)
-            let top = genericView.history.documentOffset.y + genericView.history.frame.height
-            if genericView.history.frame.height >= genericView.history.documentOffset.y && historyState.isDownOfHistory {
-                return nil
-            } else {
-                let relativeOffset: CGFloat = top - rect.maxY
-                return ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(message), relativeOffset: Double(relativeOffset))
-            }
-        }
-        
-        return nil
+        let history = genericView.history
+        guard !historyState.isDownOfHistory || history.documentOffset.y > history.frame.height,
+              let row = historyMessages().last(where: { $0.message != nil }), let message = row.message else { return nil }
+        return .init(messageIndex: MessageIndex(message), relativeOffset: Double(history.documentOffset.y + history.frame.height - history.rectOf(index: row.index).maxY))
     }
 
     public func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
-        return previousView.with { view in
-            if let view = view, let stableId = stableId.base as? ChatHistoryEntryId {
-                switch stableId {
-                case let .message(message):
-                    for entry in view.filteredEntries {
-                        s: switch entry.entry {
-                        case let .groupedPhotos(entries, _):
-                            for groupedEntry in entries {
-                                if message.id == groupedEntry.message?.id {
-                                    return entry.stableId
-                                }
-                            }
-                        default:
-                            break s
-                        }
-                    }
-                case let .mediaId(_, message):
-                    return ChatHistoryEntryId.message(message)
-                default:
-                    break
-                }
-            }
+        switch stableId.base as? ChatHistoryEntryId {
+        case let .message(message)?:
+            return historyView?.filteredEntries.first { wrapped in
+                guard case let .groupedPhotos(entries, _) = wrapped.entry else { return false }
+                return entries.contains { $0.message?.id == message.id }
+            }?.stableId
+        case let .mediaId(_, message)?:
+            return ChatHistoryEntryId.message(message)
+        default:
             return nil
         }
     }

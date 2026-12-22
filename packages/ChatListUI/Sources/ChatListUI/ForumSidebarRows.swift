@@ -1,6 +1,5 @@
 import ChatHistoryModel
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramCore
 import TelegramContext
 import Postbox
@@ -28,8 +27,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         switch slot {
         case "forum:rows", "forum:directory":
             screen?.view.runtime.set("directory", .bool(slot == "forum:directory"))
-            return screen.map { ChatListHeaderSlot($0.view) }
-        case "forum:search": return searchResults().map { ChatListHeaderSlot($0.view) }
+            return screen.map { LoomHostedControl($0.view, opacity: true) }
+        case "forum:search": return searchResults().map { LoomHostedControl($0.view, opacity: true) }
         default: return nil
         }
     }
@@ -142,7 +141,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                                            environment: provider.loomUI, account: context, frame: screen?.view.bounds ?? .zero,
                                            state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
             guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
-            return ChatListHeaderSlot(controller.view)
+            return LoomHostedControl(controller.view, opacity: true)
         }, layers: { [context] element in
             guard element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) else { return nil }
             return ChatListLoomBody.TopicIconLayer(context: context, isSidebarTag: true)
@@ -179,7 +178,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let query else { return }
         if searchController == nil {
             guard let container = searchResults() else { return }
-            guard let controller = ChatListSearchSession<Context>.make(context: context, open: { [weak self] id, messageId, _ in
+            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, _ in
                 guard let self, let id, case let .chatId(itemId, _, _) = id else { return }
                 switch itemId {
                 case let .forum(threadId):
@@ -191,7 +190,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 default:
                     break
                 }
-            }, options: [.chats, .messages], frame: container.view.bounds, target: kind.usesSourceChats ? .savedMessages(peerId) : .forum(peerId)), ChatListSearchSession<Context>.binding(controller) != nil else { return }
+            }, options: [.chats, .messages], target: kind.usesSourceChats ? .savedMessages(peerId) : .forum(peerId))
+            guard let controller = LoomScreens.controller("chatlist.search", context: context, native: ["results": session.loomSearch]) as? LoomScreenController else { return }
+            session.attach(controller, frame: container.view.bounds)
             controller.navigationController = context.bindings.rootNavigation()
             controller.view.frame = container.view.bounds
             controller.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0), transition: .immediate)
@@ -313,7 +314,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             }
         case "menu":
             guard let rowKey = args.first?.asString else { return }
-            presentMenu(for: rowKey, event: Platform.current.input.nativeEvent)
+            presentMenu(for: rowKey, event: Platform.current.input.currentEvent)
         case "rowMenuPick":
             if let id = args.first { rowMenu.pick(id) }
         case "rowMenuHover":
@@ -323,12 +324,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }
     }
 
-    private func presentMenu(for rowKey: String, event: NSEvent?) {
+    private func presentMenu(for rowKey: String, event: PlatformInputEvent?) {
         guard rowKey != Self.rootKey,
               let screen,
               let entry = rowsById[rowKey],
               let content,
-              let event = event ?? Platform.current.input.nativeEvent else { return }
+              let event = event ?? Platform.current.input.currentEvent else { return }
         let item = entry.item
         let row = ChatListRowItem(
             NSMakeSize(max(screen.view.bounds.width, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),

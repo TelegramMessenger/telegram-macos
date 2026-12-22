@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import PlatformServices
 import ChatHistoryModel
 import CoreText
 import InputDataUI
@@ -101,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         let initialStructural = view.structuralAnimation
         XCTAssertTrue(model.container === view && view.superview === window.contentView && view.enclosingChatHistoryModel === model && view.accessibilityRole() == .list)
         XCTAssertGreaterThan(scroll.maxScrollOffset, 100)
-        host.surfaceAnimate(distance: 50, from: nil, duration: 0.5, timing: .easeInEaseOut, completion: { _ in })
+        host.surfaceAnimate(distance: 50, from: nil, duration: 0.5, timing: .easeInOut, completion: { _ in })
         XCTAssertTrue(host.hasActiveScrollGlide)
         host.surfaceAnimate(distance: 50, from: nil, duration: 0, timing: .linear, completion: { _ in })
         XCTAssertFalse(host.hasActiveScrollGlide)
@@ -110,10 +110,10 @@ extension ChatHistoryMediaModeTests {
         model.projectedViewportFrame = slot
         view.frame = NSRect(x: slot.minX, y: slot.minY + 19, width: 520, height: 400)
         XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 520, height: 400) && model.twidgetViewport.size == NSSize(width: 520, height: 400) && view.bounds == NSRect(x: 0, y: 0, width: 520, height: 400))
-        model.contentInsets = NSEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
+        model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
         XCTAssertTrue(scroll.contentInsetTop == 48 && scroll.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)
 
-        let accessory = NSButton(frame: NSRect(x: 0, y: 0, width: 64, height: 24))
+        let accessory = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: NSRect(x: 0, y: 0, width: 64, height: 24))
         model.addViewportAccessory(accessory, above: view)
         XCTAssertTrue(accessory.superview === window.contentView && accessory.enclosingChatHistoryModel === model && host.selectionOwns(accessory) && model.mountedViewportAccessories.first === accessory)
 

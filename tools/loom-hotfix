@@ -1,0 +1,129 @@
+#!/bin/bash
+set -uo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: tools/loom-hotfix [--branch beta|release] [--dry-run] [--force] <commit>...
+
+Ships .loom screen fixes to installed apps as a Loom update, without an app build.
+
+The commits may edit or add .loom files and their .mock.json sidecars (new screens,
+modules and tests), and change English strings that only Loom documents use
+(Telegram-Mac/en.lproj/Localizable.strings). They are cherry-picked onto
+origin/<branch> in a temporary worktree, checked with `loom check`, squashed into one
+commit with the trailers `Deploy: loom` and `Skip-Deploy: telegram`, and pushed.
+CI then publishes a Loom update for the newest published build of that branch; apps
+pick it up within about 30 minutes.
+
+Refuses when:
+  - a commit touches anything else, removes or renames a file, changes a string Swift
+    code uses or removes one, or touches a screen that always comes from the app
+    (auth.*, passcode.*, proxy.*, recovery.*, settings.appupdate, meta sensitive);
+  - a pipeline is running on the branch (a push would cancel it), unless --force;
+  - origin/<branch> has commits newer than its last successful build, unless --force
+    (the Skip-Deploy trailer would hold back their app build until the next push).
+
+--branch release pushes to the release branch: only with the owner's OK.
+--dry-run does everything except the push.
+EOF
+}
+
+branch=beta
+dry=0
+force=0
+commits=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --branch) branch="$2"; shift 2 ;;
+        --dry-run) dry=1; shift ;;
+        --force) force=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) commits+=("$1"); shift ;;
+    esac
+done
+[ ${#commits[@]} -gt 0 ] || { usage; exit 2; }
+case "$branch" in beta|release) ;; *) echo "loom-hotfix: --branch must be beta or release" >&2; exit 2 ;; esac
+
+repo=$(git rev-parse --show-toplevel) || exit 2
+cd "$repo"
+project="overtake%2Ftelegrammacos"
+fail() { echo "loom-hotfix: $*" >&2; exit 1; }
+
+git fetch -q origin "$branch" || fail "cannot fetch origin/$branch"
+base=$(git rev-parse "origin/$branch")
+
+for c in "${commits[@]}"; do
+    sha=$(git rev-parse --verify -q "$c^{commit}") || fail "unknown commit $c"
+    while IFS=$'\t' read -r status path; do
+        [ -n "$path" ] || continue
+        case "$path" in
+            Telegram-Mac/en.lproj/Localizable.strings) [ "$status" = "M" ] || fail "$c adds or removes $path"; continue ;;
+            *.loom|*.mock.json) ;;
+            *) fail "$c changes $path, which is not a .loom file, a .mock.json sidecar or the English strings" ;;
+        esac
+        case "$status" in
+            M) git cat-file -e "$base:$path" 2>/dev/null || fail "$path does not exist on origin/$branch" ;;
+            A) case "$path" in packages/*/Loom/*) ;; *) fail "$c adds $path outside a package's Loom folder" ;; esac ;;
+            *) fail "$c removes or renames $path; only edits and new files ship as a Loom update" ;;
+        esac
+        case "$path" in *.mock.json) continue ;; esac
+        name=$(basename "$path" .loom)
+        case "$name" in auth.*|passcode.*|proxy.*|recovery.*|settings.appupdate*) fail "$path always comes from the app" ;; esac
+        git show "$sha:$path" | grep -q "^meta sensitive" && fail "$path is marked meta sensitive"
+    done < <(git diff-tree --no-commit-id -r --name-status "$sha")
+done
+
+if command -v glab >/dev/null; then
+    latest=$(glab api "projects/$project/pipelines?ref=$branch&per_page=1" 2>/dev/null | python3 -c "import sys,json; p=json.load(sys.stdin); print(p[0]['status'], p[0]['sha']) if p else print('none -')")
+    set -- $latest
+    if [ "$1" = running ] || [ "$1" = pending ] || [ "$1" = waiting_for_resource ] || [ "$1" = created ]; then
+        [ $force = 1 ] || fail "a pipeline is $1 on $branch (commit ${2:0:10}); pushing would cancel it. Wait, or pass --force"
+    fi
+    published=$(glab api "projects/$project/pipelines?ref=$branch&status=success&per_page=1" 2>/dev/null | python3 -c "import sys,json; p=json.load(sys.stdin); print(p[0]['sha'] if p else '')")
+    if [ -n "$published" ] && [ "$published" != "$base" ]; then
+        pending=$(git rev-list --count "$published..$base" 2>/dev/null || echo "?")
+        [ $force = 1 ] || fail "origin/$branch has $pending commit(s) after its last successful pipeline (${published:0:10}); ship those with a normal push first, or pass --force"
+    fi
+else
+    [ $force = 1 ] || fail "glab is missing, so running pipelines can't be checked; pass --force to push anyway"
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/loom-hotfix.XXXXXX")
+cleanup() { git worktree remove --force "$work/tree" >/dev/null 2>&1; rm -rf "$work"; }
+trap cleanup EXIT
+git worktree add -q --detach "$work/tree" "$base" || fail "cannot create a worktree"
+for c in "${commits[@]}"; do
+    git -C "$work/tree" -c user.name=tmacos -c user.email= cherry-pick -n "$c" >/dev/null 2>&1 || fail "$c does not apply on origin/$branch"
+done
+changed=$(git -C "$work/tree" diff --cached --name-only)
+[ -n "$changed" ] || fail "nothing changes on origin/$branch; the fix is already there"
+
+loom="$repo/tools/loom/loom"
+for path in $changed; do
+    case "$path" in *.loom) ;; *) continue ;; esac
+    "$loom" check "$work/tree/$path" >/dev/null 2>&1 || { "$loom" check "$work/tree/$path" 2>&1 | tail -5 >&2; fail "$path does not compile"; }
+done
+
+subjects=$(for c in "${commits[@]}"; do git log -1 --format='- %s' "$c"; done)
+message=$(printf 'Loom update: %s\n\n%s\n\nDeploy: loom\nSkip-Deploy: telegram\n' "$(git log -1 --format=%s "${commits[0]}")" "$subjects")
+TZ=Asia/Dubai git -C "$work/tree" -c user.name=tmacos -c user.email= commit -q -m "$message" || fail "commit failed"
+head=$(git -C "$work/tree" rev-parse HEAD)
+python3 -I - "$repo/buildbox/ship-gate.py" "$work/tree" "$base" "$head" <<'PY' || fail "the change needs an app build: it changes something other than Loom documents and the strings only they use"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("ship_gate", sys.argv[1])
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+repository, base, head = sys.argv[2:5]
+changes = gate.raw_diff(repository, base, head)
+sys.exit(0 if gate.loom_only(repository, base, head, changes) is not None else 1)
+PY
+
+echo "Screens:"; printf '  %s\n' $changed
+echo "Commit ${head:0:10} on top of origin/$branch ${base:0:10}"
+if [ $dry = 1 ]; then
+    echo "Dry run: not pushed"
+    exit 0
+fi
+git -C "$work/tree" push -q origin "HEAD:refs/heads/$branch" || fail "push failed (origin/$branch moved?); run again"
+echo "Pushed. CI publishes the Loom update; installed $branch apps reload these screens within about 30 minutes."
+echo "Merge origin/$branch into your local branch before your next push."

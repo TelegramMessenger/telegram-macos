@@ -6,7 +6,9 @@ meta buttonState = "payButton"
 meta returnKey = "primary"
 meta sensitive = true
 meta closable = "canClose"
+requires account
 
+import paymentSheet
 import payments
 import markdown from "telegram:markdown"
 import app

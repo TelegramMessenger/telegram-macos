@@ -43,7 +43,6 @@ let package = Package(
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "AudioDecodeCore", package: "TelegramXPC"),
             .product(name: "AudioDecodeServer", package: "TelegramXPC")
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),

@@ -1,4 +1,6 @@
 title "Agent.ProviderController.ConnectAPIKey"
+requires account
+meta host = "PeerInfoUI.AgentIconDelivery"
 meta presentation = "modal"
 meta closeButton = true
 meta width = 380

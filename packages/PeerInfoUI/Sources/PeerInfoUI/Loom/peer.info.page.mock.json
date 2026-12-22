@@ -3677,6 +3677,322 @@
      ]
     }
    }
+  },
+  "header-gift": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 120
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 120
+     },
+     {
+      "id": 4,
+      "media": "peerinfo-row:4",
+      "height": 120
+     },
+     {
+      "id": 5,
+      "media": "peerinfo-row:5",
+      "height": 120
+     },
+     {
+      "id": 6,
+      "media": "peerinfo-row:6",
+      "height": 120
+     },
+     {
+      "id": 7,
+      "media": "peerinfo-row:7",
+      "height": 120
+     },
+     {
+      "id": 8,
+      "media": "peerinfo-row:8",
+      "height": 120
+     },
+     {
+      "id": 9,
+      "media": "peerinfo-row:9",
+      "height": 120
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#ffffffff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    },
+    "pageScroll": 0,
+    "headerCorners": {
+     "all": false,
+     "topLeading": true,
+     "topTrailing": true,
+     "bottomLeading": true,
+     "bottomTrailing": true,
+     "radius": 20,
+     "x": 10,
+     "y": 8,
+     "w": 380,
+     "height": 292,
+     "unique": {
+      "center": "#5b9bd5",
+      "edge": "#2f5f94",
+      "ink": "#12345a",
+      "glyph": "icon:profile"
+     },
+     "uniqueFrame": [
+      0,
+      -110,
+      380,
+      402
+     ],
+     "uniqueCenter": 190,
+     "photo": 120,
+     "move": false
+    },
+    "headerAvatar": {
+     "peer": "8",
+     "x": 140,
+     "y": 28,
+     "w": 120,
+     "h": 120,
+     "frame": [
+      0,
+      0,
+      120,
+      120
+     ],
+     "photo": {
+      "size": 120,
+      "radius": 60
+     },
+     "scroll": {
+      "height": 292,
+      "unique": true,
+      "emoji": false,
+      "expanded": false
+     }
+    }
+   }
+  },
+  "header-gift-gathering": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 120
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 120
+     },
+     {
+      "id": 4,
+      "media": "peerinfo-row:4",
+      "height": 120
+     },
+     {
+      "id": 5,
+      "media": "peerinfo-row:5",
+      "height": 120
+     },
+     {
+      "id": 6,
+      "media": "peerinfo-row:6",
+      "height": 120
+     },
+     {
+      "id": 7,
+      "media": "peerinfo-row:7",
+      "height": 120
+     },
+     {
+      "id": 8,
+      "media": "peerinfo-row:8",
+      "height": 120
+     },
+     {
+      "id": 9,
+      "media": "peerinfo-row:9",
+      "height": 120
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#ffffffff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    },
+    "pageScroll": 100,
+    "headerCorners": {
+     "all": false,
+     "topLeading": true,
+     "topTrailing": true,
+     "bottomLeading": true,
+     "bottomTrailing": true,
+     "radius": 20,
+     "x": 10,
+     "y": 8,
+     "w": 380,
+     "height": 292,
+     "unique": {
+      "center": "#5b9bd5",
+      "edge": "#2f5f94",
+      "ink": "#12345a",
+      "glyph": "icon:profile"
+     },
+     "uniqueFrame": [
+      0,
+      -110,
+      380,
+      402
+     ],
+     "uniqueCenter": 190,
+     "photo": 120,
+     "move": false
+    },
+    "headerAvatar": {
+     "peer": "8",
+     "x": 140,
+     "y": 28,
+     "w": 120,
+     "h": 120,
+     "frame": [
+      0,
+      0,
+      120,
+      120
+     ],
+     "photo": {
+      "size": 120,
+      "radius": 60
+     },
+     "scroll": {
+      "height": 292,
+      "unique": true,
+      "emoji": false,
+      "expanded": false
+     }
+    }
+   }
   }
  }
 }

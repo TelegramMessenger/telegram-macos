@@ -112,6 +112,7 @@ func listChats() {
 }
 
 func show(chat) {
+    pendingPeer = nil
     active = chat.peerId
     activeTitle = chatName(chat)
     searchQuery = ""
@@ -147,7 +148,7 @@ func run(text) {
     else if startsWith(input, "/search ") {
         if active == nil { say("err", l10n("OpenFirst")) } else { searchQuery = trim(substring(input, 8)); say("sys", l10n("Searching", searchQuery)) }
     }
-    else if input == "/close" { active = nil; activeTitle = ""; plugin.composeTo(""); say("sys", l10n("Closed")) }
+    else if input == "/close" { pendingPeer = nil; active = nil; activeTitle = ""; plugin.composeTo(""); say("sys", l10n("Closed")) }
     else if input == "/clear" { console = [] }
     else if input == "/page" { plugin.openPage("page") }
     else if input == "/style glass" || input == "/style plain" { composerStyle = substring(input, 7); say("sys", l10n("Style", composerStyle)) }
@@ -178,7 +179,7 @@ func complete() {
 
 func showPending() {
     let picked = first(filter(recent(), c => c.peerId == pendingPeer))
-    if picked != nil { pendingPeer = nil; show(picked) }
+    if picked != nil { show(picked) }
 }
 
 on invoke(input) {

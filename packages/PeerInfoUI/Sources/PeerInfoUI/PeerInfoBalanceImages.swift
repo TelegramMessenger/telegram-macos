@@ -1,11 +1,11 @@
-import Cocoa
+import LoomUI; import Foundation
 import TelegramTheme
 
 struct PeerInfoBalancePart: Equatable {
     enum Currency: String {
         case stars, ton, filledTon
 
-        var icon: NSImage {
+        var icon: LoomImage {
             switch self {
             case .stars: return TelegramThemeHooks.shared.image(.iconStarCurrency)
             case .ton: return TelegramThemeHooks.shared.image(.iconTonCurrency)

@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 
-public func PeerMediaPollsController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, isEmbeddedInProfile: Bool = false, profileTheme: Signal<PeerMediaProfileColors?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> LoomScreenController? {
+func pollsTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
     let driver = PeerMediaChatRowsDriver(
         context: context,
         peerId: peerId,
@@ -29,5 +29,5 @@ public func PeerMediaPollsController<Context: AccountContextProtocol>(context: C
             ])
         })
     }
-    return driver.makeScreen("peermedia.polls")
+    return driver.configuration()
 }

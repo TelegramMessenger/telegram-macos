@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.WallpaperPickerHost"
 title "Chat.WP.BackgroundTitle"
 meta presentation = "modal"
 meta button = "Chat.WP.SelectFromFile"

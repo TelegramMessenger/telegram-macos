@@ -1,6 +1,5 @@
 import InlineStickerLayer
 import LoomUI
-import Cocoa
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -9,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 
 public final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
     public static let mediaSide: CGFloat = 74
@@ -59,7 +58,7 @@ public final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         guard let author = message.author, let peer = PeerReference(author) else { return nil }
         let isIncoming = message.isIncoming(context.account, renderType == .bubble)
         let text = ChatCompactServiceTexts.storyMention(message, isIncoming: isIncoming, isLoading: loading)
-        let info = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(presentation.fontSize), color: presentation.chatServiceItemTextColor), width: textWidth, alignment: .center)
+        let info = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(presentation.fontSize), color: presentation.chatServiceItemTextColor.cgColor), width: textWidth, alignment: .center)
         let ring = ring(for: stored, readMaxId: entry.additionalData.storyReadMaxId, isIncoming: isIncoming, isLoading: loading, now: context.timestamp)
         return ChatCompactStoryMentionItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, story: story, storyItem: stored,
                                            peer: peer, author: author, isLoading: loading, info: info, ring: ring, channelCommentButton: channelCommentButton)
@@ -132,7 +131,7 @@ public final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         let media = CGRect(x: floor((frame.width - side) / 2), y: 10 + (Self.ringSide - side) / 2, width: side, height: side)
         if let ring {
             let bounds = CGRect(x: floor((frame.width - Self.ringSide) / 2), y: 10, width: Self.ringSide, height: Self.ringSide)
-            let seen = presentation.colors.isDark ? presentation.colors.grayText.withAlphaComponent(0.5) : NSColor(rgb: 0xD8D8E1)
+            let seen = presentation.colors.isDark ? presentation.colors.grayText.withAlphaComponent(0.5) : PlatformColor(rgb: 0xD8D8E1)
             card.add(.storyRing(bounds, seen: ring == .seen ? seen : nil))
         }
         if isLoading {

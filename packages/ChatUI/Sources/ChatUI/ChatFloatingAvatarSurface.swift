@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -18,7 +19,7 @@ final class ChatFloatingAvatarSurface {
     private var fading: Set<String> = []
     private var published: [Value] = []
     private var accessibilityObserver: NSObjectProtocol?
-    private var press: (source: String, event: NSEvent)?
+    private var press: (source: String, event: PlatformInputEvent)?
     var recycle: ((ChatFloatingAvatarNode) -> Void)?
 
     convenience init?(frame: NSRect, contentLayer: CALayer? = nil) {
@@ -55,14 +56,14 @@ final class ChatFloatingAvatarSurface {
             case "tap":
                 let selecting = node.item?.chatInteraction.presentation.isSelecting == true
                 self.view.handle("activateFloatingAvatar", [.string(source), .bool(selecting)])
-                Window.lastHandledControlClickTimestamp = CACurrentMediaTime()
+                Window.lastHandledControlClickTimestamp = PlatformClock.now
             case "select":
                 node.item?.chatInteraction.toggleUnderMouseMessage()
             case "open":
                 node.item?.openInfo()
             case "press":
                 if arguments.dropFirst().first?.isTruthy == true,
-                   let event = Platform.current.input.nativeEvent, event.type == .leftMouseDown, event.window === self.view.window {
+                   let event = Platform.current.input.currentEvent, event.kind == .mouseDown, event.hostWindow === self.view.window {
                     self.press = (source, event)
                 } else if self.press?.source == source {
                     self.press = nil
@@ -83,7 +84,7 @@ final class ChatFloatingAvatarSurface {
                     return sibling.accessibilityHitTest(point)
                 }
             }
-            return NSAccessibility.unignoredAncestor(of: parent)
+            return Platform.current.accessibility.exposedAncestor(of: parent)
         }
         accessibilityObserver = NotificationCenter.default.addObserver(forName: Platform.accessibilityTreeChanged, object: nil, queue: .main) { [weak view] _ in
             view?.publish("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
@@ -184,8 +185,8 @@ final class ChatFloatingAvatarSurface {
         view.updateNow()
     }
 
-    private func presentMenu(for node: ChatFloatingAvatarNode, event: NSEvent, requiresSingleClick: Bool = true) {
-        guard let window = view.window, event.window === window, !requiresSingleClick || event.clickCount == 1,
+    private func presentMenu(for node: ChatFloatingAvatarNode, event: PlatformInputEvent, requiresSingleClick: Bool = true) {
+        guard let window = view.window, event.hostWindow === window, !requiresSingleClick || event.clickCount == 1,
               let menu = node.contextMenu?() else { return }
         view.showMenu(menu, event: event)
     }

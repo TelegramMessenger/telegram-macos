@@ -1,4 +1,5 @@
-import AppKit
+import Colors
+import Foundation
 import InlineStickerLayer
 import InputView
 import ChatModeTypes
@@ -16,7 +17,7 @@ public struct ChatLoomFoldedText {
     public let linkText: ChatDrawnSelectableText?
 
     public init(spans: ChatTextSpans, revealed: Set<Int>, interactions: TextViewInteractions, strokeLinks: Bool,
-                spoilerColor: NSColor?, mayItems: Bool, selectText: NSColor, width: CGFloat,
+                spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, width: CGFloat,
                 identifiesBlocks: Bool = true, thinking: Bool = false) {
         let ranges = spans.quoteSplitRanges
         let paragraphs = ranges.enumerated().map { index, range in
@@ -27,7 +28,7 @@ public struct ChatLoomFoldedText {
     }
 
     init(paragraphs: [Paragraph], ranges: [NSRange], interactions: TextViewInteractions, strokeLinks: Bool,
-                 spoilerColor: NSColor?, mayItems: Bool, selectText: NSColor, identifiesBlocks: Bool, thinking: Bool) {
+                 spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, identifiesBlocks: Bool, thinking: Bool) {
         let blocks = Self.drawnBlocks(paragraphs, identifiesBlocks: identifiesBlocks, thinking: thinking) { layout, fold in
             ChatLoomPreparedText(layout, interactions: interactions, strokeLinks: strokeLinks, spoilerColor: spoilerColor)
                 .selectable(fold: fold, mayItems: mayItems, selectText: selectText)
@@ -79,6 +80,7 @@ public struct ChatLoomFoldedText {
                 fold.blockID = ChatLoomDrawnHostText.blockIdentifier(paragraph.layout.label.string, marks: paragraph.marks, wrapped: paragraph.wrapsQuote, occurrences: &occurrences)
             }
             fold.thinking = thinking
+            fold.ink = paragraph.layout.quotes.first.map { PlatformColor($0.colors.main) }
             guard let text = text(paragraph.layout, fold) else { return nil }
             blocks.append((text, fold, y))
             y += size.height

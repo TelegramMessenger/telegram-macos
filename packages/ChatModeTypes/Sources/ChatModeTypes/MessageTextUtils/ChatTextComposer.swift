@@ -1,15 +1,15 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
 import LoomCore
-import LoomAppKit; import ColorEquality
+import PlatformServices
 import LoomUI
 import Postbox
 import TelegramCore
 
 public final class ChatTextComposer {
     struct Cell {
-        var font: NSFont
-        var color: NSColor?
+        var font: LoomFont
+        var color: PlatformColor?
         var link: Int?
         var sticker: Int?
 
@@ -25,17 +25,17 @@ public final class ChatTextComposer {
 
     public init() {}
 
-    public convenience init(_ string: String, color: NSColor? = nil, font: NSFont = .normal(.text)) {
+    public convenience init(_ string: String, color: PlatformColor? = nil, font: LoomFont = .normal(.text)) {
         self.init()
         append(string: string, color: color, font: font)
     }
 
-    public convenience init(boldMarked text: String, color: NSColor? = nil, font: NSFont, bold: NSFont) {
+    public convenience init(boldMarked text: String, color: PlatformColor? = nil, font: LoomFont, bold: LoomFont) {
         self.init(text, color: color, font: font)
         detectBoldColorInString(with: bold)
     }
 
-    public static func sticker(_ item: InlineStickerItem, text: String = ChatListPreviewText.clown, color: NSColor? = nil, font: NSFont = .normal(.text)) -> ChatTextComposer {
+    public static func sticker(_ item: InlineStickerItem, text: String = ChatListPreviewText.clown, color: PlatformColor? = nil, font: LoomFont = .normal(.text)) -> ChatTextComposer {
         let result = ChatTextComposer(text, color: color, font: font)
         result.stickers = [item]
         for index in result.cells.indices { result.cells[index].sticker = 0 }
@@ -47,7 +47,7 @@ public final class ChatTextComposer {
     public var range: NSRange { NSRange(location: 0, length: storage.length) }
 
     @discardableResult
-    public func append(string: String?, color: NSColor? = nil, font: NSFont = .normal(.text)) -> NSRange {
+    public func append(string: String?, color: PlatformColor? = nil, font: LoomFont = .normal(.text)) -> NSRange {
         guard let string else { return NSRange(location: 0, length: 0) }
         let location = storage.length
         storage.append(string)
@@ -80,7 +80,7 @@ public final class ChatTextComposer {
         cells.replaceSubrange(range.location ..< NSMaxRange(range), with: inserted)
     }
 
-    public func add(link: Any, for range: NSRange, color: NSColor?) {
+    public func add(link: Any, for range: NSRange, color: PlatformColor?) {
         guard let range = clamped(range) else { return }
         let id = linkValues.count
         linkValues.append(link)
@@ -90,12 +90,12 @@ public final class ChatTextComposer {
         }
     }
 
-    public func setColor(_ color: NSColor, range: NSRange) {
+    public func setColor(_ color: PlatformColor, range: NSRange) {
         guard let range = clamped(range) else { return }
         for index in range.location ..< NSMaxRange(range) { cells[index].color = color }
     }
 
-    public func setFont(_ font: NSFont, range: NSRange) {
+    public func setFont(_ font: LoomFont, range: NSRange) {
         guard let range = clamped(range) else { return }
         for index in range.location ..< NSMaxRange(range) { cells[index].font = font }
     }
@@ -105,7 +105,7 @@ public final class ChatTextComposer {
         return range
     }
 
-    public func detectBoldColorInString(with font: NSFont) {
+    public func detectBoldColorInString(with font: LoomFont) {
         let source = storage.copy() as! NSString
         var offset = 0
         while offset < source.length {
@@ -182,8 +182,8 @@ public final class ChatTextComposer {
         }
     }
 
-    public func appendMarkdown(_ template: String, values: LoomMarkdownTemplate, body: (font: NSFont, color: NSColor),
-                               link: (font: NSFont, color: NSColor), linkValue: () -> Any) {
+    public func appendMarkdown(_ template: String, values: LoomMarkdownTemplate, body: (font: LoomFont, color: PlatformColor),
+                               link: (font: LoomFont, color: PlatformColor), linkValue: () -> Any) {
         LoomMarkdown.forEachLinkRun(template, keepUnmatchedBrackets: false) { text, target in
             let piece = values.substituted(text)
             if target == nil {
@@ -223,7 +223,7 @@ public final class ChatTextComposer {
             let cell = cells[index]
             var end = index + 1
             while end < cells.count, cells[end].sameRun(cell), cells[end].link == cell.link { end += 1 }
-            var span = LoomCoreTextBackend.Label.Span(storage.substring(with: NSRange(location: index, length: end - index)), font: cell.font, color: cell.color)
+            var span = LoomCoreTextBackend.Label.Span(storage.substring(with: NSRange(location: index, length: end - index)), font: cell.font, color: cell.color?.cgColor)
             span.linkValue = cell.link.map { linkValues[$0] }
             spans.append(span)
             index = end
@@ -231,10 +231,10 @@ public final class ChatTextComposer {
         return LoomCoreTextBackend.Label(spans: spans, color: nil)
     }
 
-    public func spans(color: NSColor) -> ChatTextSpans {
+    public func spans(color: PlatformColor) -> ChatTextSpans {
         let base = cells.first?.font ?? .normal(.text)
-        var fonts: [NSFont] = []
-        var inks: [NSColor] = []
+        var fonts: [LoomFont] = []
+        var inks: [PlatformColor] = []
         var runs: [LoomRun] = []
         var emojis: [ChatTextSpans.Emoji] = []
         var index = 0
@@ -256,7 +256,7 @@ public final class ChatTextComposer {
         let named = Dictionary(uniqueKeysWithValues: fonts.enumerated().map { ("f\($0.offset)", $0.element) })
         let tokens = Dictionary(uniqueKeysWithValues: inks.enumerated().map { ("c\($0.offset)", $0.element) })
         var result = ChatTextSpans(runs.isEmpty ? LoomParsedSpans(plain: text) : LoomParsedSpans(LoomRichText(string: text, runs: runs)), color: color, font: base,
-                                   faces: LoomCoreTextBackend.NativeFaces(bold: base, italic: base, boldItalic: base, mono: base, inks: tokens, named: named))
+                                   faces: LoomCoreTextBackend.NativeFaces(bold: base, italic: base, boldItalic: base, mono: base, inks: tokens.mapValues(\.cgColor), named: named))
         result.emojis = emojis
         result.links = linkRanges()
         return result

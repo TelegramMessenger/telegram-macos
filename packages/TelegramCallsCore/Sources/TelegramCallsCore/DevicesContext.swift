@@ -1,3 +1,4 @@
+import CallDeviceRouting
 import Foundation
 import SwiftSignalKit
 import TelegramCore
@@ -40,20 +41,13 @@ extension AudioDeviceID {
 
 private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     Signal { subscriber in
-        let defAudioDevice = AVCaptureDevice.default(for: .audio)
+        let defAudioDevice = defaultAudioCaptureDevice()
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         let videoDevices = DALDevices()
         let audioDevices = AVCaptureDevice.devices(for: .audio)
 
-        func defaultFirst(_ devices: [AVCaptureDevice], _ device: AVCaptureDevice?) -> [AVCaptureDevice] {
-            guard !devices.isEmpty, let device else { return devices }
-            var ordered = devices
-            ordered.removeAll { $0.uniqueID == device.uniqueID }
-            ordered.insert(device, at: 0)
-            return ordered
-        }
-        let orderedVideo = defaultFirst(videoDevices, defVideoDevice)
-        let orderedAudio = defaultFirst(audioDevices, defAudioDevice)
+        let orderedVideo = CallDeviceSelection.defaultFirst(videoDevices, defaultDevice: defVideoDevice, id: \.uniqueID)
+        let orderedAudio = CallDeviceSelection.defaultFirst(audioDevices, defaultDevice: defAudioDevice, id: \.uniqueID)
         let output = DevicesContext.Audio.getAllDevices().filter {
             DevicesContext.Audio.isOutputDevice(deviceID: $0) && !DevicesContext.Audio.isPrivateAggregateDevice(deviceID: $0)
         }
@@ -64,41 +58,8 @@ private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
 }
 
 
-public struct CaptureDeviceCandidate: Equatable {
-    public let uniqueID: String
-    public let isAvailable: Bool
-    public init(uniqueID: String, isAvailable: Bool) {
-        self.uniqueID = uniqueID
-        self.isAvailable = isAvailable
-    }
-}
-
-public typealias DevicesUpdate = (camera: String?, input: String?, output: String?, sampleUpdateIndex: Int?)
-
-struct DevicesChangeTracker {
-    private var camera: String?
-    private var input: String?
-    private var output: String?
-    private var sampleIndex: Int?
-    
-    init() {
-    }
-    
-    mutating func update(camera: String?, input: String?, output: String?, sampleIndex: Int) -> DevicesUpdate {
-        let sampleChanged = self.sampleIndex != sampleIndex
-        let result: DevicesUpdate = (
-            camera: self.camera != camera ? camera : nil,
-            input: self.input != input || sampleChanged ? input : nil,
-            output: self.output != output || sampleChanged ? output : nil,
-            sampleUpdateIndex: sampleChanged ? sampleIndex : nil
-        )
-        self.camera = camera
-        self.input = input
-        self.output = output
-        self.sampleIndex = sampleIndex
-        return result
-    }
-}
+public typealias CaptureDeviceCandidate = CallDeviceRouting.CaptureDeviceCandidate
+public typealias DevicesUpdate = CallDeviceRouting.DevicesUpdate
 
 private let sampleUpdater = ValuePromise(0, ignoreRepeated: false)
 private var index: Int = 0
@@ -217,33 +178,27 @@ public final class DevicesContext : NSObject {
     }
     
     public static func resolveCaptureDeviceId(selectedId: String?, candidates: [CaptureDeviceCandidate], defaultId: String?) -> String? {
-        if let selectedId, let device = candidates.first(where: { $0.uniqueID == selectedId }), device.isAvailable {
-            return device.uniqueID
-        }
-        return defaultId
+        CallDeviceSelection.resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates, defaultId: defaultId)
     }
-    
+
     public static func resolveOutputDeviceId(selectedId: String?, available: [String], defaultId: String?) -> String? {
-        if let selectedId, available.contains(selectedId) {
-            return selectedId
-        }
-        return defaultId
+        CallDeviceSelection.resolveOutputDeviceId(selectedId: selectedId, available: available, defaultId: defaultId)
     }
-    
+
     private static func candidates(_ devices: [AVCaptureDevice]) -> [CaptureDeviceCandidate] {
         return devices.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
     }
     
-    private static func captureDeviceId(_ selectedId: String?, devices: [AVCaptureDevice], mediaType: AVMediaType) -> String? {
-        resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: AVCaptureDevice.default(for: mediaType)?.uniqueID)
+    private static func captureDeviceId(_ selectedId: String?, devices: [AVCaptureDevice], defaultDevice: AVCaptureDevice?) -> String? {
+        resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: defaultDevice?.uniqueID)
     }
 
     public static func updateCameraId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, mediaType: .video)
+        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: AVCaptureDevice.default(for: .video))
     }
     
     public static func updateMicroId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, mediaType: .audio)
+        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: defaultAudioCaptureDevice())
     }
     
     public static func updateOutputId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {

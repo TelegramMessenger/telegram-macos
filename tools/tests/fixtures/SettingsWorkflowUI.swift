@@ -10,12 +10,6 @@ private enum InputDataValue: Equatable {
     }
 }
 
-private struct InputDataValueError: Equatable {
-    enum Target { case data }
-    let description: String
-    let target: Target
-}
-
 private enum InputDataValidation {
     enum FieldAction { case shake }
     enum Failure {

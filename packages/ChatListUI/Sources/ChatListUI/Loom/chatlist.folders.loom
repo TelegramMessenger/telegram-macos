@@ -6,6 +6,7 @@ import text
 import entities from "telegram:entities"
 
 meta background = "clear"
+requires account
 meta acceptsFocus = false
 meta structuralAnimation = 0.2
 

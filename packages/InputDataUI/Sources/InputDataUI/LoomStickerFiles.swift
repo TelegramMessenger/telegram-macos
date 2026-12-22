@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomUI
 import TelegramCore
 
@@ -26,13 +26,10 @@ public final class LoomStickerFiles {
 
     public func file(id: Int64) -> TelegramMediaFile? { files[id] }
 
-    public static func owner(of view: NSView) -> LoomStickerFiles? {
-        var current: NSView? = view
-        while let v = current {
-            if v is LoomView, let screen = LoomScreenController.owner(of: v) { return screen.stickerFiles }
-            current = v.superview
-        }
-        return nil
+    public static func owner(of view: PlatformHost) -> LoomStickerFiles? {
+        sequence(first: view, next: { $0.parentHost }).lazy.compactMap { host in
+            host is LoomView ? LoomScreenController.owner(of: host)?.stickerFiles : nil
+        }.first
     }
 }
 
@@ -44,13 +41,13 @@ public extension LoomView {
     }
 
     func popoverAnchor(frame: CGRect, slot: String) -> LoomPresentationHost {
-        let key = NSUserInterfaceItemIdentifier("popover:" + slot)
-        if let anchor = subviews.first(where: { $0.identifier == key }) as? LoomPresentationHost {
+        let key = "popover:" + slot
+        if let anchor = subviews.first(where: { $0.identifier?.rawValue == key }) as? LoomPresentationHost {
             anchor.frame = frame
             return anchor
         }
         let anchor = LoomPresentationHost(frame: frame)
-        anchor.identifier = key
+        anchor.identifier = .init(key)
         addSubview(anchor)
         return anchor
     }

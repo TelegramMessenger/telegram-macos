@@ -1,10 +1,5 @@
-test "search filters rows by whole characters and keeps the original index" {
-    set(values: [["title": "No"], ["title": "👍Yes"], ["title": "Visit İzmir"]] + values)
-    type("search", "İ")
-    expect(element("value-2").exists && !element("value-1").exists)
-    set(query: "")
-    type("search", "👍")
-    expect(element("value-1").exists && !element("value-0").exists && !element("value-2").exists)
-    tap("value-1")
-    expectCall("ui.done", args: [1], count: 1)
+test "search matches emoji and multi-unit prefixes by character count" {
+    expect(matches("👍Yes", lower("👍"), count(lower("👍"))))
+    expect(!matches("No", lower("👍"), count(lower("👍"))))
+    expect(matches("İzmir", lower("İ"), count(lower("İ"))))
 }

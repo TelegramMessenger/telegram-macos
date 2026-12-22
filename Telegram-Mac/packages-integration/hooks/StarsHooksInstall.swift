@@ -20,12 +20,9 @@ func installStarsUIHooks() {
     hooks.selectGiftPeers = { window, context, title, limit, blocks, additionTopItem, defaultSelected, savedStatus, morphSource, confirmation in
         let mappedBlocks = blocks.map { PeerPickerBlock(separator: $0.separator, peerIds: $0.peerIds) }
         let mappedTopItem = additionTopItem.map { PeerPickerTopAction(title: $0.title, color: $0.color, icon: $0.icon, callback: $0.callback) }
-        return LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots], blocks: mappedBlocks, defaultSelected: defaultSelected, topAction: mappedTopItem, isLookSavedMessage: false, savedStatus: savedStatus), limit: limit, confirmation: confirmation, selectedPeerIds: Set(defaultSelected), morphSource: morphSource.map { get in .region { get().map { ModalMorphRegion(view: $0, rect: $0.bounds) } } } ?? .automatic)
+        return LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) { LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots], blocks: mappedBlocks, defaultSelected: defaultSelected, topAction: mappedTopItem, isLookSavedMessage: false, savedStatus: savedStatus), limit: limit, confirmation: confirmation, selectedPeerIds: Set(defaultSelected)) }
     }
-    hooks.openPremiumLimitedGift = { context, gift, window in prem(with: PremiumBoardingController(context: context, source: .limitedGift(gift)), for: window) }
-    hooks.makePremiumBoardingFeaturesController = { context, value, configuration, frame, back in
-        PremiumBoardingFeaturesController(context, presentation: theme, value: value, stickers: [], configuration: configuration, frame: frame, back: back, makeAcceptView: { nil })
-    }
+    hooks.openPremiumLimitedGift = { context, gift, window in prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.limitedGift(gift)]), for: window) }
     hooks.premiumValueIsBusiness = { perk in perk.isBusiness }
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true
@@ -40,12 +37,10 @@ func giftWalletAddress(_ context: any AccountContextProtocol) -> String? {
 }
 
 private func requestGiftPassword(context: AccountContext, window: Window, title: String, analyticsContext: AnalyticsContext, checker: @escaping (String) -> Signal<Never, String>) {
-    let controller = analyticsNavigationChild(analyticsContext: analyticsContext) {
-        let modal = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(L.monetization.withdrawEnterPasswordText)], native: ["check": { analyticsContext.preservingPresentation(checker($0)) } as (String) -> Signal<Never, String>])
-        modal?.screen.analyticsContext = analyticsContext
-        return modal
-    }
-    LoomScreens.present(controller, for: window)
+    let modal = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(L.monetization.withdrawEnterPasswordText)], native: ["check": { analyticsContext.preservingPresentation(checker($0)) } as (String) -> Signal<Never, String>])
+    modal?.screen.analyticsContext = analyticsContext
+    trackNavigationChild(modal, analyticsContext: analyticsContext)
+    LoomScreens.present(modal, for: window)
 }
 
 @available(macOS 10.15, *)

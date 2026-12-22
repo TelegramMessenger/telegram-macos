@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomUI
 import RichTextEditorCore
 
@@ -60,8 +60,12 @@ final class BlockBox {
 
     func setWidth(_ width: CGFloat) { layout.setWidth(max(width, 1)) }
 
-    var lineHeightMultiple: CGFloat {
-        mapper.styleSheet.paragraphStyle(for: style, attributes: paragraphAttributes, list: listMembership).lineHeightMultiple
+    func listMarkerBaselineFromTop(ascender: CGFloat, descender: CGFloat) -> CGFloat {
+        if let baseline = layout.firstLineBaselineFromTop { return baseline }
+        let ps = mapper.styleSheet.paragraphStyle(for: style, attributes: paragraphAttributes, list: listMembership)
+        let mult = ps.lineHeightMultiple > 0 ? ps.lineHeightMultiple : 1
+        let naturalLineHeight = ascender - descender
+        return ascender + (mult - 1) * naturalLineHeight
     }
 
     private struct DisplayOverrideKey: Equatable {

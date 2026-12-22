@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.LocationPickerHost"
 meta presentation = "modal"
 meta minHeight = 500
 meta maxHeight = 500

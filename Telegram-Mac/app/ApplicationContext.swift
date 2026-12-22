@@ -52,7 +52,7 @@ final class UnauthorizedApplicationContext {
         let phone = LoomAppDataAuthPhone(setCountries: host.setCountries, setEntry: { host.fields.model.setEntry(countryCode: $0, number: $1) }, setExternal: host.fields.setExternal, setLocked: { host.fields.locked = $0 }, selectCountry: host.fields.selectCountry(id:), submit: host.fields.submit, refresh: host.fields.refresh, state: host.phoneState, onChange: { host.fields.onChange = $0 }, onSubmit: { host.fields.onSubmit = $0 })
         let hooks = LoomAppDataAuthHooks(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, appName: appName, languageCode: appearanceSignal |> map { $0.language.baseLanguageCode }, currentLanguage: { appCurrentLanguage.baseLanguageCode }, formatPhone: formatPhoneNumber, openProxy: { host.openProxy(call: $0, network: $1, accountManager: sharedContext.accountManager) }, pickPhoto: host.pickSignupPhoto, removePhoto: host.removeSignupPhoto, presentationAnchor: { host.presentationAnchor }, bindSecret: { key, call, submit, attach in host.bindSecret(key: key, call: call, onSubmit: submit, onAttach: attach).map { LoomAppDataAuthSecret(text: $0.text, submit: $0.submit, clear: $0.clear, fill: $0.fill, isAttached: $0.isAttached) } }, phone: phone)
         let backend = LoomAppDataAuthBackend(account: account, accountManager: sharedContext.accountManager, activeAccounts: sharedContext.activeAccounts |> map { ($0.primary, $0.accounts.map { ($0.0, $0.1) }) }, otherAccountPhoneNumbers: otherAccountPhoneNumbers, switchToAccount: { sharedContext.switchToAccount(id: $0, action: nil) }, hooks: hooks)
-        guard let controller = host.mount(backend: backend), let screen = controller as? LoomScreenController else { return nil }
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: backend) else { return nil }
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
         LoomWindowScale.shared.setMinimum(NSMakeSize(screen.meta.dimension("minimumWindowWidth"), screen.meta.dimension("minimumWindowHeight")), for: window)
         updates = managedAppConfigurationUpdates(accountManager: sharedContext.accountManager, network: account.network).start()
@@ -62,12 +62,12 @@ final class UnauthorizedApplicationContext {
         }
         self.authBackend = backend
         (self.account, self.window, self.sharedContext) = (account, window, sharedContext)
-        self.rootController = LoomNavigationHost(type(of: controller), controller, window)
+        self.rootController = LoomNavigationHost(type(of: screen), screen, window)
         rootController._frameRect = window.contentView?.bounds ?? window.contentLayoutRect
         let authModal = rootController.modalOptions
         authModal.fillsWindow = screen.meta["fullScreen"]?.isTruthy == true
         authModal.isClosable = screen.meta["closable"]?.isTruthy != false
-        authModal.dynamicBackground = { [weak screen] in screen?.backdorColor ?? .clear }
+        authModal.dynamicBackground = { [weak screen] in (screen?.backdorColor).map { PlatformColor($0) } ?? .clear }
         authModal.onEscape = { [weak screen] in screen?.handle("escape") == true ? .invoked : .rejected }
         self.modal = rootController
         rootController.alwaysAnimate = true
@@ -113,7 +113,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
     func updateHiddenChatsMode(_ isPrivate: Bool) {
         let previous = self.currentEmptyController
         if isPrivate {
-            self.hiddenEmptyController = EmptyChatLoomController(context: context, hiddenSpace: true) ?? LoomScreenHost()
+            self.hiddenEmptyController = LoomScreens.controller("widget.emptychat", context: context, state: ["hiddenSpace": true]) as? LoomScreenHost ?? LoomScreenHost()
         } else {
             self.hiddenEmptyController = nil
         }
@@ -127,7 +127,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         self.rightController.gotoEmpty(false)
     }
 
-    private lazy var entertainment = EntertainmentPanel.make(size: NSMakeSize(350, 350), context: context)
+    private lazy var entertainment = EntertainmentPanel.screen(context: context)
     private var entertainmentSidebar: EntertainmentSidebarPane?
     private weak var forumSidebarOwner: LoomScreenHost?
     private var infoPane: LoomNavigationHost?
@@ -179,8 +179,8 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
     }
 
     private func wallpaperMode(_ mode: TableBackgroundMode) -> LoomWallpaperMode? {
-        func opaque(_ color: NSColor) -> CGColor {
-            let rgb = color.withAlphaComponent(1).usingColorSpace(.sRGB) ?? color.withAlphaComponent(1)
+        func opaque(_ color: CGColor) -> CGColor {
+            let rgb = PlatformColor(color).withAlphaComponent(1).sRGB
             func byte(_ channel: CGFloat) -> UInt32 {
                 UInt32((max(0, min(1, channel)) * 255).rounded())
             }
@@ -196,7 +196,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         case let .background(image, intensity, colors, rotation):
             let palette = (colors ?? []).map(opaque)
             let angle = CGFloat(rotation ?? 0)
-            guard let pattern = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            guard let pattern = image.cgImage else {
                 return palette.isEmpty ? nil : .gradient(palette, rotation: angle)
             }
             return .pattern(pattern, size: image.size, colors: palette, intensity: CGFloat(intensity ?? 50), rotation: angle)
@@ -213,7 +213,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         #if DEBUG
         RemoteAnimationsUploader.runIfRequested(account: context.account)
         #endif
-        emptyController = EmptyChatLoomController(context: context) ?? LoomScreenHost()
+        emptyController = LoomScreens.controller("widget.emptychat", context: context) as? LoomScreenHost ?? LoomScreenHost()
         self.window = window
         if !window.initFromSaver {
             window.setFrame(NSMakeRect(0, 0, 800, 650), display: true)
@@ -261,15 +261,14 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         context.bindings = AccountContextBindings(rootNavigation: { [weak self] in
             self?.rightController ?? LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), window)
         }, mainController: { [weak self] in
-            guard let self else { fatalError("Application context unavailable") }
-            return self.leftController.root
+            self?.leftController.root ?? LoomScreenHost()
         }, globalSearch: { [weak self] search, peerId, cached in
             guard let shell = self?.leftController else { return }
             shell.showChatList()
             shell.globalSearch(search, peerId: peerId, cached: cached)
         }, entertainment: { [weak self, weak context] in
             guard let context else { fatalError("Account context unavailable") }
-            return self?.entertainment ?? EntertainmentPanel.make(size: NSZeroSize, context: context)
+            return self?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
         }, switchSplitLayout: { [weak self] state in
             self?.split.state = state.loom
             self?.split.needsLayout = true
@@ -367,7 +366,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
 
     private func installShortcuts(_ context: AccountContext, window: Window) {
         window.set(shortcut: "open_saved_messages", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-            self?.rightController.push(ChatController.makePage(context: context, chatLocation: .peer(context.peerId)))
+            if let navigation = self?.rightController { LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], presentation: .push, navigation: navigation) }
             return .invoked
         }
         window.set(shortcut: "show_chats", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
@@ -415,7 +414,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
             }, with: self, for: key, priority: .low, modifierFlags: [.control])
         }
         window.set(shortcut: "switch_account", with: self, priority: .supreme) { _ -> KeyHandlerResult in
-            LoomScreens.present(QuickSwitcherModalController(context, source: .accounts), for: window)
+            LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")])
             return .invoked
         }
         weak var altTabController: AltTabSwitcher? = nil
@@ -436,10 +435,8 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
             guard let data = altTabData, !data.isEmpty else {
                 return .rejected
             }
-            if let shown = AltTabSwitcherController(context: context, data: data) {
-                LoomScreens.present(shown.controller, for: window)
-                altTabController = shown.switcher
-            }
+            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers]) as? LoomScreenModal
+            altTabController = modal?.screen.host()
             return .invoked
         }, with: self, for: .Tab, priority: .supreme, modifierFlags: [.control])
         window.set(handler: { _ -> KeyHandlerResult in
@@ -518,7 +515,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
                peerId.namespace == Namespaces.Peer.CloudUser || secret, peerId != context.peerId {
                 launchAction = .openChat(peerId)
             } else {
-                prepare(ChatController.makePage(context: context, chatLocation: .peer(peerId)))
+                prepare(LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController)
             }
         case let .story(peerId):
             launchAction = .story(peerId)
@@ -698,7 +695,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         let wanted = pane.flatMap { $0.key == endedPluginEmptyKey ? nil : $0 }
         guard wanted?.key != pluginEmptyKey else { return }
         let previous = currentEmptyController
-        if let wanted, let controller = PluginMount.make(context, item: wanted.item) {
+        if let wanted, let controller = LoomScreens.controller("plugin.mount", context: context, native: ["mount": PluginMount(context, item: wanted.item)]) as? LoomScreenController {
             controller._frameRect = rightController.view.bounds
             let key = wanted.key
             PluginMount.binding(controller)?.onEnded = { [weak self, weak controller] in
@@ -763,12 +760,9 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
             TelegramLoomPlugins.closeDock(context)
             if self.loomPluginDock == nil { return }
         }
-        if FastSettings.sidebarShown, hasSelectedChatPeer, entertainmentSidebar == nil, let screen = entertainmentSidebarController(
-            context: context,
-            entertainment: context.bindings.entertainmentViewController,
-            onAvailabilityUpdated: { [weak self] in self?.updateEntertainmentSidebar(animated: true, replacementIsPop: true) }
-        ) {
-            entertainmentSidebar = EntertainmentSidebarPane(screen: screen)
+        if FastSettings.sidebarShown, hasSelectedChatPeer, entertainmentSidebar == nil, let sidebar = EntertainmentSidebarPane(context: context) {
+            sidebar.screen.observe("canSendMessages") { [weak self] _ in self?.updateEntertainmentSidebar(animated: true, replacementIsPop: true) }
+            entertainmentSidebar = sidebar
             leftController.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateEntertainmentSidebar(animated: true, replacementIsPop: true) }
         }
         let selected = selectedSidebar
@@ -785,7 +779,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         ChatController.binding(context.bindings.rootNavigation().controller)?.canShowEntertainmentSidebar == true
     }
 
-    func isEntertainmentSidebarAvailable(in window: AnyObject?) -> Bool {
+    func isEntertainmentSidebarAvailable(in window: PlatformWindow?) -> Bool {
         window === self.window && canShowEntertainmentInCurrentChat && canFitEntertainment
     }
     private var canFitEntertainment: Bool {
@@ -801,7 +795,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         return entertainmentSidebar
     }
 
-    func isEntertainmentSidebarVisible(in window: AnyObject?) -> Bool {
+    func isEntertainmentSidebarVisible(in window: PlatformWindow?) -> Bool {
         window === self.window && infoPane == nil && selectedSidebar is EntertainmentSidebarPane
     }
 

@@ -1,0 +1,23 @@
+scenario "silent" {
+    width(320)
+    height(100)
+    actions([
+        ["handle": ["name": "update", "args": [["on": true, "pad": 30, "w": 320, "h": 100, "level": 0, "flow": false, "fr": 0, "o": 1, "od": 0, "glowsOn": true, "pulses": [], "fpaths": ["M50 28L270 28C281 28 292 39 292 50S281 72 270 72L50 72C39 72 28 61 28 50S39 28 50 28Z"], "fd": 18, "colors": ["#1c6baa", "#3eb7d6", "accent", "#579ad5", "#4380d6", "#1c6baa"]]]]]
+    ])
+}
+
+scenario "loud" {
+    width(320)
+    height(100)
+    actions([
+        ["handle": ["name": "update", "args": [["on": true, "pad": 30, "w": 320, "h": 100, "level": 0.8, "flow": false, "fr": 3, "o": 1, "od": 0, "glowsOn": true, "pulses": [], "fpaths": ["M50 28L270 28C281 28 292 39 292 50S281 72 270 72L50 72C39 72 28 61 28 50S39 28 50 28Z"], "fd": 18, "colors": ["#1c6baa", "#3eb7d6", "accent", "#579ad5", "#4380d6", "#1c6baa"]]]]]
+    ])
+}
+
+scenario "reduced-blur" {
+    width(320)
+    height(100)
+    actions([
+        ["handle": ["name": "update", "args": [["on": true, "pad": 30, "w": 320, "h": 100, "level": 0.8, "flow": false, "fr": 3, "o": 1, "od": 0, "glowsOn": false, "pulses": [], "fpaths": ["M50 28L270 28C281 28 292 39 292 50S281 72 270 72L50 72C39 72 28 61 28 50S39 28 50 28Z"], "fd": 18, "colors": ["#1c6baa", "#3eb7d6", "accent", "#579ad5", "#4380d6", "#1c6baa"]]]]]
+    ])
+}

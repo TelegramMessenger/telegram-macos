@@ -5,15 +5,7 @@ import XCTest
 import LoomCompiler
 import LoomTelegram
 
-final class ButtonContentStateTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class ButtonContentStateTests: WindowTestCase {
     private static func image(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
         let ctx = CGContext(data: nil, width: 48, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         ctx.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))

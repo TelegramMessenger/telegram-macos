@@ -1,15 +1,11 @@
 import InputDataUI
 import LoomCore
-import TelegramTheme
-import TelegramMedia
 import TelegramUtils
 import UniqueGiftBackground
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 
-public func StarGift_SelfAuction_Controller(context: any AccountContextProtocol, gift: StarGift, attributes: [StarGift.UniqueGift.Attribute], giftAuctionContext _: GiftAuctionContext) -> LoomScreenModal? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+public func giftSelfAuction(_ gift: StarGift, _ attributes: [StarGift.UniqueGift.Attribute], context: any AccountContextProtocol) -> LoomScreenModal? {
     let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
     let avatars = LoomPeerAvatars.make(account: context.account, fallback: cards.images, placeholderFont: { _ in .avatar(36) })
     let images = UniqueGiftLoomImages(context: context, fallback: avatars)
@@ -37,5 +33,5 @@ public func StarGift_SelfAuction_Controller(context: any AccountContextProtocol,
         "artwork": gift.generic.map { .string(LoomStickerFiles.name($0.file)) } ?? .null,
         "seed": .int(Int.random(in: 0...Int(Int32.max)))
     ]
-    return LoomScreens.make(.bundled(id: "stars.selfauction", bundle: .module), environment: environment, account: context, state: state, stickers: attributes.compactMap(\.file) + [gift.generic?.file].compactMap { $0 }, layers: { cards.layers($0) }, images: images) as? LoomScreenModal
+    return LoomScreens.modal("stars.selfauction", context: context, state: state, native: ["stickers": attributes.compactMap(\.file) + [gift.generic?.file].compactMap { $0 }, "layers": cards.layers, "images": images])
 }

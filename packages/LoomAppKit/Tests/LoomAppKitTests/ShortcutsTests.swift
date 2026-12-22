@@ -1,31 +1,10 @@
 import AppKit
 import Strings
 import XCTest
+@testable import InAppSettings
 @testable import LoomAppKit
 
 final class ShortcutsTests: XCTestCase {
-    static let behaviour = [
-        "a shortcut writes as ctrl+opt+shift+cmd+Key in one order and reads back; malformed text is refused: testShortcutTextRoundTrip",
-        "the catalog decodes from the plain record the settings screen carries in its meta: testCatalogDecodesFromPlainRecord",
-        "with no overrides every action resolves to its catalog defaults: testDefaultsComeFromTheCatalog",
-        "an override moves an action to a new combination and the old one stops resolving: testOverrideReplacesTheDefault",
-        "an empty override clears the action; a reset removes the override: testClearAndReset",
-        "reserved combinations, combinations without Command, Control or Option, fixed actions and unknown ids are dropped: testSanitizingRefusesInvalidBindings",
-        "two actions holding one combination both resolve, in catalog order; after a swap each resolves to its new combination: testConflictsResolveToEveryHolderAndSwapMovesThem",
-        "custom shortcuts bind commands outside the catalog and never take a catalog action's id: testCustomShortcutsBindCommands",
-        "settings are saved through the store and restored by a fresh registry; damaged data starts clean: testPersistence",
-        "the catalog loads lazily on first use, and an unloaded registry keeps stored settings untouched: testCatalogLoadsLazily",
-        "a window handler registered by command id runs for the combination resolved at key time, so a rebinding applies without registering again: testWindowResolvesAtEventTime",
-        "modifiers must match exactly: Shift-Command-K does not run a Command-K command: testModifiersMatchExactly",
-        "command handlers and legacy key handlers run in one priority order; at equal priority the command handler runs first: testPriorityAcrossCommandAndKeyHandlers",
-        "perform(shortcut:) runs a command by id without an event, and removeAllHandlers drops it: testPerformByIdAndRemoval",
-        "menu items named in the catalog take the current binding as their key equivalent, and lose it when cleared: testMainMenuFollowsBindings",
-        "runtime commands join the command list until their registration is disposed: testRuntimeCommands",
-        "every key has a spelled-out name equal to its KeyboardKey case, so a Release build without reflection metadata reads and writes the same text: testKeyNamesDoNotNeedReflection",
-        "every default and reserved combination in shortcuts.catalog.loom parses and writes back unchanged: testCatalogKeysParse",
-        "with the catalog of shortcuts.catalog.loom, the formatting shortcuts pass the window's key equivalents and reach the chat's handlers while a text view has focus, the input's Format menu shows them, and a rebinding moves them: testFormattingShortcutsReachTheFocusedInput",
-    ]
-
     private func catalog() -> ShortcutCatalog {
         ShortcutCatalog(plain: [
             "actions": [
@@ -264,7 +243,7 @@ final class ShortcutsTests: XCTestCase {
         window.shortcuts = registry()
         let owner = NSObject()
         let other = NSObject()
-        var events: [NSEvent?] = []
+        var events: [PlatformInputEvent?] = []
         window.set(shortcut: "open_saved_messages", with: owner, priority: .low) { event in events.append(event); return .invoked }
         window.set(shortcut: "open_saved_messages", with: other, priority: .high) { _ in .rejected }
         XCTAssertEqual(window.perform(shortcut: "open_saved_messages"), .invoked)
@@ -392,7 +371,7 @@ final class ShortcutsTests: XCTestCase {
         func press(_ text: String) throws {
             let shortcut = try XCTUnwrap(KeyboardShortcut(text), text)
             let characters = shortcut.menuKeyEquivalent ?? ""
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shortcut.modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: shortcut.key.rawValue))
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: shortcut.modifiers.rawValue), timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: shortcut.key.rawValue))
             XCTAssertFalse(window.performKeyEquivalent(with: event), text)
             window.sendEvent(event)
         }

@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import LoomCore
 import Colors
 
@@ -15,7 +15,7 @@ public struct EditImageCanvasWeather: Codable, Equatable, EditImageCanvasBadgeAp
         case .white: value = 0xffffffff
         case .black: value = 0xff000000
         case .transparent: value = 0x51000000
-        case .custom: value = color.nsColor.argb
+        case .custom: value = color.platformColor.argb
         }
         return Int32(bitPattern: value)
     }

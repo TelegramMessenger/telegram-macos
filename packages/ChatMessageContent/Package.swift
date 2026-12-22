@@ -28,6 +28,7 @@ let package = Package(
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -52,7 +53,7 @@ let package = Package(
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/ChatMessageContent",
             exclude: ["Loom"],
@@ -64,7 +65,7 @@ let package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "InstantPageRendering", package: "InstantPageRendering"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ]),
     ]
 )

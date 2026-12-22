@@ -9,6 +9,7 @@ import InputDataUI
 @_spi(LoomBench) import LoomUI
 import Postbox
 import TelegramCore
+import TelegramCoreBackend
 import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils; import Colors
@@ -156,6 +157,8 @@ extension ChatHistoryMediaModeTests {
 
     func testCommentsFooterRepliersReachTheChromeAvatarImages() throws {
         applyMacEnglishStrings()
+        LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
+        defer { LoomPeerAvatars.makeProvider = nil }
         let context = try sharedCardAccount()
         let repliers: [Peer] = (1 ... 3).map { makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(700 + $0))), firstName: "Replier \($0)") }
         let message = try XCTUnwrap(makeEntry(id: 1, hasThread: true, commentCount: 19, repliers: repliers).message)
@@ -195,7 +198,10 @@ extension ChatHistoryMediaModeTests {
         let model = ChatLoomHistoryModel(frame: frame)
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: nil))
         window.contentView?.addSubview(model.container)
-        host.floatingAvatars.pinnedContainer = model.container
+        let pinned = FlippableView(frame: frame)
+        pinned.flip = true
+        window.contentView?.addSubview(pinned)
+        host.floatingAvatars.pinnedContainer = pinned
         host.floatingAvatars.isEnabled = true
 
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
@@ -226,16 +232,8 @@ extension ChatHistoryMediaModeTests {
         })
     }
 
-    func testPreparationFilteringSummarizeAnchorAndCompactClassification() {
+    func testSummarizeAnchorFollowsTheChangedEntry() {
         let baseEntries = (1 ... 6).map { wrapped(makeEntry(id: Int32($0), hasThread: false, text: "Msg \($0)"), discussion: .known(nil)) }
-        let e2Edited = wrapped(makeEntry(id: 2, hasThread: true, commentCount: 3, text: "Msg 2"), discussion: .known(discussionId))
-        let location = ChatHistoryLocationInput(content: .Initial(count: 10, scrollPosition: nil), chatLocation: .peer(channelId), tag: nil, id: 0)
-        let baseView = ChatHistoryView(originalView: nil, filteredEntries: Array(baseEntries.prefix(3)), theme: theme, locationInput: location)
-        XCTAssertNil(changedHistoryEntriesForPreparation(from: nil, to: baseView))
-        XCTAssertEqual(changedHistoryEntriesForPreparation(from: baseView, to: ChatHistoryView(originalView: nil, filteredEntries: [baseEntries[0], e2Edited, baseEntries[2]], theme: theme, locationInput: location, patch: (baseView, [0, 1])))?.map(\.stableId), [e2Edited.stableId])
-        XCTAssertEqual(changedHistoryEntriesForPreparation(from: baseView, to: ChatHistoryView(originalView: nil, filteredEntries: Array(baseEntries.prefix(4)), theme: theme, locationInput: location, tail: (baseView, 3)))?.map(\.stableId), [baseEntries[3].stableId])
-        XCTAssertNil(changedHistoryEntriesForPreparation(from: baseView, to: ChatHistoryView(originalView: nil, filteredEntries: [baseEntries[0], e2Edited, baseEntries[2]], theme: theme, locationInput: location)))
-
         var editedOnly = baseEntries
         editedOnly[3] = wrapped(makeEntry(id: 4, hasThread: false, text: "Edited 4"), discussion: .known(nil))
         XCTAssertNil(findSummarizeScrollAnchor(from: baseEntries, to: editedOnly, updatedRows: [baseEntries.count - 1 - 3]))
@@ -247,29 +245,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(findSummarizeScrollAnchor(from: baseEntries, to: multiSum, updatedRows: [baseEntries.count - 1 - 4, baseEntries.count - 1 - 1]), multiSum[1].stableId)
         var reordered = baseEntries; reordered.swapAt(1, 4); reordered[4] = summarize(1)
         XCTAssertEqual(findSummarizeScrollAnchor(from: baseEntries, to: reordered, updatedRows: [baseEntries.count - 1 - 4]), reordered[4].stableId)
-
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 10), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 800, height: 600), resource: LocalFileMediaResource(fileId: 10), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let doc = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 11), resource: LocalFileMediaResource(fileId: 11), mimeType: "application/pdf", size: 4096, attributes: [.FileName(fileName: "report.pdf")])
-        let video = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 12), resource: LocalFileMediaResource(fileId: 12), mimeType: "video/mp4", size: 8192, attributes: [.Video(duration: 10, size: PixelDimensions(width: 640, height: 360), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "clip.mp4")])
-        let entries: [ChatWrappedEntry] = [
-            wrapped(makeEntry(id: 1, hasThread: false, text: "Plain text"), discussion: .known(nil)),
-            wrapped(.DateEntry(MessageIndex(id: MessageId(peerId: channelId, namespace: 0, id: 2), timestamp: 1_700_000_002), .bubble, theme, .init()), discussion: .known(nil)),
-            wrapped(makeEntry(id: 3, hasThread: false, text: "Photo", media: [photo]), discussion: .known(nil)),
-            wrapped(makeEntry(id: 4, hasThread: false, text: "", media: [doc]), discussion: .known(nil)),
-            wrapped(makeEntry(id: 5, hasThread: false, text: "", media: [video]), discussion: .known(nil)),
-            wrapped(makeEntry(id: 6, hasThread: false, text: "", media: [TelegramMediaAction(action: .titleUpdated(title: "Renamed"))]), discussion: .known(nil)),
-            wrapped(.groupedPhotos([makeEntry(id: 7, hasThread: false, text: "", media: [photo]), makeEntry(id: 8, hasThread: false, text: "", media: [photo])], groupInfo: MessageGroupInfo(stableId: 500)), discussion: .known(nil)),
-            wrapped(.UnreadEntry(MessageIndex(id: MessageId(peerId: channelId, namespace: 0, id: 9), timestamp: 1_700_000_009), .bubble, theme, .init()), discussion: .known(nil))
-        ]
-        for onMain in [false, true] {
-            for compact in [false, true] {
-                let actual = classifyCompactEntriesForPreparation(entries[...], measuresOnMain: onMain, preparesCompactForMain: compact)
-                XCTAssertEqual(actual.separators.map(\.stableId), onMain ? entries.filter { ChatLoomHistorySeparatorItem.Kind(entry: $0.entry) != nil }.map(\.stableId) : [])
-                XCTAssertEqual(actual.services.map(\.stableId), compact ? entries.filter { (onMain || $0.entry.isFakeMessage) && ChatLoomHistoryServiceItem.handles($0.entry) }.map(\.stableId) : [])
-                XCTAssertEqual(actual.attachments.map(\.stableId), compact ? entries.filter { ChatCompactAttachmentItem.isAttachmentEntry($0.entry) }.map(\.stableId) : [])
-                XCTAssertEqual(actual.media.map(\.stableId), compact ? entries.filter { ChatCompactMediaItem.isMediaEntry($0.entry) }.map(\.stableId) : [])
-            }
-        }
     }
 }
 

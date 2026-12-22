@@ -1,5 +1,7 @@
 meta presentation = "modal"
 meta ready = "installer"
+meta host = "AIAssistantUI.DictatorScreen"
+requires account
 
 import dictator
 import ui

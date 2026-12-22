@@ -1,82 +1,84 @@
-test "mount once, drain only on visible success, hold while the burst completes" {
-    handle("activity", args: [true, true, false, true, false])
-    expect(action == "start")
-    handle("activity", args: [true, true, false, true, true])
-    expect(action == "update")
-    handle("activity", args: [true, false, true, true, true])
-    expect(action == "finish")
-    handle("activity", args: [true, false, true, true, false])
-    expect(action == "hold")
-    handle("activity", args: [true, false, true, false, true])
-    expect(action == "remove")
-    handle("activity", args: [false, true, false, true, true])
-    expect(action == "remove")
-    handle("activity", args: [true, false, false, true, true])
-    expect(action == "remove")
+test "mounts once, drains only on visible success and holds while the burst completes" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    expect(phase == "running")
+    handle("tick", args: [0.05])
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    expect(phase == "running" && clock > 0)
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "running": false, "done": true]])
+    expect(phase == "draining")
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "running": false, "done": true, "visible": false]])
+    expect(phase == "draining")
 }
 
-test "headline ellipses, row metrics, burst placement and timing" {
-    handle("configure", args: [["width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": 16, "subtitle": 14, "icon": 20], "行動…"])
-    expect(title == "行動" && dots)
+test "a hidden or failed end removes the effect" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "running": false, "done": true, "visible": false]])
+    expect(phase == "" && !element("disk").exists)
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "running": false]])
+    expect(phase == "")
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "compaction": false]])
+    expect(phase == "")
+}
+
+test "headline ellipses, row metrics and placement" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    expect(title == "Compacting" && dots)
     expect(scene.cx == 106 && scene.cy == 113)
     expect(scene.textX == 126 && scene.textY == 98 && scene.subtitleY == 114)
-    expect(scene.diskX == 46 && scene.diskY == 53 && scene.diskSize == 120)
     expect(scene.textWidth == 230)
-    expect(motion.reveal + motion.revealDuration == 1.25)
-    expect(!element("wave").exists)
-    handle("explode")
-    expect(element("wave").exists && element("flash").exists)
-    expect(element("wave").frame.width == 312 && element("wave").frame.height == 128)
-    expect(element("flash").frame.x == 56 && element("flash").frame.y == 2)
-    handle("activity", args: [true, true, false, true, false])
-    expect(!element("wave").exists && !element("flash").exists)
-}
-
-test "narrow row and title changes clear old dots" {
-    handle("configure", args: [["width": 80, "inset": 30, "buttons": 30, "bleed": 96, "header": 36, "headline": 16, "subtitle": 14, "icon": 20], "Working..."])
+    expect(element("disk").frame.x == 46 && element("disk").frame.y == 53)
+    expect(element("disk").frame.width == 120 && element("disk").frame.height == 120)
+    expect(count(letters) == 10 && letters[0].x == 126)
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "width": 80, "buttons": 30, "headline": "Working..."]])
     expect(title == "Working" && dots && scene.textWidth == 40)
-    handle("configure", args: [["width": 80, "inset": 30, "buttons": 30, "bleed": 96, "header": 36, "headline": 16, "subtitle": 14, "icon": 20], "Done."])
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "headline": "Done."]])
     expect(title == "Done." && !dots)
 }
 
-test "completion uses the native baseline positions and fixed badge frame" {
-    handle("prepareCompletion", args: [["scene": ["badge": 10, "cx": 106, "cy": 113, "textX": 126, "textY": 98, "subtitleY": 114],
-        "badgePath": "M0 0 H20 V20 H0 Z", "headline": "Compacted", "subtitle": "18 messages"]])
+test "a letter falls into the hole and a new one lands in its place" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    handle("fastForward", args: [19])
+    expect(count(fallers) == 1 && away[0] == 0 && count(rebuilds) == 1)
+    handle("fastForward", args: [60])
+    expect(swallowed > 0 && feed > 0)
+    handle("fastForward", args: [30])
+    expect(!contains(away, 0))
+}
+
+test "changed subtitle characters roll and the rest stay" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    handle("tick", args: [0.05])
+    handle("subtitle", args: ["13 messages"])
+    expect(digits[1].before == "2" && digits[0].before == nil && digits[4].before == nil)
+    handle("subtitle", args: ["113 messages"])
+    expect(count(digits) == 12 && digits[0].before == nil && digits[0].rolled == clock && digits[2].text == "3")
+}
+
+test "success drains every letter, collapses, bursts and leaves the stamp" {
+    handle("activity", args: [["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20]])
+    handle("tick", args: [0.05])
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "running": false, "done": true, "headline": "Compacted", "subtitle": "18 messages"]])
+    expect(phase == "draining" && drainTotal > 18)
+    expect(element("completion").exists && !showCompletion)
+    handle("fastForward", args: [110])
+    expect(phase == "collapsing" && swallowed == drainTotal)
+    handle("fastForward", args: [30])
+    expect(phase == "bang" && !element("disk").exists)
+    expect(element("wave").exists && element("flash").exists)
+    expect(element("wave").frame.width == 312 && element("wave").frame.height == 128)
+    expect(element("flash").frame.x == 56 && element("flash").frame.y == 2)
     expect(element("completion-badge").frame.width == 20 && element("completion-badge").frame.height == 20)
-    expect(!showCompletion)
-    handle("revealCompletion", args: [nil])
-    expect(showCompletion)
-    expect(stampEpoch == nil)
+    handle("fastForward", args: [80])
+    expect(showCompletion && phase == "leaving" && fading == "out")
+    advance(250)
+    expect(phase == "" && completion == nil && !element("completion").exists)
+    handle("activity", args: [[...["compaction": true, "running": true, "done": false, "visible": true, "width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": "Compacting…", "headlineHeight": 16, "subtitle": "12 messages", "subtitleHeight": 14, "icon": 20], "headline": "New activity"]])
+    expect(phase == "running" && title == "New activity" && element("disk").exists)
+}
+
+test "the check mark is cut out of the badge" {
     expect(stampShape(10).stroke == 2)
-    expect(!element("wave").exists)
-}
-
-test "the disk and ink have separate layer lifetimes through completion" {
-    expect(!element("disk").exists && !element("glyphs").exists)
-    handle("configure", args: [["width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": 16, "subtitle": 14, "icon": 20], "Working…"])
-    expect(element("disk").exists && element("glyphs").exists)
-    expect(element("disk").frame.x == 46 && element("disk").frame.y == 53)
-    expect(element("disk").frame.width == 120 && element("disk").frame.height == 120)
-    expect(element("glyphs").frame.x == 0 && element("glyphs").frame.y == 0)
-    handle("explode")
-    expect(!element("disk").exists && element("glyphs").exists && element("wave").exists)
-    handle("prepareCompletion", args: [["scene": scene, "badgePath": "M0 0 H20 V20 H0 Z", "headline": "Compacted", "subtitle": "18 messages"]])
-    handle("revealCompletion", args: [nil])
-    expect(showCompletion && !element("disk").exists && element("glyphs").exists && !element("wave").exists)
-    expect(stampEpoch == nil)
-}
-
-
-test "reusing the mounted scene clears a completed burst and accepts the next activity" {
-    handle("configure", args: [["width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": 16, "subtitle": 14, "icon": 20], "Working…"])
-    handle("explode")
-    handle("prepareCompletion", args: [["scene": scene, "badgePath": "M0 0 H20 V20 H0 Z", "headline": "Compacted", "subtitle": "18 messages"]])
-    handle("revealCompletion", args: [nil])
-    handle("resetPresentation")
-    expect(scene == nil && title == "" && !dots && !burst && completion == nil && stampEpoch == nil && !showCompletion)
-    expect(!element("disk").exists && !element("glyphs").exists && !element("completion").exists)
-    handle("activity", args: [true, true, false, true, false])
-    expect(action == "start")
-    handle("configure", args: [["width": 320, "inset": 30, "buttons": 60, "bleed": 96, "header": 35, "headline": 16, "subtitle": 14, "icon": 20], "New activity"])
-    expect(title == "New activity" && element("disk").exists && element("glyphs").exists)
+    expect(startsWith(badgePath(10, stampShape(10)), "M0 10 A10 10"))
+    expect(motion.reveal + motion.revealDuration == 1.25)
 }

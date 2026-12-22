@@ -2,7 +2,7 @@ import InlineStickerLayer
 import Foundation; import FeatureNavigation
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -11,7 +11,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public final class GiftOrder {
+public final class GiftOrder: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let option: GiftCardAsset
     private let peer: EnginePeer
@@ -26,27 +26,31 @@ public final class GiftOrder {
         option.starProduct.map { CachedPremiumGiftOption(months: $0.months, currency: $0.giftOption.currency, amount: $0.giftOption.amount, botUrl: nil, storeProductId: $0.giftOption.storeProductId) }
     }
 
-    init(context: any AccountContextProtocol, option: GiftCardAsset, peer: EnginePeer, disallowedGifts: TelegramDisallowedGifts, profile: ProfileGiftsContext?) {
-        (self.context, self.option, self.peer, self.disallowedGifts) = (context, option, peer, disallowedGifts)
-        self.profile = profile ?? ProfileGiftsContext(account: context.account, peerId: peer.id)
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peer: EnginePeer = arguments.native("peer"),
+              let option = arguments.native("option", as: GiftCardAsset.self) ?? arguments.native("gift", as: StarGift.Gift.self).map({ GiftCardAsset.initialize($0, preview: true) }),
+              option.nativeStarGift != nil || option.payment != nil else { return nil }
+        (self.context, self.option, self.peer, disallowedGifts) = (context, option, peer, arguments.native("restrictions") ?? [])
+        profile = arguments.native("profile") ?? ProfileGiftsContext(account: context.account, peerId: peer.id)
         myPeer = context.myPeer.map(EnginePeer.init) ?? peer
         if let gift = option.nativeStarGift, gift.isAuction { auction = GiftAuctionContext(account: context.account, gift: .generic(gift)) }
     }
 
-    var configuration: LoomScreenConfiguration {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         avatars.update([myPeer._asPeer()])
         avatars.inlineEmoji = { [weak context] id, size, tint in
             context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
         }
-        return LoomScreenConfiguration(state: ["recipientIsAccount": .bool(peer.id == context.peerId)], stickers: gift.map { [$0.file] } ?? [],
-            layers: GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }, images: avatars, configure: { [self] controller in
-                guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-                _ = screen.hostObject("giftOrder") { self }
-                if let product = option.payment {
-                    _ = screen.hostObject("premiumGift") { PremiumGiftOrder(context: context, recipient: peer.id, product: product) }
-                }
-            })
+        screen.state["recipientIsAccount"] = .bool(peer.id == context.peerId)
+        screen.stickers = gift.map { [$0.file] } ?? []
+        screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }
+        screen.images = avatars
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard let product = option.payment else { return }
+        _ = screen.hostObject("premiumGift") { PremiumGiftOrder(context: context, recipient: peer.id, product: product) }
     }
 
     public var appearance: Signal<LoomRecord, NoError> {
@@ -122,9 +126,9 @@ public final class GiftOrder {
     }
 
     public func bid(_ hidden: Bool, _ text: String, _ entities: [MessageTextEntity], _ call: LoomCall) -> Bool {
-        guard let gift, gift.isAuction, let auction, let modal = Star_AuctionBidController(context: context, peerId: peer.id, gift: gift, auctionContext: auction, hideName: hidden, text: text, entities: entities) else { return false }
-        LoomScreens.present(modal, for: call.window(in: context))
-        return true
+        guard let gift, gift.isAuction, let auction,
+              let request = GiftBidRequest(context: context, auction: auction, peerId: peer.id, hideName: hidden, text: text, entities: entities) else { return false }
+        return LoomScreens.open("stars.auctionbid", context: context, native: ["request": request], window: call.window(in: context)) != nil
     }
 
     public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {

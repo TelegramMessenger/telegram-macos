@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import HostedRows
 import LoomCore
 import LoomUI
@@ -23,12 +24,12 @@ extension ChatLoomDrawnService {
             return entry.surface
         }
 
-        func rows<Result>(in history: NSView, visibleOnly: Bool = false, transform: ((item: HostedRowItem, surface: ChatWalletTransferSurface)) -> Result?) -> [Result] {
-            guard let window = history.window else { return [] }
+        func rows<Result>(in history: PlatformHost, visibleOnly: Bool = false, transform: ((item: HostedRowItem, surface: ChatWalletTransferSurface)) -> Result?) -> [Result] {
+            guard let window = history.hostWindow else { return [] }
             return entries.values.compactMap { entry in
                 guard let item = entry.item, let surface = entry.surface else { return nil }
                 let view = surface.view
-                guard view.window === window, view.isDescendant(of: history),
+                guard view.window === window, view.isWithin(history),
                       !visibleOnly || !view.visibleRect.isEmpty else { return nil }
                 return transform((item, surface))
             }
@@ -39,7 +40,7 @@ extension ChatLoomDrawnService {
     static let walletRows = WalletRows()
 
     @available(macOS 10.15, *)
-    static func walletTransferEntries(in history: NSView, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: NSView, surface: ChatWalletTransferSurface)] {
+    static func walletTransferEntries(in history: PlatformHost, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: LoomView, surface: ChatWalletTransferSurface)] {
         walletRows.rows(in: history, visibleOnly: visibleOnly) { entry in
             guard let item = entry.item as? ChatHistoryMessageRow else { return nil }
             return (item, entry.surface.view, entry.surface)
@@ -48,13 +49,11 @@ extension ChatLoomDrawnService {
 }
 
 @available(macOS 10.15, *)
-final class ChatLoomWalletTransferControl: LoomNativeControl {
+final class ChatLoomWalletTransferControl: LoomHostedControl {
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
     private let card: ChatWalletTransferSurface
     private weak var displayedItem: ChatLoomHistoryServiceItem?
-
-    var view: NSView { card.view }
 
     init?(owner: ChatLoomDrawnRows, key: Int, item: ChatLoomHistoryServiceItem,
           data: ChatServicePayloads.WalletTransferData, size: NSSize) {
@@ -62,6 +61,7 @@ final class ChatLoomWalletTransferControl: LoomNativeControl {
         self.owner = owner
         self.key = key
         self.card = card
+        super.init(card.view)
         card.openTransfer = { [weak owner] decrypt in
             guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
                   let data = item.walletTransferData, !item.chatInteraction.presentation.isSelecting else { return }
@@ -72,7 +72,8 @@ final class ChatLoomWalletTransferControl: LoomNativeControl {
         }
         apply(item, data: data, animated: false)
     }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
               let data = item.walletTransferData else { return }
         card.updateSize(element.frame.size)

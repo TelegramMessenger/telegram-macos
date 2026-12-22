@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.GiveawayPage"
 title "Giveaway.Title"
 meta presentation = "modal"
 meta width = 420

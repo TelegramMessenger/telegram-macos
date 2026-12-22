@@ -57,17 +57,6 @@ final class WalletDetailsTableTests: XCTestCase {
         return found
     }
 
-    private func absolute(_ e: Element) -> CGRect {
-        var frame = e.frame
-        var parent = e.parent
-        while let p = parent {
-            frame.origin.x += p.frame.origin.x
-            frame.origin.y += p.frame.origin.y
-            parent = p.parent
-        }
-        return frame
-    }
-
     func testRowsUseMeasuredHeightsAndSharedColumn() throws {
         let (runtime, _, calls) = try screen()
         XCTAssertEqual(calls, [[.list([]), .int(320), .bool(false)]])

@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -39,7 +39,7 @@ extension ChatController {
             if text != marked, let updated = ChatAgentMarkup.decode(text, original: input) {
                 self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedInputState(updated) }) })
                 if editingId == nil {
-                    self.agentGlowText = (updated.inputText.trimmingCharacters(in: .whitespacesAndNewlines), CACurrentMediaTime() + 4)
+                    self.agentGlowText = (updated.inputText.trimmingCharacters(in: .whitespacesAndNewlines), ProcessInfo.processInfo.systemUptime + 4)
                 }
             }
             self.agentSendBypass = true

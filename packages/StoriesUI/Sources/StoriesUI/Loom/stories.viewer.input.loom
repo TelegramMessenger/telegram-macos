@@ -70,7 +70,7 @@ on refreshPlaceholder(v) {
     placeholderTimer.cancel()
     let remaining = v.until == nil ? nil : max(0, v.until - v.now)
     placeholder = composerPlaceholder([...v, "stealth": remaining])
-    if !v.live && v.slow == nil && remaining != nil && remaining > 0 {
+    if !v.closed && !v.live && v.slow == nil && remaining != nil && remaining > 0 {
         placeholderTimer = after(0.3) { ui.publish(["refreshHint"]) }
     }
 }

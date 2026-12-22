@@ -1,6 +1,5 @@
-import PlatformMac
-import AppKit
-import QuartzCore
+import PlatformMac; import PlatformServices
+import Foundation
 import LoomUI
 
 public enum NewsTraceMonitor {
@@ -25,7 +24,7 @@ public enum NewsTraceMonitor {
 }
 
 enum NewsFeedTrace {
-    static func ms(from start: CFTimeInterval, to end: CFTimeInterval = CACurrentMediaTime(), digits: Int = 1) -> String {
+    static func ms(from start: TimeInterval, to end: TimeInterval = ProcessInfo.processInfo.systemUptime, digits: Int = 1) -> String {
         String(format: "%.\(digits)f", (end - start) * 1000)
     }
 
@@ -35,19 +34,19 @@ enum NewsFeedTrace {
         FileManager.default.createFile(atPath: path, contents: nil)
         return FileHandle(forWritingAtPath: path)
     }()
-    private static let origin = CACurrentMediaTime()
+    private static let origin = ProcessInfo.processInfo.systemUptime
 
     static var enabled: Bool { file != nil }
 
     static func log(_ message: @autoclosure () -> String) {
         guard let file else { return }
-        let line = String(format: "%9.3f ", CACurrentMediaTime() - origin) + message() + "\n"
+        let line = String(format: "%9.3f ", ProcessInfo.processInfo.systemUptime - origin) + message() + "\n"
         if let data = line.data(using: .utf8) {
             file.write(data)
         }
     }
 
-    static func time(_ instant: CFTimeInterval) -> String {
+    static func time(_ instant: TimeInterval) -> String {
         String(format: "%.3f", instant - origin)
     }
 
@@ -58,15 +57,15 @@ enum NewsFeedTrace {
         if NewsScrollJumps.shared.isActive {
             NewsScrollJumps.shared.note("\(tag)")
         }
-        let started = CACurrentMediaTime()
-        defer { NewsFeedHitches.shared.record(tag, started: started, ended: CACurrentMediaTime()) }
+        let started = ProcessInfo.processInfo.systemUptime
+        defer { NewsFeedHitches.shared.record(tag, started: started, ended: ProcessInfo.processInfo.systemUptime) }
         return try body()
     }
 
     static func span(_ tag: StaticString, ms: Double) {
         guard file != nil, Thread.isMainThread, ms > 0 else { return }
         NewsFeedHitches.shared.start()
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         NewsFeedHitches.shared.record(tag, started: now - ms / 1000, ended: now)
     }
 
@@ -95,9 +94,9 @@ enum NewsFeedTrace {
 final class NewsFeedHitches {
     static let shared = NewsFeedHitches()
 
-    static let blockThreshold: CFTimeInterval = 0.008
-    static let hitchThreshold: CFTimeInterval = 0.020
-    static let summaryInterval: CFTimeInterval = 10
+    static let blockThreshold: TimeInterval = 0.008
+    static let hitchThreshold: TimeInterval = 0.020
+    static let summaryInterval: TimeInterval = 10
 
     private struct Probe {
         let name: String
@@ -113,20 +112,20 @@ final class NewsFeedHitches {
 
     private var observer: CFRunLoopObserver?
     private var displayObservers: [CFRunLoopObserver] = []
-    private var displayStarted: CFTimeInterval = 0
+    private var displayStarted: TimeInterval = 0
     private var probes: [Probe] = []
-    private var iterationStarted: CFTimeInterval = 0
-    private var sectionTotals: [String: (time: CFTimeInterval, count: Int)] = [:]
+    private var iterationStarted: TimeInterval = 0
+    private var sectionTotals: [String: (time: TimeInterval, count: Int)] = [:]
     private var sectionOrder: [String] = []
     private var blocks = 0
     private var hitches = 0
-    private var worst: CFTimeInterval = 0
+    private var worst: TimeInterval = 0
     private var iterations = 0
-    private var lastSummary: CFTimeInterval = 0
+    private var lastSummary: TimeInterval = 0
 
     func start() {
         guard observer == nil, NewsFeedTrace.enabled, Thread.isMainThread else { return }
-        lastSummary = CACurrentMediaTime()
+        lastSummary = ProcessInfo.processInfo.systemUptime
         let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
         let created = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, Int.max) { [weak self] _, activity in
             self?.observe(activity)
@@ -135,18 +134,18 @@ final class NewsFeedHitches {
         CFRunLoopAddObserver(CFRunLoopGetMain(), created, .commonModes)
         observeDisplayAndCommit()
         observeLoomFrames()
-        iterationStarted = CACurrentMediaTime()
+        iterationStarted = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.log("hitches monitor on block > \(Int(NewsFeedHitches.blockThreshold * 1000)) ms hitch > \(Int(NewsFeedHitches.hitchThreshold * 1000)) ms")
     }
 
     private func observeDisplayAndCommit() {
         let activity = CFRunLoopActivity.beforeWaiting.rawValue
         let before = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity, true, NewsFeedHitches.displayStartOrder) { [weak self] _, _ in
-            self?.displayStarted = CACurrentMediaTime()
+            self?.displayStarted = ProcessInfo.processInfo.systemUptime
         }
         let after = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity, true, NewsFeedHitches.displayEndOrder) { [weak self] _, _ in
             guard let self, self.displayStarted > 0 else { return }
-            self.record("display.commit", started: self.displayStarted, ended: CACurrentMediaTime())
+            self.record("display.commit", started: self.displayStarted, ended: ProcessInfo.processInfo.systemUptime)
             self.displayStarted = 0
         }
         for created in [before, after].compactMap({ $0 }) {
@@ -170,7 +169,7 @@ final class NewsFeedHitches {
         probes.append(probe)
     }
 
-    func record(_ tag: StaticString, started: CFTimeInterval, ended: CFTimeInterval) {
+    func record(_ tag: StaticString, started: TimeInterval, ended: TimeInterval) {
         guard observer != nil else { return }
         let name = "\(tag)"
         let elapsed = ended - max(started, iterationStarted)
@@ -183,7 +182,7 @@ final class NewsFeedHitches {
     }
 
     private func observe(_ activity: CFRunLoopActivity) {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if activity.contains(.afterWaiting) {
             iterationStarted = now
             for index in probes.indices {
@@ -221,14 +220,14 @@ final class NewsFeedHitches {
         iterationStarted = now
     }
 
-    private static func describe(_ event: NSEvent?, iterationStarted: CFTimeInterval) -> String {
+    private static func describe(_ event: PlatformInputEvent?, iterationStarted: TimeInterval) -> String {
         guard let event, event.timestamp >= iterationStarted - 0.5 else { return "" }
-        let age = (CACurrentMediaTime() - event.timestamp) * 1000
-        switch event.type {
-        case .scrollWheel:
+        let age = (ProcessInfo.processInfo.systemUptime - event.timestamp) * 1000
+        switch event.kind {
+        case .scroll:
             return String(format: " event scroll %@ %.0f ms ago", NewsScrollJumps.phase(of: event), age)
         default:
-            return String(format: " event %ld %.0f ms ago", event.type.rawValue, age)
+            return String(format: " event %@ %.0f ms ago", "\(event.kind)", age)
         }
     }
 

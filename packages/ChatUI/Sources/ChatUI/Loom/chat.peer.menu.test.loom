@@ -1,0 +1,90 @@
+test "A reader shows the photo, badge, reaction and read time" {
+    handle("menu", args: [["id": "7", "name": "Alexandra Constantinopolitan", "now": 1781553600, "time": 1781510700, "locale": "en_GB", "zone": "UTC", "mark": "Verified", "artwork": true, "reacted": true]])
+    expect(state("items")[0].title == "Alexandra Constantinop...")
+    expect(state("items")[0].id == "open")
+    expect(state("items")[0].drawable == ["avatar": "peer:7:letters:6.5"])
+    expect(state("items")[0].nameMark == ["layer": "peer.mark", "label": "Verified"])
+    expect(state("items")[0].accessory == ["layer": "peer.artwork", "gap": 0])
+    expect(state("items")[0].hoverText == "today at 08:05")
+    expect(state("items")[0].hoverLottie == "menu_reactions")
+    expect(state("items")[0].reserve == ["texts": ["today at 08:05"], "weight": "medium"])
+    expect(state("items")[0].items == [])
+}
+
+test "Moderation replaces the direct action, names the latest peer and keeps the disabled time last" {
+    handle("menu", args: [["id": "7", "name": "Ann", "now": 1781553600, "time": 1781510700, "locale": "en_GB", "zone": "UTC", "artwork": true, "moderate": true]])
+    expect(state("items")[0].id == nil)
+    expect(state("items")[0].hoverText == nil)
+    expect(state("items")[0].reserve.texts == ["today at 08:05"])
+    expect(state("items")[0].accessory.gap == 6)
+    expect(state("items")[0].items == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "open"],
+        ["title": "Delete All Reactions", "icon": "menu_delete", "destructive": true,
+            "id": ["title": "Delete All Reactions", "text": "Delete all reactions from Ann on this message, including any paid Stars reactions?", "ok": "Delete"]],
+        ["separator": true], ["title": "today at 08:05", "icon": "menu_reactions", "tail": false, "enabled": false]])
+    handle("menu", args: [["id": "7", "name": "Anna", "moderate": true]])
+    expect(count(state("items")[0].items) == 2)
+    expect(state("items")[0].items[1].id.text == "Delete all reactions from Anna on this message, including any paid Stars reactions?")
+}
+
+test "Hidden General goes first, unavailable topics drop out and each row keeps its thread" {
+    handle("menu", args: [["id": "3", "name": "Forum", "forward": ["topics": [
+        ["id": 10, "name": "Alpha", "icon": "topic:a", "allowed": true],
+        ["id": 1, "name": "General", "icon": "topic:g", "general": true, "hidden": true, "allowed": true],
+        ["id": 11, "name": "Closed", "icon": "topic:c", "allowed": false],
+        ["name": "No thread", "icon": "", "allowed": true],
+        ["id": 12, "name": "A topic with a name that is far too long", "icon": "topic:b", "allowed": true]
+    ]]]])
+    expect(state("items")[0].id == "open")
+    expect(count(state("items")[0].items) == 3)
+    expect(state("items")[0].items[0].id == ["thread": 1])
+    expect(state("items")[0].items[1].id == ["thread": 12])
+    expect(state("items")[0].items[1].title == "A topic with a name that is...")
+    expect(state("items")[0].items[2].id == ["thread": 10])
+    expect(state("items")[0].items[2].drawable == ["avatar": "topic:a"])
+    expect(state("items")[0].items[2].spans == [["text": "Alpha", "weight": "medium", "color": "text"]])
+}
+
+test "A direct messages topic shows its member" {
+    handle("menu", args: [["id": "3", "name": "Forum", "forward": ["topics": [["id": 9, "name": "", "allowed": true, "peer": ["id": "9", "name": "Member"]]]]]])
+    expect(state("items")[0].items[0].title == "Member")
+    expect(state("items")[0].items[0].drawable == ["avatar": "peer:9:letters:6.5"])
+    expect(state("items")[0].items[0].id == ["thread": 9])
+}
+
+test "Topics load when the submenu opens and an empty forum forwards directly" {
+    handle("menu", args: [["id": "3", "name": "Forum", "forward": ["pending": true]]])
+    expect(state("items")[0].pending)
+    expect(state("items")[0].id == "open")
+    handle("menu", args: [["id": "3", "name": "Forum", "forward": ["pending": false, "topics": []]]])
+    expect(!state("items")[0].pending)
+    expect(state("items")[0].items == [])
+}
+
+test "A community only opens its eligible chats" {
+    handle("menu", args: [["id": "5", "name": "Town", "forward": ["community": true, "linked": [["id": 1, "community": true, "allowed": true], ["id": 2, "allowed": false], ["id": 4, "allowed": true]]]]])
+    expect(state("items")[0].id == nil)
+    expect(state("items")[0].items == [["custom": "peer", "peer": 4, "limit": 30]])
+}
+
+test "Saved Messages, given titles, long targets and locked peers" {
+    handle("menu", args: [["id": "1", "name": "Me", "look": "peerLook:saved", "forward": [:]]])
+    expect(state("items")[0].title == "Saved Messages")
+    expect(state("items")[0].drawable == ["avatar": "peerLook:saved"])
+    handle("menu", args: [["id": "2", "name": "Ann", "title": "Added by Ann", "wrap": 200]])
+    expect(state("items")[0].title == "Added by Ann")
+    expect(state("items")[0].wrap == 200)
+    handle("menu", args: [["id": "2", "name": "A very long destination name", "shortName": "Ann", "locked": true, "forward": [:]]])
+    expect(state("items")[0].title == "A very long desti...")
+    expect(state("items")[0].id == ["toast": "Ann only accepts messages from contacts and Premium users.", "ok": "Learn More..."])
+    expect(state("items")[0].checked)
+}
+
+test "The author of a direct message appears once it is known" {
+    handle("sender", args: [[:]])
+    expect(state("items") == [["title": ""]])
+    handle("sender", args: [["name": "Ann"]])
+    expect(state("items")[0].title == "Sent by Ann")
+    expect(state("items")[0].id == "open")
+    expect(state("items")[0].spans[1] == ["text": "Ann", "weight": "bold", "color": "accentIcon"])
+}

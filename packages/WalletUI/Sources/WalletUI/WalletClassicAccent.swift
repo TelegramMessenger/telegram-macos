@@ -1,10 +1,10 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import TelegramTheme
-import LoomAppKit
+import PlatformServices
 import InputDataUI
 
-var walletClassicAccent: NSColor {
+var walletClassicAccent: PlatformColor {
     return walletDefaultAccent(for: theme.colors)
 }
 
@@ -12,7 +12,7 @@ public func walletResourceURL(_ name: String, withExtension ext: String) -> URL?
     return Bundle.module.url(forResource: name, withExtension: ext)
 }
 
-public func walletDefaultAccent(for palette: ColorPalette) -> NSColor {
+public func walletDefaultAccent(for palette: ColorPalette) -> PlatformColor {
     if palette.parent == .nightAccent {
         return nightAccentPalette.accent
     }

@@ -1,7 +1,8 @@
-import Cocoa
+import Foundation
+import LoomAppKit
 import HostedRows
 import InputDataUI
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramMedia
 import ChatModeTypes
@@ -59,16 +60,16 @@ public protocol ChatHistoryEmptyOverlayItem {
 }
 
 public protocol ChatLoomHistorySurface: AnyObject {
-    var surfaceView: NSView { get }
+    var surfaceView: LoomView { get }
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }
     var surfaceDistance: CGFloat? { get }
     func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>)
     func surfaceShow(distance: CGFloat)
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: CAMediaTimingFunctionName, completion: @escaping (Bool) -> Void)
+    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void)
     func surfaceFreezeScroll()
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>)
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange)
-    func surfaceLayout(frame: NSRect, insets: NSEdgeInsets)
+    func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets)
     func surfaceRowView(for item: HostedRowItem) -> HostedRowView?
     func surfaceReload(_ item: HostedRowItem)
     func surfaceDidChange()
@@ -87,7 +88,6 @@ public protocol ChatLoomHistorySurface: AnyObject {
     func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)?
     func surfaceLoomDistance(for target: Px, scale: PixelScale) -> CGFloat?
     var surfaceHasLoomScroll: Bool { get }
-    func surfaceTraceRow(_ item: HostedRowItem, seconds: Double)
 }
 
 public extension ChatLoomHistorySurface {
@@ -112,130 +112,67 @@ public extension ChatLoomHistorySurface {
     func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? { nil }
     func surfaceLoomDistance(for target: Px, scale: PixelScale) -> CGFloat? { nil }
     var surfaceHasLoomScroll: Bool { false }
-    func surfaceTraceRow(_ item: HostedRowItem, seconds: Double) {}
 }
 
-final class ChatLoomHistoryRowAccessibility: NSAccessibilityElement {
+final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
     weak var model: ChatLoomHistoryModel?
     weak var item: HostedRowItem?
+    private(set) lazy var element = Platform.current.accessibility.element(for: self)
 
     init(model: ChatLoomHistoryModel, item: HostedRowItem) {
         self.model = model
         self.item = item
-        super.init()
     }
 
-    private var row: Int? {
-        guard let item, let model else { return nil }
-        return model.index(of: item)
+    private var rowView: HostedRowView? { item.flatMap { model?.surface?.surfaceRowView(for: $0) } }
+
+    private var spokenView: LoomView? {
+        guard let row = rowView, row.item === item, !row.view.isHidden, row.isAccessibilityElement() else { return nil }
+        return row.view
     }
 
-    private var hostedView: HostedRowView? {
-        guard let item, let view = model?.surface?.surfaceRowView(for: item), view.item === item, !view.view.isHidden else { return nil }
-        return view
+    var isElement: Bool { item?.accessibilityHasContent == true }
+    var role: PlatformAccessibilityRole { item?.accessibilityRole ?? .group }
+    var label: String? { item?.accessibilitySpokenLabel }
+    var value: Any? { item?.accessibilitySpokenValue }
+    var help: String? { item?.accessibilityHelp }
+    var isEnabled: Bool { item?.accessibilityIsEnabled == true }
+    var isSelected: Bool { item?.accessibilityIsSelected == true }
+    var isFocused: Bool { spokenView?.isAccessibilityFocused() == true }
+    var actions: [PlatformAccessibilityAction]? { item?.accessibilityCustomActions }
+    var parent: Any? { model?.container }
+    var index: Int { item.flatMap { model?.index(of: $0) } ?? 0 }
+    var commands: [PlatformAccessibilityCommand] {
+        [.press, .showMenu, .reveal] + (item?.accessibilityIsAdjustable == true ? [.increment, .decrement] : [])
     }
 
-    private var standIn: HostedRowAccessibilityElement? {
-        guard let view = hostedView, view.isAccessibilityElement() else { return nil }
-        return view.accessibilityStandIn
+    var screenFrame: CGRect {
+        if let spokenView { return Platform.current.accessibility.screenFrame(of: spokenView) }
+        guard let item, let model, let row = model.index(of: item), let window = model.container.hostWindow else { return .zero }
+        let rect = model.viewportRect(ofRow: row), height = model.container.bounds.height
+        return window.convertToScreen(model.container.rect(CGRect(x: 0, y: height - rect.maxY, width: rect.width, height: rect.height), toHost: nil))
     }
 
-    override func isAccessibilityElement() -> Bool { standIn?.isAccessibilityElement() ?? (item?.accessibilityHasContent == true) }
-    override func accessibilityRole() -> NSAccessibility.Role? { standIn?.accessibilityRole() ?? item?.accessibilityRole ?? .group }
-    override func accessibilitySubrole() -> NSAccessibility.Subrole? { standIn?.accessibilitySubrole() ?? super.accessibilitySubrole() }
-    override func accessibilityRoleDescription() -> String? { standIn?.accessibilityRoleDescription() ?? super.accessibilityRoleDescription() }
-    override func accessibilityLabel() -> String? { standIn?.accessibilityLabel() ?? item?.accessibilitySpokenLabel }
-    override func accessibilityTitle() -> String? { standIn?.accessibilityTitle() ?? super.accessibilityTitle() }
-    override func accessibilityValue() -> Any? { standIn?.accessibilityValue() ?? item?.accessibilitySpokenValue }
-    override func accessibilityHelp() -> String? { standIn?.accessibilityHelp() ?? item?.accessibilityHelp }
-    override func isAccessibilityEnabled() -> Bool { standIn?.isAccessibilityEnabled() ?? item?.accessibilityIsEnabled ?? false }
-    override func isAccessibilitySelected() -> Bool { standIn?.isAccessibilitySelected() ?? item?.accessibilityIsSelected ?? false }
-    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? { standIn?.accessibilityCustomActions() ?? item?.accessibilityCustomActions }
-    override func accessibilityChildren() -> [Any]? { standIn?.accessibilityChildren() ?? super.accessibilityChildren() }
-    override func accessibilityParent() -> Any? { model?.container }
-    override func accessibilityIndex() -> Int { row ?? 0 }
-
-    override func accessibilityFrame() -> NSRect {
-        if let standIn {
-            return standIn.accessibilityFrame()
-        }
-        guard let model, let row, let window = model.container.window else { return .zero }
-        let rect = model.viewportRect(ofRow: row)
-        let local = NSMakeRect(0, model.container.bounds.height - rect.maxY, rect.width, rect.height)
-        return window.convertToScreen(model.container.convert(local, to: nil))
+    private func reveal() -> Bool {
+        guard let item, let row = model?.index(of: item) else { return false }
+        model?.scrollRowToVisible(row)
+        return true
     }
 
-    override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
-        if accessibilityFocused, let row {
-            model?.scrollRowToVisible(row)
-        }
-        if let standIn {
-            standIn.setAccessibilityFocused(accessibilityFocused)
-            return
-        }
-        super.setAccessibilityFocused(accessibilityFocused)
+    func focusChanged(_ focused: Bool) {
+        if focused { _ = reveal() }
+        spokenView?.setAccessibilityFocused(focused)
     }
 
-    override func accessibilityPerformPress() -> Bool {
-        if let row {
-            model?.scrollRowToVisible(row)
-        }
-        guard let item else { return false }
-        if let standIn {
-            return standIn.accessibilityPerformPress()
-        }
-        if model?.surface?.surfaceRowView(for: item) != nil {
-            return false
-        }
-        return item.accessibilityPerformPress()
-    }
-
-    override func accessibilityPerformShowMenu() -> Bool {
-        guard let model, let row, let item else { return false }
-        model.scrollRowToVisible(row)
-        guard let view = model.surface?.surfaceRowView(for: item) else { return false }
-        return view.accessibilityPerformShowMenu()
-    }
-
-    override func accessibilityPerformIncrement() -> Bool { standIn?.accessibilityPerformIncrement() ?? item?.accessibilityPerformIncrement() ?? false }
-    override func accessibilityPerformDecrement() -> Bool { standIn?.accessibilityPerformDecrement() ?? item?.accessibilityPerformDecrement() ?? false }
-
-    override func isAccessibilityFocused() -> Bool { standIn?.isAccessibilityFocused() ?? super.isAccessibilityFocused() }
-
-    override func accessibilityActionNames() -> [NSAccessibility.Action] {
-        let scroll = NSAccessibility.Action(rawValue: "AXScrollToVisible")
-        if let standIn {
-            var names: [NSAccessibility.Action] = []
-            if standIn.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformPress)) {
-                names.append(.press)
-            }
-            if standIn.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)) {
-                names.append(.showMenu)
-            }
-            if standIn.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformIncrement)) {
-                names.append(.increment)
-            }
-            if standIn.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformDecrement)) {
-                names.append(.decrement)
-            }
-            names.append(scroll)
-            return names
-        }
-        let actions: [NSAccessibility.Action] = [.press, .showMenu, scroll]
-        return item?.accessibilityIsAdjustable == true ? actions + [.increment, .decrement] : actions
-    }
-
-    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
-        if action.rawValue == "AXScrollToVisible" {
-            if let row { model?.scrollRowToVisible(row) }
-        } else if action == .press {
-            _ = accessibilityPerformPress()
-        } else if action == .showMenu {
-            _ = accessibilityPerformShowMenu()
-        } else if action == .increment {
-            _ = accessibilityPerformIncrement()
-        } else if action == .decrement {
-            _ = accessibilityPerformDecrement()
+    func perform(_ command: PlatformAccessibilityCommand) -> Bool {
+        switch command {
+        case .reveal: return reveal()
+        case .press:
+            _ = reveal()
+            return (rowView == nil || spokenView != nil) && item?.accessibilityPerformPress() == true
+        case .showMenu: return reveal() && rowView?.accessibilityPerformShowMenu() == true
+        case .increment: return item?.accessibilityPerformIncrement() == true
+        case .decrement: return item?.accessibilityPerformDecrement() == true
         }
     }
 }
@@ -245,15 +182,15 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     static let bottomPinTolerance: CGFloat = 0.01
 
     public static let defaultViewportFrame = NSRect(x: 0, y: 0, width: 100, height: 100)
-    private static let viewportOwners = NSMapTable<NSView, ChatLoomHistoryModel>.weakToWeakObjects()
+    private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: LoomView?
     private var hasDirectSurface = false
     private let initialViewportFrame: NSRect
     public var onFrameSize: ((NSSize) -> Void)?
-    public var onWindowChange: ((NSWindow?) -> Void)?
+    public var onWindowChange: ((PlatformWindow?) -> Void)?
     public var projectedViewportFrame: NSRect?
     public var mountViewportAccessory: ((LoomSplitSlot, ObjectIdentifier) -> Void)?
-    private let viewportAccessories = NSHashTable<NSView>.weakObjects()
+    private let viewportAccessories = NSHashTable<AnyObject>.weakObjects()
     private var liveResizeWidth: CGFloat = 0
 
     public var viewportFrame: NSRect { mountedViewport?.frame ?? initialViewportFrame }
@@ -268,7 +205,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         return view
     }
 
-    static func owner(of viewportOrAccessory: NSView) -> ChatLoomHistoryModel? {
+    static func owner(of viewportOrAccessory: PlatformHost) -> ChatLoomHistoryModel? {
         viewportOwners.object(forKey: viewportOrAccessory)
     }
 
@@ -331,15 +268,13 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         )
     }
 
-    public func addViewportAccessory(_ view: NSView, above anchor: NSView) {
+    public func addViewportAccessory(_ view: LoomView, above anchor: LoomView) {
         guard let parent = container.superview else { return }
         viewportAccessories.add(view)
         Self.viewportOwners.setObject(self, forKey: view)
         view.setAccessibilityParent(container)
-        if let loom = view as? LoomView {
-            loom.horizontalScrollClaim = { [weak self] point in
-                self?.surface?.surfaceScrollsHorizontally(atWindowPoint: point) == true
-            }
+        view.horizontalScrollClaim = { [weak self] point in
+            self?.surface?.surfaceScrollsHorizontally(atWindowPoint: point) == true
         }
         if let mountViewportAccessory {
             mountViewportAccessory(LoomSplitSlot(view), ObjectIdentifier(anchor))
@@ -349,11 +284,11 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         view.nextResponder = container.nextResponder
     }
 
-    public var mountedViewportAccessories: [NSView] {
-        container.superview?.subviews.filter { viewportAccessories.contains($0) } ?? []
+    public var mountedViewportAccessories: [LoomView] {
+        container.superview?.subviews.compactMap { viewportAccessories.contains($0) ? $0 as? LoomView : nil } ?? []
     }
 
-    public func isViewportAccessory(_ view: NSView) -> Bool {
+    public func isViewportAccessory(_ view: PlatformHost) -> Bool {
         viewportAccessories.contains(view)
     }
     public weak var surface: ChatLoomHistorySurface? {
@@ -364,7 +299,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     private func applyScrollerInsets() {
-        guard let loom = surface?.surfaceView as? LoomView else { return }
+        guard let loom = surface?.surfaceView else { return }
         guard !NSEdgeInsetsEqual(loom.scrollerInsets, scrollerInsets) else { return }
         loom.scrollerInsets = scrollerInsets
     }
@@ -383,7 +318,6 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     private var scrollHandler: (ScrollPosition) -> Void = { _ in }
     private var scrollListeners: [TableScrollListener] = []
     private var listenerRanges: [ObjectIdentifier: NSRange] = [:]
-    private var beginPendingTime: CFAbsoluteTime?
     private var scrollUpdateScheduled = false
     private var appliedScrollPending = false
     private var scrollCrossing: ScrollCrossing?
@@ -396,7 +330,6 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         let moving: Bool
     }
 
-    private var processed: [Weak<ChatHistoryTransition>] = []
     private var lastAppliedScroll: TableScrollState?
     private var first = true
     public private(set) var mergingTransition: ChatHistoryTransition?
@@ -419,11 +352,11 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     private var emptyPresentation: ChatHistoryEmptyOverlay?
     private var staleRowsLayout: DispatchWorkItem?
     public var hasPendingMeasurement: Bool { staleRowsLayout != nil }
-    private var accessibilityProxies: [AnyHashable: ChatLoomHistoryRowAccessibility] = [:]
+    private var accessibilityProxies: [AnyHashable: ChatLoomHistoryRowNode] = [:]
 
-    public var contentInsets: NSEdgeInsets = NSEdgeInsets() {
+    public var contentInsets: PlatformEdgeInsets = PlatformEdgeInsets() {
         didSet {
-            guard !NSEdgeInsetsEqual(oldValue, contentInsets) else { return }
+            guard oldValue != contentInsets else { return }
             surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
             if list.isEmpty {
                 presentClip()
@@ -466,7 +399,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         staleRowsLayout?.cancel()
     }
 
-    public var view: NSView { container }
+    public var view: LoomView { container }
     public var frame: NSRect {
         guard let viewport = projectedViewportFrame else { return viewportFrame }
         return viewportFrame.offsetBy(dx: -viewport.minX, dy: -viewport.minY)
@@ -685,7 +618,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     public func documentPoint(fromWindow point: NSPoint) -> NSPoint {
-        if let document = documentCoordinates, document.view.window != nil {
+        if let document = documentCoordinates, document.view.hostWindow != nil {
             return document.point(fromWindow: point)
         }
         let local = container.convert(point, from: nil)
@@ -718,7 +651,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
 
     public var rowOwnerWidth: CGFloat { frame.width }
 
-    public func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options _: NSTableView.AnimationOptions, presentAsNew: Bool) {
+    public func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
         guard let index = index(of: item) else { return }
         reloadRow(index, animated: animated, presentAsNew: presentAsNew)
     }
@@ -904,13 +837,6 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     private func updateScroll() {
-        var isNextCallLocked: Bool {
-            if let beginPendingTime, CFAbsoluteTimeGetCurrent() - beginPendingTime < 0.05 {
-                return true
-            }
-            beginPendingTime = CFAbsoluteTimeGetCurrent()
-            return false
-        }
         let reqCount = count / 6
         appliedScrollPending = false
         let visible = visibleRows()
@@ -928,16 +854,14 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
             let range = scroll.current.visibleRows
             guard range.location != NSNotFound else { return }
             if scroll.current.rect != previousScrollRect {
-                let notifies: Bool
-                switch scroll.current.direction {
-                case .top: notifies = range.location <= reqCount
-                case .bottom: notifies = count - (range.location + range.length) <= reqCount
-                case .none: notifies = true
+                let newer = range.location, older = count - range.location - range.length
+                let nearsEnd = switch scroll.current.direction {
+                case .top: newer <= reqCount
+                case .bottom: older <= reqCount
+                case .none: true
                 }
-                if notifies {
-                    if !isNextCallLocked {
-                        scrollHandler(scroll.current)
-                    }
+                if nearsEnd || newer == 0 || older <= 0 {
+                    scrollHandler(nearsEnd ? scroll.current : ScrollPosition(scroll.current.rect, .none, range))
                     previousScrollRect = scroll.current.rect
                 }
             }
@@ -980,7 +904,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
 
     private func beginMotion(removing: Set<AnyHashable> = [], capture: Bool = true, reshaping: Set<AnyHashable> = []) {
         motionAnchor = nil
-        CATransaction.begin()
+        LayerBatch.begin()
         surface?.surfaceBeginMotion(list, range: capture ? motionRange : NSRange(location: 0, length: 0), removing: removing, reshaping: capture ? reshaping : [])
     }
 
@@ -990,7 +914,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         motionAnchor = nil
         surface?.surfaceEndMotion(motion, items: list, range: motionRange)
         follow?()
-        CATransaction.commit()
+        LayerBatch.commit()
     }
 
     private func withMotion(_ enabled: Bool, _ motion: ChatLoomHistoryMotion, _ body: () -> Void) {
@@ -1228,7 +1152,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     private func publishEmptyMotion(_ kind: String, on view: LoomView) {
-        view.publish("historyMotion", .record(["kind": .string(kind), "since": .double(CACurrentMediaTime())]))
+        view.publish("historyMotion", .record(["kind": .string(kind), "since": .double(PlatformClock.now)]))
     }
 
     public func updateEmptyFrame(transition: ContainedViewLayoutTransition = .immediate) {
@@ -1259,14 +1183,11 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     private func applyEngineMerge(_ transition: ChatHistoryTransition, appearAnimated: Bool, opening: (id: AnyHashable, offset: CGFloat)?, remainder: Bool, bridge: ChatHistoryPositionBridge) -> Bool {
-        if processed.contains(where: { $0.value === transition }) {
-            return false
+        let rests = switch transition.state {
+        case .none, .saveVisible: true
+        default: false
         }
-        processed.append(Weak(transition))
-        if processed.count > 32 {
-            processed.removeFirst(processed.count - 32)
-        }
-        if transition.isEmpty, opening == nil, lastAppliedScroll == transition.state {
+        if transition.isEmpty, opening == nil, rests, lastAppliedScroll == transition.state {
             return false
         }
         lastAppliedScroll = transition.state
@@ -1570,7 +1491,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         clipDidChange()
     }
 
-    func startEngineGlide(to distance: CGFloat?, duration: Double, timing: CAMediaTimingFunctionName, completion: @escaping (Bool) -> Void) {
+    func startEngineGlide(to distance: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         guard let distance, let surface else {
             if let distance {
                 clipY = minimumY + distance
@@ -1642,7 +1563,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         engineFocusToken += 1
         let token = engineFocusToken
         let stableId = item.stableId
-        let started = CACurrentMediaTime()
+        let started = PlatformClock.now
         func attempt(_ number: Int) {
             guard token == engineFocusToken, let current = self.item(stableId: stableId) else { return }
             let played: Bool
@@ -1653,7 +1574,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
                 played = surface?.surfacePlayFocus(current, innerId: innerId, text: text, range: range) == true
             }
             ChatHistoryTrace.log("engine.focus \(stableId) attempt=\(number) played=\(played)")
-            if played || CACurrentMediaTime() - started >= 1.5 {
+            if played || PlatformClock.now - started >= 1.5 {
                 action?()
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0) { attempt(number + 1) }
@@ -1746,13 +1667,9 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         return view
     }
 
-    public func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
-        viewForInteraction(stableId)?.view
-    }
-
     public func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
-        if let view = contentInteractionView(for: stableId, animateIn: animateIn) {
-            return InteractionContentAnchor(view: view)
+        if let row = viewForInteraction(stableId) {
+            return InteractionContentAnchor(view: row.view)
         }
         return InteractionContentAnchor(region: { [weak self] in
             guard let self, let item = self.findItem(stableId) else { return nil }
@@ -1761,8 +1678,6 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     public func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
-
-    public func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 
     public func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
         let index = row(atWindowPoint: point)
@@ -1786,20 +1701,20 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         for row in lower ..< upper {
             let item = list[row]
             if NSLocationInRange(row, visible), let view = surface?.surfaceRowView(for: item), !view.view.isHidden, !view.isAccessibilityElement() {
-                result.append(contentsOf: NSAccessibility.unignoredChildren(from: [view.view]))
+                result.append(contentsOf: Platform.current.accessibility.exposed([view.view]))
                 continue
             }
             guard item.accessibilityHasContent, !item.accessibilityIsSpacer else { continue }
             alive.insert(item.stableId)
-            let proxy: ChatLoomHistoryRowAccessibility
+            let proxy: ChatLoomHistoryRowNode
             if let current = accessibilityProxies[item.stableId] {
                 proxy = current
             } else {
-                proxy = ChatLoomHistoryRowAccessibility(model: self, item: item)
+                proxy = ChatLoomHistoryRowNode(model: self, item: item)
                 accessibilityProxies[item.stableId] = proxy
             }
             proxy.item = item
-            result.append(proxy)
+            result.append(proxy.element)
         }
         accessibilityProxies = accessibilityProxies.filter { alive.contains($0.key) }
         return result.reversed()

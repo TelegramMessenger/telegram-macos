@@ -1,5 +1,5 @@
 import AppKit
-import LoomAppKit; import TelegramTheme
+import LoomUI; import PlatformServices; import TelegramTheme
 import LottiePlayer
 import SwiftSignalKit
 
@@ -13,8 +13,8 @@ public enum MenuIconFrames {
         let green: Double
         let blue: Double
 
-        init(_ color: NSColor) {
-            let rgb = color.usingColorSpace(.deviceRGB) ?? .black
+        init(_ color: PlatformColor) {
+            let rgb = color.sRGB
             self.red = Double(rgb.redComponent)
             self.green = Double(rgb.greenComponent)
             self.blue = Double(rgb.blueComponent)
@@ -63,12 +63,12 @@ public enum MenuIconFrames {
         LocalAnimatedSticker.allCases.filter { $0.rawValue.hasPrefix("menu_") }
     }
 
-    public static func animation(_ sticker: LocalAnimatedSticker, data: Data, color: NSColor?, scale: Int) -> LottieAnimation {
+    public static func animation(_ sticker: LocalAnimatedSticker, data: Data, color: PlatformColor?, scale: Int) -> LottieAnimation {
         let colors = color.map { [LottieColor(keyPath: "", color: $0)] } ?? []
         return LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(sticker.rawValue), size: size, backingScale: scale), type: .lottie, cachePurpose: .none, playPolicy: .framesCount(1), maximumFps: 60, colors: colors)
     }
 
-    public static func cached(_ sticker: LocalAnimatedSticker, color: NSColor, scale: Int) -> CGImage? {
+    public static func cached(_ sticker: LocalAnimatedSticker, color: PlatformColor, scale: Int) -> CGImage? {
         let key = FrameKey(plane: PlaneKey(name: sticker.rawValue, scale: scale), tint: Tint(color))
         lock.lock()
         refreshEnvironment()
@@ -79,7 +79,7 @@ public enum MenuIconFrames {
         return image(frame, plane: plane)
     }
 
-    public static func load(_ sticker: LocalAnimatedSticker, color: NSColor, scale: Int, completion: @escaping (CGImage?) -> Void) {
+    public static func load(_ sticker: LocalAnimatedSticker, color: PlatformColor, scale: Int, completion: @escaping (CGImage?) -> Void) {
         if let image = cached(sticker, color: color, scale: scale) {
             completion(image)
             return
@@ -108,7 +108,7 @@ public enum MenuIconFrames {
         }
     }
 
-    public static func prepare(_ list: [LocalAnimatedSticker], color: NSColor, scale: Int) {
+    public static func prepare(_ list: [LocalAnimatedSticker], color: PlatformColor, scale: Int) {
         lock.lock()
         prepared.insert(FrameKey(plane: PlaneKey(name: "", scale: scale), tint: Tint(color)))
         lock.unlock()
@@ -119,7 +119,7 @@ public enum MenuIconFrames {
         }
     }
 
-    public static func frame(_ sticker: LocalAnimatedSticker, color: NSColor, scale: Int) -> CGImage? {
+    public static func frame(_ sticker: LocalAnimatedSticker, color: PlatformColor, scale: Int) -> CGImage? {
         if let image = cached(sticker, color: color, scale: scale) {
             return image
         }

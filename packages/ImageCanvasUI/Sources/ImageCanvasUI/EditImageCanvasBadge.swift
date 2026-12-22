@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -43,7 +43,7 @@ final class EditImageCanvasBadgePlan {
     private struct Artwork {
         let ink: LoomContextInk
         let state: [String: Value]
-        let icon: CGImage?
+        let icon: LoomPixelImage?
     }
 
     private static let recent = Atomic(value: [(key: [Value], plan: EditImageCanvasBadgePlan)]())
@@ -76,7 +76,7 @@ final class EditImageCanvasBadgePlan {
         radius = plan.dimension("r") * unit
     }
 
-    func ink(_ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?) -> LoomContextInk {
+    func ink(_ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?) -> LoomContextInk {
         let state: [String: Value] = ["plan": .record(plan), "style": .string(String(describing: appearance.style)), "image": .string(icon == nil ? "" : "icon"),
             "ink": .string("#" + appearance.color.hexString), "alpha": .double(appearance.color.alpha), "lightness": .double(appearance.color.lightness)]
         if let known = artwork.with({ $0 }), known.state == state, known.icon === icon { return known.ink }
@@ -86,7 +86,7 @@ final class EditImageCanvasBadgePlan {
         return ink
     }
 
-    func image(_ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?, size: CGSize, scale: CGFloat, colorSpace: CGColorSpace?) -> CGImage? {
+    func image(_ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?, size: CGSize, scale: CGFloat, colorSpace: LoomColorSpace?) -> LoomPixelImage? {
         editImageCanvasGenerateImage(size, colorSpace: colorSpace, flipped: true) { pixels, context in
             let ink = ink(appearance, icon: icon)
             context.translateBy(x: pixels.width / 2, y: pixels.height / 2)

@@ -24,12 +24,11 @@ final class KeepPositionTests: XCTestCase {
             .at(5, .grow(.r(0), byPt: 100, at: .end, byUser: false)), evaluates: full)
         oldest.assertPlaced(key(0), linePt: viewport.topPt, at: 39)
 
-        let end = EngineHarness.runChecked(reading("C59 end").at(20, .grow(.r(100), byPt: 60, at: .end, byUser: false)), evaluates: full)
-        XCTAssertEqual(moved(end, 100), 0, accuracy: 0.5)
-        XCTAssertEqual(moved(end, 101), 60, accuracy: 0.5)
-        let start = EngineHarness.runChecked(reading("C59 start", offsetPt: 20).at(20, .grow(.r(100), byPt: 60, at: .start, byUser: false)), evaluates: full)
-        XCTAssertEqual(moved(start, 99), -60, accuracy: 0.5)
-        XCTAssertEqual(moved(start, 101), 0, accuracy: 0.5)
+        for (at, offset, growth) in [(LocationSpec.end, 0.0, 60.0), (.start, 20, 60), (.start, 0, 60), (.start, 0, -20), (.start, 10, -20)] {
+            let run = EngineHarness.runChecked(reading("C59 \(at) \(offset) \(growth)", offsetPt: offset).at(20, .grow(.r(100), byPt: growth, at: at, byUser: false)), evaluates: growth > 0 ? full : [.instant, .presence, .rest])
+            XCTAssertEqual(moved(run, at == .end ? 100 : 101), 0, accuracy: 0.5)
+            XCTAssertEqual(moved(run, at == .end ? 101 : 99), at == .end ? growth : -growth, accuracy: 0.5)
+        }
 
         for (y, above, belowDy) in [(10.0, -40.0, 0.0), (200.0, 0.0, 40.0)] {
             let run = EngineHarness.runChecked(reading("C66 \(y)", row: 107, offsetPt: 100).at(20, .grow(.r(107), byPt: 40, at: .at(y), byUser: false)), evaluates: full)

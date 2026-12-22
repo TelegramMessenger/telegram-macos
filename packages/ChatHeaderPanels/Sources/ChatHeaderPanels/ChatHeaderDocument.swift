@@ -6,7 +6,7 @@ import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
     static let barKeys: Set<String> = ["back", "cluster", "title"]
@@ -116,7 +116,8 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         view.onWindowChange = { [weak self] change in
             guard let self else { return }
             if case let .attachment(window) = change {
-                self.windowChanged(window)
+                if window == nil { self.stopTrackingPress() }
+                else if self.showsStatusDots { _ = self.screen.view.runtime.handle("statusDots", [.bool(true)]) }
             }
             self.onWindowChange?(change)
         }
@@ -237,13 +238,6 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         guard showsStatusDots != active else { return }
         showsStatusDots = active
         _ = screen.view.runtime.handle("statusDots", [.bool(active)])
-    }
-
-    private func windowChanged(_ window: NSWindow?) {
-        if window == nil { stopTrackingPress() }
-        if window != nil, showsStatusDots {
-            _ = screen.view.runtime.handle("statusDots", [.bool(true)])
-        }
     }
 
     private var batchDepth = 0
@@ -402,7 +396,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         if backgroundPresentation !== presentation {
             backgroundPresentation = presentation
             let color = presentation.colors.background
-            barBackground = LoomColorComponents.rgbaList(color.usingColorSpace(.sRGB) ?? color)
+            barBackground = LoomColorComponents.rgbaList(color.sRGB)
         }
         let chatTheme = presentation !== theme
         if let lastBarInput, lastBarInput == (bar, height, barBackground, chatTheme) {

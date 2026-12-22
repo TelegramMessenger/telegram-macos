@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import ChatDrawnRows
 
 extension ChatLoomVisualBubble {
@@ -38,7 +37,7 @@ extension ChatLoomVisualBubble {
             }
             let timeout = Double(live.timeout)
             let origin = store.timerOrigin(key, item: ObjectIdentifier(item), start: live.start)
-            let now = CFAbsoluteTimeGetCurrent() + 1
+            let now = Date().timeIntervalSinceReferenceDate + 1
             let fraction = timeout > 0 ? origin.start / 100 * (1 - (now - origin.time) / timeout) : origin.start / 100
             result.timers.append((Countdown(frame: timer, background: .clear, foreground: live.color, border: liveTimerBorder / 2 + 1,
                                             fraction: CGFloat(max(0, min(1, fraction))), duration: 1), liveTimerOuter))

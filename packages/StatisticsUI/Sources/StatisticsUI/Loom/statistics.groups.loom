@@ -1,3 +1,5 @@
+meta analyticsPeer = "peerId"
+requires account, peerId
 import "./statistics.overview.loom"
 title "GroupStats.Title"
 meta analytics = "peer_info.stats"

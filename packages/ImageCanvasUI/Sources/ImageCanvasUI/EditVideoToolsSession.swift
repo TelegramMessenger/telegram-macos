@@ -1,4 +1,3 @@
-import AppAnalytics
 import Foundation
 import CoreImage
 import InputDataUI
@@ -67,21 +66,17 @@ final class EditVideoToolsSession {
                 "highlightsColor": hex(tint.highlightsColor), "highlightsIntensity": .int(tint.highlightsIntensity)]
     }
 
-    static func make(still: CGImage, spec: EditVideoRenderSpec, analyticsContext: AnalyticsContext?, size: NSSize? = nil, completion: @escaping ([EditVideoTool: Int], EditVideoTint) -> Void) -> LoomScreenConfiguration {
+    static func preview(_ still: CGImage, spec: EditVideoRenderSpec, completion: @escaping ([EditVideoTool: Int], EditVideoTint) -> Void) -> EditVideoPreview {
         let session = EditVideoToolsSession(still: still, spec: spec)
         let preview = session.currentImage ?? still
-        return EditVideoWindowAttachment.preview(
-            images: LoomClosureImageSource(prefix: "videoTools:preview") { _ in session.currentImage }, size: size, analyticsContext: analyticsContext,
-            state: ["previewWidth": .int(preview.width), "previewHeight": .int(preview.height),
-                    "tools": value(spec.tools), "tint": value(spec.tint)],
+        return EditVideoPreview(images: LoomClosureImageSource(prefix: "videoTools:preview") { _ in session.currentImage },
+            state: ["previewWidth": .int(preview.width), "previewHeight": .int(preview.height), "tools": value(spec.tools), "tint": value(spec.tint)],
             render: { value in
                 guard case let .record(r) = value else { return }
                 session.render(tools: tools(r["tools"]), tint: tint(r["tint"]), original: r["original"]?.isTruthy == true)
-            },
-            onResult: { result in
-                guard case let .record(r) = result else { return }
-                completion(tools(r["tools"]).filter { $0.value != 0 }, tint(r["tint"]))
-            }
-        )
+            }) { result in
+            guard case let .record(r) = result else { return }
+            completion(tools(r["tools"]).filter { $0.value != 0 }, tint(r["tint"]))
+        }
     }
 }

@@ -1,15 +1,13 @@
 import AppKit
+import InputDataUI
 import XCTest
 import LoomCore
-import LoomCompiler
-import LoomTelegram
 import LoomUI
 @testable import ChatListUI
 
 final class PeerListOverlayTests: XCTestCase {
     private func overlay(_ name: String) throws -> LoomView {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "loomb", subdirectory: "Loom"))
-        let document = try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram))
+        let document = try LoomScreenSource.bundled(id: name, bundle: .module).bundledDocument()
         let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 320, height: 400), trust: .app, rendersInitially: false)
         view.passesThroughUnpainted = true
         view.backgroundToken = "clear"
@@ -52,24 +50,24 @@ final class PeerListOverlayTests: XCTestCase {
     func testSearchFadeSurvivesFoldingTheListIntoPagesAndBack() throws {
         UITestBootstrap.install()
         let host = PeerListPane()
-        let page = try XCTUnwrap(host.makePage(context: nil, contacts: false, navigation: .null))
+        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(NSMakeRect(0, 0, 320, 400))
         let root = try XCTUnwrap(page.loomView)
         let list = try overlay("chatlist.header")
-        host.listOverlay = ChatListHeaderSlot(list)
+        host.listOverlay = LoomHostedControl(list, opacity: true)
         root.handle("metrics", [90, 400, 320, 50, 90])
         let search = try overlay("chatlist.header")
-        host.presentSearch(ChatListHeaderSlot(search), animated: true)
+        host.presentSearch(LoomHostedControl(search, opacity: true), animated: true)
         root.updateNow()
         XCTAssertTrue(list.isDescendant(of: root))
         let pages = try overlay("chatlist.header")
         pages.addSubview(list)
-        host.listOverlay = ChatListHeaderSlot(pages)
+        host.listOverlay = LoomHostedControl(pages, opacity: true)
         root.updateNow()
         XCTAssertTrue(list.superview === pages)
         XCTAssertTrue(pages.isDescendant(of: root))
         XCTAssertEqual(root.runtime.value(of: "opacity"), .int(0))
-        host.listOverlay = ChatListHeaderSlot(list)
+        host.listOverlay = LoomHostedControl(list, opacity: true)
         host.closeSearch(animated: false)
         root.updateNow()
         XCTAssertNil(pages.superview)

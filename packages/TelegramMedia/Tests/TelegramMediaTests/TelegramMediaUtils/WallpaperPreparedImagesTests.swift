@@ -11,7 +11,7 @@ private final class WallpaperFixture {
     var values: [ImageDataTransformation] = [], requests: [[(Data, ImageDecodeOptions)]] = [], pending: [([CGImage?]) -> Void] = []
     var delayed = false, disposals = 0
     weak var fullSize: CGImage?, thumbnail: CGImage?
-    static let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), emptyColor: .color(.red), scale: 1)
+    static let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), emptyColor: .color(NSColor.red.cgColor), scale: 1)
 
     var source: Signal<ImageRenderData, NoError> { Signal { s in self.subscriber = s; return ActionDisposable { self.disposals += 1 } } }
     func transformations(_ src: Signal<ImageRenderData, NoError>? = nil) -> Signal<ImageDataTransformation, NoError> {
@@ -108,6 +108,6 @@ final class WallpaperPreparedImagesTests: XCTestCase {
         var done = false; p.prepare(p.values[0]) { done = true }
         XCTAssertTrue(done); XCTAssertEqual(p.requests.count, 2)
         let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), scale: 1)
-        XCTAssertEqual(p.values[0].execute(args, p.values[0].data)?.colorAt(CGPoint(x: 8, y: 8)).greenComponent, 1)
+        XCTAssertEqual(p.values[0].execute(args, p.values[0].data)?.colorAt(CGPoint(x: 8, y: 8)).components?[1], 1)
     }
 }

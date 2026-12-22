@@ -2,7 +2,7 @@ import Foundation
 import ChatDrawnRows
 import ChatCore
 import LoomCore
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramTheme
 

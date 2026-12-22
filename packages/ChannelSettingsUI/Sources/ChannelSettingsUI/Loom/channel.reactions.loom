@@ -1,4 +1,6 @@
 title "ChannelReactions.Title"
+requires account, peerId
+meta host = "ChannelSettingsUI.ChannelReactionsSession"
 meta presentation = "modal"
 meta button = "Modal.Save"
 meta buttonState = "button"

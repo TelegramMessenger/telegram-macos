@@ -10,21 +10,10 @@ final class AIDuckDictationReporter {
         var screen: CGRect
         var tint: [Double] = []
 
-        static let hidden = State(shown: false, open: false, mouth: CGPoint(), screen: CGRect())
-
-        private var screenBounds: (CGFloat, CGFloat, CGFloat, CGFloat) {
-            let width = screen.size.width
-            let height = screen.size.height
-            return (screen.origin.x + min(0, width), screen.origin.y + min(0, height), abs(width), abs(height))
-        }
-
-        static func == (lhs: State, rhs: State) -> Bool {
-            lhs.shown == rhs.shown && lhs.open == rhs.open && lhs.tint == rhs.tint
-                && lhs.mouth.x == rhs.mouth.x && lhs.mouth.y == rhs.mouth.y && lhs.screenBounds == rhs.screenBounds
-        }
+        static let hidden = State(shown: false, open: false, mouth: .zero, screen: .zero)
 
         func isClose(to other: State) -> Bool {
-            return shown == other.shown && open == other.open && screenBounds == other.screenBounds && tint == other.tint && hypot(mouth.x - other.mouth.x, mouth.y - other.mouth.y) < 0.5
+            return shown == other.shown && open == other.open && screen == other.screen && tint == other.tint && hypot(mouth.x - other.mouth.x, mouth.y - other.mouth.y) < 0.5
         }
     }
 

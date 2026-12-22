@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -6,7 +7,6 @@ import Strings
 
 public let diceSymbol: String = "🎲"
 public let dartSymbol: String = "🎯"
-
 
 public struct EmojiSkinModifier : Codable, Equatable {
     public let emoji: String
@@ -28,9 +28,9 @@ public struct EmojiSkinModifier : Codable, Equatable {
     }
 }
 
-private let recentEmojiFont = NSFont.systemFont(ofSize: 26)
+private let recentEmojiFont = Platform.current.fonts.typeface(named: nil, size: 26)
 
-private let recentSingleEmojiWidth = "😀".typographicWidth(font: recentEmojiFont)
+private let recentSingleEmojiWidth = recentEmojiFont.width(of: "😀")
 
 public extension String {
     var recentEmojiCandidates: [String] {
@@ -88,7 +88,7 @@ private extension String {
         if glyphCount == 1 {
             return true
         }
-        return typographicWidth(font: recentEmojiFont) <= recentSingleEmojiWidth * 1.5
+        return recentEmojiFont.width(of: self) <= recentSingleEmojiWidth * 1.5
     }
     
     var isRecentEmojiCandidate: Bool {

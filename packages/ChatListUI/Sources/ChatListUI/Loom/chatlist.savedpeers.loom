@@ -2,6 +2,9 @@ meta analytics = "peer_info.media.saved_chats"
 meta background = "card"
 meta ready = "data"
 meta priority = "medium"
+meta title = " "
+meta host = "ChatListUI.DialogAvatars"
+requires account
 
 import peers
 import account

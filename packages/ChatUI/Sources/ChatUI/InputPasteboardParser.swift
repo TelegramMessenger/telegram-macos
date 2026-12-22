@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputTextView
 import ChatPermissions
 import ImageDecodeXPC
@@ -191,9 +191,9 @@ public class InputPasteboardParser: NSObject {
 
     private class func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
         if typeIdentifier == "public.svg-image" {
-            let rendered: Signal<NSImage?, NoError> = Signal { subscriber in
+            let rendered: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
                 let request = DocumentClient.fast.renderPDFNatural(data: imageData, includeText: false) { page in
-                    subscriber.putNext(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
+                    subscriber.putNext(page?.image)
                     subscriber.putCompletion()
                 }
                 return ActionDisposable { request.cancel() }

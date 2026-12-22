@@ -10,6 +10,8 @@ meta returnKey = "check"
 meta analytics = "wallet.authorize"
 meta tokens = ["fieldCaret": "text"]
 
+import walletPrompt
+import walletTheme
 import ui
 import time
 import theme

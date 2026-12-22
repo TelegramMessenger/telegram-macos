@@ -73,7 +73,7 @@ extension AccountContext: SidebarUIEnvironment {
     }
 
     func showFolderTagsPremium() {
-        prem(with: PremiumBoardingController(context: self, source: .folder_tags, openFeatures: true), for: window)
+        prem(with: LoomScreens.controller("premium.boarding", context: self, state: ["sourceName": "folderTags", "openFeatures": .bool(true)]), for: window)
     }
 
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {

@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import Darwin
 import LoomCore
 import WidgetSandbox
@@ -116,7 +116,7 @@ final class HTMLBubbleStatsOverlay {
             cachedSize = (state.contentVersion, sourceSize)
         }
         return .record([
-            "time": .double(CACurrentMediaTime()),
+            "time": .double(ProcessInfo.processInfo.systemUptime),
             "cpu": .double(HTMLProcessUsage.appCPUSeconds()),
             "memory": .double(Double(HTMLProcessUsage.appFootprint())),
             "js": .double(sandbox?.jsMs ?? 0),

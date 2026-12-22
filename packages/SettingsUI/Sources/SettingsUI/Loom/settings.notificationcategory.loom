@@ -3,6 +3,8 @@ meta navigationTitleState = "barTitle"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
+meta confirmLayout = "fullHeader"
+requires account
 
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"

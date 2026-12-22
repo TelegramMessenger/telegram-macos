@@ -71,3 +71,12 @@ test "discussion search follows the picker threshold and clears on shrinking lis
     handle("change", args: ["available"])
     expect(!searching && query == "")
 }
+
+test "the linked peer supplies the title and discussion mode" {
+    set(currentPeer: ["kind": "channel", "title": "News"])
+    handle("change", args: ["currentPeer"])
+    expect(isChannel && peerTitle == "News" && titleKey == "DiscussionController.Channel.Title")
+    set(currentPeer: ["kind": "group", "title": "Room"])
+    handle("change", args: ["currentPeer"])
+    expect(!isChannel && peerTitle == "Room" && titleKey == "DiscussionController.Group.Title")
+}

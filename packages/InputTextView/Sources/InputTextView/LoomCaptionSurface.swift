@@ -1,7 +1,7 @@
-import AppKit
-import CoreText
+import Foundation
+import LoomAppKit
 import LoomUI
-import LoomAppKit; import TelegramTheme; import Colors
+import TelegramTheme; import Colors
 
 public struct LoomCaptionSurface {
     public final class Presentation {
@@ -26,7 +26,7 @@ public struct LoomCaptionSurface {
                 revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil,
                 usesNativeBlockArtwork _: Bool, includesLinks: Bool) {
         let lines = shape.lines.map(\.line)
-        let linePens = shape.lines.map { CGFloat(CTLineGetPenOffsetForFlush($0.line, $0.flush, shape.size.width)) }
+        let linePens = shape.lines.map { $0.line.penOffset(flush: $0.flush, width: shape.size.width) }
         let positioned = zip(shape.lines, linePens).map { line, pen in
             CGPoint(x: pen + line.frame.minX, y: line.frame.minY)
         }
@@ -77,15 +77,14 @@ public struct LoomCaptionSurface {
     private static func spoilerFrames(_ shape: TextSystem.AttributedParagraphShape, ranges: [NSRange]) -> [CGRect] {
         guard !ranges.isEmpty else { return [] }
         return shape.lines.flatMap { line -> [CGRect] in
-            var descent: CGFloat = 0, leading: CGFloat = 0
-            _ = CTLineGetTypographicBounds(line.line, nil, &descent, &leading)
+            let metrics = line.line.metrics
             let rectY = line.frame.minY - line.frame.height + 2
-            let rectHeight = line.frame.height + ceil(descent - leading)
+            let rectHeight = line.frame.height + ceil(metrics.descent - metrics.leading)
             let flushOffset = line.flush == 1 ? shape.size.width - line.frame.width : 0
             return ranges.compactMap { range -> CGRect? in
                 guard let kept = range.intersection(line.range) else { return nil }
-                let a = CTLineGetOffsetForStringIndex(line.line, kept.location, nil)
-                let b = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(kept), nil)
+                let a = line.line.offset(at: kept.location)
+                let b = line.line.offset(at: NSMaxRange(kept))
                 return CGRect(x: min(a,b) + line.frame.minX + flushOffset, y: rectY, width: abs(b-a), height: rectHeight)
             }
         }
@@ -97,19 +96,19 @@ public struct LoomCaptionSurface {
             for run in runs where (run.strikethrough && !run.embedded) || run.underline {
                 guard let range = run.range.intersection(line.range), range.length > 0 else { continue }
                 if !line.isLastAllowedLine && run.customEmoji { continue }
-                let start = floor(CTLineGetOffsetForStringIndex(line.line, range.location, nil))
-                var end = ceil(CTLineGetOffsetForStringIndex(line.line, min(NSMaxRange(range), NSMaxRange(line.range)), nil))
+                let start = floor(line.line.offset(at: range.location))
+                var end = ceil(line.line.offset(at: min(NSMaxRange(range), NSMaxRange(line.range))))
                 if line.isLastAllowedLine {
-                    let visibleStart = CTLineGetStringIndexForPosition(line.line, CGPoint(x: start, y: line.frame.minY))
+                    let visibleStart = line.line.index(at: CGPoint(x: start, y: line.frame.minY))
                     if start > 0 && end == 0 { end = line.frame.width }
                     if start == 0 && !NSLocationInRange(visibleStart, range) { continue }
                 }
-                let color = (run.embedded ? NSColor.clear : run.color ?? presentation.colors.text).cgColor
+                let color = (run.embedded ? PlatformColor.clear : run.color ?? presentation.colors.text).cgColor
                 let x = min(start, end) + position.x
                 let width = abs(end - start)
                 if run.strikethrough && !run.embedded {
                     let font = run.font ?? .normal(.text)
-                    result.append((CGRect(x: x, y: position.y - CTFontGetCapHeight(font) / 2, width: width, height: .borderSize), color))
+                    result.append((CGRect(x: x, y: position.y - font.capHeight / 2, width: width, height: .borderSize), color))
                 }
                 if run.underline { result.append((CGRect(x: x, y: position.y + 1, width: width, height: .borderSize), color)) }
             }

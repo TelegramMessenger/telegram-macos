@@ -1,4 +1,4 @@
-import AppKit
+import Foundation; import PlatformServices
 import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
@@ -7,7 +7,7 @@ public final class HiddenChatsEntry {
     public static let shared = HiddenChatsEntry()
 
     public var backend: HiddenChatsSpaceBackend?
-    public var enter: ((Account, any HiddenChatsSpaceSlot, NSView) -> Void)?
+    public var enter: ((Account, any HiddenChatsSpaceSlot, PlatformHost) -> Void)?
     public var addChats: ((Account) -> Void)?
     public var deleteCurrentSpace: ((Account) -> Void)?
     public var leave: ((Account) -> Void)?
@@ -15,7 +15,7 @@ public final class HiddenChatsEntry {
     private struct EnterTarget {
         let query: String
         weak var account: Account?
-        weak var origin: NSView?
+        weak var origin: PlatformHost?
     }
 
     private var store: (any HiddenChatsSpaceStore)?
@@ -136,7 +136,7 @@ public final class HiddenChatsEntry {
         return self.store
     }
 
-    public func evaluate(query: String, account: Account, origin: NSView) {
+    public func evaluate(query: String, account: Account, origin: PlatformHost) {
         assert(Thread.isMainThread)
         guard self.gate != nil, let normalized = self.backend?.normalizePhrase(query) else {
             self.cancel()

@@ -35,6 +35,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -48,7 +49,7 @@ let package = Package(
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/FeatureScreensUI",
             exclude: ["Loom"],
@@ -60,7 +61,7 @@ let package = Package(
         .testTarget(
             name: "FeatureScreensUITests",
             dependencies: [
-                "FeatureScreensUI",
+                "FeatureScreensUI", .product(name: "InputView", package: "InputView"),
                 "CrashSignalMarkerTestSupport",
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
@@ -75,8 +76,7 @@ let package = Package(
                 .product(name: "MediaRecorder", package: "MediaRecorder"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/FeatureScreensUITests"),
     ]

@@ -25,7 +25,7 @@ let package = Package(
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
@@ -79,7 +79,7 @@ let package = Package(
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources"),
         .testTarget(
@@ -94,7 +94,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/TelegramMediaTests"),
     ]

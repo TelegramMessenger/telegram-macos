@@ -88,12 +88,12 @@ final class ChatListHeaderTitle {
             panel.isOpaque = false
             panel.hasShadow = false
 
-            guard let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(160, 120).bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
+            guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(160, 120).bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
                 if let panel = panel {
                     panel.parent?.removeChildWindow(panel)
                     panel.orderOut(nil)
                 }
-            }) else {
+            })?.view else {
                 return
             }
             self.effectPanel = panel

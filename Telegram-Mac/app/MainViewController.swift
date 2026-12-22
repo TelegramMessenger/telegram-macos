@@ -1,6 +1,6 @@
 import Cocoa
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomAppKit; import FoundationUtils; import PlatformServices
 import TelegramCore
 import HiddenChats
 import Postbox
@@ -50,14 +50,13 @@ final class MainShellSession: NSObject {
     }
 
     let context: AccountContext
-    private(set) lazy var root: LoomScreenHost = makeRoot()
     private var shell: LoomScreenController? { root as? LoomScreenController }
     private var bounds: NSRect { root.bounds }
     private let subscriptions = DisposableSet()
     private var attached = false
 
-    private func makeRoot() -> LoomScreenHost {
-        guard let page = makeMainShell(context: context, media: { [weak self] element, _ in
+    private(set) lazy var root: LoomScreenHost = {
+        let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard let self else { return nil }
             switch element.style.image {
             case "tabs": return LoomDocumentModalView.HostedControl(view: self.tabController.controller.view)
@@ -65,7 +64,8 @@ final class MainShellSession: NSObject {
             case "connecting": return self.connectingChrome.map { LoomDocumentModalView.HostedControl(view: $0.view) }
             default: return nil
             }
-        }) else { return LoomScreenHost() }
+        }
+        guard let page = LoomScreens.controller("main.shell", context: context, state: ["mounted": true, "radius": 0], native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         page.isEmbeddedPage = true
         _ = page.hostObject("main.shell") { Weak(self) }
         page.hostedAgentScreen = { [weak self] in self?.tabController.current?.agentScreen }
@@ -108,7 +108,7 @@ final class MainShellSession: NSObject {
             }
         }
         return page
-    }
+    }()
 
     private lazy var tabSlots = MainTabSlots(container: tabController, order: MainTabOrder(), controller: { [weak self] in
         self?.controller(for: $0)
@@ -299,7 +299,7 @@ final class MainShellSession: NSObject {
     }
 
     private lazy var aiAssistantTab: LoomScreenHost? = {
-        let controller = AIAssistantChats.shared(context: context).makeTabController()
+        let controller = LoomScreens.controller("ai.sidebar", context: context, state: ["tabChrome": true]) as? LoomScreenHost
         controller?._frameRect = self.root._frameRect
         return controller
     }()
@@ -379,12 +379,12 @@ final class MainShellSession: NSObject {
         for (key, controller) in pluginTabs where !keys.contains(key) {
             if tabController.current === controller, let chats = tabSlots.index(of: .chats) { tabController.select(index: chats) }
             if let index = tabController.index(of: controller) { tabController.remove(at: index) }
-            PluginMount.binding(controller)?.close()
+            PluginMount.binding(controller)?.release()
             pluginTabs[key] = nil
         }
         for item in items {
             let key = item.pluginID + ":" + item.entryID
-            guard pluginTabs[key] == nil, let controller = PluginMount.make(context, item: item) else { continue }
+            guard pluginTabs[key] == nil, let controller = LoomScreens.controller("plugin.mount", context: context, native: ["mount": PluginMount(context, item: item)]) as? LoomScreenController else { continue }
             controller._frameRect = bounds
             let tab = TabAnimatedItem(.symbol(item.symbolName), controller: controller)
             tab.accessibilityTitle = item.title
@@ -419,7 +419,7 @@ final class MainShellSession: NSObject {
         }))
     }
     
-    private func _showFastChatSettings(_ event: NSEvent, unreadCount: Int32, excluded: Int32) {
+    private func _showFastChatSettings(_ event: PlatformInputEvent, unreadCount: Int32, excluded: Int32) {
         let context = self.context
         guard self.tabController.current == navigation else { return }
         _ = tabMenus.show("chats", facts: ["unread": .int(Int(unreadCount)), "excluded": .int(Int(excluded))], event: event, context: context) { id in
@@ -435,14 +435,14 @@ final class MainShellSession: NSObject {
 
     private let tabMenus = MainTabBarMenus()
 
-    private func showAIAssistantTabMenu(_ event: NSEvent) {
+    private func showAIAssistantTabMenu(_ event: PlatformInputEvent) {
         let chats = AIAssistantChats.shared(context: context)
         _ = tabMenus.show("ai", facts: ["unread": .int(Int(chats.totalUnread))], event: event, context: context) { id in
             if id.asString == "readAll" { chats.markAllRead() }
         }
     }
 
-    private func showFastChatSettings(_ event: NSEvent) {
+    private func showFastChatSettings(_ event: PlatformInputEvent) {
         
         let context = self.context
         let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
@@ -454,7 +454,7 @@ final class MainShellSession: NSObject {
         })
     }
     private let settingsDisposable = MetaDisposable()
-    private func showFastSettings(_ event: NSEvent) {
+    private func showFastSettings(_ event: PlatformInputEvent) {
         let shared = context.sharedContext
         let passcode = shared.accountManager.transaction { transaction -> Bool in
             if case .none = transaction.getAccessChallengeData() { return false }
@@ -473,7 +473,7 @@ final class MainShellSession: NSObject {
         }))
     }
 
-    private func presentSettingsMenu(_ event: NSEvent, accounts: [AccountWithInfo], passcode: Bool, muted: Bool, unread: [AccountRecordId: Int32]) {
+    private func presentSettingsMenu(_ event: PlatformInputEvent, accounts: [AccountWithInfo], passcode: Bool, muted: Bool, unread: [AccountRecordId: Int32]) {
         let context = self.context
         let facts: [String: Value] = [
             "support": .bool(context.isSupport),
@@ -506,7 +506,7 @@ final class MainShellSession: NSObject {
         }
     }
     private var previousTheme:TelegramPresentationTheme?
-    private var previousIconColor:NSColor?
+    private var previousIconColor:PlatformColor?
     private func updateLocalizationAndTheme(theme presentation: PresentationTheme) {
         tabController.updateLocalizationAndTheme(theme: presentation)
         if !tabController.isEmpty && (previousTheme?.colors != theme.colors ||  previousIconColor != theme.colors.accentIcon) {
@@ -556,9 +556,9 @@ final class MainShellSession: NSObject {
     private func showNewsReader() -> Bool {
         guard canShowNewsReader else { return false }
         let navigation = context.bindings.rootNavigation()
-        news.setReaderShown(true)
-        let current = navigation.stack.first { $0 === newsReaderEntry }
-        guard let entry = current ?? news.makeReader(paneWidth: navigation.frame.width) else { return false }
+        news.setReaderShown(true); let current = navigation.stack.first { $0 === newsReaderEntry }
+        if current == nil { news.showReader(paneWidth: navigation.frame.width) }
+        guard let entry = current ?? news.readerScreen else { return false }
         newsReaderEntry = entry
         if let index = navigation.stack.firstIndex(of: entry) {
             if navigation.controller !== entry { navigation.to(index: index) }
@@ -760,19 +760,11 @@ final class MainShellSession: NSObject {
     func showContacts() {
         guard !presentSeparately(contacts) else { return }
         if let index = tabController.index(of: contacts) { tabController.select(index: index) }
-        else { context.bindings.rootNavigation().push(PeerListSession.contacts(context)) }
+        else { context.bindings.rootNavigation().push(PeerListSession(context, isContacts: true, searchOptions: [.chats]).makePage()) }
     }
 
     private var presentationTabs: [(id: String, tab: LoomScreenHost)] {
         [("settings.root", settings), ("contacts.list", contacts), ("calls.recent", phoneCalls)]
-    }
-    private func makeTabRoot(_ id: String) -> LoomScreenHost? {
-        switch id {
-        case "settings.root": return settingsRootScreen(context)
-        case "contacts.list": return PeerListSession.contacts(context)
-        case "calls.recent": return LoomScreens.controller(id, context: context) as? LoomScreenHost
-        default: return nil
-        }
     }
     var presentationHost: LoomSkinHost.SkinPresentationHost {
         let tabs = presentationTabs, container = tabController
@@ -781,10 +773,14 @@ final class MainShellSession: NSObject {
                 selectTab: { id in if let i = index(id) { container.select(index: i) } },
                 selectDefaultTab: { [weak self] in
                     if let self, container.current !== self.navigation, container.current !== self.news.controller { self.showChatList() }
-                }, makeTabRoot: makeTabRoot)
+                }, makeTabRoot: { [context] id in
+                    guard tabs.contains(where: { $0.id == id }) else { return nil }
+                    if id == "contacts.list" { return PeerListSession(context, isContacts: true, searchOptions: [.chats]).makePage() }
+                    return LoomScreens.controller(id, context: context) as? LoomScreenHost
+                })
     }
     private func presentSeparately(_ tab: LoomScreenHost) -> Bool {
-        guard let id = presentationTabs.first(where: { $0.tab === tab })?.id, LoomSkinHost.presents(id), let page = makeTabRoot(id) else { return false }
+        guard let id = presentationTabs.first(where: { $0.tab === tab })?.id, LoomSkinHost.presents(id), let page = presentationHost.makeTabRoot(id) else { return false }
         return LoomSkinHost.present(id, controller: page, in: context.window)
     }
 
@@ -802,14 +798,14 @@ final class MainShellSession: NSObject {
 
     func showChatList() { self.tabController.select(index: self.chatIndex) }
 
-    func isCanMinimisize() -> Bool { tabController.current == navigation || tabController.current == news.controller }
+    func isCanMinimisize() -> Bool { tabController.current === navigation || tabController.current === news.controller || tabController.current === settings }
 
     init(_ context: AccountContext) {
         self.context = context
         self.chatList = ChatListSession(context, mode: .plain)
         self.chatPage = chatList.makePage()
-        self.contacts = LoomNavigationHost(PeerListSession.contacts(context), context.window)
-        self.settings = settingsRootScreen(context) ?? LoomScreenHost()
+        self.contacts = LoomNavigationHost(PeerListSession(context, isContacts: true, searchOptions: [.chats]).makePage(), context.window)
+        self.settings = LoomScreens.controller("settings.root", context: context) as? LoomScreenHost ?? LoomScreenHost()
         self.phoneCalls = LoomScreens.controller("calls.recent", context: context) as? LoomScreenHost ?? LoomScreenHost()
         self.news = NewsPaneSession(context)
         self.navigation = LoomNavigationHost(self.chatPage, context.window)

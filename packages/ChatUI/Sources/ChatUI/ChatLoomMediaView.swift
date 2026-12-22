@@ -1,4 +1,4 @@
-import QuartzCore
+import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatMessageContent
@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -212,7 +212,7 @@ public final class ChatLoomMediaView {
     }
 
     private func visualBubble(_ request: Request, presentation: ChatMediaPresentation) -> ChatLoomVisualBubble? {
-        let flags: CACornerMask? = request.squareCorners ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] : nil
+        let flags: PlatformCorners? = request.squareCorners ? .all : nil
         return ChatLoomVisualBubble.standalone(request.media, parent: request.parent ?? synthesizedParent(request.media), size: request.size,
                                               flags: flags, parameters: cellParameters(request, presentation: presentation),
                                               context: request.context, key: Self.key, store: owner.visual)
@@ -280,7 +280,7 @@ final class ChatLoomMediaArtwork {
         var fields: [String: Value] = [
             "kind": .string(kind.rawValue), "w": .double(Double(size.width)), "h": .double(Double(size.height)),
             "bg": .string(color(presentation.activityBackground)), "fg": .string(color(presentation.activityForeground)),
-            "cut": .bool(presentation.blendingMode == .clear),
+            "cut": .bool(presentation.cutsOut),
             "tc": .string(color(presentation.text)), "gc": .string(color(presentation.grayText)),
             "tr": .double(Double(CGFloat.cornerRadius)),
             "duration": .int(Int(file.duration ?? 0)), "size": .int(Int(file.size ?? file.resource.size ?? 0)),

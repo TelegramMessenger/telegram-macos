@@ -45,7 +45,7 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
     let hasSigningWallet: Bool
     if case let .wallet(info) = wallet.stateValue.phase { hasSigningWallet = info.canSign } else { hasSigningWallet = false }
     if !hasSigningWallet {
-        guard let setup = WalletController(context: context, environment: environment, walletContext: wallet) else {
+        guard let setup = LoomScreens.open("wallet.home", context: context, native: ["environment": environment, "wallet": wallet]) as? LoomScreenModal else {
             complete(.failure(.failed))
             return
         }
@@ -67,7 +67,6 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
             setup?.close()
             openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: queryAnswer, complete: complete)
         }))
-        LoomScreens.present(setup, for: context.window)
         return
     }
     if case .sendTransaction = call, case let .wallet(info) = wallet.stateValue.phase, wallet.stateValue.balance.currentValue == 0 {
@@ -114,7 +113,7 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
     operations.add((wallet.prepareWidgetWalletCall(method: call.method, json: json, botId: bot.id.id._internalGetInt64Value(), botName: environment.peerTitle(bot, compact: false), botUsername: bot.addressName)
     |> deliverOnMainQueue).start(next: { value in
         prepared = value
-        guard let result = WalletTonConnectController(context: context, environment: environment, walletContext: wallet, subject: .operation(value.presentation), requestingBot: bot, inputDelay: 0.75, approve: { approvedUI in
+        let approval = WalletApproval(context: context, environment: environment, wallet: wallet, subject: .operation(value.presentation), bot: bot, delay: 0.75, authorize: { approvedUI in
             approved = true
             operations.add((wallet.completeWidgetWalletCall(value) |> deliverOnMainQueue).start(next: { queryType in
                 operations.add((queryAnswer(queryType, Data(call.data.utf8)) |> deliverOnMainQueue).start(next: { answer in
@@ -135,11 +134,8 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
             if !approved { finish(.failure(.rejected)) }
         }, closed: {
             if !approved { finish(.failure(.rejected)) }
-        }) else {
-            finish(.failure(.failed))
-            return
-        }
-        LoomScreens.present(result.0, for: context.window)
+        })
+        if LoomScreens.open("wallet.tonconnect", context: context, native: ["session": approval]) == nil { finish(.failure(.failed)) }
     }, error: { error in
         finish(.failure(walletWidgetRequestFailure(error)))
     }))

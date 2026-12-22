@@ -96,10 +96,10 @@ final class ChatLoomDrawnPollTests: XCTestCase {
     }
 
     func testPollAssetsShimmerSpringAndPercentKeyframes() throws {
-        XCTAssertTrue(ChatLoomDrawnPoll.addOptionIcon(.gray) === ChatLoomDrawnPoll.addOptionIcon(.gray))
-        XCTAssertTrue(ChatLoomDrawnPoll.addOptionLabel(.gray, width: 200) === ChatLoomDrawnPoll.addOptionLabel(.gray, width: 200))
+        XCTAssertTrue(ChatLoomDrawnPoll.addOptionIcon(PlatformColor(white: 0.5, alpha: 1)) === ChatLoomDrawnPoll.addOptionIcon(PlatformColor(white: 0.5, alpha: 1)))
+        XCTAssertTrue(ChatLoomDrawnPoll.addOptionLabel(PlatformColor(white: 0.5, alpha: 1), width: 200) === ChatLoomDrawnPoll.addOptionLabel(PlatformColor(white: 0.5, alpha: 1), width: 200))
 
-        let bar = ChatLoomDrawnPoll.custom("pollBar", id: "poll.o0.fill", frame: CGRect(x: 46, y: 30, width: 200, height: 5), color: .blue, radius: 2.5, continuous: false, alpha: 1, animation: ChatLoomDrawnPoll.springDuration, extra: ["fw": .double(80), "fv": .double(ChatLoomDrawnPoll.springDuration / 2)])
+        let bar = ChatLoomDrawnPoll.custom("pollBar", id: "poll.o0.fill", frame: CGRect(x: 46, y: 30, width: 200, height: 5), color: PlatformColor(0x0000ff), radius: 2.5, continuous: false, alpha: 1, animation: ChatLoomDrawnPoll.springDuration, extra: ["fw": .double(80), "fv": .double(ChatLoomDrawnPoll.springDuration / 2)])
         guard case let .record(barRec) = bar.value(imageName: nil, key: 1) else { return XCTFail("bar") }
         XCTAssertTrue(bar.valid && barRec["k"] == .string("pollBar") && barRec["v"] == .double(0.4) && barRec["fw"] == .double(80))
 

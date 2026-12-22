@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import ChatModeTypes; import TelegramUtils
 import SwiftSignalKit
 import InAppSettings
 import InputDataUI
@@ -18,7 +18,7 @@ extension ChatController {
         _ = context.window.makeFirstResponder(genericView.inputView.textView.responder)
 
         let subscriptions = DisposableSet()
-        appearanceSubscriptions.set(subscriptions)
+        run(.appearance, subscriptions)
         if mode.customChatContents == nil {
             let location = chatLocation
             let events = context.account.pendingMessageManager.deliveredMessageEvents(peerId: peerId)
@@ -32,7 +32,7 @@ extension ChatController {
             }))
             subscriptions.add((events |> deliverOnMainQueue).start(next: { [weak self] pending in
                 guard let first = pending.first(where: \.isPendingProcessing) else { return }
-                self?.navigationController?.push(ChatController.makePage(context: context, chatLocation: location, mode: .scheduled, focusTarget: .init(messageId: first.id)))
+                if let navigation = self?.navigationController { LoomScreens.open("chat.screen", context: context, native: ["location": location, "mode": ChatMode.scheduled, "focus": ChatFocusTarget(messageId: first.id) as Any], presentation: .push, navigation: navigation) }
             }))
         }
 

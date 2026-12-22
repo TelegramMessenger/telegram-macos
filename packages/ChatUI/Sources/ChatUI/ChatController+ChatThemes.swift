@@ -16,10 +16,11 @@ extension ChatController {
         }
         guard let peer = chatInteraction.peer else { return }
         let previewID = UUID()
-        guard let selector = ChatThemeSelectorLoomController(context: context, peer: peer, installed: uiState.with { $0.presentation_emoticon }, chatTheme: chatThemeValue.get(), preview: { [weak self] preview in
+        let assets = ChatThemeAssets(context, peer, uiState.emoticon, chatThemeValue.get()) { [weak self] preview in
             guard let self, self.themeSelectorPreviewID == previewID else { return }
             self.chatThemeTempValue.set(.single(preview))
-        }, onResult: { [weak self] result in
+        }
+        guard let selector = LoomScreens.controller("chat.themeSelector", context: context, native: ["assets": assets], onResult: { [weak self] result in
             guard let self, self.themeSelectorPreviewID == previewID else { return }
             if result.isTruthy {
                 self.themeSelectorPreviewID = nil
@@ -28,7 +29,7 @@ extension ChatController {
             self.genericView.hideChatThemeSelector(animated: true)
             self.themeSelector = nil
             self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedThemeEditing(false) } }
-        }) else { return }
+        }) as? LoomScreenController else { return }
         if themeSelectorPreviewID != nil { chatThemeTempValue.set(.single(nil)) }
         themeSelector = selector
         themeSelectorPreviewID = previewID

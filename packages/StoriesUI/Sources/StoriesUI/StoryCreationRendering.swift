@@ -1,7 +1,8 @@
-import ImageDecodeXPC
-import AppKit
+import Colors; import ImageDecodeXPC
+import Foundation
 import AVFoundation
 import CoreImage
+import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
 
@@ -299,22 +300,12 @@ struct StoryCreationFraming: Codable {
     init(angle: CGFloat, source: CGImage, landscapeFit: Bool? = nil) {
         self.angle = angle
         self.landscapeFit = landscapeFit
-        let size = CGRect(x: 0, y: 0, width: 5, height: 5)
-        let sample = CGContext(data: nil, width: 5, height: 5, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        sample?.interpolationQuality = .medium
-        sample?.draw(source, in: size)
-        let pixels = sample?.makeImage().map { NSBitmapImageRep(cgImage: $0) }
-        top = Self.rgb(pixels?.colorAt(x: 2, y: 0))
-        bottom = Self.rgb(pixels?.colorAt(x: 2, y: 4))
-    }
-
-    private static func rgb(_ color: NSColor?) -> UInt32 {
-        guard let color = color?.usingColorSpace(.sRGB) else { return 0 }
-        let red = UInt32((min(1, max(0, color.redComponent)) * 255).rounded())
-        let green = UInt32((min(1, max(0, color.greenComponent)) * 255).rounded())
-        let blue = UInt32((min(1, max(0, color.blueComponent)) * 255).rounded())
-        return (red << 16) | (green << 8) | blue
+        let bytes = PlatformImage(source).pixels(width: 5, height: 5, colorSpace: .sRGB).map { [UInt8]($0.premultipliedRGBA) }
+        func rgb(row: Int) -> UInt32 {
+            let start = (row * 5 + 2) * 4
+            return (bytes?[start ..< start + 3] ?? []).reduce(UInt32(0)) { sum, byte in sum << 8 | UInt32(byte) }
+        }
+        (top, bottom) = (rgb(row: 0), rgb(row: 4))
     }
 
     private static func color(_ rgb: UInt32) -> CIColor {
@@ -517,7 +508,7 @@ enum StoryCreationRendering {
         if let note {
             output = note.composited(over: output)
         }
-        output = adjustments.link?.overlay(size: bounds.size)?.composited(over: output) ?? output
+        output = adjustments.link?.exportOverlay(size: bounds.size)?.composited(over: output) ?? output
         return imageContext.createCGImage(output, from: bounds)
     }
 
@@ -527,7 +518,7 @@ enum StoryCreationRendering {
         framing.link = nil
         guard let framed = photo(image, adjustments: framing) else { return nil }
         let base = CIImage(cgImage: framed)
-        let linkLayer = adjustments.link?.overlay(size: base.extent.size)
+        let linkLayer = adjustments.link?.exportOverlay(size: base.extent.size)
         let canvasLayer = canvas?.videoOverlay(size: base.extent.size)?(time).map { CIImage(cgImage: $0) }
         let overlay = canvasLayer.map { layer in linkLayer.map { layer.composited(over: $0) } ?? layer } ?? linkLayer
         return { note in
@@ -712,7 +703,7 @@ enum StoryCreationRendering {
         guard crop.width > 0 else { return nil }
         let renderSize = videoSize(cappedWidth: min(crop.width, 1080))
         let scale = renderSize.width / crop.width
-        let overlay = adjustments.link?.overlay(size: renderSize)
+        let overlay = adjustments.link?.exportOverlay(size: renderSize)
         let transform = adjustments.colors?.transform(allowGrain: false)
         let backdrop = framing.flatMap { $0.hasBackdrop ? $0.gradient(in: CGRect(origin: .zero, size: renderSize)) : nil }
         let canvasOverlay = canvas?.videoOverlay(size: renderSize)
@@ -934,4 +925,8 @@ enum StoryCreationRendering {
             kCIInputContrastKey: 1 + amount * 0.3,
         ])
     }
+}
+
+private extension StoryCreationLink {
+    func exportOverlay(size: CGSize) -> CIImage? { overlay(size: size)?.cgImage.map { .init(cgImage: $0) } }
 }

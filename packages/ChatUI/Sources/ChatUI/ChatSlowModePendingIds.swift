@@ -8,7 +8,7 @@ extension TelegramEngine {
             self.chatMessages(slowModePendingIds(view.ids, peerId: peerId)) |> map { messages in
                 messages.compactMap { $0.flags.contains(.Unsent) ? $0.id : nil }
             }
-        }
+        } |> distinctUntilChanged
     }
 }
 

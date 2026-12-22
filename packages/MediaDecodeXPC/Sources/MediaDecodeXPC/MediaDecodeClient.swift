@@ -6,6 +6,10 @@ import CommonCrypto
 import Darwin
 import MediaDecodeTransport
 
+public extension MediaDecodeAudioFrame {
+    var presentationTimeSeconds: Double { pts.seconds }
+}
+
 public final class MediaDecodeStream {
     public let info: MediaDecodeInfo
     private let client: MediaDecodeClient
@@ -51,6 +55,14 @@ public final class MediaDecodeStream {
         }
         let replyQueue = self.replyQueue
         client.read(token) { result in replyQueue.async { completion(result) } }
+    }
+
+    public func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) {
+        guard seconds.isFinite, seconds >= 0, preferredTimescale > 0 else {
+            replyQueue.async { completion(false) }
+            return
+        }
+        seek(to: CMTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
     }
 
     public func seek(to time: CMTime, completion: @escaping (Bool) -> Void) {

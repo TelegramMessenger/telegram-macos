@@ -18,6 +18,17 @@ final class MacScreens: PlatformScreens {
         NotificationCenter.default.observe([NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification], handler)
     }
 
+    var captureAvailable: Bool {
+        guard #available(macOS 13.0, *) else { return false }
+        _ = CGDisplayStream(dispatchQueueDisplay: CGMainDisplayID(), outputWidth: 1, outputHeight: 1, pixelFormat: Int32(kCVPixelFormatType_32BGRA), properties: nil, queue: .main, handler: { _, _, _, _ in })
+        return true
+    }
+
+    func requestCaptureAccess() -> Bool {
+        guard #available(macOS 11.0, *) else { return false }
+        return CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
+    }
+
     static func displayID(of screen: NSScreen) -> UInt32? {
         return (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
@@ -36,7 +47,7 @@ final class MacScreens: PlatformScreens {
         }
         return PlatformScreen(displayID: displayID(of: screen), frame: screen.frame, visibleFrame: screen.visibleFrame,
                               backingScaleFactor: screen.backingScaleFactor, safeAreaInsets: insets, maximumFramesPerSecond: framesPerSecond,
-                              maximumPotentialExtendedDynamicRangeColorComponentValue: headroom, colorSpace: screen.colorSpace?.cgColorSpace)
+                              maximumPotentialExtendedDynamicRangeColorComponentValue: headroom, colorSpace: screen.colorSpace?.cgColorSpace.flatMap(PlatformColorSpace.init))
     }
 
     static func screen(for value: PlatformScreen) -> NSScreen? {

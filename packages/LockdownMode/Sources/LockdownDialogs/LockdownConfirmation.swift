@@ -1,5 +1,4 @@
 import Cocoa
-import QuartzCore
 import Metal
 import InputDataUI
 import LoomCore
@@ -9,20 +8,15 @@ import LoomAppKit; import FoundationUtils
 import PlatformServices
 
 func presentLockdownActionConfirmation(for window: Window, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
-    LockdownDialogsLoomScreens.ensureRegistered()
-    let screen = LockdownConfirmationSession.makeConfiguration(title: title, information: information, action: action, completion: completion)
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-          let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, native: ["screen": screen]) else {
-        screen.onClose?()
-        return
-    }
+          let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(information), "action": .string(action)],
+                                             native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
     LoomScreens.present(controller, for: window, style: .alert)
 }
 
-final class LockdownConfirmationSession {
+final class LockdownConfirmationSession: LoomScreenLibrary {
     static let warningData = Bundle.module.url(forResource: "LockdownWarning", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     let slider = ConfirmationSlider()
-    weak var modal: LoomScreenModal?
     weak var screen: LoomScreenController?
     private var cancelDestruction: (() -> Void)?
     private var completion: ((Bool) -> Void)?
@@ -45,7 +39,7 @@ final class LockdownConfirmationSession {
 
     func dissolve(_ done: @escaping () -> Void) {
         guard cancelDestruction == nil else { return }
-        guard let view = screen?.loomView, let center = slider.releaseCenter, let panel = modal?.modal?.containerView, let backdrop = panel.superview, let host = panel.window?.contentView else {
+        guard let view = screen?.loomView, let center = slider.releaseCenter, let panel = screen?.hostModal?.modal?.containerView, let backdrop = panel.superview, let host = panel.window?.contentView else {
             done()
             return
         }
@@ -57,16 +51,16 @@ final class LockdownConfirmationSession {
         })
     }
 
-    func deliver(_ result: Value) {
+    func finish(_ result: Value) {
         let confirmed = result == .bool(true)
         if !confirmed { slider.stopParticles() }
         guard let callback = completion else { return }
         completion = nil
-        modal?.closeDirectly(animationType: confirmed ? .noneDelayed(duration: 0) : .common)
+        screen?.hostModal?.closeDirectly(animationType: confirmed ? .noneDelayed(duration: 0) : .common)
         callback(confirmed)
     }
 
-    func closed() {
+    func close() {
         slider.stopParticles()
         cancelDestruction?()
         cancelDestruction = nil
@@ -75,27 +69,19 @@ final class LockdownConfirmationSession {
         callback?(false)
     }
 
-    static func makeConfiguration(title: String, information: String, action: String, completion: @escaping (Bool) -> Void) -> LoomScreenConfiguration {
-        let session = LockdownConfirmationSession(completion: completion)
-        let warning = warningData
-        let media: LoomNativeControlFactory = { element, _ in
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let warning = Self.warningData
+        screen.state["hasWarning"] = .bool(warning != nil)
+        screen.media = { element, _ in
             guard element.style.image == "lockdownConfirm:warning" else { return nil }
-            let reducedMotion = Platform.current.accessibility.reduceMotion
-            return warning.flatMap { LockdownDialogsHooks.shared.makeLottieWarningView($0, NSSize(width: 104, height: 104), reducedMotion) }.map { LoomDocumentModalView.HostedControl(view: $0) }
+            return warning.flatMap { LoomNativeSlots.slot("lottie.once", ("LockdownWarning", $0, NSSize(width: 104, height: 104), Platform.current.accessibility.reduceMotion)) }
         }
-        let modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal = { screen, interactions, size in
-            let modal = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-            modal.onAppear = { [weak session] _ in session?.focus() }
-            _ = screen.hostObject("confirmSlider") { session }
-            session.modal = modal
-            session.screen = screen
-            return modal
-        }
-        return LoomScreenConfiguration(
-            state: ["title": .string(title), "information": .string(information), "action": .string(action), "hasWarning": .bool(warning != nil)],
-            media: media, layers: { session.slider.layer(for: $0.style.image) }, modal: modal,
-            onResult: { session.deliver($0) }, onClose: { session.closed() }
-        )
+        screen.layers = { [slider] in slider.layer(for: $0.style.image) }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.hostModal?.onAppear = { [weak self] _ in self?.focus() }
     }
 }
 
@@ -244,11 +230,10 @@ final class ConfirmationSlider {
         let active = interacting || displayedProgress > 0
         let change = CGFloat(min(elapsed, 1 / 15)) / (active ? 0.16 : 1.6)
         particleVisibility = active ? min(1, particleVisibility + change) : max(0, particleVisibility - change)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ashField.opacity = 1
-        particleField.opacity = 1
-        CATransaction.commit()
+        withoutLayerActions {
+            ashField.opacity = 1
+            particleField.opacity = 1
+        }
         if !active, particleVisibility == 0 {
             ensureParticleLink()
             return
@@ -277,21 +262,20 @@ final class ConfirmationSlider {
                 guard let self else { return }
                 self.particleDrawing = false
                 guard self.particleGeneration == generation, self.window != nil, !self.particlesStopped, self.size == size, self.window?.backingScaleFactor == scale else { return }
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                defer { CATransaction.commit() }
-                guard let renderer = ConfirmationParticleRenderer.shared, let drawable = self.particleField.nextDrawable(), let command = renderer.queue.makeCommandBuffer() else { return }
-                self.setTracksDrawn(true)
-                renderer.encode(frame, size: size, scale: scale, background: background, texture: drawable.texture, command: command, drawsAsh: false)
-                if let ashDrawable = self.ashField.nextDrawable() {
-                    let canvas = self.ashField.bounds.size
-                    let origin = self.fill.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashField)
-                    renderer.encode(frame, size: size, scale: scale, background: background, texture: ashDrawable.texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
-                    command.present(ashDrawable)
+                withoutLayerActions {
+                    guard let renderer = ConfirmationParticleRenderer.shared, let drawable = self.particleField.nextDrawable(), let command = renderer.queue.makeCommandBuffer() else { return }
+                    self.setTracksDrawn(true)
+                    renderer.encode(frame, size: size, scale: scale, background: background, texture: drawable.texture, command: command, drawsAsh: false)
+                    if let ashDrawable = self.ashField.nextDrawable() {
+                        let canvas = self.ashField.bounds.size
+                        let origin = self.fill.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashField)
+                        renderer.encode(frame, size: size, scale: scale, background: background, texture: ashDrawable.texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
+                        command.present(ashDrawable)
+                    }
+                    command.present(drawable)
+                    command.commit()
+                    self.lastTrackTexture = drawable.texture
                 }
-                command.present(drawable)
-                command.commit()
-                self.lastTrackTexture = drawable.texture
             }
         }
     }
@@ -373,17 +357,16 @@ final class ConfirmationSlider {
     private func renderProgress(_ value: CGFloat, reports: Bool = false) {
         displayedProgress = min(max(value, 0), 1)
         let scale = Int(window?.backingScaleFactor ?? 2)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        lockIcon.contentsScale = CGFloat(scale)
-        lockIcon.contents = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
-        ashField.contentsScale = CGFloat(scale)
-        ashField.drawableSize = CGSize(width: ashField.bounds.width * ashField.contentsScale, height: ashField.bounds.height * ashField.contentsScale)
-        particleField.frame = fill.bounds
-        particleField.contentsScale = CGFloat(scale)
-        particleField.drawableSize = CGSize(width: particleField.bounds.width * particleField.contentsScale, height: particleField.bounds.height * particleField.contentsScale)
-        ensureParticleLink()
-        CATransaction.commit()
+        withoutLayerActions {
+            lockIcon.contentsScale = CGFloat(scale)
+            lockIcon.contents = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
+            ashField.contentsScale = CGFloat(scale)
+            ashField.drawableSize = CGSize(width: ashField.bounds.width * ashField.contentsScale, height: ashField.bounds.height * ashField.contentsScale)
+            particleField.frame = fill.bounds
+            particleField.contentsScale = CGFloat(scale)
+            particleField.drawableSize = CGSize(width: particleField.bounds.width * particleField.contentsScale, height: particleField.bounds.height * particleField.contentsScale)
+            ensureParticleLink()
+        }
         if reports { _ = hostView()?.handle("sliderShown", [.double(Double(displayedProgress))]) }
     }
 

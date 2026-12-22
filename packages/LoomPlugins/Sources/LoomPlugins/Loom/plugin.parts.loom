@@ -1,4 +1,21 @@
-func selectedPlugin(plugins, id) = id == "" ? null : find(plugins, plugin => plugin.id == id)
+func pluginSigner(signature) = signature == nil ? l10n("Plugins.LegacySigner")
+    : startsWith(signature, "developer:") ? l10n("Plugins.SignedBy", substring(signature, 10, count(signature)))
+    : l10n("Plugins.OfficialSigner", substring(signature, 0, min(count(signature), 16)))
+
+func pluginInfo(entry) = entry == nil || entry.version == nil ? entry
+    : pluginLabels(entry, map(filter(entry.grants, item => item.allowed), "title"), find(entry.grants, item => item.required && !item.allowed))
+
+func pluginLabels(entry, allowed, missing) = [...entry,
+        "initial": upper(substring(entry.name, 0, 1)),
+        "publisher": l10n("Plugins.PublisherVersion", entry.author, entry.version),
+        "signer": pluginSigner(entry.signature),
+        "places": l10n("Plugins.ExtensionPoints", join(entry.points, "\n")),
+        "editedFrom": entry.originalVersion == nil ? "" : l10n("Plugins.EditedFrom", entry.originalVersion, pluginSigner(entry.originalSigner)),
+        "pendingUpdate": entry.pendingVersion == nil ? "" : l10n("Plugins.CopyUpdateNotice", entry.name, entry.pendingVersion),
+        "granted": count(allowed) == 0 ? l10n("Plugins.NoGranted") : l10n("Plugins.Granted", join(allowed, ", ")),
+        "requiredExplanation": missing == nil ? "" : l10n("Plugins.RequiresPermission", missing.title)]
+
+func selectedPlugin(plugins, id) = id == "" ? null : pluginInfo(find(plugins, plugin => plugin.id == id))
 
 component PluginIcon(plugin) {
     PluginTile(icon: plugin.icon, initial: plugin.initial)
@@ -170,7 +187,7 @@ component PluginDetails(plugin, journal, journalLabels, uninstall, limit) {
                         Label(text: item.time, role: .callout, tone: .secondary)
                         Label(text: item.operation, role: .callout).lineLimit(1).id("journalOperation:\(i)")
                         Spacer()
-                        Label(text: item.allowed ? journalLabels.allowed : journalLabels.denied, role: .callout, tone: .secondary).id("journalResult:\(i)")
+                        Label(text: item.allowed ? journalLabels.allowed ?? l10n("Plugins.On") : journalLabels.denied ?? l10n("Plugins.Off"), role: .callout, tone: .secondary).id("journalResult:\(i)")
                     }.padding(h: rowInset, v: 10).fillWidth()
                 }
                 if journal.count > limit {

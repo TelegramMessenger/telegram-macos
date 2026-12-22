@@ -1,6 +1,6 @@
+import Colors
 import InlineStickerLayer
 import LoomUI
-import Cocoa
 import ChatDrawnRows
 import InputTextView
 import LoomCore
@@ -20,16 +20,16 @@ extension ChatLoomDrawnGiveaway {
         let height: CGFloat
         let scale: CGFloat
         let label: TelegramTextLayout
-        let fill: NSColor
-        let around: NSColor?
+        let fill: PlatformColor
+        let around: PlatformColor?
 
-        init(text: String, fill: NSColor, under: NSColor, around: NSColor?, size: CGSize, scale: CGFloat) {
+        init(text: String, fill: PlatformColor, under: PlatformColor, around: PlatformColor?, size: CGSize, scale: CGFloat) {
             width = (size.width * scale).rounded()
             height = (size.height * scale).rounded()
             self.scale = scale
             self.fill = fill
             self.around = around
-            label = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .avatar(.small), color: under), lineLimit: 1, truncation: .middle)
+            label = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .avatar(.small), color: under.cgColor), lineLimit: 1, truncation: .middle)
         }
 
         func place(at origin: CGPoint, in chrome: inout ChatLoomDrawnChrome) -> Bool {
@@ -48,7 +48,7 @@ extension ChatLoomDrawnGiveaway {
         }
     }
 
-    static func badgeImage(text: String, fill: NSColor, under: NSColor, around: NSColor?, size: NSSize, scale: CGFloat) -> BadgeArtwork? {
+    static func badgeImage(text: String, fill: PlatformColor, under: PlatformColor, around: PlatformColor?, size: NSSize, scale: CGFloat) -> BadgeArtwork? {
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite, scale.isFinite, scale > 0 else { return nil }
         let key = "\(text)|\(fill.argb)|\(under.argb)|\(around?.argb ?? 0)|\(around == nil)|\(size.width)x\(size.height)|\(scale)"
         let artwork: BadgeArtwork = badges.value(key) {
@@ -61,7 +61,7 @@ extension ChatLoomDrawnGiveaway {
         let peer: Peer
         let text: ChatDrawnSelectableText
         let plan: LoomRecord
-        let color: NSColor
+        let color: PlatformColor
     }
 
     public struct Prizes {
@@ -72,9 +72,9 @@ extension ChatLoomDrawnGiveaway {
     public struct Badge {
         let text: String
         let size: NSSize
-        let fill: NSColor
-        let under: NSColor
-        let around: NSColor?
+        let fill: PlatformColor
+        let under: PlatformColor
+        let around: PlatformColor?
     }
 
     public static func draw(_ card: ChatCompactGiveawayCard, origin: CGPoint, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {

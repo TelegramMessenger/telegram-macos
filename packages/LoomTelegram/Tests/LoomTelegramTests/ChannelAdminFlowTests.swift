@@ -110,7 +110,7 @@ final class ChannelAdminFlowTests: XCTestCase {
     func testBroadcastCreatorEditsRightsAndSaves() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "broadcast", creator: true), participant: participant("member", rights: ["changeInfo", "postMessages", "inviteUsers"]))
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(false)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertNotNil(row(runtime, "admin"))
         XCTAssertNil(row(runtime, "rank"))
         for id in ["changeInfo", "messages", "stories", "manageDirect", "inviteUsers", "manageCalls", "manageWelcomeMessages", "addAdmins", "dismiss"] {
@@ -258,12 +258,12 @@ final class ChannelAdminFlowTests: XCTestCase {
 
     func testSaveWaitsInTheDoneButtonUntilItsReplyAndGivesItBackOnFailure() throws {
         let calls = Calls()
-        let runtime = try screen(calls, info: info(kind: "group", creator: true), participant: participant("none", admin: false))
+        let runtime = try screen(calls, info: info(kind: "group", creator: true), participant: participant("member", rights: ["changeInfo"]))
         try tap(runtime, "banUsers")
         runtime.handle("primary")
         _ = runtime.flush()
         XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(true)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(true)]))
         runtime.handle("primary")
         runtime.handle("open", [.string("transfer")])
         try tap(runtime, "dismiss")
@@ -272,7 +272,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertTrue(calls.confirms.isEmpty)
         runtime.handle("saved", [.string("convert.generic")])
         _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(false)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertEqual(calls.infos, ["UnknownError"])
         runtime.handle("primary")
         _ = runtime.flush()
@@ -286,7 +286,7 @@ final class ChannelAdminFlowTests: XCTestCase {
     func testSupergroupRankViewOnlyAndCreator() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "supergroup", creator: false, mine: ["changeInfo", "addAdmins"], canAddAdmins: true), participant: participant("member", rights: ["changeInfo"], editable: false), rank: "Boss")
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(false), "loading": .bool(false)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.OK"), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertNil(row(runtime, "rank"))
         XCTAssertNil(row(runtime, "dismiss"))
         for id in ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "stories", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"] {
@@ -353,8 +353,12 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.handle("primary")
         runtime.handle("saved", [.string("convert.tooManyChannels")])
         XCTAssertEqual(calls.actions.last, "inactiveChannels")
-        try tap(runtime, "dismiss")
-        XCTAssertEqual(calls.actions.last, "removeGroupAdmin dismissed")
+        XCTAssertNil(row(runtime, "dismiss"))
+
+        let removal = Calls()
+        let member = try screen(removal, info: info(kind: "group", creator: true), participant: participant("member", rights: ["changeInfo"]))
+        try tap(member, "dismiss")
+        XCTAssertEqual(removal.actions, ["removeGroupAdmin dismissed"])
     }
 
     func testGuardBotJoinRequests() throws {

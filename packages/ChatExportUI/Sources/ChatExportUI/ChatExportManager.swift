@@ -1,7 +1,6 @@
-import Foundation
+import Colors; import Foundation
 import Postbox
 import TelegramCore
-import MtProtoKit
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -59,18 +58,18 @@ enum ChatExportUpdate: Equatable {
 }
 
 func currentExportThemeColors() -> ExportThemeColors {
-    func hex(_ argb: UInt32) -> String {
-        return String(format: "#%06x", argb & 0xffffff)
+    func hex(_ color: PlatformColor) -> String {
+        return String(format: "#%06x", color.argb & 0xffffff)
     }
     let p = theme.colors
     return ExportThemeColors(
-        background: hex(p.background.argb),
-        text: hex(p.text.argb),
-        secondaryText: hex(p.grayText.argb),
-        accent: hex(p.accent.argb),
-        link: hex(p.link.argb),
-        surface: hex(p.grayBackground.argb),
-        border: hex(p.border.argb)
+        background: hex(p.background),
+        text: hex(p.text),
+        secondaryText: hex(p.grayText),
+        accent: hex(p.accent),
+        link: hex(p.link),
+        surface: hex(p.grayBackground),
+        border: hex(p.border)
     )
 }
 
@@ -214,7 +213,7 @@ private func chatExportFolderName(_ peerTitle: String) -> String {
     return "ChatExport_" + sanitize(peerTitle)
 }
 
-private func sanitize(_ name: String) -> String {
+func sanitize(_ name: String) -> String {
     var result = name
     for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] {
         result = result.replacingOccurrences(of: character, with: "_")
@@ -223,7 +222,27 @@ private func sanitize(_ name: String) -> String {
     if result.isEmpty {
         result = "chat"
     }
-    return result
+    return shortened(result)
+}
+
+private func shortened(_ name: String) -> String {
+    let volumeNameLimit = 255
+    let reservedForPrefixAndSuffix = 15
+    let limit = volumeNameLimit - reservedForPrefixAndSuffix
+    func length(_ string: String) -> Int {
+        return string.decomposedStringWithCanonicalMapping.utf16.count
+    }
+    guard length(name) > limit else {
+        return name
+    }
+    let pathExtension = (name as NSString).pathExtension
+    let suffix = pathExtension.isEmpty || length(pathExtension) > 16 ? "" : "." + pathExtension
+    var available = limit - length(suffix)
+    let stem = name.dropLast(suffix.count).prefix { character in
+        available -= length(String(character))
+        return available >= 0
+    }
+    return stem.trimmingCharacters(in: .whitespaces) + suffix
 }
 
 private func colorIndexForInt(_ value: Int64) -> Int {

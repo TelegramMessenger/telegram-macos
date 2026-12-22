@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatHistoryModel
 import DocumentXPC
 import LoomUI
@@ -78,7 +78,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     var peer: Peer? { listChrome?.peer ?? chrome.peer }
     var canHasFloatingPhoto: Bool { !chatInteraction.mode.isSavedMode && (listChrome.map { isIncoming && $0.showsAvatar } ?? (isIncoming && chrome.avatarInset > 0 || chrome.showsWideAvatar(rowWidth: width))) }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id && firstMessage?.adAttribute == nil }
     override var accessibilityIsSelected: Bool {
@@ -416,7 +416,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return CGRect(x: content.minX, y: y, width: reactions.size.width, height: reactions.size.height)
     }
 
-    var bubbleMask: (CGImage, NSEdgeInsets) {
+    var bubbleMask: (CGImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: geometry?.leading ?? isIncoming, neighbors: neighbors)
     }
 
@@ -575,9 +575,8 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     }
 
     private func share(_ geometry: ChatCompactCardGeometry) -> ChatLoomDrawnRowChrome.Button? {
-        guard isSharable || chatInteraction.showsPinnedMessageSource else { return nil }
-        return ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
-                                             scale: presentation.scaleFactor, source: chatInteraction.showsPinnedMessageSource, leading: !isIncoming && chatInteraction.showsPinnedMessageSource)
+        ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
+                                      scale: presentation.scaleFactor, shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {

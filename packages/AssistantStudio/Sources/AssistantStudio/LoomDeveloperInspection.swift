@@ -10,10 +10,9 @@ public enum LoomDeveloperInspection {
         var reports: [[String: Any]] = []
         let errors = LoomDeveloperProjects.checkDocuments(files) { source, path, modules in
             let diagnostics = try LoomCompilerClient.shared.diagnoseDeveloperPlugin(source, sourceID: path, modules: modules)
-            reports += diagnostics.map { row in
-                var row = row
-                if let file = row["file"] as? String, files[file] == nil { row["file"] = path }
-                return row
+            reports += diagnostics.map {
+                ["severity": $0.isError ? "error" : "warning", "file": files[$0.file] == nil ? path : $0.file,
+                 "line": $0.line, "column": $0.column, "message": $0.message]
             }
         }
         return errors.map { ["severity": "error", "file": $0.file, "line": $0.line, "column": $0.column, "message": $0.message] } + reports

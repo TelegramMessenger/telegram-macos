@@ -1,6 +1,6 @@
-import ChatCore
-import Cocoa
-import LoomAppKit
+import LoomCore; import ChatCore
+import Foundation
+import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import ChatHistoryModel
@@ -22,8 +22,8 @@ public struct ChatServiceContent {
     let context: any AccountContextProtocol
     let entry: ChatHistoryEntry
     let theme: TelegramPresentationTheme
-    let linkColor: NSColor
-    let grayTextColor: NSColor
+    let linkColor: PlatformColor
+    let grayTextColor: PlatformColor
     let authorId: PeerId?
     let authorName: String
     let isIncoming: Bool
@@ -96,7 +96,7 @@ public struct ChatServiceContent {
         chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
     }
 
-    func appendLinkingAuthor(_ text: String, color: NSColor, font: NSFont) {
+    func appendLinkingAuthor(_ text: String, color: PlatformColor, font: LoomFont) {
         let appended = composer.append(string: text, color: color, font: font)
         guard let authorId = authorId else {
             return
@@ -120,6 +120,6 @@ public struct ChatServiceContent {
         guard range.location != NSNotFound else { return }
         let link = ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: openChat, postId: nil, callback: chatInteraction.openInfo)
         composer.add(link: link, for: range, color: grayTextColor)
-        composer.setFont(NSFont.medium(theme.fontSize), range: range)
+        composer.setFont(LoomFont.medium(theme.fontSize), range: range)
     }
 }

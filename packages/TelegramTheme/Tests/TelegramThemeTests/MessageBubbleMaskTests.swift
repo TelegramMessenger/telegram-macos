@@ -13,7 +13,7 @@ final class MessageBubbleMaskTests: XCTestCase {
             for incoming in [false, true] {
                 for neighbors in variants {
                     let (mask, caps) = messageBubbleMaskImage(incoming: incoming, neighbors: neighbors)
-                    let (tinted, _) = messageBubbleImageModern(incoming: incoming, fillColor: NSColor.white.withAlphaComponent(0.5), neighbors: neighbors)
+                    let (tinted, _) = messageBubbleImageModern(incoming: incoming, fillColor: PlatformColor.white.withAlphaComponent(0.5), neighbors: neighbors)
                     XCTAssertTrue(mask === messageBubbleMaskImage(incoming: incoming, neighbors: neighbors).0)
                     XCTAssertEqual(mask.width, Int(38 * scale))
                     XCTAssertEqual(mask.height, Int(32 * scale))

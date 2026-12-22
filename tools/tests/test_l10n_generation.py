@@ -179,6 +179,17 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertFalse((alpha / "Strings+Alpha.swift").exists())
         self.assertTrue(ordinary.exists())
 
+    def test_handwritten_strings_prefixed_source_keeps_accessor(self):
+        self.catalog('"Demo.Title" = "Title";\n')
+        source = self.target("Demo")
+        (source / "Strings+Display.swift").write_text("let title = L.demo.title\n", encoding="utf-8")
+        self.run_tool("gen")
+        output = source / "Strings+Demo.swift"
+        self.assertTrue(output.is_file())
+        self.run_tool("gen", "--check")
+        self.run_tool("gen")
+        self.assertTrue(output.is_file())
+
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(
             '"Both.Header" = "Header";\n'
@@ -203,6 +214,16 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertNotIn('"Only.Lookup"', output)
         self.run_tool("gen", "--check")
         self.assertIn("0 English keys without", self.run_tool("lint").stdout)
+
+    def test_loom_metadata_keys_count_as_used(self):
+        self.catalog('"Example.Cancel" = "Cancel";\n"Example.Subtitle" = "Subtitle";\n')
+        source = self.target("Example", loom=True)
+        view = source / "Loom/view.loom"
+        view.write_text('meta cancelButton = "Example.Cancel"\nmeta subtitle = "Example.Subtitle"\n')
+        self.assertIn("0 English keys without", self.run_tool("lint").stdout)
+        view.write_text('meta cancelButton = "Example.Missing"\n')
+        result = self.run_tool("gen", "--check", expected=1)
+        self.assertIn("unknown localization key 'Example.Missing'", result.stderr)
 
     def test_package_selectors_use_portable_paths(self):
         self.catalog('"Example.Title" = "Title";\n')
@@ -303,7 +324,10 @@ class LocalizationGeneratorTests(unittest.TestCase):
         shared = main / "View.swift"
         shared.write_text("let title = strings().commonTitle\n")
         link = share / "SharedView.swift"
-        link.symlink_to(shared)
+        try:
+            link.symlink_to(shared)
+        except OSError as error:
+            self.skipTest(f"symlinks are unavailable: {error}")
         self.run_tool("migrate", "Share")
         self.assertTrue(link.is_symlink())
         self.assertEqual(shared.read_text(), "let title = L.common.title\n")
@@ -335,6 +359,28 @@ class LocalizationGeneratorTests(unittest.TestCase):
         localized.write_text('"ShareExtension.Label" = "%d";\n', encoding="utf-16")
         result = self.run_tool("gen", "--check", "--check-translations", expected=1)
         self.assertIn("TelegramShare/de.lproj/Localizable.strings:1: ShareExtension.Label: placeholder types", result.stderr)
+
+    def test_grandfathered_placeholder_layouts_apply_to_translations(self):
+        self.catalog(
+            '"Premium.Boarding.FileSize.Info" = "%2$@ per each document";\n'
+            '"TranslateModal.StyleByAuthor" = "Style by [@%1$@](https://t.me/%1$@)";\n'
+        )
+        localized = self.root / "Telegram-Mac/de.lproj/Localizable.strings"
+        localized.parent.mkdir(parents=True)
+        localized.write_text(
+            '"Premium.Boarding.FileSize.Info" = "%2$@ pro Dokument";\n'
+            '"TranslateModal.StyleByAuthor" = "Stil von [@%1$@](https://t.me/%1$@)";\n',
+            encoding="utf-16",
+        )
+        self.run_tool("gen", "--check", "--check-translations")
+        self.catalog('"Plugins.Example" = "%1$@";\n')
+        localized.write_text('"Plugins.Example" = "%2$@";\n', encoding="utf-16")
+        result = self.run_tool("gen", "--check", "--check-translations", expected=1)
+        self.assertIn("placeholder indices must start at 1 and be consecutive", result.stderr)
+        self.catalog('"Premium.Boarding.FileSize.Info" = "%2$@";\n')
+        localized.write_text('"Premium.Boarding.FileSize.Info" = "%2$d";\n', encoding="utf-16")
+        result = self.run_tool("gen", "--check", "--check-translations", expected=1)
+        self.assertIn("placeholder types are ('Int',), expected ('String',)", result.stderr)
 
 
 if __name__ == "__main__":

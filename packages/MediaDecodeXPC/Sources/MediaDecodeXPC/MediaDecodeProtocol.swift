@@ -176,52 +176,14 @@ extension MediaDecodeLimits {
     }
 }
 
-public enum MediaDecodeWire {
-    public static func encode(_ values: [Int64]) -> Data {
-        let words = values.map(\.littleEndian)
-        return Data(bytes: words, count: words.count * MemoryLayout<Int64>.size)
+extension MediaDecodeInfo {
+    public var duration: CMTime {
+        CMTime(value: durationValue, timescale: durationTimescale)
     }
 
-    public static func decode(_ data: Data, count: Int) -> [Int64]? {
-        guard count > 0, count <= 16, data.count == count * MemoryLayout<Int64>.size else { return nil }
-        var words = [Int64](repeating: 0, count: count)
-        (data as NSData).getBytes(&words, length: data.count)
-        return words.map { Int64(littleEndian: $0) }
-    }
-}
-
-public struct MediaDecodeInfo {
-    public let width: Int
-    public let height: Int
-    public let sampleRate: Int
-    public let channels: Int
-    public let duration: CMTime
-    public let rotationRadians: Double
-    public let sampleAspectRatio: Double
-    public let displayTransform: CGAffineTransform
-    public let frameRate: Double
-
-    public init?(wire: Data) {
-        guard wire.count == 64 || wire.count == 120 || wire.count == 128, let values = MediaDecodeWire.decode(wire, count: wire.count / 8), values[4] >= 0, MediaDecodeLimits.acceptsTime(value: values[4], timescale: values[5]) else { return nil }
-        let video = values[0] > 0 && values[1] > 0 && values[0] <= MediaDecodeLimits.maximumSide && values[1] <= MediaDecodeLimits.maximumSide && values[0] <= Int64(MediaDecodeLimits.maximumPixels) / values[1] && values[2] == 0 && values[3] == 0
-        let audio = values[0] == 0 && values[1] == 0 && (8000 ... 192000).contains(values[2]) && (1 ... 2).contains(values[3])
-        let rotation = Double(bitPattern: UInt64(bitPattern: values[6]))
-        let aspect = Double(bitPattern: UInt64(bitPattern: values[7]))
-        guard (video || audio), rotation.isFinite, aspect.isFinite, aspect > 0, aspect <= 100 else { return nil }
-        let rate = video && values.count == 16 ? Double(bitPattern: UInt64(bitPattern: values[15])) : 0
-        guard rate.isFinite, (0 ... 1000).contains(rate) else { return nil }
-        frameRate = rate
-        width = Int(values[0]); height = Int(values[1]); sampleRate = Int(values[2]); channels = Int(values[3])
-        duration = CMTime(value: values[4], timescale: Int32(values[5]))
-        rotationRadians = rotation; sampleAspectRatio = aspect
-        if values.count >= 15 && values[14] == 1 {
-            let transform = values[8 ..< 14].map { Double(bitPattern: UInt64(bitPattern: $0)) }
-            guard transform.allSatisfy({ $0.isFinite && abs($0) <= 32768 }), abs(transform[0] * transform[3] - transform[1] * transform[2]) > 0.000000000001 else { return nil }
-            displayTransform = CGAffineTransform(a: transform[0], b: transform[1], c: transform[2], d: transform[3], tx: transform[4], ty: transform[5])
-        } else {
-            guard values.count == 8 || values[8 ... 14].allSatisfy({ $0 == 0 }) else { return nil }
-            displayTransform = CGAffineTransform(rotationAngle: rotation)
-        }
+    public var displayTransform: CGAffineTransform {
+        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
+        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
     }
 }
 

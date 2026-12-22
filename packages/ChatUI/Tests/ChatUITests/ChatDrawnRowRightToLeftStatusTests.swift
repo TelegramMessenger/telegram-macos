@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import XCTest
 import ChatCore
@@ -8,10 +9,10 @@ import LoomUI
 final class ChatDrawnRowRightToLeftStatusTests: XCTestCase {
     private static let rowSize = ChatDrawnRowRightToLeftScene.rowSize
 
-    private func checkImage(_ color: NSColor) -> CGImage {
+    private func checkImage(_ color: PlatformColor) -> CGImage {
         let size = CGSize(width: 12, height: 10)
         let image = NSImage(size: size, flipped: false) { _ in
-            color.setStroke()
+            color.nsColor.setStroke()
             let path = NSBezierPath()
             path.lineWidth = 1.5
             path.move(to: NSPoint(x: 1, y: 5))
@@ -45,7 +46,7 @@ final class ChatDrawnRowRightToLeftStatusTests: XCTestCase {
         let width = Int(Self.rowSize.width), height = Int(Self.rowSize.height)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(NSColor.white.cgColor)
+        context.setFillColor(PlatformColor.white.cgColor)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         try XCTUnwrap(mounted.view.layer).render(in: context)
         let all = [UInt8](try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data)
@@ -70,8 +71,8 @@ final class ChatDrawnRowRightToLeftStatusTests: XCTestCase {
     }
 
     func testTheSentAndReadChecksRenderUnmirroredInARightToLeftRow() throws {
-        let state = checkImage(.systemRed)
-        let read = checkImage(.systemBlue)
+        let state = checkImage(PlatformColor(.systemRed))
+        let read = checkImage(PlatformColor(.systemBlue))
         let ltr = try renderedPair(rightToLeft: false, state: state, read: read)
         let rtl = try renderedPair(rightToLeft: true, state: state, read: read)
         XCTAssertGreaterThan(ltr.minX, Int(Self.rowSize.width) / 2)

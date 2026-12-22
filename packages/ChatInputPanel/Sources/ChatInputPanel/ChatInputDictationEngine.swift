@@ -3,7 +3,7 @@ import Speech
 import SwiftSignalKit
 import OnDeviceSpeech
 
-public enum ChatDictationError: Error, Equatable { case microphoneDenied, speechDenied, unsupportedLanguage, unavailable, failed }
+public enum ChatDictationError: String, Error { case microphoneDenied, speechDenied, unsupportedLanguage, unavailable, failed }
 
 public protocol ChatDictationEngine: AnyObject {
     var onTranscript: ((String) -> Void)? { get set }
@@ -138,7 +138,7 @@ private final class ChatDictationSession: ChatDictationEngine {
         if let confidence {
             candidate.confidence = candidate.confidence.map { $0 * 0.6 + confidence * 0.4 } ?? confidence
         }
-        if speechStart == nil, !text.isEmpty { speechStart = CACurrentMediaTime() }
+        if speechStart == nil, !text.isEmpty { speechStart = ProcessInfo.processInfo.systemUptime }
         let previousLeader = leader
         if let best { leader = best }
         if leader !== previousLeader || candidate === leader { onTranscript?(leader.text) }
@@ -148,7 +148,7 @@ private final class ChatDictationSession: ChatDictationEngine {
 
     private func evaluate() {
         guard winner == nil, let speechStart, candidates.count > 1 else { return }
-        let elapsed = CACurrentMediaTime() - speechStart
+        let elapsed = ProcessInfo.processInfo.systemUptime - speechStart
         guard elapsed >= ChatDictationSession.decisionDelay else { return }
         let others = candidates.filter { $0 !== leader }
         let runnerUp = others.map(\.score).max() ?? 0
@@ -391,8 +391,8 @@ private final class ChatDictationSFRecognizer: ChatDictationCandidate, ChatDicta
             }
         }
         if let error = error as NSError? {
-            if !stopping, error.code == 1110, CACurrentMediaTime() - lastRestart > 1 {
-                lastRestart = CACurrentMediaTime()
+            if !stopping, error.code == 1110, ProcessInfo.processInfo.systemUptime - lastRestart > 1 {
+                lastRestart = ProcessInfo.processInfo.systemUptime
                 commitPartial()
                 startTask()
             } else {

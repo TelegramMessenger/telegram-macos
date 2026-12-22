@@ -616,29 +616,10 @@ private func initialLanguage() -> TelegramLocalization {
     return TelegramLocalization(primaryLanguage: Language(languageCode: "en", customPluralizationCode: nil, strings: [:]), secondaryLanguage: nil, localizedName: "English")
 }
 
-private final class CurrentLanguage {
-    private let lock = NSLock()
-    private var language = initialLanguage()
-
-    var value: TelegramLocalization {
-        lock.lock()
-        defer { lock.unlock() }
-        return language
-    }
-
-    func replace(with next: TelegramLocalization) -> TelegramLocalization {
-        lock.lock()
-        defer { lock.unlock() }
-        let previous = language
-        language = next
-        return previous
-    }
-}
-
-private let currentLanguage = CurrentLanguage()
+private let currentLanguage = Atomic(value: initialLanguage())
 
 public var appCurrentLanguage: TelegramLocalization {
-    return currentLanguage.value
+    return currentLanguage.with { $0 }
 }
 
 private final class LanguageObservers {
@@ -649,7 +630,7 @@ private final class LanguageObservers {
 
     func publish(_ language: TelegramLocalization) {
         lock.lock()
-        let previous = currentLanguage.replace(with: language)
+        let previous = currentLanguage.swap(language)
         revision += 1
         let revision = self.revision
         let targets = subscribers.copyItems()

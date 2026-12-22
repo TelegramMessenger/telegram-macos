@@ -1,277 +1,147 @@
+import Foundation
 import Strings
+@_exported import struct PlatformServices.PlatformColor
+import PlatformServices
 
-import AppKit
+public extension PlatformColor {
+    static let clear = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
+    static let black = PlatformColor(0x000000)
+    static let white = PlatformColor(0xffffff)
+    static let accent = PlatformColor(0x2481cc)
+    static let blackTransparent = PlatformColor(0x000000, 0.6)
+    static let text = PlatformColor.black
+    static let selectText = PlatformColor(0xeaeaea)
+    static let grayBackground = PlatformColor(0xf4f4f4)
+    static let grayText = PlatformColor(0x999999)
 
-public extension NSColor {
-    static func average(of colors: [NSColor]) -> NSColor {
-           var sr: CGFloat = 0.0
-           var sg: CGFloat = 0.0
-           var sb: CGFloat = 0.0
-           var sa: CGFloat = 0.0
+    init(_ rgb: UInt32, _ alpha: CGFloat = 1) {
+        self.init(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: alpha)
+    }
 
-           for color in colors {
-               var r: CGFloat = 0.0
-               var g: CGFloat = 0.0
-               var b: CGFloat = 0.0
-               var a: CGFloat = 0.0
-               color.getRed(&r, green: &g, blue: &b, alpha: &a)
-               sr += r
-               sg += g
-               sb += b
-               sa += a
-           }
+    init(rgb: UInt32, alpha: CGFloat = 1) { self.init(rgb, alpha) }
+    init(argb: UInt32) { self.init(argb, CGFloat(argb >> 24) / 255) }
+    init(white: CGFloat, alpha: CGFloat) { self.init(red: white, green: white, blue: white, alpha: alpha) }
 
-           return NSColor(red: sr / CGFloat(colors.count), green: sg / CGFloat(colors.count), blue: sb / CGFloat(colors.count), alpha: sa / CGFloat(colors.count))
-       }
-
-    
-    convenience init?(hexString: String) {
+    init?(hexString: String) {
         guard let rgba = HexColorLiteral.rgba(hexString) else { return nil }
-        self.init(rgb: rgba >> 8, alpha: CGFloat(rgba & 0xff) / 255)
+        self.init(rgba >> 8, CGFloat(rgba & 0xff) / 255)
     }
-    
-    
-    convenience init(_ rgbValue:UInt32, _ alpha:CGFloat = 1.0) {
-        self.init(rgb: rgbValue, alpha: alpha)
+
+    init(hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat) {
+        let sector = (hue >= 1 ? 0 : max(0, hue)) * 6, fraction = sector - sector.rounded(.down)
+        let low = brightness * (1 - saturation), falling = brightness * (1 - saturation * fraction), rising = brightness * (1 - saturation * (1 - fraction))
+        let rgb = [(brightness, rising, low), (falling, brightness, low), (low, brightness, rising), (low, falling, brightness), (rising, low, brightness), (brightness, low, falling)][Int(sector)]
+        self.init(red: max(0, min(1, rgb.0)), green: max(0, min(1, rgb.1)), blue: max(0, min(1, rgb.2)), alpha: alpha)
     }
-    
+
+    static func average(of colors: [PlatformColor]) -> PlatformColor {
+        let sums = colors.reduce(into: [0, 0, 0, 0] as [CGFloat]) { sums, color in
+            for (index, value) in (color.channels + [color.alpha]).enumerated() { sums[index] += value }
+        }.map { $0 / CGFloat(colors.count) }
+        return PlatformColor(red: sums[0], green: sums[1], blue: sums[2], alpha: sums[3])
+    }
+
+    var sRGB: PlatformColor {
+        if space == .sRGB { return self }
+        if space == CalibratedRGB.space {
+            let rgb = CalibratedRGB.decode(channels)
+            return PlatformColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: alpha)
+        }
+        #if canImport(CoreGraphics)
+        if let target = PlatformColorSpace.sRGB.cgColorSpace, let converted = cgColor.converted(to: target, intent: .defaultIntent, options: nil) {
+            return PlatformColor(space: .sRGB, components: converted.components ?? components)
+        }
+        #endif
+        return PlatformColor(red: channels[0], green: channels[1], blue: channels[2], alpha: alpha)
+    }
+
+    private var channels: [CGFloat] { components.count == 4 ? Array(components.prefix(3)) : Array(repeating: components.first ?? 0, count: 3) }
+
+    var redComponent: CGFloat { channels[0] }
+    var greenComponent: CGFloat { channels[1] }
+    var blueComponent: CGFloat { channels[2] }
+    var alphaComponent: CGFloat { alpha }
+    func withAlphaComponent(_ alpha: CGFloat) -> PlatformColor { PlatformColor(space: space, components: components.dropLast() + [alpha]) }
+    var highlighted: PlatformColor { withAlphaComponent(0.8) }
+
+    var argb: UInt32 { byte(alpha) << 24 | rgb }
+    var rgb: UInt32 { sRGB.channels.reduce(0) { $0 << 8 | byte($1) } }
+    private func byte(_ value: CGFloat) -> UInt32 { UInt32(max(0, min(255, value * 255))) }
+
     var hexString: String {
-        // Get the red, green, and blue components of the color
-        var r :CGFloat = 0
-        var g: CGFloat = 0
-        var b: CGFloat = 0
-        var a: CGFloat = 0
-        
-        
-        
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        let rgb = sRGB.channels.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
+        return alpha < 1 ? "#\(rgb):\(String(format: "%.2f", Double(alpha)))" : "#" + rgb
+    }
 
-        
-        var rInt, gInt, bInt: Int
-        var rHex, gHex, bHex: String
-        
-        var hexColor: String
-        
-        color.getRed(&r, green: &g, blue: &b, alpha: &a)
-        
-        // println("R: \(r) G: \(g) B:\(b) A:\(a)")
-        
-        // Convert the components to numbers (unsigned decimal integer) between 0 and 255
-        rInt = Int(round(r * 255.0))
-        gInt = Int(round(g * 255.0))
-        bInt = Int(round(b * 255.0))
-        
-        // Convert the numbers to hex strings
-        rHex = rInt == 0 ? "00" : NSString(format:"%2X", rInt) as String
-        gHex = gInt == 0 ? "00" : NSString(format:"%2X", gInt) as String
-        bHex = bInt == 0 ? "00" : NSString(format:"%2X", bInt) as String
-        
-        rHex = rHex.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        gHex = gHex.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        bHex = bHex.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        
-        if rHex.length == 1 {
-            rHex = "0\(rHex)"
-        }
-        if gHex.length == 1 {
-            gHex = "0\(gHex)"
-        }
-        if bHex.length == 1 {
-            bHex = "0\(bHex)"
-        }
-        
-        hexColor = rHex + gHex + bHex
-        if a < 1 {
-            return "#" + hexColor + ":\(String(format: "%.2f", Double(a * 100 / 100)))"
-        } else {
-            return "#" + hexColor
-        }
-    }
-}
+    var loomSRGBHex: String { loomSRGBHex() }
 
-
-public extension NSColor {
-    
-    static func colorFromRGB(rgbValue:UInt32) ->NSColor {
-         return NSColor.init(srgbRed: ((CGFloat)((rgbValue & 0xFF0000) >> 16))/255.0, green: ((CGFloat)((rgbValue & 0xFF00) >> 8))/255.0, blue: ((CGFloat)(rgbValue & 0xFF))/255.0, alpha: 1.0)
-    }
-    
-    static func colorFromRGB(rgbValue:UInt32, alpha:CGFloat) ->NSColor {
-        return NSColor.init(srgbRed: ((CGFloat)((rgbValue & 0xFF0000) >> 16))/255.0, green: ((CGFloat)((rgbValue & 0xFF00) >> 8))/255.0, blue: ((CGFloat)(rgbValue & 0xFF))/255.0, alpha:alpha)
-    }
-    
-    var highlighted: NSColor {
-        return self.withAlphaComponent(0.8)
-    }
-    
-    var alpha: CGFloat {
-        var alpha: CGFloat = 0
-        self.getHue(nil, saturation: nil, brightness: nil, alpha: &alpha)
-        return alpha
-    }
-    
-    var hsv: (CGFloat, CGFloat, CGFloat) {
-        var hue: CGFloat = 0.0
-        var saturation: CGFloat = 0.0
-        var value: CGFloat = 0.0
-        self.getHue(&hue, saturation: &saturation, brightness: &value, alpha: nil)
-        return (hue, saturation, value)
-    }
-    
-    func isTooCloseHSV(to color: NSColor) -> Bool {
-        let hsv1 = abs(self.hsv.0) + abs(self.hsv.1) + abs(self.hsv.2)
-        let hsv2 = abs(color.hsv.0) + abs(color.hsv.1) + abs(color.hsv.2)
-
-        let dif = abs(hsv1 - hsv2)
-        return dif < 0.005
+    func loomSRGBHex(uppercase: Bool = true) -> String {
+        let hex = sRGB.components.map { String(format: "%02X", Int((max(0, min(1, $0)) * 255).rounded())) }.joined()
+        return "#" + (uppercase ? hex : hex.lowercased())
     }
 
     var lightness: CGFloat {
-        var red: CGFloat = 0.0
-        var green: CGFloat = 0.0
-        var blue: CGFloat = 0.0
-        self.getRed(&red, green: &green, blue: &blue, alpha: nil)
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    }
-    
-    var hsb: (CGFloat, CGFloat, CGFloat) {
-        var hue: CGFloat = 0.0
-        var saturation: CGFloat = 0.0
-        var brightness: CGFloat = 0.0
-        self.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
-        return (hue, saturation, brightness)
+        let rgb = channels
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
     }
 
-    
-    var brightnessAdjustedColor: NSColor{
-        if lightness > 0.7 {
-            return NSColor(0x000000)
-        } else {
-            return NSColor(0xffffff)
-        }
-    }
-    
-    func withMultiplied(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> NSColor {
-        var hueValue: CGFloat = 0.0
-        var saturationValue: CGFloat = 0.0
-        var brightnessValue: CGFloat = 0.0
-        var alphaValue: CGFloat = 0.0
-        self.getHue(&hueValue, saturation: &saturationValue, brightness: &brightnessValue, alpha: &alphaValue)
-        
-        return NSColor(hue: max(0.0, min(1.0, hueValue * hue)), saturation: max(0.0, min(1.0, saturationValue * saturation)), brightness: max(0.0, min(1.0, brightnessValue * brightness)), alpha: alphaValue)
+    var hsb: (hue: CGFloat, saturation: CGFloat, brightness: CGFloat) {
+        let rgb = channels, (red, green, blue) = (rgb[0], rgb[1], rgb[2]), high = max(red, green, blue), range = high - min(red, green, blue)
+        guard range > 1e-5 else { return (0, 0, high) }
+        let sector = high == red ? (green - blue) / range : high == green ? (blue - red) / range + 2 : (red - green) / range + 4
+        return ((sector <= 0 ? sector + 6 : sector) / 6, range / high, high)
     }
 
-    static var accent:NSColor {
-        return .colorFromRGB(rgbValue: 0x2481cc)
+    func isTooCloseHSV(to color: PlatformColor) -> Bool {
+        let (own, other) = (hsb, color.hsb)
+        return abs(own.hue + own.saturation + own.brightness - other.hue - other.saturation - other.brightness) < 0.005
     }
-    
-    static var blackTransparent:NSColor {
-        return colorFromRGB(rgbValue: 0x000000, alpha: 0.6)
+
+    var brightnessAdjustedColor: PlatformColor { lightness > 0.7 ? .black : .white }
+    var underTextColor: PlatformColor { lightness > 0.8 ? .black : .white }
+
+    func withMultiplied(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> PlatformColor {
+        let own = hsb
+        return PlatformColor(hue: min(1, own.hue * hue), saturation: min(1, own.saturation * saturation), brightness: min(1, own.brightness * brightness), alpha: alpha)
     }
-    
-    static var text:NSColor {
-        return NSColor.black
+
+    func lighter(amount: CGFloat = 0.15) -> PlatformColor { PlatformColor(hue: hsb.hue, saturation: hsb.saturation, brightness: hsb.brightness * (1 + amount), alpha: alpha) }
+    func darker(amount: CGFloat = 0.15) -> PlatformColor { lighter(amount: -amount) }
+
+    func blended(withFraction fraction: CGFloat, of color: PlatformColor) -> PlatformColor {
+        let mixed = zip(calibrated + [alpha], color.calibrated + [color.alpha]).map { $0 + ($1 - $0) * fraction }
+        return PlatformColor(space: CalibratedRGB.space, components: mixed)
     }
-    
-    func lighter(amount : CGFloat = 0.15) -> NSColor {
-        return hueColorWithBrightnessAmount(1 + amount)
-    }
-    
-    func darker(amount : CGFloat = 0.15) -> NSColor {
-        return hueColorWithBrightnessAmount(1 - amount)
-    }
-    
-    private func hueColorWithBrightnessAmount(_ amount: CGFloat) -> NSColor {
-        var hue         : CGFloat = 0
-        var saturation  : CGFloat = 0
-        var brightness  : CGFloat = 0
-        var alpha       : CGFloat = 0
-        
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-        color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        return NSColor( hue: hue,
-                        saturation: saturation,
-                        brightness: brightness * amount,
-                        alpha: alpha )
-    }
-    
-    static var selectText:NSColor  {
-        get {
-            return colorFromRGB(rgbValue: 0xeaeaea, alpha:1.0)
-        }
-    }
-    
-    static var grayBackground:NSColor  {
-        get {
-            return colorFromRGB(rgbValue: 0xf4f4f4)
-        }
-    }
-    
-    static var grayText:NSColor  {
-        get {
-            return colorFromRGB(rgbValue: 0x999999)
-        }
-    }
+
+    private var calibrated: [CGFloat] { space == CalibratedRGB.space ? channels : CalibratedRGB.encode(sRGB.channels) }
 }
 
-public extension NSColor {
-    convenience init(rgb: UInt32) {
-        self.init(deviceRed: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: 1.0)
+private enum CalibratedRGB {
+    static let space = PlatformColorSpace.named("kCGColorSpaceGenericRGB")
+    private static let fromStandard: [[CGFloat]] = [[0.9748597, 0.0272937, -0.0021534], [-0.0200081, 1.0542304, -0.0342223], [0.0016837, 0.0015554, 0.9967609]]
+    private static let toStandard: [[CGFloat]] = inverse(fromStandard)
+
+    private static func linear(_ value: CGFloat) -> CGFloat { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+    private static func standard(_ value: CGFloat) -> CGFloat { value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055 }
+
+    static func encode(_ rgb: [CGFloat]) -> [CGFloat] { apply(fromStandard, rgb.map(linear)).map { value -> CGFloat in min(value * 16, pow(value, 1 / 1.8)) } }
+    static func decode(_ rgb: [CGFloat]) -> [CGFloat] { apply(toStandard, rgb.map { value -> CGFloat in max(value / 16, pow(value, 1.8)) }).map(standard) }
+
+    private static func apply(_ matrix: [[CGFloat]], _ vector: [CGFloat]) -> [CGFloat] {
+        matrix.map { min(1, max(0, $0[0] * vector[0] + $0[1] * vector[1] + $0[2] * vector[2])) }
     }
-    
-    convenience init(rgb: UInt32, alpha: CGFloat) {
-        self.init(deviceRed: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: alpha)
-    }
-    
-    convenience init(argb: UInt32) {
-        self.init(deviceRed: CGFloat((argb >> 16) & 0xff) / 255.0, green: CGFloat((argb >> 8) & 0xff) / 255.0, blue: CGFloat(argb & 0xff) / 255.0, alpha: CGFloat((argb >> 24) & 0xff) / 255.0)
-    }
-    
-    var argb: UInt32 {
-        
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-        var red: CGFloat = 0.0
-        var green: CGFloat = 0.0
-        var blue: CGFloat = 0.0
-        var alpha: CGFloat = 0.0
-        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        
-        return (UInt32(alpha * 255.0) << 24) | (UInt32(red * 255.0) << 16) | (UInt32(green * 255.0) << 8) | (UInt32(blue * 255.0))
-    }
-    
-    var rgb: UInt32 {
-        
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)
-        if let color = color {
-            let red: CGFloat = color.redComponent
-            let green: CGFloat = color.greenComponent
-            let blue: CGFloat = color.blueComponent
-            
-            return (UInt32(red * 255.0) << 16) | (UInt32(green * 255.0) << 8) | (UInt32(blue * 255.0))
+
+    private static func inverse(_ m: [[CGFloat]]) -> [[CGFloat]] {
+        func minor(_ row: Int, _ column: Int) -> CGFloat {
+            let (a, b, c, d) = ((row + 1) % 3, (row + 2) % 3, (column + 1) % 3, (column + 2) % 3)
+            return m[a][c] * m[b][d] - m[a][d] * m[b][c]
         }
-        return 0x000000
-    }
-    
-    var underTextColor: NSColor {
-        return lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
+        let determinant = (0 ..< 3).reduce(0) { $0 + m[0][$1] * minor(0, $1) }
+        return (0 ..< 3).map { row in (0 ..< 3).map { minor($0, row) / determinant } }
     }
 }
 
 public extension CGFloat {
-    
-    
-    static var cornerRadius:CGFloat {
-        return 5
-    }
-    
-    static var borderSize:CGFloat  {
-        get {
-            return 1
-        }
-    }
-    
-   
-    
+    static var cornerRadius: CGFloat { 5 }
+    static var borderSize: CGFloat { 1 }
 }
-
-

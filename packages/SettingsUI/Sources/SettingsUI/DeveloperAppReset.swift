@@ -5,9 +5,9 @@ enum DeveloperAppReset {
     case database
     case databaseAndCache
 
-    func performAndRelaunch(accountBasePath: String, backupStore: DeveloperAppResetBackupStore, process: Process) throws {
+    func performAndRelaunch(accountBasePath: String, backupStore: DeveloperAppResetBackupStore, relaunch: () throws -> Void) throws {
         do {
-            try process.run()
+            try relaunch()
         } catch {
             try? backupStore.remove()
             throw error

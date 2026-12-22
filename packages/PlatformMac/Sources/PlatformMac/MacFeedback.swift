@@ -29,51 +29,25 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
             case .top, .bottom: return .resizeUpDown
             default: return .crosshair
             }
-        case .arrow:
-            return .arrow
-        case .pointingHand:
-            return .pointingHand
-        case .iBeam:
-            return .iBeam
-        case .openHand:
-            return .openHand
-        case .closedHand:
-            return .closedHand
-        case .crosshair:
-            return .crosshair
-        case .resizeLeftRight:
-            return .resizeLeftRight
-        case .resizeUpDown:
-            return .resizeUpDown
-        case .operationNotAllowed:
-            return .operationNotAllowed
-        case .dragCopy:
-            return .dragCopy
-        case .contextualMenu:
-            return .contextualMenu
+        case .arrow: return .arrow
+        case .pointingHand: return .pointingHand
+        case .iBeam: return .iBeam
+        case .openHand: return .openHand
+        case .closedHand: return .closedHand
+        case .crosshair: return .crosshair
+        case .resizeLeftRight: return .resizeLeftRight
+        case .resizeUpDown: return .resizeUpDown
+        case .operationNotAllowed: return .operationNotAllowed
+        case .dragCopy: return .dragCopy
+        case .contextualMenu: return .contextualMenu
         }
     }
 
-    func set(_ shape: PlatformCursorShape) {
-        MacFeedback.native(shape).set()
-    }
-
-    func push(_ shape: PlatformCursorShape) {
-        MacFeedback.native(shape).push()
-    }
-
-    func pop() {
-        NSCursor.pop()
-    }
-
-    func hide() {
-        NSCursor.hide()
-    }
-
-    func unhide() {
-        NSCursor.unhide()
-    }
-
+    func set(_ shape: PlatformCursorShape) { MacFeedback.native(shape).set() }
+    func push(_ shape: PlatformCursorShape) { MacFeedback.native(shape).push() }
+    func pop() { NSCursor.pop() }
+    func hide() { NSCursor.hide() }
+    func unhide() { NSCursor.unhide() }
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {
         let nativePattern: NSHapticFeedbackManager.FeedbackPattern
         switch pattern {

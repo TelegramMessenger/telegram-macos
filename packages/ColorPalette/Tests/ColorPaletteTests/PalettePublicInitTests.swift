@@ -1,13 +1,14 @@
 import XCTest
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 
 final class PalettePublicInitTests: XCTestCase {
     func testThePublicInitializerPutsEveryArgumentUnderItsOwnKeyAndNormalizesLikeAnImport() {
         var seed: UInt32 = 0x9e3779b9
-        let c: [NSColor] = PaletteColor.all.map { _ in
+        let c: [PlatformColor] = PaletteColor.all.map { _ in
             seed = seed &* 1664525 &+ 1013904223
-            return NSColor(seed >> 8, seed & 0x80 == 0 ? 1 : 0.4)
+            return PlatformColor(seed >> 8, seed & 0x80 == 0 ? 1 : 0.4)
         }
         let palette = ColorPalette(
             isNative: false, isDark: true, tinted: false, name: "Public", parent: .nightAccent, wallpaper: .none, copyright: "Test", accentList: [],

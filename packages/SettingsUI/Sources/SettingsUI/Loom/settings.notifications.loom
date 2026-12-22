@@ -5,6 +5,8 @@ meta readyWithoutTimeout = true
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
+meta confirmLayout = "fullHeader"
+requires account
 
 import notifications
 import ui

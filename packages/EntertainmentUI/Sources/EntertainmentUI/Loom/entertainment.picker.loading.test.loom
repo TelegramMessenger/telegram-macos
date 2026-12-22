@@ -1,0 +1,124 @@
+test "each picker mode reads its own category feed and only the emoji and story pickers have Unicode emoji" {
+    handle("configure", args: ["emoji"])
+    expect(modeRules.categories == "emoji" && modeRules.builtin && !modeRules.reactionsFirst)
+    expect(modeRulesFor("stories").categories == "emoji" && modeRulesFor("stories").builtin)
+    expect(modeRulesFor("reactions").categories == "emoji" && modeRulesFor("reactions").reactionsFirst && !modeRulesFor("reactions").builtin)
+    expect(modeRulesFor("messageEffects").categories == "emoji" && modeRulesFor("quickReaction").categories == "emoji")
+    expect(modeRulesFor("status").categories == "status" && modeRulesFor("selectAvatar").categories == "avatar")
+    expect(modeRulesFor("defaultTags").categories == "" && modeRulesFor("defaultTags").reactionsFirst)
+    expect(modeRulesFor("backgroundIcon").categories == "" && modeRulesFor("forumTopic").categories == "" && modeRulesFor("channelReactions").categories == "")
+}
+
+test "only the emoji and story pickers offer the group's emoji pack, and only the background icon picker keeps template emoji" {
+    expect(modeRulesFor("emoji").groupPack && !modeRulesFor("emoji").templateOnly)
+    expect(modeRulesFor("stories").groupPack && !modeRulesFor("stories").templateOnly)
+    expect(!modeRulesFor("status").groupPack && !modeRulesFor("status").templateOnly)
+    expect(!modeRulesFor("reactions").groupPack && !modeRulesFor("reactions").templateOnly)
+    expect(!modeRulesFor("quickReaction").groupPack && !modeRulesFor("quickReaction").templateOnly)
+    expect(!modeRulesFor("selectAvatar").groupPack && !modeRulesFor("selectAvatar").templateOnly)
+    expect(!modeRulesFor("forumTopic").groupPack && !modeRulesFor("forumTopic").templateOnly)
+    expect(!modeRulesFor("channelReactions").groupPack && !modeRulesFor("channelReactions").templateOnly)
+    expect(!modeRulesFor("defaultTags").groupPack && !modeRulesFor("defaultTags").templateOnly)
+    expect(!modeRulesFor("messageEffects").groupPack && !modeRulesFor("messageEffects").templateOnly)
+    handle("configure", args: ["backgroundIcon"])
+    expect(!modeRules.groupPack && modeRules.templateOnly)
+}
+
+test "each picker mode follows the ordered item lists it reads" {
+    expect(modeRulesFor("reactions").orderedLists == ["recentReactions", "topReactions", "defaultTagReactions"])
+    expect(modeRulesFor("quickReaction").orderedLists == ["recentReactions", "topReactions", "defaultTagReactions"])
+    expect(modeRulesFor("defaultTags").orderedLists == ["recentReactions", "topReactions", "defaultTagReactions"])
+    handle("configure", args: ["status"])
+    expect(modeRules.orderedLists == ["featuredStatus", "recentStatus", "uniqueStarGifts"])
+    handle("configure", args: ["backgroundIcon"])
+    expect(modeRules.orderedLists == ["featuredBackgroundIcon"])
+    expect(modeRulesFor("emoji").orderedLists == [])
+    expect(modeRulesFor("stories").orderedLists == [])
+    expect(modeRulesFor("selectAvatar").orderedLists == [])
+    expect(modeRulesFor("forumTopic").orderedLists == [])
+    expect(modeRulesFor("channelReactions").orderedLists == [])
+    expect(modeRulesFor("messageEffects").orderedLists == [])
+}
+
+test "the default tag picker fills both reaction rows from the default tags, every other mode from the top and recent reactions" {
+    handle("configure", args: ["defaultTags"])
+    expect(modeRules.reactionLists == ["top": "defaultTagReactions", "recent": "defaultTagReactions"])
+    expect(modeRulesFor("reactions").reactionLists == ["top": "topReactions", "recent": "recentReactions"])
+    expect(modeRulesFor("quickReaction").reactionLists == ["top": "topReactions", "recent": "recentReactions"])
+    expect(modeRulesFor("emoji").reactionLists == ["top": "topReactions", "recent": "recentReactions"])
+    expect(modeRulesFor("status").reactionLists == ["top": "topReactions", "recent": "recentReactions"])
+    expect(modeRulesFor("channelReactions").reactionLists == ["top": "topReactions", "recent": "recentReactions"])
+}
+
+test "sending remembers the pack in the emoji and story pickers, attaches the gift in the status picker, and sends the bare item elsewhere" {
+    expect(modeRulesFor("emoji").sendPayload == "pack")
+    expect(modeRulesFor("stories").sendPayload == "pack")
+    handle("configure", args: ["status"])
+    expect(modeRules.sendPayload == "gift")
+    expect(modeRulesFor("reactions").sendPayload == "plain")
+    expect(modeRulesFor("quickReaction").sendPayload == "plain")
+    expect(modeRulesFor("selectAvatar").sendPayload == "plain")
+    expect(modeRulesFor("forumTopic").sendPayload == "plain")
+    expect(modeRulesFor("backgroundIcon").sendPayload == "plain")
+    expect(modeRulesFor("channelReactions").sendPayload == "plain")
+    expect(modeRulesFor("defaultTags").sendPayload == "plain")
+    expect(modeRulesFor("messageEffects").sendPayload == "plain")
+}
+
+test "only the status and topic pickers read their extra emoji set, and only the story and background icon pickers report analytics" {
+    handle("configure", args: ["status"])
+    expect(modeRules.extraSource == "iconStatus" && modeRules.analytics == nil)
+    handle("configure", args: ["forumTopic"])
+    expect(modeRules.extraSource == "forumTopic" && modeRules.analytics == nil)
+    handle("configure", args: ["stories"])
+    expect(modeRules.extraSource == nil && modeRules.analytics == "chat.input.emoji")
+    handle("configure", args: ["backgroundIcon"])
+    expect(modeRules.extraSource == nil && modeRules.analytics == "app.emoji_picker")
+    expect(modeRulesFor("emoji").extraSource == nil && modeRulesFor("emoji").analytics == nil)
+    expect(modeRulesFor("reactions").extraSource == nil && modeRulesFor("reactions").analytics == nil)
+    expect(modeRulesFor("quickReaction").extraSource == nil && modeRulesFor("quickReaction").analytics == nil)
+    expect(modeRulesFor("selectAvatar").extraSource == nil && modeRulesFor("selectAvatar").analytics == nil)
+    expect(modeRulesFor("channelReactions").extraSource == nil && modeRulesFor("channelReactions").analytics == nil)
+    expect(modeRulesFor("defaultTags").extraSource == nil && modeRulesFor("defaultTags").analytics == nil)
+    expect(modeRulesFor("messageEffects").extraSource == nil && modeRulesFor("messageEffects").analytics == nil)
+}
+
+test "quick reactions publish a smaller catalog before the one second upgrade" {
+    handle("planCatalogLoading", args: ["quickReaction", true, true])
+    expect(catalogLoading.initialLimit == 500 && catalogLoading.fullLimit == 40000 && catalogLoading.upgradeDelay == 1.0)
+    expect(!catalogLoading.waitForReveal && catalogLoading.reactionPreviewLimit == nil)
+}
+
+test "reaction and tag modes publish an installed preview before the featured catalog" {
+    handle("planCatalogLoading", args: ["reactions", false, true])
+    expect(catalogLoading.initialLimit == nil && catalogLoading.reactionPreviewLimit == 500 && catalogLoading.reactionPreviewBudget == 40000)
+    expect(catalogLoad("defaultTags", true, true).reactionPreviewLimit == 500)
+}
+
+test "a catalog without lists can defer its upgrade until shown" {
+    handle("planCatalogLoading", args: ["emoji", true, false])
+    expect(catalogLoading.waitForReveal && catalogLoading.initialLimit == 2000)
+    expect(!catalogLoad("emoji", false, false).waitForReveal && !catalogLoad("status", true, true).waitForReveal)
+}
+
+test "a cold featured catalog defers by one second unless a pack link is pending" {
+    handle("planCatalogLoading", args: ["emoji", false, false])
+    expect(catalogLoading.featuredDelay == 1.0)
+    expect(catalogLoading.featuredStages[4] == ["active": true, "warm": false, "linked": false, "nextWarm": true, "action": "placeholder"])
+    expect(catalogLoading.featuredStages[5] == ["active": true, "warm": false, "linked": true, "nextWarm": true, "action": "fetch"])
+}
+
+test "hiding preserves featured warmth while a warm reappearance loads immediately" {
+    handle("planCatalogLoading", args: ["emoji", false, false])
+    expect(catalogLoading.featuredStages[0] == ["active": false, "warm": false, "linked": false, "nextWarm": false, "action": "idle"])
+    expect(catalogLoading.featuredStages[1].action == "idle")
+    expect(catalogLoading.featuredStages[2] == ["active": false, "warm": true, "linked": false, "nextWarm": true, "action": "idle"])
+    expect(catalogLoading.featuredStages[6].action == "fetch" && catalogLoading.featuredStages[7].action == "fetch" && catalogLoading.featuredStages[6].nextWarm)
+}
+
+test "the premium status picker loads a small set, then the full one, then featured packs a second later" {
+    handle("planPremiumCatalogLoading", args: [false])
+    expect(catalogLoading == ["previewLimit": 500, "fullLimit": 40000, "upgradeDelay": 1.0, "featuredDelay": 1.0])
+    handle("planPremiumCatalogLoading", args: [true])
+    expect(catalogLoading.previewLimit == nil && catalogLoading.fullLimit == 40000)
+}

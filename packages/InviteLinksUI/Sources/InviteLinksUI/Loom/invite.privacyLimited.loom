@@ -6,6 +6,7 @@ meta closeButton = true
 meta returnKey = "primary"
 meta ready = "invitation"
 meta analytics = "peer_info.invite_restricted"
+requires account, peerId
 
 import account
 import peers

@@ -1,4 +1,4 @@
-import AppKit
+import PlatformServices; import Foundation; import LoomAppKit
 import LoomCore
 import LoomUI
 
@@ -108,32 +108,21 @@ final class ChatListFolderLoomSurface {
         guard let view, let frame else { return nil }
         let bounds = layer?.bounds ?? CGRect(origin: .zero, size: frame.size)
         let scale = scale ?? max(1, view.window?.backingScaleFactor ?? backings.first?.layer.contentsScale ?? 1)
-        let width = ceil(bounds.width * scale), height = ceil(bounds.height * scale)
-        guard scale.isFinite, scale > 0, width.isFinite, height.isFinite, width > 0, height > 0,
-              width <= 8192, height <= 8192, width * height <= 16_777_216,
-              let context = CGContext(data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.scaleBy(x: scale, y: scale)
+        guard scale.isFinite, scale > 0, bounds.width * scale <= 8192, bounds.height * scale <= 8192, bounds.width * bounds.height * scale * scale <= 16_777_216 else { return nil }
         if let layer {
-            if layer.contentsAreFlipped() || layer.isGeometryFlipped || layer.superlayer?.contentsAreFlipped() == true {
-                context.translateBy(x: 0, y: bounds.height)
-                context.scaleBy(x: 1, y: -1)
-            }
-            context.translateBy(x: -bounds.minX, y: -bounds.minY)
-            layer.render(in: context)
-        } else {
-            context.translateBy(x: 0, y: bounds.height)
-            context.scaleBy(x: 1, y: -1)
-            for backing in backings {
-                guard let element = backing.element else { return nil }
-                let child = view.renderedFrame(element).offsetBy(dx: -frame.minX, dy: -frame.minY)
+            let flipped = layer.contentsAreFlipped() || layer.isGeometryFlipped || layer.superlayer?.contentsAreFlipped() == true
+            return LoomRaster.image(in: bounds, scale: scale, flipped: flipped) { layer.render(in: $0) }
+        }
+        let parts = backings.compactMap { backing in backing.element.map { (backing.layer, view.renderedFrame($0)) } }
+        guard parts.count == backings.count else { return nil }
+        return LoomRaster.image(in: frame, scale: scale) { context in
+            for (layer, child) in parts {
                 context.saveGState()
-                context.translateBy(x: child.minX - backing.layer.bounds.minX, y: child.minY - backing.layer.bounds.minY)
-                backing.layer.render(in: context)
+                context.translateBy(x: child.minX - layer.bounds.minX, y: child.minY - layer.bounds.minY)
+                layer.render(in: context)
                 context.restoreGState()
             }
         }
-        return context.makeImage()
     }
 
     func hide() {
@@ -153,12 +142,12 @@ final class ChatListFolderLoomSurface {
     }
 }
 
-final class ChatListFolderLoomPointer: LoomViewPlugin {
+final class ChatListFolderLoomPointer: PointerPlugin {
     struct Candidate {
         let avatar: ChatListFolderLoomSurface
         let decorations: [ChatListFolderLoomSurface]
         let eligible: () -> Bool
-        let begin: (NSEvent, Candidate) -> Session?
+        let begin: (PlatformInputEvent, Candidate) -> Session?
     }
 
     struct Session {
@@ -167,7 +156,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
     }
 
     private struct Press {
-        let event: NSEvent
+        let event: PlatformInputEvent
         let point: CGPoint
         let candidate: Candidate
         let action: Int32?
@@ -191,10 +180,10 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         }
     }()
 
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: NSEvent) -> Bool {
+    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
         invalidate()
         consumed = false
-        guard event.clickCount == 1, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+        guard event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
               let target = view.interactiveElement(at: point), let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
@@ -202,7 +191,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         return true
     }
 
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
+    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
         guard !consumed else { return true }
         guard let press else { return false }
         guard hypot(point.x - press.point.x, point.y - press.point.y) >= 5 else { return true }
@@ -215,7 +204,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         return true
     }
 
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
+    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         if consumed { return true }
         guard let press else { return false }
         self.press = nil
@@ -226,19 +215,16 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         return true
     }
 
-    func scrollWheel(_ _: LoomView, at _: CGPoint, event _: NSEvent) -> Bool {
-        if press != nil {
-            press = nil
-            consumed = true
-        }
-        return false
+    override func scrolled(_ view: LoomView) {
+        guard press != nil else { return }
+        press = nil
+        consumed = true
     }
 
-    func didRender(_ view: LoomView) { validate(view) }
-    func didScroll(_ view: LoomView, _ scroll: Element) { validate(view) }
-    var blocksScrollFastPath: Bool { press != nil || active != nil }
-    func transform(for element: Element) -> CATransform3D? { nil }
-    func detach(_ view: LoomView) { invalidate() }
+    override func didRender(_ view: LoomView) { validate(view) }
+    override func didScroll(_ view: LoomView, _ scroll: Element) { validate(view) }
+    override var blocksScrollFastPath: Bool { press != nil || active != nil }
+    override func detach(_ view: LoomView) { invalidate() }
 
     private func validate(_ view: LoomView) {
         if let press, !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil || !press.targetSurface.isCurrent || view.isRevealActive || view.isReordering {

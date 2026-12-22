@@ -1,7 +1,7 @@
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import AVKit
 import TelegramMedia
 import LottiePlayer
@@ -77,7 +77,7 @@ class MGalleryVideoItem: MGalleryItem {
         if let timestamp = playbackRetention.restore() { playback.restorePlayer(resumeAt: timestamp) }
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         pausepip()
         isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
@@ -95,7 +95,7 @@ class MGalleryVideoItem: MGalleryItem {
         if !playback.isPictureInPicture { playback.deactivateMediaControls() }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         deactivateMediaControls()
         if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }

@@ -8,8 +8,8 @@ func generateThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backg
     return renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode) { TelegramThemeHooks.shared.image($0) }
 }
 
-func generateSyntaxThemeParams(_ presentationTheme: TelegramPresentationTheme, bubbled: Bool, isIncoming: Bool) -> [String: NSColor] {
-    let adjust: (NSColor) -> NSColor = presentationTheme.colors.isDark ? { $0.lighter(amount: 0.05) } : { $0.darker(amount: 0.15) }
+func generateSyntaxThemeParams(_ presentationTheme: TelegramPresentationTheme, bubbled: Bool, isIncoming: Bool) -> [String: PlatformColor] {
+    let adjust: (PlatformColor) -> PlatformColor = presentationTheme.colors.isDark ? { $0.lighter(amount: 0.05) } : { $0.darker(amount: 0.15) }
     let textColor = adjust(presentationTheme.chat.bubble(isIncoming, bubbled).text)
     let grayColor = adjust(presentationTheme.chat.bubble(isIncoming, bubbled).grayText)
     let redColor = adjust(presentationTheme.chat.bubble(isIncoming, bubbled).redUI)

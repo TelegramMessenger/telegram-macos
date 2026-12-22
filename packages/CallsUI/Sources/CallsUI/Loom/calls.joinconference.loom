@@ -2,6 +2,7 @@ meta presentation = "modal"
 meta button = "GroupCall.Join.Title"
 meta returnKey = "primary"
 meta analytics = "group_call.conference_invitation"
+requires account
 
 import ui
 

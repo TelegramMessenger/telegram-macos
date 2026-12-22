@@ -1,16 +1,25 @@
 meta presentation = "modal"
 meta size = "fixed"
+meta sizeToWindow = "modalSize"
 meta header = false
 meta modalBackground = "clear"
 meta dim = false
 meta analytics = "macos.chat_switcher"
 meta ready = "peers"
+meta avatarFont = 22
+meta host = "ChatListUI.AltTabSwitcher"
+requires account, ids
 
 import ui
 import navigate
 import peers
 
 state ids = []
+state modalSize = nil
+on windowSize(width, height) {
+    modalSize = [min(4, count(ids)) * 80, count(ids) > 4 ? 170 : 90]
+}
+
 state savedImage = ""
 state recent = nil from peers.list(ids)
 state peers = ["ready": false, "items": []]

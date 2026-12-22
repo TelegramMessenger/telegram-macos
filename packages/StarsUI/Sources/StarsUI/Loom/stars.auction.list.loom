@@ -2,12 +2,13 @@ meta presentation = "modal"
 meta closeButton = true
 meta width = 340
 meta analytics = "gifts.auction.list"
+requires account
 
 import gifts
 import navigate
 import time
 import ui
-import "./stars.timer.loom"
+import "telegram:timer"
 
 state now = 0 from time.now(100)
 state second = 0

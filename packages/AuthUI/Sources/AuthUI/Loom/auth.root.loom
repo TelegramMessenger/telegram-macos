@@ -6,6 +6,7 @@ meta fullScreen = true
 meta closable = false
 meta minimumWindowWidth = 380
 meta minimumWindowHeight = 550
+meta barHeight = 0
 
 import ui
 import theme

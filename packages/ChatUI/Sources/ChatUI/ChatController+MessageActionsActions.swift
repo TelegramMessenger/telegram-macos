@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -9,6 +9,16 @@ import TelegramContext
 import TelegramUtils
 
 extension ChatController {
+    private func show(botAnswer text: String, isAlert: Bool = false) {
+        if text.isEmpty {
+            chatInteraction.removeToaster()
+        } else if isAlert {
+            LoomAppUI.info(text, for: context.window)
+        } else {
+            chatInteraction.showToaster(text.fixed)
+        }
+    }
+
     func installMessageActionsActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
@@ -23,11 +33,11 @@ extension ChatController {
                         if let strongSelf = strongSelf {
                             switch result {
                             case .none:
-                                strongSelf.botCallbackAlertMessage.set(.single(("", false)))
+                                strongSelf.show(botAnswer: "")
                             case let .toast(text):
-                                strongSelf.botCallbackAlertMessage.set(.single((text, false)))
+                                strongSelf.show(botAnswer: text)
                             case let .alert(text):
-                                strongSelf.botCallbackAlertMessage.set(.single((text, true)))
+                                strongSelf.show(botAnswer: text, isAlert: true)
                             case let .url(url):
                                 if isGame {
                                     ChatNavigationHooks.shared.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId))
@@ -37,10 +47,10 @@ extension ChatController {
                             }
                         }
                     }
-                    strongSelf.botCallbackAlertMessage.set(.single((L.chat.inlineRequestLoading, false)))
-                    strongSelf.messageActionCallbackDisposable.set((context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame:isGame, password: nil, data: data?.data) |> deliverOnMainQueue).start(next: applyResult, error: { [weak strongSelf] error in
+                    strongSelf.show(botAnswer: L.chat.inlineRequestLoading)
+                    strongSelf.run(.buttonCallback, (context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame:isGame, password: nil, data: data?.data) |> deliverOnMainQueue).start(next: applyResult, error: { [weak strongSelf] error in
                         
-                        strongSelf?.botCallbackAlertMessage.set(.single(("", false)))
+                        strongSelf?.show(botAnswer: "")
                         if let data = data, data.requiresPassword {
                             var errorText: String? = nil
                             var install2Fa = false
@@ -138,10 +148,9 @@ extension ChatController {
                 return
             }
             let voiceFile = LocalVoiceTranscript.voiceFile(in: message)
-            if #available(macOS 10.15, *), let file = voiceFile, strongSelf.uiState.with({ state in
-                LocalVoiceTranscript.canOpenOnDevice(in: message, resourceId: file.resource.id.stringRepresentation,
-                                                    preferred: state.prefersLocalVoiceTranscription, enabled: state.useLocalVoiceTranscription)
-            }) {
+            if #available(macOS 10.15, *), let file = voiceFile,
+               LocalVoiceTranscript.canOpenOnDevice(in: message, resourceId: file.resource.id.stringRepresentation,
+                                                    preferred: strongSelf.uiState.prefersLocalVoiceTranscription, enabled: strongSelf.uiState.useLocalVoiceTranscription) {
                 strongSelf.transcribeVoiceMessageLocally(message, file: file, expand: tap == .expand)
                 return
             }
@@ -151,7 +160,7 @@ extension ChatController {
                   messageId.peerId.namespace != Namespaces.Peer.SecretChat,
                   message.autoclearTimeout == nil else { return }
 
-            let current = strongSelf.uiState.with { $0.transribe[messageId] }
+            let current = strongSelf.uiState.transribe[messageId]
             let finished = message.audioTranscription.map { !$0.isPending && $0.error == nil && !$0.text.isEmpty } == true
             let resting: TranscribeAudioState = tap == .expand || voiceFile?.isInstantVideo == true ? .collapsed(true) : .revealed(true)
             if let value = current ?? (finished ? resting : nil) {
@@ -197,7 +206,7 @@ extension ChatController {
                 }
                 |> deliverOnMainQueue
 
-                strongSelf.transcribeDisposable.set(signal.start(next: { [weak strongSelf] result in
+                strongSelf.run(.transcription(messageId), signal.start(next: { [weak strongSelf] result in
                     guard let strongSelf = strongSelf else { return }
                     strongSelf.mutateState { state in
                         guard state.transribe[messageId] == .loading else { return }
@@ -209,7 +218,7 @@ extension ChatController {
                         }
                     }
                     
-                }), forKey: messageId)
+                }))
             }
 
         }

@@ -823,7 +823,7 @@ component ChatListRow(id, avatar, title, text = "", spans = nil, typing = "", ac
                 let kind = activity.kind ?? 1
                 let width = kind == 4 ? 24 : 26
                 HStack(spacing: 0, alignment: .top) {
-                    ActivityIndicator(kind: kind, color: selected ? "listSelectionText" : "grayIcon", base: selected ? "#000000" : "card")
+                    ActivityIndicator(kind: kind, color: selected ? "listSelectionText" : "grayIcon", base: selected ? "clear" : "card")
                         .offset(y: kind == 4 ? -1 : -4).id("chatlist-activity:" + id)
                     Text(activity.text).font(.body).color(selected ? "listSelectionText" : "grayIcon").lineLimit(1).grow()
                         .margin(trailing: 30 - width)
@@ -1190,12 +1190,17 @@ component SegmentBarItem(title, selected, separator, width, height) {
         }
     }.spacing(0).frame(width: width, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0")
 }
-component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, minTitle = 0, fixedTitle = false, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil) {
-    let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && minTitle == 0 && hoverText == "" && hoverLottie == ""
+component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil) {
+    let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
     let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": key, "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
     MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
         if drawable != nil {
-            if drawable.image != nil {
+            if drawable.avatar != nil {
+                MenuAvatars(images: [drawable.avatar])
+            } else if drawable.gradient != nil {
+                Circle().gradient(colors: drawable.gradient, type: "radial", start: [0.5, 0.5], end: [1, 1])
+                    .frame(width: drawable.width, height: drawable.height).cornerRadius(drawable.width / 2).clip().accessibility(role: "none")
+            } else if drawable.image != nil {
                 Image(drawable.image).frame(width: drawable.width, height: drawable.height)
                     .contentMode("stretch").accessibility(role: "none")
             } else if drawable.hosted == true {
@@ -1205,8 +1210,9 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             }
             Spacer().frame(width: menuIconGap)
         } else if lottie != "" { Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color(enabled ? (destructive ? "red" : iconInk) : "secondary@0.75") Spacer().frame(width: menuIconGap) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: menuIconGap) } else if iconSpace { Spacer().frame(width: 18 + menuIconGap) }
-        if minTitle > 0 || hoverText != "" {
+        if loading == "" && (reserve != nil || hoverText != "") {
             ZStack(alignment: .leading) {
+                if reserve != nil { MenuReserve(reserve: reserve) }
                 HStack(spacing: 0) {
                     Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
                     if nameMark != nil {
@@ -1219,7 +1225,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                         Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
                     }
                     Spacer()
-                }.frame(width: fixedTitle ? minTitle : nil, minWidth: minTitle).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
+                }.frame(width: reserve.width).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
                 if hoverText != "" {
                     ZStack {
                         HStack(spacing: 0) {
@@ -1246,7 +1252,10 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             }
         }
         if loading != "" {
-            Rect().background(loading).cornerRadius(3, curve: "circular").frame(minWidth: extra > 10 ? extra - 10 : 0, height: 6).fillWidth()
+            ZStack(alignment: .leading) {
+                if reserve != nil { MenuReserve(reserve: reserve).padding(trailing: 13) }
+                Rect().background(loading).cornerRadius(3, curve: "circular").frame(minWidth: extra > 10 ? extra - 10 : 0, height: 6).fillWidth()
+            }.fillWidth()
             Spacer().frame(width: 10)
         } else {
             Spacer().frame(minWidth: (key != "" ? 20 : 0) + (submenu || arrowSpace ? 23 : 0) + (checked ? 9 : 0) + (lock != "" ? 27 - lockWidth - (checked ? 4 : 0) : 0) + extra)
@@ -1254,10 +1263,10 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
         if accessory != nil {
             if accessory.text != nil {
                 HStack(spacing: 0) { Text(accessory.text).font(size: 11, weight: "medium").color(accessory.color).lineLimit(1) }.justify(.center).padding(leading: 4, trailing: 4).frame(minWidth: 16, height: 16).background("accent").cornerRadius(8)
-            } else if accessory.slot != nil {
-                ZStack(alignment: .trailing) {
-                    if accessory.image != nil { Image(accessory.image).frame(width: accessory.width, height: accessory.height).transition(.fade).animation(duration: 0.2, curve: "easeOut") }
-                }.frame(width: accessory.slot, height: accessory.height)
+            } else if accessory.avatars != nil {
+                if count(accessory.avatars) > 0 {
+                    MenuAvatars(images: accessory.avatars, color: accessory.color ?? "grayIcon@0.14").transition(.fade).animation(duration: 0.2, curve: "easeOut")
+                }
             } else if accessory.image != nil {
                 Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
             } else if accessory.spinner != nil {
@@ -1329,6 +1338,7 @@ component MenuSliderRow(lottie, muted, slider, hot = false, label = "", pick = -
     let level = slide != nil && slide.pick == pick ? slide.value : slider.value
     let valueText = speed ? fixed(level, 1) + "x" : "\(round(level * 100))%"
     let mid = slider.mid ?? span / 2
+    let line = darker(color(.grayIcon, opacity: 0.14), 0.4)
     VStack(spacing: 0) {
     HStack(spacing: 0) {
         if speed {
@@ -1343,15 +1353,15 @@ component MenuSliderRow(lottie, muted, slider, hot = false, label = "", pick = -
             if speed {
                 MenuSpeedTrack(fraction: (level - slider.min) / span, normal: (mid - slider.min) / span)
             } else {
-                HStack(spacing: 0) { Rect().background(slider.line).frame(height: 2).fillWidth() }.padding(leading: 9, trailing: 9, top: 12).fillWidth()
+                HStack(spacing: 0) { Rect().background(line).frame(height: 2).fillWidth() }.padding(leading: 9, trailing: 9, top: 12).fillWidth()
                 HStack(spacing: 0) {
-                    MenuSliderTick(color: slider.line)
+                    MenuSliderTick(color: line)
                     Spacer()
-                    MenuSliderTick(color: slider.line)
+                    MenuSliderTick(color: line)
                 }.padding(leading: 9, trailing: 9, top: 10).fillWidth()
                 HStack(spacing: 0) {
                     Rect().frame(height: 6).grow(mid / span)
-                    MenuSliderTick(color: slider.line)
+                    MenuSliderTick(color: line)
                     Rect().frame(height: 6).grow(1 - mid / span)
                 }.pixelCenter("shares").padding(leading: -1, trailing: 19, top: 10).fillWidth()
                 HStack(spacing: 0) {
@@ -1409,6 +1419,27 @@ component MenuStripRow(tiles = [], pick = -1, label = "") {
         Spacer()
     }.spacing(2).padding(leading: 6, trailing: 6, top: 1, bottom: 1).fillWidth().accessibility(label, role: "group")
 }
+component MenuReserve(reserve) {
+    ZStack(alignment: .leading) {
+        if reserve.width != nil { Spacer().frame(width: reserve.width, height: 0) }
+        for text, i in reserve.texts ?? [] key i {
+            Text(text).font(.body).fontWeight(reserve.weight ?? "regular").lineLimit(1).frame(height: 0).padding(trailing: reserve.extra ?? 0)
+        }
+    }.opacity(0).accessibility(role: "none")
+}
+component MenuAvatars(images, color = "grayIcon@0.14") {
+    let total = count(images)
+    ZStack(alignment: .topLeading) {
+        for name, i in images key i {
+            ZStack {
+                Circle().background(color).frame(width: 18, height: 18)
+                if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
+            }.frame(width: 18, height: 18)
+                .mask(path: i < total - 1 ? "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z" : nil, fillRule: "evenOdd")
+                .offset(x: (total - 1 - i) * 16, y: 0)
+        }
+    }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
+}
 component MenuBadge(text) {
     HStack(spacing: 0) {
         Text(text).font(size: 11, weight: "semibold").color("accentText").lineLimit(1)
@@ -1443,6 +1474,9 @@ component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, en
 component MenuSeparator(color = "text@0.14") {
     VStack(spacing: 0) { Rect().background(color).frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
 }
+component MenuSpeedRow(slider, hot = false, label = "", pick = -1, slide = nil) {
+    MenuSliderRow(lottie: "menu_speed", muted: "menu_speed", slider: slider, hot: hot, label: label, pick: pick, slide: slide)
+}
 component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
     let labelArgs = item.labelArgs ?? []
     let label = item.labelKey == nil ? item.label ?? ""
@@ -1467,7 +1501,7 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
     } else if (item.avatar ?? "") != "" {
         MenuPeerRow(title: item.title, avatar: item.avatar, status: item.status ?? "", ring: item.ring == true, lock: item.lock == true, enabled: item.enabled != false, selected: i == selected, pick: i, lockImage: item.lockImage ?? "").id("menu." + str(i))
     } else {
-        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, minTitle: item.minTitle ?? 0, fixedTitle: item.fixedTitle == true, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "").id("menu." + str(i))
+        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, reserve: item.reserve, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "").id("menu." + str(i))
     }
 }
 component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
@@ -1991,7 +2025,7 @@ component TrimTimelineHandle(id, left, top, width, height) {
         .onDrag { if !ended { emit("trimPointer", id, "drag", dx) } }
         .accessibility(role: "none")
 }
-let contractsVersion = 7
+let contractsVersion = 9
 let listTitleRoles = ["text": "primary", "secondary": "secondary", "accent": "accent", "red": "destructive"]
 let listTitleInks = ["primary": "text", "secondary": "secondary", "accent": "accent", "destructive": "red"]
 component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }
@@ -3269,7 +3303,7 @@ component EventLogFilterPill(title, loading = false) {
 }
 component ReportDetailsBlock(kind, text = "", counter = "", over = false) {
     if kind == "caption" {
-        Text(text).font(.reportDetailsCaption).color(.text).textAlign(.center).padding(h: pageInset, top: 10, bottom: 2).fillWidth()
+        Text(text).font(.body).color(.text).textAlign(.center).padding(h: pageInset, top: 10, bottom: 2).fillWidth()
     } else {
         Card {
             ZStack(alignment: .bottomTrailing) {
@@ -3277,7 +3311,7 @@ component ReportDetailsBlock(kind, text = "", counter = "", over = false) {
                     content
                 }.padding(trailing: 20).fillWidth()
                 if counter != "" {
-                    Text(counter).font(.reportDetailsCounter).color(over ? "red" : "secondary").padding(trailing: 2)
+                    Text(counter).font(.footnote).color(over ? "red" : "secondary").padding(trailing: 2)
                 }
             }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
         }

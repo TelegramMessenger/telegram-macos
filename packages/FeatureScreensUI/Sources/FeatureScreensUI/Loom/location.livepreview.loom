@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.LiveLocationPage"
 title "LocationPreview.Title"
 meta presentation = "modal"
 meta button = "LocationPreview.OpenInMaps"

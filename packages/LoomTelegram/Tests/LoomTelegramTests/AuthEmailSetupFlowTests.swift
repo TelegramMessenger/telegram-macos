@@ -44,26 +44,6 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         return runtime
     }
 
-    private func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
-        var found: Element?
-        func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
-        visit(runtime.root)
-        return found
-    }
-
-    private func texts(_ runtime: LoomRuntime) -> [String] {
-        var out: [String] = []
-        func visit(_ e: Element) { if !e.style.text.isEmpty { out.append(e.style.text) }; e.children.forEach(visit) }
-        visit(runtime.root)
-        return out
-    }
-
-    private func tap(_ runtime: LoomRuntime, _ id: String) throws {
-        let element = try XCTUnwrap(find(runtime, id), id)
-        runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
-        _ = runtime.flush()
-    }
-
     private func type(_ runtime: LoomRuntime, _ text: String) throws {
         let field = try XCTUnwrap(find(runtime, "email"))
         runtime.writeBinding(field, .string(text))

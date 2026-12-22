@@ -3,6 +3,8 @@ meta width = 350
 meta height = 400
 meta analytics = "settings.appearance.theme_preview"
 meta structuralAnimation = 0
+meta host = "SettingsUI.AppearanceThemeDraft"
+requires account
 
 import account
 import ui

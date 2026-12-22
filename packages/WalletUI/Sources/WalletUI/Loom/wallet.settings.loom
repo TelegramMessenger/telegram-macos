@@ -5,7 +5,10 @@ meta width = 360
 meta analytics = "payments.walletKeys"
 meta ready = "info"
 meta headerContentInset = 56
+requires account
 
+import walletKeys
+import walletTheme
 import app
 import ui
 import navigate

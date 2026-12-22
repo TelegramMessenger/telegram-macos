@@ -1,7 +1,7 @@
-import Cocoa; import ChatCore
+import Cocoa; import ChatCore; import PlatformServices
 import ChatPermissions
 import Strings
-import LoomAppKit; import Colors; import ColorEquality
+import LoomAppKit; import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -94,7 +94,6 @@ final class StoryInteraction {
         var lock: Bool = false
         var hasReactions: Bool = false
         var hasLikePanel: Bool = false
-        var readingText: Bool = false
         var magnified: Bool = false
         var isMuted: Bool = false
         var focusedStoryId: StoryId?
@@ -249,7 +248,7 @@ final class StoryArguments {
     func longDown() { interaction.update { $0.longDown = true } }
     func down() { interaction.update { $0.mouseDown = true } }
     func up() { interaction.update { $0.mouseDown = false; $0.longDown = false } }
-    func inputFocus() { interaction.update { $0.inputInFocus = true; $0.readingText = false } }
+    func inputFocus() { interaction.update { $0.inputInFocus = true } }
     func inputUnfocus() { interaction.update { $0.inputInFocus = false } }
 }
 
@@ -263,7 +262,7 @@ func selectedStoryReactions(_ reaction: MessageReaction.Reaction?) -> [StorySele
 
 private func showStoryRepost<Context: AccountContextProtocol>(_ story: StoryContentItem, context: Context) {
     guard story.sharable else { return }
-    LoomScreens.present("stories.privacy", context: context, native: ["presentation": darkAppearance, "reason": StoryPrivacyReason.share(story)])
+    LoomScreens.present("stories.privacy", context: context, native: ["post": StoryPostMedia(context: context, presentation: darkAppearance, reason: .share(story))])
 }
 
 func storyReactionsWindow(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [StorySelectedReaction]) -> Signal<Window?, NoError> {
@@ -353,9 +352,8 @@ enum StoryViewerLoomLibrary {
 
     private static func present(_ context: any AccountContextProtocol, storyContent: StoryContentContext, peerId: PeerId,
                                 initial: StoryInitialIndex?, origin: AnalyticsContext) {
-        LoomScreens.present("stories.viewer", context: context, native: [
-            "stories": storyContent, "initial": initial as Any, "analytics": origin.restricting(peerId: peerId)
-        ], style: .background)
+        let session = Session(context: context, stories: storyContent, initialId: initial, analyticsContext: origin.restricting(peerId: peerId))
+        LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
     }
 
     static func showStories<Context: AccountContextProtocol>(context: Context, isHidden: Bool, initialId: StoryInitialIndex?, singlePeer: Bool, analyticsContext: AnalyticsContext?) {
@@ -441,7 +439,7 @@ enum StoryViewerLoomLibrary {
 
     struct KeyBinding: Equatable {
         let key: KeyboardKey
-        let modifiers: NSEvent.ModifierFlags?
+        let modifiers: PlatformModifierFlags?
         let name: String
         let defaultPass: KeyHandlerResult
         let requiresEmptyInput: Bool
@@ -487,7 +485,7 @@ enum StoryViewerLoomLibrary {
 
     private final class KeyHandlerOwner: NSObject {}
 
-    final class Session {
+    final class Session: LoomScreenLibrary {
         let context: any AccountContextProtocol
         let stories: StoryContentContext
         var initialId: StoryInitialIndex?
@@ -516,10 +514,6 @@ enum StoryViewerLoomLibrary {
 
         private var statePublish: ((Value) -> Void)?
         private var viewportSize: NSSize
-        private var currentTooltip = Value.null
-        private var tooltipDismissal = Value.null
-        private var tooltipExitsAwaitingRender: Set<Int> = []
-        private var tooltipRevision = 0
         private var tooltipFiles: [String: TelegramMediaFile] = [:]
         private var pendingDelete: StoryId?
         private var deleteRevision = 0
@@ -543,7 +537,6 @@ enum StoryViewerLoomLibrary {
             }
         }
         private let liveCallStateDisposable = MetaDisposable()
-        private var overlayTimer: SwiftSignalKit.Timer?
         private var closed = false
         private var didCleanUp = false
         private let imageCacheLease = StoryImageCacheLease()
@@ -602,19 +595,21 @@ enum StoryViewerLoomLibrary {
             case "openPage": if let key = args.first?.asString { openPage(key, back: args.last?.isTruthy == true) }
             case "showPage": if let key = args.first?.asString { showPage(key) }
             case "restart": current?.restart()
+            case "read": if let slice = stories.stateValue?.slice, args.first?.asString == Self.key(slice.mediaId) { markAsRead(slice) }
             case "resetInput": current?.resetInputView()
-            case "closeReactions": closeReactions(reactByFirst: args.first?.isTruthy == true)
+            case "showReactions": loadReactions()
+            case "closeReactions": closeReactions()
+            case "reactFirst":
+                makeParabollic = false
+                reactionsControl?.invokeFirst()
             case "closeLikePanel": closeLikePanel()
-            case "closeTooltip":
-                if args.first?.asInt == tooltipRevision { closeTooltip(shrinks: false) }
-            case "releaseTooltip": if let revision = args.first?.asInt { tooltipFiles["storyViewer:tooltipIcon:\(revision)"] = nil }
             case "openTooltipChat": if let raw = args.first?.asString.flatMap(Int64.init) { openChat(PeerId(raw), nil, nil) }
             case "openTooltipLink":
                 if args.first?.asString == "premium" {
                     AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .storiesSaveToGallery, false, darkAppearance, nil))
                 }
             case "stopRecording": interactions.resetRecording()
-            case "stopReadingText": interactions.update { $0.readingText = false }
+            case "caption": current?.setCaption(open: args.first?.isTruthy == true, animated: args.last?.isTruthy == true)
             case "requestDelete":
                 if let story = current?.story, interactions.presentation.entryId == context.peerId { deleteStory(story) }
             case "confirmDelete":
@@ -630,11 +625,11 @@ enum StoryViewerLoomLibrary {
                     applyInputFormat(key, to: textView)
                 }
             case "prepareClose": prepareClose()
+            case "overlays": updateOverlays()
             case "transition": interactions.update { $0._inTransition = args.first?.isTruthy == true }
             case "dragStage": dragStage(CGFloat(args.first?.asDouble ?? 0), animated: args.count > 1 && args[1].isTruthy)
             case "focusInput":
                 applyFirstResponder()
-                showReactionsIfEmpty()
                 Platform.current.haptics.perform(.levelChange, performanceTime: .default)
             case "haptic": Platform.current.haptics.perform(.levelChange, performanceTime: .default)
             case "beep": Platform.current.sounds.beep()
@@ -642,7 +637,7 @@ enum StoryViewerLoomLibrary {
             }
         }
 
-        func build() -> LoomScreenConfiguration? {
+        func bind(_ screen: inout LoomScreenConfiguration) {
             guard let playback = StoriesHooks.shared.storyViewer?(context, { [weak self] update in
                 guard let self else { return {} }
                 self.statePublish = update
@@ -651,11 +646,11 @@ enum StoryViewerLoomLibrary {
                 return { [weak self] in self?.statePublish = nil }
             }, { [weak self] operation, ticket in
                 _ = self?.hostScreen?.handle("viewerRequest", [.string(operation), .string(ticket)])
-            }) else { return nil }
+            }) else { return }
             self.playback = playback
             wireArgumentsAndSubscriptions()
 
-            let media: LoomNativeControlFactory = { [weak self] element, _ in
+            screen.media = { [weak self] element, _ in
                 guard let self else { return nil }
                 switch element.style.image {
                 case let name where name.hasPrefix(StoryViewerPageControl.prefix):
@@ -667,7 +662,7 @@ enum StoryViewerLoomLibrary {
                 }
             }
 
-            let layers: LoomHostedLayerFactory = { [weak self] element in
+            screen.layers = { [weak self] element in
                 guard let self, let (file, tinted) = self.tooltipArtwork(element.style.image) else { return nil }
                 let account = self.context.account
                 return StoryViewerArtwork { size, view in
@@ -676,34 +671,25 @@ enum StoryViewerLoomLibrary {
                     }, ignorePreview: true)
                     mediaLayer.isPlayable = true
                     mediaLayer.superview = view
-                    return (mediaLayer, nil)
+                    return mediaLayer
                 }
             }
 
-            let modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal = { [weak self] screen, interactions, size in
-                let controller = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-                if let self {
-                    screen.analyticsContext = self.analyticsOrigin
-                    controller.analyticsContext = self.analyticsOrigin
-                    self.hostModal = controller
-                    self.hostScreen = screen
-                    screen.onPublish = { [weak self] in self?.receive($0) }
-                    screen.onStateUpdate = { [weak self, weak screen] in
-                        if let view = screen?.loomView { self?.scheduleRenderedTooltipExits(in: view) }
-                    }
-                    screen.hostedTextInputResponder = { [weak self] in self?.current?.textResponder }
-                    controller.onAppear = { [weak self] in self?.handleAppear(modal: $0) }
-                }
-                return controller
-            }
-
-            return LoomScreenConfiguration(
-                environment: InputDataUIHooks.shared.loomEnvironment(darkAppearance),
-                state: ["width": .int(Int(viewportSize.width)), "session": .string(playback.key)],
-                media: media, layers: layers, images: imagePipeline, modal: modal, presentation: darkAppearance,
-                meta: ["width": .double(viewportSize.width), "height": .double(viewportSize.height)], onClose: cleanup
-            )
+            screen.environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance)
+            (screen.images, screen.presentation) = (imagePipeline, darkAppearance)
+            screen.state["width"] = .int(Int(viewportSize.width))
+            screen.state["session"] = .string(playback.key)
+            screen.meta = ["width": .double(viewportSize.width), "height": .double(viewportSize.height)]
         }
+
+        func attach(_ screen: LoomScreenController) {
+            (hostModal, hostScreen) = (screen.hostModal, screen)
+            screen.onPublish = { [weak self] in self?.receive($0) }
+            screen.hostedTextInputResponder = { [weak self] in self?.current?.textResponder }
+            hostModal?.onAppear = { [weak self] in self?.handleAppear(modal: $0) }
+        }
+
+        func close() { cleanup() }
 
         private func tooltipArtwork(_ name: String) -> (TelegramMediaFile, Bool)? {
             if let file = tooltipFiles[name] { return (file, false) }
@@ -753,22 +739,6 @@ enum StoryViewerLoomLibrary {
                 }
             }))
 
-            self.overlayTimer = SwiftSignalKit.Timer(timeout: 30 / 1000, repeat: true, completion: { [weak self] in
-                DispatchQueue.main.async {
-                    guard let self, !self.closed else { return }
-                    self.interactions.update { current in
-                        let modal = self.hostModal
-                        current.hasMenu = StoryInteraction.menuIsShown
-                        current.hasModal = FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, modal)
-                        || LoomModals.find(LoomScreenModal.self, above: modal) != nil
-                        || self.hasLoomModalAbove
-                        || FeatureNavigationHooks.shared.hasFeatureModal(.premiumBoarding, modal)
-                        current.hasPopover = LoomPopovers.has(in: self.context.window) && !current.hasModal
-                    }
-                }
-            }, queue: .concurrentDefaultQueue())
-            self.overlayTimer?.start()
-
             updatesDisposable.set(context.window.keyWindowUpdater.start(next: { [weak interactions = self.interactions] windowIsKey in
                 interactions?.update { current in
                     current.windowIsKey = windowIsKey
@@ -781,6 +751,19 @@ enum StoryViewerLoomLibrary {
                     current.myStars = state?.balance
                 }
             }))
+        }
+
+        private func updateOverlays() {
+            guard !closed else { return }
+            interactions.update { current in
+                let modal = hostModal
+                current.hasMenu = StoryInteraction.menuIsShown
+                current.hasModal = FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, modal)
+                || LoomModals.find(LoomScreenModal.self, above: modal) != nil
+                || hasLoomModalAbove
+                || FeatureNavigationHooks.shared.hasFeatureModal(.premiumBoarding, modal)
+                current.hasPopover = LoomPopovers.has(in: context.window) && !current.hasModal
+            }
         }
 
         private func updateAnalyticsScreen(_ slice: StoryContentContextState.FocusedSlice?) {
@@ -821,7 +804,7 @@ enum StoryViewerLoomLibrary {
             attachedWindow = window
 
             windowResizeObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didResizeNotification,
+                forName: Platform.current.application.notification(.windowDidResize),
                 object: window,
                 queue: .main
             ) { [weak self, weak modal, weak window] _ in
@@ -894,7 +877,7 @@ enum StoryViewerLoomLibrary {
             if let close = loomView.element(id: "close"), loomView.rect(of: close).contains(point) {
                 return true
             }
-            if currentTooltip != .null, let tooltip = loomView.element(id: "tooltip.\(tooltipRevision)"), loomView.rect(of: tooltip).contains(point) {
+            if let tooltip = loomView.element(id: "tooltip"), loomView.rect(of: tooltip).contains(point) {
                 return true
             }
             return StoryViewerLoomLibrary.navigationTakesHit(at: point, in: loomView)
@@ -967,9 +950,6 @@ enum StoryViewerLoomLibrary {
             guard let page = currentPage else { return }
             page.dragOffset = offset
             page.list.move(to: NSMakePoint(page.list.frame.minX, page.slot.minY + offset), animated: animated)
-            guard let view = reactionsControl?.hostedView else { return }
-            let reactionsTarget = NSMakePoint(view.frame.minX, page.list.storyBottom - view.frame.height + 15 + offset)
-            if animated { view._change(pos: reactionsTarget, animated: true) } else { view.setFrameOrigin(reactionsTarget) }
         }
 
         private func playReaction(_ reaction: StoryReactionAction) {
@@ -1011,7 +991,7 @@ enum StoryViewerLoomLibrary {
                 container.layer?.addSublayer(layer)
 
                 if let effectFileId {
-                    if let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(600, 600).bounds, context: context, fileId: effectFileId, onFinish: finish) {
+                    if let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(600, 600).bounds, context: context, fileId: effectFileId, onFinish: finish)?.view {
                         player.frame = CGRect(origin: CGPoint(x: (container.frame.width - player.frame.width) / 2, y: (container.frame.height - player.frame.height) / 2), size: player.frame.size)
                         container.addSubview(player)
                     }
@@ -1074,7 +1054,7 @@ enum StoryViewerLoomLibrary {
                     currentPanel = view
                     isNew = false
                 } else {
-                    currentPanel = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, textContent: textView.scrollView.contentView, relativeView: current.overlaySurface() ?? current.container, window: context.window, context: context, presentation: darkAppearance, highlightRect: { [weak textView] range, whole in
+                    currentPanel = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: current.overlaySurface() ?? current.container, context: context, presentation: darkAppearance, highlightRect: { [weak textView] range, whole in
                         return textView?.highlight(for: range, whole: whole) ?? .zero
                     })
                     textInputSuggestionsView = currentPanel
@@ -1118,8 +1098,6 @@ enum StoryViewerLoomLibrary {
             playback = nil
             statePublish = nil
             presentationDisposables.dispose()
-            overlayTimer?.invalidate()
-            overlayTimer = nil
             disposable.dispose()
             updatesDisposable.dispose()
             inputSwapDisposable.dispose()
@@ -1129,7 +1107,6 @@ enum StoryViewerLoomLibrary {
             paidReplyDisposable.dispose()
             storyMutation.dispose()
             tooltipFiles.removeAll()
-            tooltipExitsAwaitingRender.removeAll()
             liveCallStateDisposable.dispose()
             chatSession.clean()
         }
@@ -1168,7 +1145,6 @@ enum StoryViewerLoomLibrary {
                 current.canViewStats = state.slice?.additionalPeerData.canViewStats == true
                 if updated {
                     current.magnified = false
-                    current.readingText = false
                     current.mouseDown = false
                     current.longDown = false
                     _ = current.mediaCall?.call?.leave(terminateIfPossible: false).start()
@@ -1224,7 +1200,6 @@ enum StoryViewerLoomLibrary {
             updatePages(initial: initial)
 
             if updated {
-                closeTooltip()
                 if let slice = state.slice {
                     let peerId = slice.mediaPeer.id
                     let story = slice.item.storyItem
@@ -1281,10 +1256,9 @@ enum StoryViewerLoomLibrary {
             return nil
         }
 
-        private func showReactionsIfEmpty() {
-            guard interactions.presentation.input.inputText.isEmpty, interactions.presentation.mediaCall == nil,
-                  let entryId = interactions.presentation.entryId else { return }
-            _ = storyReactions(context: context, peerId: entryId, react: makeReactAction(), onClose: { [weak self] in self?.closeReactions() }).start(next: { [weak self] host in
+        private func loadReactions() {
+            guard let entryId = interactions.presentation.entryId else { return }
+            _ = storyReactions(context: context, peerId: entryId, react: makeReactAction(), onClose: { [weak self] in self?.send("closeReactions") }).start(next: { [weak self] host in
                 if let host { self?.showReactions(host) }
             })
         }
@@ -1296,23 +1270,10 @@ enum StoryViewerLoomLibrary {
             publishState()
         }
 
-        private func closeReactions(reactByFirst: Bool = false) {
-            if reactByFirst, let reactionsControl {
-                makeParabollic = false
-                reactionsControl.invokeFirst()
-                return
-            }
-            let hadReactions = reactionsControl != nil
+        private func closeReactions() {
+            guard reactionsControl != nil else { return }
             reactionsControl = nil
-            var resetInput = false
-            if interactions.presentation.input.inputText.isEmpty, hadReactions, !interactions.presentation.hasPopover {
-                current?.resetInputView()
-                resetInput = true
-            }
-            interactions.update {
-                $0.hasReactions = false
-                if resetInput { $0.inputInFocus = false }
-            }
+            interactions.update { $0.hasReactions = false }
             publishState()
         }
 
@@ -1329,39 +1290,7 @@ enum StoryViewerLoomLibrary {
             publishState()
         }
 
-        private func closeTooltip(shrinks: Bool = true) {
-            guard currentTooltip != .null else { return }
-            currentTooltip = .null
-            if let layer = hostScreen?.loomView?.element(id: "tooltip.\(tooltipRevision)")?.renderObject as? CALayer {
-                let center = CGPoint(x: layer.bounds.width / 2, y: layer.bounds.height / 2)
-                let scale = System.backingScale
-                let pivot = CGPoint(x: floorToScreenPixels(scale, center.x) - center.x, y: floorToScreenPixels(scale, center.y) - center.y)
-                tooltipDismissal = .record(["revision": .int(tooltipRevision), "shrinks": .bool(shrinks),
-                                            "pivotX": .double(Double(pivot.x)), "pivotY": .double(Double(pivot.y))])
-                tooltipExitsAwaitingRender.insert(tooltipRevision)
-            } else {
-                tooltipDismissal = .null
-                tooltipFiles["storyViewer:tooltipIcon:\(tooltipRevision)"] = nil
-            }
-            publishState()
-        }
-
-        private func scheduleRenderedTooltipExits(in view: LoomView) {
-            guard !tooltipExitsAwaitingRender.isEmpty else { return }
-            let rendered = tooltipExitsAwaitingRender.filter { revision in
-                let element = view.element(id: "tooltip.leaving.\(revision)")
-                return (element?.renderObject as? CALayer)?.opacity == 0
-            }
-            tooltipExitsAwaitingRender.subtract(rendered)
-            for revision in rendered {
-                _ = view.runtime.handle("tooltipExitStarted", [.int(revision)])
-            }
-        }
-
         private func showTooltip(_ source: StoryTooltipSource) {
-            current?.resetInputView()
-            closeTooltip()
-
             guard current != nil, let entryId = interactions.presentation.entryId else {
                 return
             }
@@ -1397,15 +1326,13 @@ enum StoryViewerLoomLibrary {
                 fields = ["kind": .string("custom"), "argument": .string(text), "animation": .string(animation)]
             }
 
-            tooltipRevision += 1
-            let rev = tooltipRevision
-            let iconKey = reactionFile == nil ? "" : "storyViewer:tooltipIcon:\(rev)"
-            if let reactionFile { tooltipFiles[iconKey] = reactionFile }
-            fields["revision"] = .int(rev)
-            fields["icon"] = .string(iconKey)
+            if let reactionFile {
+                let icon = "storyViewer:tooltipIcon:\(reactionFile.fileId.id)"
+                tooltipFiles[icon] = reactionFile
+                fields["icon"] = .string(icon)
+            }
             fields["entryId"] = .string(String(entryId.toInt64()))
-            currentTooltip = .record(fields)
-            publishState()
+            send("showTooltip", [.record(LoomRecord(fields))])
         }
 
         func deleteStory(_ story: StoryContentItem) {
@@ -1415,9 +1342,7 @@ enum StoryViewerLoomLibrary {
             _ = hostScreen?.handle("confirmStoryDelete", [.int(deleteRevision)])
         }
 
-        func notice(_ kind: String) {
-            _ = hostScreen?.handle("notice", [.string(kind)])
-        }
+        func notice(_ kind: String) { send("notice", [.string(kind)]) }
 
         private func executeDelete(_ target: StoryId) {
             guard !closed, storyMutation.canStart, let playback else { return }
@@ -1475,7 +1400,7 @@ enum StoryViewerLoomLibrary {
 
             statePublish(.record([
                 "ready": .bool(current != nil),
-                "story": contentState?.slice.map { .string("\($0.mediaPeer.id.toInt64()).\($0.item.storyItem.id).\($0.additionalPeerData.preferHighQualityStories)") } ?? .null,
+                "story": contentState?.slice.map { .string(Self.key($0.mediaId)) } ?? .null, "highQuality": .bool(contentState?.slice?.additionalPeerData.preferHighQualityStories == true),
                 "windowIsKey": .bool(p.windowIsKey),
                 "isPressed": .bool(p.mouseDown || p.longDown),
                 "isMagnified": .bool(p.magnified),
@@ -1502,7 +1427,7 @@ enum StoryViewerLoomLibrary {
                 "likesHeight": .double(Double(likesSize.height)),
                 "isInputFocused": .bool(p.inputInFocus),
                 "isTextEmpty": .bool(p.input.inputText.isEmpty),
-                "isReadingText": .bool(p.readingText),
+                "isLive": .bool(p.mediaCall != nil),
                 "isRecording": .bool(p.inputRecording != nil),
                 "isOwnStory": .bool(isOwnStory),
                 "hasStory": .bool(current?.id != nil && current?.story != nil),
@@ -1511,8 +1436,6 @@ enum StoryViewerLoomLibrary {
                 "isChannel": .bool(contentState?.slice?.peer._asPeer().isChannel == true),
                 "prevPreview": previewValue(side: "prev", slice: contentState?.previousSlice),
                 "nextPreview": previewValue(side: "next", slice: contentState?.nextSlice),
-                "tooltip": currentTooltip,
-                "tooltipDismissal": tooltipDismissal,
                 "stageBox": current.map { .list([$0.containerBox.minX, $0.containerBox.minY, $0.containerBox.width, $0.containerBox.height].map { .double(Double($0)) }) } ?? .null,
             ]))
         }
@@ -1561,22 +1484,7 @@ enum StoryViewerLoomLibrary {
             chatSession.updateEffectiveInputState(value.input)
 
             if value.input != oldValue.input || value.inputInFocus != oldValue.inputInFocus {
-                if value.input.inputText.isEmpty, value.inputInFocus {
-                    showReactionsIfEmpty()
-                } else {
-                    closeReactions()
-                }
                 chatSession.setSelectionState(active: !value.inputInFocus)
-            }
-            if value.hasReactions != oldValue.hasReactions, !value.hasReactions {
-                closeReactions()
-            }
-            if value.closed {
-                closeReactions()
-                closeTooltip()
-            }
-
-            if value.input != oldValue.input || value.inputInFocus != oldValue.inputInFocus {
                 let input = value.input
                 var cleanup = true
                 if value.inputInFocus, let (stringRange, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji) {
@@ -1854,8 +1762,7 @@ enum StoryViewerLoomLibrary {
 
         func attachPhotoOrVideo(_ type: StoryAttachMediaType?) { chatSession.attachPhotoOrVideo(type) }
         func attachFile() { chatSession.attachFile() }
-        func nextStory() { _ = hostScreen?.handle("advanceStory", [.bool(false)]) }
-        func prevStory() { _ = hostScreen?.handle("advanceStory", [.bool(true)]) }
+        func send(_ name: String, _ arguments: [Value] = []) { _ = hostScreen?.handle(name, arguments) }
         func activateMediaArea(_ area: MediaArea) { current?.showMediaAreaViewer(area) }
         func deactivateMediaArea() { current?.hideMediaAreaViewer() }
         func showTooltipText(_ text: String, _ animation: String) { showTooltip(.tooltip(text, animation)) }
@@ -1868,11 +1775,12 @@ enum StoryViewerLoomLibrary {
             interactions.update { $0.recordType = FastSettings.recordingState }
         }
 
-        func markAsRead(_ peerId: PeerId, _ storyId: Int32) {
-            if let peer = stories.stateValue?.slice?.mediaPeer, peer.id == peerId {
-                Analytics.shared.send(AnalyticsEvents.storiesView(owner: peerId == context.peerId ? .self : .other, peerType: AnalyticsValues.PeerType(peer: peer._asPeer())))
-            }
-            stories.markAsSeen(id: .init(peerId: peerId, id: storyId))
+        static func key(_ story: StoryId) -> String { "\(story.peerId.toInt64()).\(story.id)" }
+        func mediaPhase(_ phase: String, _ story: StoryId) { send("mediaPhase", [.string(phase), .string(Self.key(story))]) }
+
+        private func markAsRead(_ slice: StoryContentContextState.FocusedSlice) {
+            Analytics.shared.send(AnalyticsEvents.storiesView(owner: slice.mediaPeer.id == context.peerId ? .self : .other, peerType: AnalyticsValues.PeerType(peer: slice.mediaPeer._asPeer())))
+            stories.markAsSeen(id: slice.mediaId)
         }
 
         func showViewers(_ story: StoryContentItem) {
@@ -1880,8 +1788,8 @@ enum StoryViewerLoomLibrary {
             if story.storyItem.views?.seenCount == 0 {
                 showTooltip(.notice("noViews"))
             } else if let peerId = story.peer?.id, let list = storyViewList {
-                LoomScreens.present("stories.viewers", context: context, native: ["list": list, "peerId": peerId, "story": story.storyItem,
-                    "isChannel": story.peer?._asPeer().isChannel == true, "analyticsContext": captureStoryReplyContext(peerId)], onResult: { value in
+                let viewers = StoryViewerImages(context: context, list: list, peerId: peerId, isChannel: story.peer?._asPeer().isChannel == true, story: story.storyItem, presentation: darkAppearance, analyticsContext: captureStoryReplyContext(peerId))
+                LoomScreens.present("stories.viewers", context: context, native: ["viewers": viewers, "analyticsContext": viewers.analytics], onResult: { value in
                     if let id = value.asString.flatMap(Int64.init) { openPeerInfoAction(PeerId(id), nil) }
                 })
             }
@@ -1906,7 +1814,7 @@ enum StoryViewerLoomLibrary {
         private func showSearch(_ source: SearchStoryListContext.Source) {
             let origin = chatSession.captureAnalyticsContext(inherited: nil, sourcePeerId: nil)
             LoomScreens.present("stories.search_results", context: context, native: [
-                "source": source, "presentation": darkAppearance, "analytics": origin
+                "source": source, "presentation": darkAppearance, "analyticsContext": origin
             ])
         }
 
@@ -1956,7 +1864,7 @@ enum StoryViewerLoomLibrary {
         }
 
         func setupPrivacy(_ story: StoryContentItem) {
-            LoomScreens.present("stories.privacy", context: context, native: ["presentation": darkAppearance, "reason": StoryPrivacyReason.settings(story)])
+            LoomScreens.present("stories.privacy", context: context, native: ["post": StoryPostMedia(context: context, presentation: darkAppearance, reason: .settings(story))])
         }
 
         func loadForward(_ storyId: StoryId) -> Promise<EngineStoryItem?> {
@@ -1970,9 +1878,9 @@ enum StoryViewerLoomLibrary {
 
         func setMessagePrice() {
             let p = interactions.presentation
-            guard let story = stories.stateValue?.slice?.item else { return }
-            LoomScreens.present("stories.live.starmessage", context: context, state: ["text": .string(p.input.inputText), "amount": .int(Int(p.messageStarPrice ?? 10)), "minimum": .int(Int(p.mediaCall?.sendPaidMessagesStars ?? 0))],
-                native: ["peer": story.peer as Any, "entities": p.input.messageTextEntities(), "presentation": darkAppearance], onResult: { [weak self] result in
+            guard let story = stories.stateValue?.slice?.item, let me = context.myPeer else { return }
+            LoomScreens.present("stories.live.starmessage", context: context, state: ["peerTitle": .string(story.peer?._asPeer().displayTitle ?? ""), "amount": .int(Int(p.messageStarPrice ?? 10)), "minimum": .int(Int(p.mediaCall?.sendPaidMessagesStars ?? 0))],
+                native: ["message": StoryStreamPreview(context: context, myPeer: EnginePeer(me), text: p.input.inputText, entities: p.input.messageTextEntities())], onResult: { [weak self] result in
                     guard case let .record(fields) = result, fields["topUp"]?.isTruthy != true, let amount = fields["amount"]?.asInt else { return }
                     self?.interactions.update { $0.messageStarPrice = Int64(amount) }
                 })
@@ -2467,7 +2375,7 @@ enum StoryViewerLoomLibrary {
                 }
                 return true
             }
-            FeatureFilePanelsHooks.filePanel(with: exts, canChooseDirectories: true, for: context.window, appearance: darkAppearance.appearance, analyticsContext: analyticsContext, cancelled: {
+            FeatureFilePanelsHooks.filePanel(with: exts, canChooseDirectories: true, for: context.window, appearance: darkAppearance.colors.appearance, analyticsContext: analyticsContext, cancelled: {
                 guard takeSelection() else { return }
                 let origin = chatSession.captureAnalyticsContext(inherited: analyticsContext, sourcePeerId: nil).restricting(peerId: peerId)
                 journey?.restrict(to: origin)

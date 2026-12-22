@@ -6,7 +6,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore
-import LoomAppKit; import ColorEquality
+import LoomAppKit
 import LoomTelegramAPI
 import LoomUI
 import Postbox
@@ -25,7 +25,7 @@ func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threa
         ready = authorized |> take(1) |> deliverOnMainQueue |> mapToSignal { confirmed in
             guard confirmed else { return .single(false) }
             let presentation = origin?.beginPresentation(); defer { presentation?.end() }
-            guard let chat = AppActions.perform(.shareMakeChatController, context, (.peer(peer.id), initialAction)) else { return .complete() }
+            guard let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": initialAction as Any]) as? LoomScreenController else { return .complete() }
             if let origin { hooks.inheritChatAnalyticsContext(chat, origin) }
             LoomScreens.open(chat, in: navigation)
             return chat.ready.get() |> filter { $0 }
@@ -35,49 +35,7 @@ func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threa
     return origin?.preservingPresentation(result) ?? result
 }
 
-extension FeatureLoomScreens {
-    static func sharePicker(_ base: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context else { return nil }
-        let share: ShareObject
-        if let object: ShareObject = args.native("share") { share = object }
-        else if let link = args.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: args.state["linkText"]?.asString, defaultSelectedIds: args.native("defaultSelectedIds") ?? []) }
-        else if let messages: [Message] = args.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: args.state["emptyOnClose"]?.isTruthy == true) }
-        else if let user: TelegramUser = args.native("contact") { share = ShareContactObject(context, user: user) }
-        else if let prepared: PreparedInlineMessage = args.native("prepared") { share = ShareChatContextResult(context, preparedMessage: prepared) }
-        else { return nil }
-        let presentation: TelegramPresentationTheme? = args.native("presentation")
-        let environment = presentation.flatMap(InputDataUIHooks.shared.loomEnvironment) ?? base
-        let preparedResult: ((String) -> Void)? = args.native("preparedResult")
-        var origin = shareAnalyticsContext(context, inherited: args.native("analyticsContext") ?? (share as? ForwardMessagesObject)?.forwardingAnalyticsContext)
-        if !origin.isExcluded, origin.scope != nil, let forward = share as? ForwardMessagesObject { origin = shareAnalyticsContext(context, inherited: forward.forwardingAnalyticsContext) }
-        if let deliveryShare = share as? ShareDeliveryProviding { origin = deliveryShare.sharingAnalyticsContext(origin) }
-        let host = ShareHost(share: share, presentation: presentation, origin: origin, completion: args.native("completion"), resultCompletion: preparedResult.map { send in { send($0.rawValue) } }, forwardJourney: args.native("forwardJourney"), shareJourney: args.native("shareJourney"))
-        let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject
-        let prefill = share as? ShareObjectPrefill
-        let state: [String: Value] = [
-            "hasLink": .bool(share.hasLink), "hasFolders": .bool(share.hasFolders), "hasCaptionView": .bool(share.hasCaptionView),
-            "blockCaptionView": .bool(share.blockCaptionView), "multipleSelection": .bool(share.multipleSelection), "mutableSelection": .bool(share.mutableSelection),
-            "alwaysEnableDone": .bool(share.alwaysEnableDone), "selectTopics": .bool(share.selectTopics), "canSelectCommunity": .bool(share.canSelectCommunity),
-            "isForward": .bool(share is ForwardMessagesObject), "limit": .int(share.limit ?? 0), "placeholderKey": .string(share.searchPlaceholderKey),
-            "comment": .string((share as? ShareLinkObject)?.text ?? prefill?.initialComment ?? ""),
-            "preview": .bool(prefill?.previewImage != nil), "hasDefaultSelection": .bool(!share.defaultSelectedIds.isEmpty), "messagesCount": .int(share.messagesCount),
-            "autoremove": (share as? ShareAutoDeletionPicker).map { .int(Int($0.autoDeletionTimeout)) } ?? .null,
-        ]
-        return LoomScreenConfiguration(environment: environment,
-            buttonTitle: (!share.hasCaptionView && share.hasInteraction) ? share.interactionOk : nil,
-            state: state, layers: host.makeTopicLayers(), images: host.avatars,
-            modal: { screen, interactions, size in
-                host.screen = screen; _ = screen.hostObject("share.host") { host }
-                let modal = origin.makeFeatureModal(screen, interactions, size), lifetime = origin.beginPresentation()
-                modal.onDeinit = { lifetime.end() }; return modal
-            },
-            meta: ["analytics": .string((isShare ? AnalyticsScreen.sharePeerPicker : .appPeerPicker).rawValue)],
-            onClose: { host.handleClose() }
-        )
-    }
-}
-
-private final class ShareHost: LoomShareHost {
+final class ShareHost: LoomShareHost, LoomBoundLibrary {
     private struct TopicIcon { let fileId: Int64?, title: String, iconColor: Int32, isGeneral: Bool }
     private enum PerformOutcome: String { case done, incomplete, cancelled, restricted }
 
@@ -86,6 +44,7 @@ private final class ShareHost: LoomShareHost {
     fileprivate weak var screen: LoomScreenController?
     private let completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, recipientAction = SharePickerAction()
     private var analyticsShareJourney: AnalyticsShareJourney?, analyticsForwardJourney: AnalyticsForwardPickerJourney?, commentAssistant: (any ShareCommentAssistant)?
+    private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?, topicIcons: [String: TopicIcon] = [:]
     private weak var mentionAnchor: LoomPresentationHost?
     private var emojiCallback: ((String, String?) -> Void)?, mentionCallback: ((String, Value) -> Void)?
@@ -111,6 +70,49 @@ private final class ShareHost: LoomShareHost {
             commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, LoomInputRichText.records(a)) })
         }
     }
+
+    convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let share: ShareObject
+        if let object: ShareObject = arguments.native("share") { share = object }
+        else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
+        else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
+        else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
+        else if let prepared: PreparedInlineMessage = arguments.native("prepared") { share = ShareChatContextResult(context, preparedMessage: prepared) }
+        else { return nil }
+        let preparedResult: ((String) -> Void)? = arguments.native("preparedResult")
+        var origin = shareAnalyticsContext(context, inherited: arguments.native("analyticsContext") ?? (share as? ForwardMessagesObject)?.forwardingAnalyticsContext)
+        if !origin.isExcluded, origin.scope != nil, let forward = share as? ForwardMessagesObject { origin = shareAnalyticsContext(context, inherited: forward.forwardingAnalyticsContext) }
+        if let delivery = share as? ShareDeliveryProviding { origin = delivery.sharingAnalyticsContext(origin) }
+        self.init(share: share, presentation: arguments.native("presentation"), origin: origin, completion: arguments.native("completion"), resultCompletion: preparedResult.map { send in { send($0.rawValue) } }, forwardJourney: arguments.native("forwardJourney"), shareJourney: arguments.native("shareJourney"))
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareObjectPrefill
+        screen.environment = presentation.flatMap(InputDataUIHooks.shared.loomEnvironment)
+        if !share.hasCaptionView && share.hasInteraction { screen.buttonTitle = share.interactionOk }
+        (screen.layers, screen.images) = (makeTopicLayers(), avatars)
+        screen.meta["analytics"] = .string((isShare ? AnalyticsScreen.sharePeerPicker : .appPeerPicker).rawValue)
+        screen.state.merge([
+            "hasLink": .bool(share.hasLink), "hasFolders": .bool(share.hasFolders), "hasCaptionView": .bool(share.hasCaptionView),
+            "blockCaptionView": .bool(share.blockCaptionView), "multipleSelection": .bool(share.multipleSelection), "mutableSelection": .bool(share.mutableSelection),
+            "alwaysEnableDone": .bool(share.alwaysEnableDone), "selectTopics": .bool(share.selectTopics), "canSelectCommunity": .bool(share.canSelectCommunity),
+            "isForward": .bool(share is ForwardMessagesObject), "limit": .int(share.limit ?? 0), "placeholderKey": .string(share.searchPlaceholderKey),
+            "comment": .string((share as? ShareLinkObject)?.text ?? prefill?.initialComment ?? ""),
+            "preview": .bool(prefill?.previewImage != nil), "hasDefaultSelection": .bool(!share.defaultSelectedIds.isEmpty), "messagesCount": .int(share.messagesCount),
+            "autoremove": (share as? ShareAutoDeletionPicker).map { .int(Int($0.autoDeletionTimeout)) } ?? .null,
+        ]) { opened, _ in opened }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        _ = screen.hostObject("share.host") { self }
+        origin.apply(to: screen)
+        let lifetime = origin.beginPresentation()
+        screen.hostModal?.onDeinit = { lifetime.end() }
+    }
+
+    func close() { handleClose() }
     deinit { recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
 
     func makeTopicLayers() -> LoomHostedLayerFactory {
@@ -182,7 +184,7 @@ private final class ShareHost: LoomShareHost {
         send(context, targetId, content, comment); return true
     }
     func sharePickScheduleDate(_ done: @escaping (Int) -> Void) {
-        AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { date, _ in done(Int(date.timeIntervalSince1970)) }, nil, nil))
+        AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { [weak self] date, period in self?.scheduleRepeatPeriod = period; done(Int(date.timeIntervalSince1970)) }, nil, nil))
     }
     func shareShowEmoji(elementId: String, call: LoomCall, picked: @escaping (String, String?) -> Void) {
         guard let view = call.origin as? LoomView, let element = view.element(id: elementId), let emoji = commentAssistant?.emojiController else { return }
@@ -214,7 +216,7 @@ private final class ShareHost: LoomShareHost {
 
     func shareSelectRecipient(peerId: Int64, threadId: Int64?, comment: String, entities: Value, activation: String, paidStars: [Int64: Int64], balance: Int64?, reply: @escaping (String) -> Void) {
         guard !pickerClosed else { reply("cancelled"); return }
-        share.withoutSound = false; share.scheduleDate = nil
+        share.withoutSound = false; share.scheduleDate = nil; share.scheduleRepeatPeriod = nil
         let pid = PeerId(peerId), state = LoomInputRichText.state(comment, entities), act = Self.activations[activation]
         let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [pid])
@@ -238,6 +240,7 @@ private final class ShareHost: LoomShareHost {
         for (k, v) in threadIds { share.threadIds[PeerId(k)] = v }
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
+        share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
         let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
         for pid in restrictionPeerIds { submitOrigin = submitOrigin.restricting(peerId: PeerId(pid)) }

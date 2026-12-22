@@ -1,17 +1,5 @@
-import CoreGraphics
 import Foundation
-
-func editImageCanvasPickerPixels(_ snapshot: CGImage) -> [UInt8] {
-    let count = snapshot.width * snapshot.height * 4
-    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: snapshot.width, height: snapshot.height, bitsPerComponent: 8, bytesPerRow: snapshot.width * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return [UInt8](repeating: 0, count: count)
-    }
-    context.draw(snapshot, in: CGRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height))
-    guard let data = context.makeImage()?.dataProvider?.data as Data?, data.count == count else {
-        return [UInt8](repeating: 0, count: count)
-    }
-    return [UInt8](data)
-}
+import LoomAppKit
 
 struct EditImageCanvasEyedropperHover {
     let location: NSPoint
@@ -21,18 +9,18 @@ struct EditImageCanvasEyedropperHover {
 }
 
 struct EditImageCanvasEyedropperSampler {
-    let snapshot: CGImage
+    let snapshot: LoomPixelImage
     let contentRect: CGRect
     private let pixels: [UInt8]
 
-    init(snapshot: CGImage, contentRect: CGRect) {
+    init(snapshot: LoomPixelImage, contentRect: CGRect) {
         self.snapshot = snapshot
         self.contentRect = contentRect
-        self.pixels = editImageCanvasPickerPixels(snapshot)
+        self.pixels = PlatformImage(snapshot).pixels(width: snapshot.width, height: snapshot.height, colorSpace: .sRGB).map { [UInt8]($0.premultipliedRGBA) } ?? []
     }
 
     private func pixel(at point: NSPoint) -> (x: Int, y: Int)? {
-        guard contentRect.contains(point) else {
+        guard !pixels.isEmpty, contentRect.contains(point) else {
             return nil
         }
         let x = Int((point.x - contentRect.minX) / contentRect.width * CGFloat(snapshot.width))

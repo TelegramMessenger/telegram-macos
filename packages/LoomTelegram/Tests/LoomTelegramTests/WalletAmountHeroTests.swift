@@ -36,17 +36,6 @@ final class WalletAmountHeroTests: XCTestCase {
         return found
     }
 
-    private func absolute(_ e: Element) -> CGRect {
-        var frame = e.frame
-        var parent = e.parent
-        while let p = parent {
-            frame.origin.x += p.frame.origin.x
-            frame.origin.y += p.frame.origin.y
-            parent = p.parent
-        }
-        return frame
-    }
-
     func testDiamondHeroAmountAndFiatLine() throws {
         let runtime = try screen(measured(hero: "diamond", pending: false, fiat: "$36.66", status: ""))
         let media = all(runtime, .media)

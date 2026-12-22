@@ -1,5 +1,6 @@
-import QuartzCore
-import LoomAppKit; import FoundationUtils
+import Foundation
+import LoomCore
+import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -90,7 +91,7 @@ public enum LoomMessageImages {
                 let empty = data.data.thumbnailData == nil && data.data.fullSizeData == nil
                 let render = {
                     guard isCurrent() else { return }
-                    let drawn: CGImage? = empty ? nil : ImageDecodeRedraw.perform {
+                    let drawn: LoomPixelImage? = empty ? nil : ImageDecodeRedraw.perform {
                         guard let context = data.execute(arguments, data.data) else { return nil }
                         return context.displayImage(content: true)
                     }

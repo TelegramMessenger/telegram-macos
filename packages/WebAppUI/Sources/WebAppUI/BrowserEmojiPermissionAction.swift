@@ -60,10 +60,9 @@ final class BrowserEmojiPermissionAction {
             guard isCurrent(.permissions), let window else { return }
             phase = .prompt
             guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-                  let controller = LoomScreens.modal("webapp.emojistatus_permission", environment: environment, account: context, native: [
-                      "bot": EnginePeer(bot),
-                      "account": EnginePeer(accountPeer),
-                  ], onResult: { [weak self] value in
+                  let controller = LoomScreens.modal("webapp.emojistatus_permission", environment: environment, account: context, state: ["data": .record([
+                      "ready": true, "bot": .string(bot.displayTitle), "name": .string(accountPeer.displayTitle), "avatar": .string(LoomPeerAvatars.name(accountPeer.id))
+                  ])], native: ["avatarPeers": [accountPeer]], onResult: { [weak self] value in
                       if value == .string("allow") { self?.choose(true) }
                       else if value == .string("decline") { self?.choose(false) }
                   }, onClose: { [weak self] in

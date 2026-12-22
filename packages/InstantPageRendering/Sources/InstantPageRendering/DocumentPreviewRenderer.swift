@@ -1,6 +1,6 @@
-import AppKit
+import Colors; import AppKit
 import DocumentXPC
-import LoomUI
+import LoomCore; import LoomUI
 
 public enum DocumentPreviewRenderer {
     public static func label(_ content: DocumentFilePreview.Text) -> LoomCoreTextBackend.Label? {
@@ -21,7 +21,7 @@ public enum DocumentPreviewRenderer {
         case let .markdown(value):
             guard value.isValid else { return nil }
             let source = value.text as NSString
-            let font = NSFont.systemFont(ofSize: 14)
+            let font = LoomFont.systemFont(ofSize: 14)
             var start = 0
             for entity in value.entities {
                 let range = entity.range
@@ -31,8 +31,8 @@ public enum DocumentPreviewRenderer {
                 var span = Label.Span(source.substring(with: NSRange(range)), font: font)
                 switch entity.type {
                 case .Bold: span.font = .boldSystemFont(ofSize: 14)
-                case .Italic: span.font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-                case .Code, .Pre: span.font = .userFixedPitchFont(ofSize: 14) ?? font
+                case .Italic: span.font = font.italicized()
+                case .Code, .Pre: span.font = .fixedPitch(ofSize: 14) ?? font
                 case .Strikethrough: span.strikethrough = true
                 case let .TextUrl(url): span.link = url
                 case .Spoiler, .BlockQuote: break
@@ -74,12 +74,9 @@ public enum DocumentPreviewRenderer {
     public static func raster(_ content: DocumentFilePreview.Text, size: CGSize) -> CGImage? {
         guard let text = label(content), size.width >= 1, size.height >= 1, size.width <= DocumentFilePreview.maximumImageSide, size.height <= DocumentFilePreview.maximumImageSide else { return nil }
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setFillColor(NSColor.white.cgColor)
+        context.setFillColor(PlatformColor.white.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        text.draw(in: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        NSGraphicsContext.restoreGraphicsState()
+        text.draw(in: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), context: context, truncates: true)
         return context.makeImage()
     }
 }

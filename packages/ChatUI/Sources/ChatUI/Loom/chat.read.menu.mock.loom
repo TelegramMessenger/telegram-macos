@@ -1,0 +1,20 @@
+scenario "default" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["pending": true, "initial": 0, "readers": [], "reactions": []]]]]])
+}
+scenario "seen" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["initial": 0, "readers": [["peer": 1, "index": 0], ["peer": 2, "index": 1], ["peer": 3, "index": 2]], "reactions": []]]]]])
+}
+scenario "reacted" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["initial": 2, "hasReactions": true, "total": 2, "reactions": [["peer": 1, "index": 0], ["peer": 2, "index": 1]], "readers": [["peer": 3, "index": 2]]]]]]])
+}
+scenario "empty" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["initial": 0, "readers": [], "reactions": []]]]]])
+}
+scenario "direct" {
+    width(260)
+    actions([["handle": ["name": "menu", "args": [["direct": true, "hasPeer": true, "sent": 1781510700, "now": 1781553600, "locale": "en_GB", "zone": "UTC", "readers": [["peer": 1, "time": 1781510700, "index": 0]], "reactions": []]]]]])
+}

@@ -1,287 +1,229 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import PlatformServices; import FoundationUtils
+import ColorPalette
 import TelegramTheme
 import SwiftSignalKit
+import TelegramContext
 import WalletContext
-import UniqueGiftRenderer
 import LoomCore
+import LoomTelegram
 import LoomUI
 
 @available(macOS 10.15, *)
+struct WalletCollectibleFacts: LoomEncodableRecord {
+    struct Gift: Encodable {
+        let name: String
+        let number: Int32?
+    }
+    let gift: Gift?
+    let name, subtitle: String
+    let hasArt, glass, photo, lottie, canStyle: Bool
+    let inner, outer: Int32?
+    let contentFilter: ContentFilter
+    let stage: Value
+    let revision: Int
+
+    init(_ collectible: WalletContext.Collectible, stage: Value, canStyle: Bool) {
+        let artwork = WalletCollectibleArtworks.shared.current(collectible.address)
+        gift = collectible.kind == .gift ? Gift(name: collectible.name, number: (artwork.gift ?? collectible.nft?.gift)?.number) : nil
+        (name, subtitle) = (collectible.name, collectible.subtitle)
+        (hasArt, glass, self.canStyle) = (artwork.art != nil, System.liquidGlass, canStyle)
+        photo = walletCollectibleWebFile(collectible.image ?? collectible.thumbnail) != nil
+        lottie = walletCollectibleWebFile(collectible.lottie) != nil
+        (inner, outer) = (artwork.styleSource?.inner, artwork.styleSource?.outer)
+        (contentFilter, self.stage, revision) = (theme.contentFilter, stage, artwork.revision)
+    }
+}
+
+@available(macOS 10.15, *)
 final class WalletCollectablesGrid {
-    private let getCoordinateView: () -> LoomView?
-    weak var stage: WalletCollectablesStage?
-    var open: ((WalletContext.Collectible) -> Void)?
-    var observeArtwork: ((WalletContext.Collectible) -> Disposable?)?
-    var order: [String] = []
-    private var collectibles: [String: WalletContext.Collectible] = [:]
-    private var artworkObservations: [String: Disposable] = [:]
+    private let context: any AccountContextProtocol
+    private let stage: WalletCollectablesStage
+    private let open: (WalletContext.Collectible, String) -> Void
+    private let host: () -> LoomView?
+    private(set) var items: [String: WalletContext.Collectible] = [:]
+    private var order: [String] = []
+    private var observations: [String: Disposable] = [:]
     private var realized: Set<String> = []
     private var updateScheduled = false
-    private var wiggling: (id: String, since: CFTimeInterval?)?
-    var tilesChanged: (() -> Void)?
-    var visibilityChanged: (() -> Void)?
+    private var closed = false
+    private let publisher = WalletLoomPublisher()
+    private var published: Value?
+    private let appearance = MetaDisposable()
 
-    init(coordinateView: @escaping () -> LoomView?) {
-        self.getCoordinateView = coordinateView
+    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> LoomView?, open: @escaping (WalletContext.Collectible, String) -> Void) {
+        (self.context, self.stage, self.host, self.open) = (context, stage, host, open)
+        appearance.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in self?.publish() }))
     }
 
     deinit {
-        artworkObservations.values.forEach { $0.dispose() }
+        appearance.dispose()
+        observations.values.forEach { $0.dispose() }
     }
 
-    var coordinateView: LoomView? { getCoordinateView() }
-
-    static func elementId(_ id: String) -> String {
-        return "collectible_" + id
+    func close() {
+        closed = true
+        observations.values.forEach { $0.dispose() }
+        observations = [:]
+        stage.detach(grid: self)
     }
 
-    private func renderedFrame(_ id: String, in view: LoomView) -> NSRect? {
-        guard let element = view.element(id: Self.elementId(id)) else {
-            return nil
-        }
-        let frame = view.rect(of: element)
-        return frame.width > 0 ? frame : nil
-    }
+    var coordinateView: LoomView? { closed ? nil : host() }
 
-    private func isVisible(_ id: String, in view: LoomView) -> Bool {
-        guard let frame = renderedFrame(id, in: view) else {
-            return false
-        }
-        return !view.isHiddenOrHasHiddenAncestor && frame.intersects(view.visibleRect)
+    static func elementId(_ id: String) -> String { "collectible_" + id }
+
+    private func frame(_ id: String, in view: LoomView) -> CGRect? {
+        view.element(id: Self.elementId(id)).map(view.rect(of:)).flatMap { $0.width > 0 ? $0 : nil }
     }
 
     var visibleIds: [String] {
-        guard let view = coordinateView, view.window != nil else {
-            return []
-        }
-        return order.filter { isVisible($0, in: view) }
+        guard let view = coordinateView, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return [] }
+        return order.filter { frame($0, in: view)?.intersects(view.visibleRect) == true }
     }
 
-    var isShown: Bool {
-        return !visibleIds.isEmpty
-    }
-
-    func appeared(_ id: String) {
-        realized.insert(id)
-        scheduleUpdate()
-    }
-
-    func disappeared(_ id: String) {
-        realized.remove(id)
-        scheduleUpdate()
+    func update(_ collectibles: [WalletContext.Collectible]) {
+        let items = Dictionary(collectibles.map { ($0.address, $0) }, uniquingKeysWith: { first, _ in first })
+        guard items != self.items || collectibles.map(\.address) != order else { return }
+        (self.items, order) = (items, collectibles.map(\.address))
+        publish()
+        if !closed { scheduleUpdate() }
     }
 
     func refreshVisibility() {
-        if !updateScheduled && !order.isEmpty {
-            scheduleUpdate()
-        }
+        if !order.isEmpty { scheduleUpdate() }
     }
 
-    func scheduleUpdate() {
-        guard !updateScheduled else {
-            return
-        }
+    private func scheduleUpdate() {
+        guard !updateScheduled else { return }
         updateScheduled = true
         DispatchQueue.main.async { [weak self] in
-            guard let self else {
-                return
-            }
+            guard let self, !self.closed else { return }
             self.updateScheduled = false
-            self.syncArtworkObservations()
-            self.tilesChanged?()
-            self.visibilityChanged?()
+            self.observeArtwork()
+            self.publish()
+            self.stage.gridDidUpdate()
         }
     }
 
-    private func syncArtworkObservations() {
-        for (id, disposable) in artworkObservations where !realized.contains(id) {
-            disposable.dispose()
-            artworkObservations[id] = nil
+    private func observeArtwork() {
+        for (id, observation) in observations where !realized.contains(id) || items[id] == nil {
+            observation.dispose()
+            observations[id] = nil
         }
-        for id in realized where artworkObservations[id] == nil {
-            guard let collectible = collectibles[id], collectible.kind == .gift, let disposable = observeArtwork?(collectible) else {
-                continue
-            }
-            artworkObservations[id] = disposable
+        for id in realized where observations[id] == nil {
+            guard let item = items[id], item.kind == .gift else { continue }
+            observations[id] = WalletCollectibleArtworks.shared.artwork(item, context: context).start(next: { [weak self] _ in self?.publish() })
         }
     }
 
-    func setModelWiggle(_ id: String, since: CFTimeInterval?) {
-        guard wiggling?.id != id || wiggling?.since != since, let view = coordinateView else { return }
-        wiggling = (id, since)
-        _ = view.handle("tileWiggle", [.string(id), since.map { .double($0) } ?? .null])
+    func subscribe(_ update: @escaping (Value) -> Void) -> () -> Void {
+        publisher.subscribe(initial: facts, update)
     }
 
-    func setReturn(_ id: String, since: CFTimeInterval?) {
-        _ = coordinateView?.handle("tileReturn", [.string(id), since.map { .double($0) } ?? .null])
+    private var facts: Value {
+        let stage = self.stage.facts.loomValue
+        return items.mapValues { WalletCollectibleFacts($0, stage: stage, canStyle: self.stage.canApplyColor(for: $0.address)) }.loomValue
     }
 
-    func tileFrame(_ id: String, in target: NSView) -> NSRect? {
-        guard let view = coordinateView, let window = view.window, target.window === window,
-              let frame = frameInGrid(id) else {
-            return nil
-        }
-        return target.convert(frame, from: view)
+    func publish() {
+        guard !publisher.isEmpty else { return }
+        let facts = self.facts
+        guard facts != published else { return }
+        published = facts
+        publisher.send(facts)
     }
 
-    private func frameInGrid(_ id: String) -> NSRect? {
-        guard let view = coordinateView, view.window != nil else {
-            return nil
-        }
-        if let frame = renderedFrame(id, in: view) {
-            return frame
-        }
+    func animate(_ handler: String, _ id: String, since: TimeInterval?) {
+        _ = coordinateView?.handle(handler, [.string(id), since.loomValue])
+    }
+
+    func tileFrame(_ id: String, in target: PlatformHost) -> CGRect? {
+        guard let view = coordinateView, let window = view.window, target.hostWindow === window else { return nil }
+        return place(id, in: view).map { target.rect($0, fromHost: view) }
+    }
+
+    private func place(_ id: String, in view: LoomView) -> CGRect? {
+        if let frame = frame(id, in: view) { return frame }
         guard let tiles = view.element(id: "collectibles"), view.handle("placeTile", [.string(id)]),
-              let place = view.runtime.value(of: "placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else {
-            return nil
-        }
+              let place = view.runtime.value(of: "placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else { return nil }
         let origin = view.rect(of: tiles).origin
-        return NSRect(x: origin.x + place[0], y: origin.y + place[1], width: place[2], height: place[2])
+        return CGRect(x: origin.x + place[0], y: origin.y + place[1], width: place[2], height: place[2])
     }
 
-    private func windowPoint(_ id: String, _ local: CGPoint) -> NSPoint? {
-        guard let view = coordinateView, view.window != nil, let frame = frameInGrid(id) else {
-            return nil
+    private func windowPoint(_ id: String, _ x: Double, _ y: Double) -> CGPoint? {
+        guard let view = coordinateView, view.window != nil, let frame = place(id, in: view) else { return nil }
+        return view.convert(CGPoint(x: frame.minX + x, y: frame.minY + y), to: nil)
+    }
+
+    func bind(_ libraries: LoomLibraries) {
+        libraries.bind.walletCollectibleGrid.lift { [weak self] id, x, y, _ in
+            guard let self, let start = self.windowPoint(id, x, y), self.stage.beginCellDrag(id, windowPoint: start),
+                  let window = self.coordinateView?.window else { return }
+            self.stage.moveCellDrag(to: window.mouseLocationOutsideOfEventStream)
         }
-        return view.convert(NSPoint(x: frame.minX + local.x, y: frame.minY + local.y), to: nil)
-    }
-
-    func updateTiles(collectibles: [String: WalletContext.Collectible]? = nil) {
-        if let collectibles {
-            self.collectibles = collectibles
-            scheduleUpdate()
+        libraries.bind.walletCollectibleGrid.move { [weak self] id, x, y, _ in
+            if let self, let point = self.windowPoint(id, x, y) { self.stage.moveCellDrag(to: point) }
         }
-        tilesChanged?()
-    }
-
-    func lift(_ id: String, at point: CGPoint) {
-        guard let stage, let start = windowPoint(id, point), stage.beginCellDrag(id, in: self, windowPoint: start), let window = coordinateView?.window else {
-            return
+        libraries.bind.walletCollectibleGrid.release { [weak self] id, x, y, _ in self?.stage.endCellDrag(at: self?.windowPoint(id, x, y)) }
+        libraries.bind.walletCollectibleGrid.magnify { [weak self] value, _ in self?.stage.pinch(magnification: value) }
+        libraries.bind.walletCollectibleGrid.rotate { [weak self] value, _ in self?.stage.pinch(degrees: value) }
+        libraries.bind.walletCollectibleGrid.appeared { [weak self] id, _ in
+            self?.realized.insert(id)
+            self?.scheduleUpdate()
         }
-        stage.moveCellDrag(to: window.mouseLocationOutsideOfEventStream)
-    }
-
-    func move(_ id: String, to point: CGPoint) {
-        guard let target = windowPoint(id, point) else {
-            return
+        libraries.bind.walletCollectibleGrid.disappeared { [weak self] id, _ in
+            self?.realized.remove(id)
+            self?.scheduleUpdate()
         }
-        stage?.moveCellDrag(to: target)
-    }
-
-    func release(_ id: String, at point: CGPoint) {
-        stage?.endCellDrag(at: windowPoint(id, point))
-    }
-
-    func magnify(_ magnification: CGFloat) {
-        stage?.adjustDrag(magnification: magnification)
-    }
-
-    func rotate(_ degrees: CGFloat) {
-        stage?.adjustDrag(rotation: degrees)
-    }
-
-    func openTile(_ id: String) {
-        guard let collectible = collectibles[id] else {
-            return
+        libraries.bind.walletCollectibleGrid.open { [weak self] id, _ in
+            if let self, !self.closed, let item = self.items[id] { self.open(item, "") }
         }
-        open?(collectible)
-    }
-
-    func showMenu(_ id: String, facts: Value) {
-        guard let view = coordinateView, let event = Platform.current.input.nativeEvent else {
-            return
+        libraries.bind.walletCollectibleGrid.menu { [weak self] id, facts, _ in
+            if let self, let view = self.coordinateView { self.stage.showMenu(for: id, facts: facts, event: Platform.current.input.currentEvent, anchor: view) }
         }
-        stage?.showMenu(for: id, facts: facts, event: event, anchor: view)
-    }
-
-    func perform(_ id: String, action: String) {
-        stage?.menuAction(id, color: action == "color")
-    }
-
-    static func implement(_ libraries: LoomLibraries, grid: @escaping () -> WalletCollectablesGrid?) {
-        libraries.bindAction("walletCollectibleGrid.lift") { (id: String, x: Double, y: Double, _: LoomCall) in
-            grid()?.lift(id, at: CGPoint(x: x, y: y))
+        libraries.bind.walletCollectibleGrid.perform { [weak self] id, action, _ in
+            guard let self, !self.closed else { return }
+            if let item = self.items[id], item.kind == .username { self.open(item, action) } else { self.stage.menuAction(id, color: action == "color") }
         }
-        libraries.bindAction("walletCollectibleGrid.move") { (id: String, x: Double, y: Double, _: LoomCall) in
-            grid()?.move(id, to: CGPoint(x: x, y: y))
-        }
-        libraries.bindAction("walletCollectibleGrid.release") { (id: String, x: Double, y: Double, _: LoomCall) in
-            grid()?.release(id, at: CGPoint(x: x, y: y))
-        }
-        libraries.bindAction("walletCollectibleGrid.magnify") { (value: Double, _: LoomCall) in grid()?.magnify(CGFloat(value)) }
-        libraries.bindAction("walletCollectibleGrid.rotate") { (value: Double, _: LoomCall) in grid()?.rotate(CGFloat(value)) }
-        libraries.bindAction("walletCollectibleGrid.appeared") { (id: String, _: LoomCall) in grid()?.appeared(id) }
-        libraries.bindAction("walletCollectibleGrid.disappeared") { (id: String, _: LoomCall) in grid()?.disappeared(id) }
-        libraries.bindAction("walletCollectibleGrid.open") { (id: String, _: LoomCall) in grid()?.openTile(id) }
-        libraries.bindAction("walletCollectibleGrid.menu") { (id: String, facts: Value, _: LoomCall) in grid()?.showMenu(id, facts: facts) }
-        libraries.bindAction("walletCollectibleGrid.perform") { (id: String, action: String, _: LoomCall) in grid()?.perform(id, action: action) }
     }
 }
 
 @available(macOS 10.15, *)
-enum WalletCollectibleTiles {
-    static let imagePrefix = "walletTile:"
-    static let photoPrefix = "walletTilePhoto:"
+enum WalletCollectibleImages {
+    private static let baked = "walletAsset:"
+    private static let scaled = "walletAssetScaled:"
 
-    static func record(_ collectible: WalletContext.Collectible, artwork: WalletCollectibleArtwork, stage: Value, canStyle: Bool, revision: String) -> Value {
-        let filter = theme.contentFilter
-        return .record([
-            "gift": collectible.kind == .gift ? .record([
-                "name": .string(collectible.name),
-                "number": (artwork.gift ?? collectible.nft?.gift).map { .int(Int($0.number)) } ?? .null,
-            ]) : .null,
-            "hasArt": .bool(artwork.art != nil),
-            "inner": artwork.styleSource.map { .int(Int($0.inner)) } ?? .null,
-            "outer": artwork.styleSource.map { .int(Int($0.outer)) } ?? .null,
-            "contentFilter": walletContentFilterRecord(filter),
-            "glass": .bool(System.liquidGlass),
-            "photo": .bool(walletCollectibleWebFile(collectible.image ?? collectible.thumbnail) != nil),
-            "lottie": .bool(walletCollectibleWebFile(collectible.lottie) != nil),
-            "stage": stage,
-            "canStyle": .bool(canStyle),
-            "revision": .string(revision),
-            "name": .string(collectible.name),
-            "subtitle": .string(collectible.subtitle),
-        ])
-    }
-
-    static func registerImages(_ images: LoomImagePipeline, photo: @escaping (String, CGSize, CGFloat, @escaping LoomImagePipeline.Deliver) -> (() -> Void)?) {
-        images.register("theme:GiftRibbon") { _, _, _, deliver in
-            deliver(TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), true)
-            return nil
-        }
-        images.register(photoPrefix) { name, size, scale, deliver in
-            return photo(String(name.dropFirst(photoPrefix.count)), size, scale, deliver)
-        }
-        images.register(imagePrefix, baking: { name, _, _, _, deliver in
-            let parts = name.dropFirst(imagePrefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 4, let side = Double(parts[1]) else {
+    static func register(_ images: LoomImagePipeline, context: any AccountContextProtocol, environment: WalletUIEnvironment, item: @escaping (String) -> WalletContext.Collectible?) {
+        let load: LoomImagePipeline.Loader = { name, size, scale, deliver in
+            guard let key = key(name), let item = item(key.address) else {
                 deliver(nil, true)
                 return nil
             }
-            let artwork = WalletCollectibleArtworks.shared.current(parts[3])
-            switch parts[0] {
-            case "background":
-                deliver(walletCollectibleBackground(artwork, side: CGFloat(side), patternOnly: false), true)
-            case "backgroundPattern":
-                deliver(walletCollectibleBackground(artwork, side: CGFloat(side), patternOnly: true), true)
-            case let kind where kind.hasPrefix("art@"):
-                deliver(Double(kind.dropFirst(4)).flatMap { WalletCollectibleArtworks.shared.art(parts[3], inset: $0) }, true)
-            default:
-                deliver(nil, true)
-            }
-            return nil
-        })
+            if key.kind == "photo" { return photo(item, key.argument, context: context, environment: environment, size: size, scale: scale, deliver: deliver) }
+            return WalletCollectibleArtworks.shared.artwork(item, context: context).start(next: {
+                deliver($0.image(key.kind, Double(key.argument) ?? 0, address: key.address, size: size, scale: scale), $0.revision > 0 && key.revision == "\($0.revision)")
+            }).dispose
+        }
+        images.register(baked, baking: { load($0, $1, $2, $4) })
+        images.register(scaled, loader: load)
     }
-}
 
-@available(macOS 10.15, *)
-func walletCollectibleBackground(_ artwork: WalletCollectibleArtwork, side: CGFloat, patternOnly: Bool) -> CGImage? {
-    guard side > 0, let source = artwork.styleSource, artwork.art != nil else {
-        return nil
+    private static func key(_ name: String) -> (kind: String, argument: String, revision: String, address: String)? {
+        let parts = name.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+        return parts.count == 5 ? (parts[1], parts[2], parts[3], parts[4]) : nil
     }
-    let colors = UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern).mapped { theme.contentFilter.apply(rgb: $0) }
-    let glyph = artwork.pattern.flatMap { UniqueGiftGlyph(image: $0) }?.mask
-    return UniqueGiftBackgroundRenderer.makeImage(geometry: .item(size: NSMakeSize(side, side), giftCenterY: side / 2, cornerRadius: 0, patternOnly: patternOnly), colors: colors, glyph: glyph, scale: System.backingScale)
+
+    private static func photo(_ item: WalletContext.Collectible, _ use: String, context: any AccountContextProtocol, environment: WalletUIEnvironment, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
+        let source = use == "chip" ? item.thumbnail ?? item.image : use == "tile" ? item.image ?? item.thumbnail : item.image
+        guard let file = walletCollectibleWebFile(source) else {
+            deliver(nil, true)
+            return nil
+        }
+        return walletCollectiblePhoto(file, context: context, environment: environment, size: size, scale: scale, actualDimensions: use != "tile", deliver: deliver)
+    }
+
+    static func lottie(_ element: Element, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletCollectibleLottieLayer? {
+        guard element.style.image.hasPrefix(baked), let key = key(element.style.image), key.kind == "lottie", let file = walletCollectibleWebFile(item(key.address)?.lottie) else { return nil }
+        return WalletCollectibleLottieLayer(context: context, file: file, address: key.address, synchronous: synchronous)
+    }
 }

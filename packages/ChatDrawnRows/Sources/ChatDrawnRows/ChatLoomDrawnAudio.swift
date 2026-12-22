@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import InputTextView
 import LoomCore
@@ -9,7 +9,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import InputView
 
 public struct ChatLoomDrawnAudio {
@@ -184,7 +184,7 @@ public struct ChatLoomDrawnAudio {
     private mutating func setTrackFields(_ kind: Kind, presentation: ChatMediaPresentation, size: NSSize) {
         body["bg"] = .string(ChatLoomTextBubble.color(presentation.activityBackground))
         body["fg"] = .string(ChatLoomTextBubble.color(presentation.activityForeground))
-        body["cut"] = .bool(presentation.blendingMode == .clear)
+        body["cut"] = .bool(presentation.cutsOut)
         body["kind"] = .string(kind.rawValue)
         body["cx"] = .number(content.minX)
         body["cy"] = .number(content.minY)
@@ -306,7 +306,7 @@ public struct ChatLoomDrawnAudio {
             "nx": .number(Self.leftInset), "ny": .number(center - name.layoutSize.height - 2),
             "dx": .number(Self.leftInset), "dy": .number(center + 2),
             "mn": .text(slotPrefix + "mn"), "du": .text(slotPrefix + "du"),
-            "bc": .string(ChatLoomTextBubble.color(NSColor.black.withAlphaComponent(0.5)))
+            "bc": .string(ChatLoomTextBubble.color(PlatformColor.black.withAlphaComponent(0.5)))
         ]
         body.merge(extra) { _, new in new }
         mediaRegions.append((.cover, CGRect(x: content.minX, y: content.minY, width: Self.progressSize, height: Self.progressSize)))
@@ -321,7 +321,7 @@ public struct ChatLoomDrawnAudio {
         let textTop = floor((Self.progressSize - Self.fileTextBlock) / 2)
         let nameFrame = CGRect(x: left, y: hasThumb ? center - name.size.height - 2 : textTop, width: name.size.width, height: name.size.height)
         let action = CGPoint(x: left, y: hasThumb ? center + 2 : textTop + Self.fileActionGap)
-        let label = LoomCoreTextBackend.Label(file.fileName ?? "Unknown.file", font: .medium(.text), color: presentation.text)
+        let label = LoomCoreTextBackend.Label(file.fileName ?? "Unknown.file", font: .medium(.text), color: presentation.text.cgColor)
         let title = ChatHostSelectableText(host: name, label: label, interactions: TextViewInteractions(), mayItems: false)
         let placedName = nameFrame.offsetBy(dx: content.minX, dy: content.minY)
         guard ChatLoomDrawnRecord.validRect(nameFrame), add("fn", title, at: placedName.origin, isFileAction: true) != nil else { return false }
@@ -339,7 +339,7 @@ public struct ChatLoomDrawnAudio {
             "fd": .text(slotPrefix + "fd"), "ff": .text(slotPrefix + "ff"),
             "gc": .string(ChatLoomTextBubble.color(presentation.grayText)),
             "thumbIcon": .image(playerPlayThumb),
-            "tbg": .string(ChatLoomTextBubble.color(NSColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white))
+            "tbg": .string(ChatLoomTextBubble.color(PlatformColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white))
         ]
         body.merge(extra) { _, new in new }
         let primary = CGRect(x: content.minX, y: content.minY, width: hasThumb ? Self.thumbSize : Self.progressSize, height: hasThumb ? Self.thumbSize : Self.progressSize)
@@ -400,8 +400,8 @@ public struct ChatLoomDrawnAudio {
             "mx": .number(floor((size.width - Self.muteSide) / 2)), "muteSide": .number(Self.muteSide), "my": .number(10),
             "px": .number(pill.x),
             "pph": .number(Self.pillTextHeight + 6), "pty": .number(item.presentation.scaleFactor == 2 ? 0.5 : 1),
-            "tbg": .string(ChatLoomTextBubble.color(NSColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white)),
-            "rc": .string(ChatLoomTextBubble.color(NSColor.white.withAlphaComponent(0.8)))
+            "tbg": .string(ChatLoomTextBubble.color(PlatformColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white)),
+            "rc": .string(ChatLoomTextBubble.color(PlatformColor.white.withAlphaComponent(0.8)))
         ]
         body.merge(extra) { _, new in new }
         mediaRegions.append((.player, content))

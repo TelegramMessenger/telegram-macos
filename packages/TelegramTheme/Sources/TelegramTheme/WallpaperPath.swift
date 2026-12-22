@@ -3,7 +3,7 @@ import TelegramCore
 import Postbox
 import ColorPalette
 import ApiCredentials
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 
 extension WallpaperSettings {
     public var stringValue: String {

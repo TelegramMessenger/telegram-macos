@@ -1,4 +1,4 @@
-import QuartzCore
+import CoreGraphics; import Foundation
 import IOSurface
 import DocumentRecords
 

@@ -16,26 +16,18 @@ final class GalleryControls {
     private let interactions: GalleryInteractions
     private let thumbs: GalleryThumbnails
     let avatars: any LoomPeerAvatarSource
-    private var snapshot: [String: Value]
+    private var pending: [String: Value]
     private var peerId: PeerId?
     private weak var screen: LoomScreenController?
     private var menuActions: [String: () -> Void] = [:]
     private let zoomDisposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, interactions: GalleryInteractions, thumbs: GalleryThumbnails, chrome: GalleryChrome = GalleryChrome(), onScreen: Bool = false) {
+    init(context: any AccountContextProtocol, interactions: GalleryInteractions, thumbs: GalleryThumbnails, chrome: GalleryChrome = GalleryChrome()) {
         self.context = context
         self.interactions = interactions
         self.thumbs = thumbs
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: thumbs.images, placeholderFont: { _ in .avatar(18) })
-        self.snapshot = [
-            "chrome": .record(chrome.fields),
-            "phase": .string(onScreen ? "in" : "hidden"),
-            "entry": .null,
-            "entryCanShare": .bool(true),
-            "galleryCanShare": .bool(true),
-            "author": .null,
-            "zoom": .null,
-        ]
+        self.pending = ["chrome": .record(chrome.fields)]
     }
 
     deinit {
@@ -44,8 +36,8 @@ final class GalleryControls {
 
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
-        screen.set("data", .record(snapshot))
         screen.onPublish = { [weak self] in self?.perform($0) }
+        set([:])
         thumbs.onUpdate = { [weak screen] value in
             guard let screen else { return }
             if !screen.handle("stripChanged", [value]) { screen.set("strip", value) }
@@ -117,13 +109,9 @@ final class GalleryControls {
         }))
     }
 
-    func animateIn() {
-        set(["phase": .string("in")])
-    }
+    func animateIn() { _ = screen?.handle("show") }
 
-    func animateOut() {
-        set(["phase": .string("out")])
-    }
+    func animateOut() { _ = screen?.handle("hide") }
 
     static func entryFacts(_ entry: GalleryEntry, cachedData: CachedPeerData?) -> Value {
         switch entry {
@@ -172,10 +160,8 @@ final class GalleryControls {
     }
 
     private func set(_ values: [String: Value]) {
-        snapshot.merge(values) { _, new in new }
-        guard let screen else { return }
-        let value = Value.record(snapshot)
-        if !screen.handle("controlsChanged", [value]) { screen.set("data", value) }
+        pending.merge(values) { _, new in new }
+        if screen?.handle("controlsChanged", [.record(pending)]) == true { pending = [:] }
     }
 
 }

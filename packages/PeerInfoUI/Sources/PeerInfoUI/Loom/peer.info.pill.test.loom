@@ -93,7 +93,7 @@ test "playing music keeps the waveform at the native icon midpoint" {
 
 test "Widget title follows the back and action slots" {
     set(width: 380, height: 51, backEdge: 51, actionsEdge: 190)
-    set(data: ["widget": true, "title": "Long name for this bot", "address": "@assistant", "status": "", "avatar": "peer:42", "badge": [12, 12], "statusSource": "peerStatus:42"])
+    handle("widget", args: ["42", "Long name for this bot", "", "@assistant", [12, 12]])
     expect(element("pill").frame.x == 61 && element("pill").frame.y == 5)
     expect(element("pill").frame.width <= 119)
     expect(element("pill:text:1").frame.x == 105)

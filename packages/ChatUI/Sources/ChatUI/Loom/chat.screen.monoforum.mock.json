@@ -64,7 +64,6 @@
             }
           ],
           "scale": 2,
-          "layoutWidth": 81,
           "fade": 0.96
         }
       },
@@ -135,82 +134,10 @@
             }
           ],
           "scale": 2,
-          "layoutWidth": 77,
           "fade": 0.9578947368421052
         }
       },
       "width": 77,
-      "height": 380
-    },
-    "after-resize": {
-      "state": {
-        "m": {
-          "w": 101,
-          "h": 380,
-          "showToggle": true,
-          "rows": [
-            {
-              "selected": false,
-              "t": "All",
-              "th": 16,
-              "tw": 16,
-              "key": "all",
-              "index": 0,
-              "icon": "",
-              "mode": "all"
-            },
-            {
-              "selected": false,
-              "t": "Topic 2",
-              "th": 16,
-              "tw": 45,
-              "key": "two",
-              "index": 1,
-              "icon": "icon.home",
-              "pinnedIndex": 0
-            },
-            {
-              "selected": true,
-              "t": "Topic 3",
-              "th": 16,
-              "tw": 45,
-              "key": "three",
-              "index": 2,
-              "icon": "icon.home",
-              "pinnedIndex": 1,
-              "unread": {
-                "text": "1",
-                "w": 6,
-                "h": 15,
-                "muted": true,
-                "monochrome": false
-              },
-              "unreadCount": 1
-            },
-            {
-              "selected": false,
-              "t": "Topic 4",
-              "th": 16,
-              "tw": 45,
-              "key": "four",
-              "index": 3,
-              "icon": "icon.home",
-              "unread": {
-                "text": "25",
-                "w": 16,
-                "h": 15,
-                "muted": false,
-                "monochrome": false
-              },
-              "unreadCount": 25
-            }
-          ],
-          "scale": 2,
-          "layoutWidth": 77,
-          "fade": 0.9578947368421052
-        }
-      },
-      "width": 101,
       "height": 380
     }
   }

@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "Zip", path: "../../submodules/Zip"),
     ],
     targets: [
@@ -18,8 +18,8 @@ let package = Package(
             name: "TelegramHelpers",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "Zip", package: "Zip", condition: nil),
+                .product(name: "TelegramContext", package: "TelegramContext", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "Zip", package: "Zip", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/TelegramHelpers",
             swiftSettings: [
@@ -33,7 +33,7 @@ let package = Package(
             dependencies: [
                 "TelegramHelpers",
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/TelegramHelpersTests"),
     ]

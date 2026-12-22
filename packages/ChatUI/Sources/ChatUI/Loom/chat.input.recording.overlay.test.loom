@@ -1,12 +1,13 @@
 test "Idle recording" {
     handle("update", args: [[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     expect(element("overlay.box").frame.x == 162 && element("overlay.box").frame.y == 205)
-    expect(abs(element("overlay.blob").frame.x - element("overlay.box").frame.x - (-16.666666666666664)) < 0.0001 && abs(element("overlay.blob").frame.y - element("overlay.box").frame.y - (-16.666666666666664)) < 0.0001)
+    expect(element("overlay.blob").frame.width == 210 && element("overlay.blob").frame.x - element("overlay.box").frame.x == -55 && element("overlay.blob").frame.y - element("overlay.box").frame.y == -55)
+    expect(element("overlay.disc").frame.width == 60 && element("overlay.disc").frame.x == 182)
     expect(element("overlay.state").frame.x - element("overlay.box").frame.x == overlayCenter(["scaleFactor": 2], 100, element("overlay.state").frame.width) && element("overlay.state").frame.y - element("overlay.box").frame.y == overlayCenter(["scaleFactor": 2], 100, element("overlay.state").frame.height))
     expect(!element("overlay.lines").exists)
     expect(element("lock.box").frame.x == 192 && element("lock.box").frame.y == 165)
     expect(element("lock.glass").frame.width == 40 && element("lock.glass").frame.height == 50)
-    expect(element("lock.idle").frame.x - element("lock.box").frame.x == 0 && element("lock.idle").frame.y - element("lock.box").frame.y == 5)
+    expect(element("lock.glyph").frame.x - element("lock.box").frame.x == 0 && element("lock.glyph").frame.y - element("lock.box").frame.y == 5)
     expect(!element("pause.glass").exists && !element("once.glass").exists)
     expect(element("pause").disabled && element("once").disabled && !element("transcribe").exists)
     expect(state("f").lock.o == 1 && state("f").pause.o == 0 && state("f").blob.o == 1 && state("f").shown && state("f").sr == 1 && state("f").ar == 1)
@@ -26,11 +27,10 @@ test "Dragging to lock" {
     expect(element("overlay.box").frame.x == 147 && element("overlay.box").frame.y == 198.5)
     expect(element("lock.glass").frame.width == 40 && abs(element("lock.glass").frame.height - 48.5) < 0.0001)
     expect(abs(element("lock.box").frame.y - 166.5) < 0.0001)
-    expect(element("lock.locking").frame.y - element("lock.box").frame.y == 4.5)
+    expect(element("lock.glyph").frame.y - element("lock.box").frame.y == 4.5)
     expect(element("overlay.lines").frame.x - element("overlay.box").frame.x == 35 && element("overlay.lines").frame.y - element("overlay.box").frame.y == 35)
     expect(state("f").lock.o == 0.75 && state("f").lock.od == 0)
     expect(state("f").sr == 1)
-    expectEvent("partDragged", count: 1)
 }
 
 test "Drag outcomes" {
@@ -40,18 +40,14 @@ test "Drag outcomes" {
     expect(element("overlay.box").frame.x == 162 && element("overlay.box").frame.y == 188.5)
     handle("drag", args: [0, 55.5, nil, nil])
     expect(state("d").dy == 16.5 && state("o").at.y == 188.5 && state("o").lock.s.h == 45 && state("o").lock.s.ay == 2.5)
-    expectEvent("partDragged", count: 1)
     handle("drag", args: [0, 56.5, nil, nil])
     expect(abs(state("d").dy - 16.95) < 0.0001 && state("o").at.y == 188 && state("d").frame == 15)
-    expectEvent("partDragged", count: 1)
     handle("drag", args: [0, 58, nil, nil])
     expect(state("d").frame == 15)
     handle("drag", args: [0, 58.7, nil, nil])
     expect(state("d").frame == 16)
-    expectEvent("partDragged", count: 2)
     handle("drag", args: [0, 58.7, 170, 200])
     expect(state("d").inside)
-    expectEvent("partDragged", count: 3)
     handle("drag", args: [80, 10, nil, nil])
     expect(state("d").tp == 0 && state("d").dx == 0)
     handle("drag", args: [0, 120, nil, nil])
@@ -78,7 +74,6 @@ test "Drags after locking or dismissing do nothing" {
     handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "dismiss": true]])
     handle("drag", args: [0, 60, nil, nil])
     expect(state("d").dy == 0 && state("d").lockness == 0)
-    expectEvent("partDragged", count: 0)
 }
 
 test "Locked with pause and view once" {
@@ -102,7 +97,7 @@ test "Locked with pause and view once" {
 test "Paused recording" {
     handle("update", args: [[...[ "w": 480, "h": 360, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "paused": true, "anchor": 186, "cx": 205, "cy": 248]])
     expect(element("overlay.box").frame.x == 155 && element("overlay.box").frame.y == 198)
-    expect(abs(element("overlay.blob").frame.x - element("overlay.box").frame.x - 5.555555555555557) < 0.0001)
+    expect(element("overlay.blob").frame.width == 154 && element("overlay.blob").frame.x - element("overlay.box").frame.x == -27 && element("overlay.disc").frame.width == 40)
     expect(element("pause.box").frame.x == 185 && element("pause.box").frame.y == 136)
     expect(element("once.box").frame.x == 185 && element("once.box").frame.y == 86)
     expect(element("lock.box").frame.y == 126)
@@ -289,4 +284,53 @@ test "hover expands left from a fixed right edge below pause" {
     handle("hoverShapes", args: [false])
     advance(200)
     expect(!state("pickerOpen"))
+}
+
+test "The microphone drives the blob only while it records" {
+    handle("update", args: [[...state("v"), "w": 480, "h": 360, "ready": true, "cx": 212, "cy": 255, "canPause": true, "canTranscribe": true]])
+    handle("level", args: [2])
+    expect(state("level") == 2)
+    handle("update", args: [[...state("v"), "state": "fixed", "paused": true]])
+    handle("level", args: [3])
+    expect(state("level") == 2)
+    handle("update", args: [[...state("v"), "paused": false, "state": "fixed", "dismiss": true]])
+    handle("level", args: [3])
+    expect(state("level") == 2)
+    handle("update", args: [[...state("v"), "dismiss": false, "state": "fixed", "transcribing": true]])
+    handle("level", args: [3])
+    expect(state("level") == 2)
+    handle("update", args: [[...state("v"), "transcribing": false, "state": "video", "videoShape": 0]])
+    handle("level", args: [0.5])
+    expect(state("level") == 2)
+}
+
+test "The blob turns to the accent when a release would send or transcribe" {
+    handle("update", args: [[...state("v"), "w": 480, "h": 360, "ready": true, "cx": 212, "cy": 255, "canPause": true, "canTranscribe": true]])
+    expect(recordingTint(state("v"), state("d")) == "redUI")
+    handle("pointer", args: [170, 210])
+    expect(state("d").inside && !state("d").over && recordingTint(state("v"), state("d")) == "accent")
+    handle("pointer", args: [212, 289])
+    expect(state("d").inside && state("d").over)
+    handle("pointer", args: [212, 306])
+    expect(!state("d").inside && recordingTint(state("v"), state("d")) == "redUI")
+    handle("drag", args: [22, 0, nil, nil])
+    expect(recordingTint(state("v"), state("d")) == "redUI")
+    handle("drag", args: [33, 0, nil, nil])
+    expect(recordingTint(state("v"), state("d")) == "accent")
+}
+
+test "A paused button is hit inside its circle only" {
+    handle("update", args: [[...state("v"), "w": 480, "h": 360, "ready": true, "cx": 212, "cy": 255, "state": "fixed", "paused": true]])
+    handle("pointer", args: [212, 275])
+    expect(state("d").inside)
+    handle("pointer", args: [212, 278])
+    expect(!state("d").inside && state("d").over)
+    handle("update", args: [[...state("v"), "state": "fixed", "paused": true, "transcribing": true, "mx": 212, "my": 255]])
+    expect(!state("d").inside && !state("d").over)
+}
+
+test "The lock closes, turns and loses its arrow along the drag" {
+    expect(recordingLockPose(0).shackle != nil && recordingLockPose(0).tip != nil && recordingLockPose(0).turn == 0 && recordingLockPose(0).lean == 10)
+    expect(recordingLockPose(29).shackle == nil && recordingLockPose(29).tip == nil && recordingLockPose(29).turn == 90 && recordingLockPose(29).body == recordingLockPose(29).outline)
+    expect(recordingLockPose(12).tip == nil && recordingLockPose(12).shackle != nil && recordingLockPose(13).shackle == nil)
 }

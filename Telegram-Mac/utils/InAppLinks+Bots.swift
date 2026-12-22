@@ -159,13 +159,13 @@ extension LinkResolver {
         }
 
         let navigation = context.bindings.rootNavigation()
-        let initialChat = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil })
+        let initialChat = ChatController.binding(navigation.stack.last { ChatController.binding($0) != nil })
         let location = initialChat?.chatLocation
         let hadChat = initialChat != nil
         let peerId = location?.peerId ?? bot.id
         let origin = botOrigin.restricting(context: context, peerId: peerId)
         let isCurrent: () -> Bool = { [weak initialChat] in
-            let current = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil })
+            let current = ChatController.binding(navigation.stack.last { ChatController.binding($0) != nil })
             if hadChat {
                 guard let initialChat, current === initialChat else { return false }
                 return initialChat.chatLocation == location

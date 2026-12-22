@@ -20,6 +20,7 @@ import "./chat.input.sendcluster.view.loom"
 import "./chat.input.sendas.view.loom"
 import "./chat.input.sendas.presentation.loom"
 import "./chat.input.recording.panel.view.loom"
+import time
 import "./chat.input.recording.view.loom"
 import "./chat.input.actionchips.view.loom"
 import "./chat.input.dictation.enhance.view.loom"
@@ -39,21 +40,38 @@ state partBindings = [
     "chips": ["update": ["c"]],
     "staged": ["update": ["s"]],
     "accessory": ["update": ["acc"]],
-    "fieldbuttons": ["update": ["s"]],
     "iconbutton": ["update": ["s"]],
     "botmenu": ["update": ["s"]],
-    "sendcluster": ["cluster": ["c"], "update": ["s"], "fly": ["flight"], "field": ["shown"], "press": ["pressed"], "capsule": ["capsule"], "show": ["shown", "flight"]],
-    "sendas": ["update": ["s"]],
-    "recording.panel": ["update": ["s"], "timer": ["timer"], "blink": ["blink"], "progress": ["progress"]],
+    "recording.panel": ["update": ["s"], "clock": ["clock"], "blink": ["blink"], "position": ["position"]],
     "actionchips": ["update": ["c"]],
     "dictation.enhance": ["update": ["e"]],
     "transcription.aura": ["update": ["a"]]
 ]
 
-state g = ["w": 0, "keyboardShown": false, "bottomHeight": 0, "contentHeight": 40, "edge": 12, "gap": 10, "inputBottomInset": 12, "glassBottomMargin": 12, "keyboardInset": 3, "keyboardSide": 13, "hasBotMenu": false, "botW": 0, "botH": 0, "botPillX": 0, "botPillY": 0, "botPillW": 0, "botPillH": 0, "attachW": 40, "attachH": 40, "hasChips": false, "inField": false, "sendW": 40, "sendH": 40, "fieldInset": 4, "fieldH": 32, "chipsH": 40]
+state parts = []
+state recordingElapsed = 0 from time.frame(60, recordingPanelClock().at, recordingPanelClock().running == true, true)
+
+state composition = [:]
+state stage = ["opacity": 1, "contentOpacity": 1]
+state placements = [:]
+state glassRoot = []
+state botFrame = nil
+state dictationHold = 0
+state fadeJob = nil
+state chipsJob = nil
+state overlays = [:]
+state shown = [:]
+state entrance = nil
+state glassSeed = nil
+state fieldFade = nil
+state settled = nil
+state sendControl = sendControlRest()
+state sendSettled = nil
+state sendAs = ["w": 34, "h": 34, "d": 0.3, "off": true, "items": []]
+state fieldSlots = [:]
+state fieldButtons = ["w": 0, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [], "width": 0]
 
 state doc = ["on": false, "w": 0, "h": 0]
-state parts = []
 state field = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0]
 state fieldText = ""
 state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "boosts": nil, "allowed": [], "color": ""]
@@ -65,6 +83,8 @@ state effectVisible = false
 state effectAnimated = false
 state sendAsHiddenByState = false
 state firstAccessory = true
+state accessoryFold = "rested"
+state accessoryJob = nil
 
 on showInputTooltip(id, text) { ui.tooltip(id, text) }
 
@@ -132,23 +152,17 @@ on attachmentMenu(facts, bots) {
     emit("screenResult", attachmentMenu(facts, bots))
 }
 
-on fieldButtonUpdate(old, next, animate, waiting, ticket) {
-    emit("screenResult", fieldButtonUpdate(old, next, animate, waiting, ticket))
-}
-
-on fieldButtonExpiry(old, ticket) {
-    emit("screenResult", fieldButtonExpiry(old, ticket))
-}
-
-on fieldButtonsVisibility(v, old) {
-    emit("screenResult", fieldButtonSlots(v, old))
+on fieldButtonsVisibility(v) {
+    fieldSlots = fieldButtonSlots(v, fieldSlots)
 }
 
 on fieldButtonPopover(v) {
     emit("screenResult", ["popover": fieldButtonPopover([...v, "tokens": composerTokens(stripMetrics)])])
 }
 
-on fieldButtonsLayout(w, h, settings, slots) {
+on fieldButtonsLayout(w, h, settings, move, animated, now) {
+    let slots = fieldSlots
+    let input = [w, h, settings, slots, move, stripMetrics]
     let extras = slots == [:] ? [...slots, "keyboard": ["shown": false], "gift": ["shown": false]] : slots
     let bar = composerBar(stripMetrics) && !settings.assistant
     let stride = bar ? 44 : 40
@@ -165,7 +179,12 @@ on fieldButtonsLayout(w, h, settings, slots) {
             if extra.shown { x -= stride }
         }
     }
-    emit("screenResult", ["buttons": buttons, "width": max(0, entertainmentWidth + start - x)])
+    if input != fieldButtons.input {
+        let next = fieldButtonUpdate(fieldButtons, ["w": w, "h": h, "move": move, "buttons": buttons, "width": max(0, entertainmentWidth + start - x), "input": input], animated, now)
+        fieldButtons = next
+        if next.ticket == now { after(0.25) { fieldButtons = fieldButtonExpiry(fieldButtons, now) } }
+    }
+    emit("screenResult", ["width": fieldButtons.width, "animated": true])
 }
 
 func welcomeFull(limit, history) = limit != nil && history != nil && history >= limit
@@ -204,7 +223,7 @@ func composerPresentationUpdate(changes) {
         "refreshInput": changes.input || changes.state || textPermission,
         "refreshPlugin": (changes.pluginMounted || changes.pluginAvailable)
             && (changes.inputText || changes.state || changes.location || textPermission),
-        "refreshPlaceholder": changes.stars,
+        "refreshPlaceholder": changes.stars || switchedLocation,
         "refreshAdditions": additions,
         "refreshState": changes.state || textPermission,
         "refreshKeyboard": changes.keyboardMessage || changes.keyboardVisibility,
@@ -231,8 +250,8 @@ func composerPlaceholder(p) = p.stars != nil ? l10n("Message.Placeholder.PaidMes
     : p.mode == "link" ? l10n("ChatInput.Business.Link")
     : !p.peer ? l10n("Messages.Placeholder.SentMessage")
     : p.restricted && p.normal ? (p.document ? "" : l10n("Channel.Persmission.MessageBlock"))
-    : p.forum && p.asMessages && p.topic != nil ? l10n("Message.Placeholder.ReplyToTopic", p.topic)
-    : p.forum && p.asMessages && !p.reply ? l10n("Message.Placeholder.MessageInGeneral")
+    : p.forum && !p.thread && p.topic != nil ? l10n("Message.Placeholder.ReplyToTopic", p.topic)
+    : p.forum && !p.thread && !p.reply && !p.edit && p.mode != "scheduled" ? l10n("Message.Placeholder.MessageInGeneral")
     : p.botForum && !p.userManaged && !p.thread ? l10n("Chat.OffThreadMessage")
     : p.edit ? l10n("Message.Placeholder.Edit")
     : p.mode == "scheduled" ? l10n("Messages.Placeholder.Scheduled")
@@ -412,7 +431,7 @@ func composerOpacityPlan(input) {
     let appearing = input.event == "appear"
     let curve = leaving ? "linear" : appearing ? composerOpacityCurve(input.timing) : "easeOut"
     return [
-        "ticket": input.ticket + 1, "opacity": leaving ? 0 : 1,
+        "opacity": leaving ? 0 : 1,
         "from": appearing ? input.from : input.event == "morphIn" ? 0 : nil,
         "fade": clearing ? nil : ["duration": leaving ? input.fadeOut : input.duration, "curve": curve],
         "delay": clearing ? nil : input.duration,
@@ -420,12 +439,42 @@ func composerOpacityPlan(input) {
     ]
 }
 
-on composerOpacityStart(input) {
-    emit("screenResult", composerOpacityPlan(input))
+on composerFade(input) {
+    let plan = composerOpacityPlan(input)
+    fadeJob.cancel()
+    stage = [...stage, "opacity": plan.opacity, "from": plan.from, "fade": plan.fade]
+    placements = composerStaged(composition, stage, entrance)
+    if plan.delay != nil {
+        fadeJob = after(plan.delay) {
+            if plan.completion == "settle" {
+                stage = [...stage, "from": nil, "fade": nil]
+                placements = composerStaged(composition, stage, entrance)
+            }
+            emit("composerStaged", plan.completion == "complete")
+        }
+    }
 }
 
-on composerOpacityFinish(current, scheduled, completion) {
-    emit("screenResult", ["action": current == scheduled ? completion : nil])
+on composerStage(changes) {
+    let next = [...stage, ...changes]
+    if next != stage {
+        stage = next
+        placements = composerStaged(composition, next, entrance)
+    }
+}
+
+on chipControls(hidden, animated) {
+    let entering = composition.chips == true && !hidden && animated
+    chipsJob.cancel()
+    stage = [...stage, "chipControlsHidden": hidden, "chipsEntering": entering]
+    placements = composerStaged(composition, stage, entrance)
+    if entering {
+        chipsJob = after(0.2) {
+            stage = [...stage, "chipsEntering": false]
+            placements = composerStaged(composition, stage, entrance)
+            emit("composerStaged", false)
+        }
+    }
 }
 
 func composerEditor(given, emptyBlock, transcribing, restricted) {
@@ -471,7 +520,7 @@ func auraStep(old, event, input, animated, reduced, noBlur) {
     let flow = listening && !reduced
     let delta = flow && event == "tick" ? clamp(input, 0, 0.05) : 0
     let time = (old.time ?? 0) + delta
-    let target = reset ? 0 : event == "level" ? pow(clamp(input, 0, 1), 0.65) : old.target ?? 0
+    let target = reset ? 0 : event == "level" && listening ? pow(clamp(input, 0, 1), 0.65) : old.target ?? 0
     let before = old.audio ?? 0
     let rate = target > before ? 22 : 8
     let audio = reset || (event == "level" && !flow) ? target
@@ -488,8 +537,8 @@ func auraStep(old, event, input, animated, reduced, noBlur) {
     ], "pulse": emitPulse ? dictationPulse(id, time, audio, noBlur) : nil, "force": change || event == "layout" || emitPulse]
 }
 
-on auraStep(old, event, input, animated, reduced, noBlur) {
-    emit("screenResult", auraStep(old, event, input, animated, reduced, noBlur))
+on auraStep(old, event, input, animated, reduced, noBlur, field) {
+    emit("screenResult", auraFrame(old, auraStep(old.motion ?? [:], event, input, animated, reduced, noBlur), field, reduced))
 }
 
 func enhanceRect(box) = ["x": box[0], "y": box[1], "w": box[2], "h": box[3]]
@@ -542,13 +591,52 @@ func recordingHint(w, hold, transcribing, canTranscribe, timer) {
     return ["mode": mode, "text": text, "width": recordingDescriptionWidth(w, transcribing, timer)]
 }
 
-func recordingSeek(r, x) {
-    let track = recordingTrack(r.w)
-    let offset = x - 16
-    return track <= 0 || r.duration <= 0 ? nil
-        : offset <= recordingTrimOffset(r, r.start, track) ? r.start
-        : offset >= recordingTrimOffset(r, r.end, track) ? r.end
-        : clamp(offset / track * r.duration, r.start, r.end)
+func recordingPanelClock() = first(parts, p => p.kind == "recording.panel").st.clock ?? [:]
+
+on recordingClock(old, duration, running, now) {
+    let shown = (old.duration ?? 0) + (old.running == true ? max(0, now - old.at) : 0)
+    let steady = running && old.running == true && abs(shown - duration) < 0.1
+    emit("screenResult", steady ? old : ["duration": duration ?? shown, "running": running, "at": now])
+}
+
+func recordingRange(duration, start, end) {
+    let from = clamp(start ?? 0, 0, duration)
+    let to = clamp(end ?? duration, 0, duration)
+    return from < to ? ["start": from, "end": to] : ["start": 0, "end": duration]
+}
+
+func recordingTimelineRest() = ["duration": 0, "start": 0, "end": 0, "position": 0, "playing": false]
+
+func recordingTimelineLoaded(event) {
+    let duration = event.duration > 0 ? event.duration : 0
+    let range = recordingRange(duration, event.start, event.end)
+    return [...range, "duration": duration, "position": range.start, "playing": false]
+}
+
+func recordingTimelinePlayed(old, event) = [...old, "effect": nil, "playing": event.playing, "position": clamp(event.position, old.start, old.end)]
+
+func recordingTimelineDragged(old, event) {
+    let grip = old.grip ?? ["start": old.start, "end": old.end, "isEnd": event.isEnd, "w": event.w]
+    let held = event.enabled && grip.isEnd == event.isEnd && grip.w == event.w
+    let from = held ? event.from : old.start
+    let to = held ? event.to : old.end
+    let moved = from >= 0 && from < to && to <= old.duration && (from != old.start || to != old.end)
+    let next = moved ? [...old, "start": from, "end": to, "position": clamp(old.position, from, to)] : old
+    return [...next, "grip": held && !event.ended ? grip : nil, "isEnd": event.isEnd, "moved": moved,
+        "effect": held && event.ended ? "commit" : moved ? "move" : nil]
+}
+
+func recordingTimelineCommitted(old, event) = [...old, "grip": nil, "isEnd": event.isEnd, "moved": false,
+    "effect": event.enabled && old.duration >= 2 ? "commit" : nil]
+
+func recordingTimeline(old, name, event) = name == "load" ? recordingTimelineLoaded(event)
+    : old.duration == nil ? old
+    : name == "play" ? recordingTimelinePlayed(old, event)
+    : name == "drag" ? recordingTimelineDragged(old, event)
+    : name == "commit" ? recordingTimelineCommitted(old, event) : [:]
+
+on recordingTimeline(old, name, event) {
+    emit("screenResult", recordingTimeline(old, name, event))
 }
 
 func recordingPillText(r) = recordingClock(r.playing ? floor(max(0, r.position - r.start)) : round(max(0, r.end - r.start)))
@@ -559,7 +647,7 @@ func recordingScrubber(frame, r, scale) {
     let width = frame[2] / max(1, count(r.thumbs))
     return [
         "on": true, "x": frame[0], "y": frame[1], "w": frame[2], "h": frame[3], "enabled": !r.resuming && !r.submitting, "scale": scale,
-        "duration": r.duration, "start": r.start, "end": r.end, "baseStart": r.baseStart, "baseEnd": r.baseEnd,
+        "duration": r.duration, "start": r.start, "end": r.end, "baseStart": r.grip?.start ?? r.start, "baseEnd": r.grip?.end ?? r.end,
         "seekLabel": l10n("VoiceOver.Common.PlaybackPosition"), "t": r.t,
         "thumbs": map(r.thumbs, (name, i) => ["name": name, "x": i * width, "w": width, "sep": r.separator]),
         "pill": ["playing": r.playing, "text": title, "textWidth": size[0], "textHeight": size[1],
@@ -587,19 +675,11 @@ func recordingPanel(g, v, r, old) {
         "s": ["w": box[2], "desc": hint.text, "barMinX": box[0], "scale": v.scale, "statusWidth": v.statusWidth,
             "descW": hint.width, "fade": fade]]
     return ["mode": hint.mode, "fade": fade, "w": v.w, "h": v.h, "m": v.m, "bar": bar,
-        "del": recordingDelete(v, g.delete, old.del), "trim": g.trim == nil ? ["on": false] : recordingScrubber(g.trim, r, v.scale)]
+        "del": recordingDelete(v, g.delete, old.del), "trim": g.trim == nil ? ["on": false] : recordingScrubber(g.trim, r == nil ? r : [...recordingTimelineRest(), ...r.timeline, ...r], v.scale)]
 }
 
 on recordingPanel(g, v, r, old) {
     emit("screenResult", recordingPanel(g, v, r, old))
-}
-
-on recordingSeek(r, x) {
-    emit("screenResult", ["time": recordingSeek(r, x)])
-}
-
-on recordingProgress(r, position) {
-    emit("screenResult", ["x": min(16, r.w / 2) + recordingTrimOffset(r, position, recordingTrack(r.w)) - 16])
 }
 
 func recordingReleaseAction(transcribing, insideSend, paused, insidePreview) = transcribing ? "edit"
@@ -618,6 +698,25 @@ on recordingFeedback(kind, requested) {
     emit("screenResult", ["prompt": recordingPrompt(kind, requested)])
 }
 
+func transcriptionNoticeText(kind, seconds) = kind == "microphoneDenied" ? l10n("Chat.Input.Dictation.Error.Microphone")
+    : kind == "speechDenied" ? l10n("Chat.Input.Dictation.Error.Speech")
+    : kind == "unsupportedLanguage" ? l10n("Chat.Input.Dictation.Error.Language")
+    : kind == "unavailable" ? l10n("Chat.Input.Dictation.Error.Unavailable")
+    : kind == "premiumRequired" ? l10n("ChatAudio.FileTranscription.PremiumRequired")
+    : kind == "limitExceeded" ? l10n("ChatAudio.FileTranscription.LimitExceeded_other", max(1, seconds))
+    : kind == "tooBig" ? l10n("ChatAudio.FileTranscription.TooBig")
+    : kind == "tooLong" ? l10n("ChatAudio.FileTranscription.TooLong")
+    : kind == "invalidAudio" ? l10n("ChatAudio.FileTranscription.InvalidAudio") : l10n("ChatAudio.FileTranscription.Failed")
+
+func transcriptionNotice(kind, seconds) {
+    let settings = kind == "microphoneDenied" || kind == "speechDenied"
+    return ["title": nil, "text": transcriptionNoticeText(kind, seconds), "ok": l10n("Modal.OK"), "single": !settings, "third": settings ? l10n("RequestAcces.Error.Conirm.Settings") : nil]
+}
+
+on transcriptionNotice(kind, seconds) {
+    emit("screenResult", ["prompt": transcriptionNotice(kind, seconds)])
+}
+
 func composerRecording(x, y, w, h, transcribing, sendW, edge) {
     let height = transcribing ? h : 40
     let width = max(0, w - edge * 2)
@@ -630,17 +729,17 @@ on recordingLayout(x, y, w, h, transcribing, sendW, edge) {
 
 func composerFlip(r, h) = r == nil ? nil : [r[0], h - (r[1] + r[3]), r[2], r[3]]
 
-func composerOverlays(w, h, f, selection, panel, recording) {
-    let fill = [0, 0, w, h]
+func composerOverlays(v, field) {
+    let fill = ["frame": [0, 0, v.w, v.h]]
     return [
-        "order": ["actionchips", "dictation.enhance", "transcription", "selection", "state", "recording"],
-        "selection": selection ? fill : nil, "state": panel ? fill : nil,
-        "recording": composerFlip(recording, h), "transcription": composerFlip(f, h)
+        "actionchips": v.chips == nil ? nil : ["frame": v.chips], "dictation.enhance": v.enhance == nil ? nil : ["frame": v.enhance],
+        "transcription": field == nil ? nil : ["frame": field], "selection": v.selection ? fill : nil, "state": v.panel ? fill : nil,
+        "recording": v.recording == nil ? nil : ["frame": composerFlip(v.recording, v.h)]
     ]
 }
 
-on overlayLayout(w, h, f, selection, panel, recording) {
-    emit("screenResult", composerOverlays(w, h, f, selection, panel, recording))
+on composerOverlays(v) {
+    overlays = composerOverlays(v, placements.field.frame)
 }
 
 func composerInset(sendAs) = sendAs ? 37 + composerSendAsGap(stripMetrics) : 0
@@ -659,9 +758,6 @@ func composerContent(c) {
     return ["height": height, "slot": slot, "ai": ai, "expand": expand]
 }
 
-on planContent(c) { emit("screenResult", composerContent(c)) }
-on draftHeight(h, inset, minimum) { emit("screenResult", ["slot": draftSlot(h, inset, minimum)]) }
-
 func measureLines(kind, loading) = (kind == "normal" || kind == "editing") && !loading
 
 func composerMeasure(m) {
@@ -672,20 +768,52 @@ func composerMeasure(m) {
     return ["text": max(0, available - (m.textInset ?? 12) + 2 - composerInset(m.sendAs) - (m.chips ? 0 : m.actions + inside)), "inside": inside, "lines": measureLines(composerKind(m.kind), m.loading)]
 }
 
-on measureComposer(m) {
-    emit("screenResult", composerMeasure([...m, "inField": m.inField && !composerBar(stripMetrics), "edge": composerEdge(stripMetrics, 12), "gap": composerGap(stripMetrics, 10), "textInset": composerTextInset(stripMetrics)]))
+func composerStack(f) {
+    let items = filter([
+        ["id": "accessory", "h": 10 + (f.accessoryH ?? 0), "on": f.accessoryShown], ["id": "staged", "h": 80, "on": f.staged], ["id": "plugin", "h": 44, "on": f.plugin]
+    ], item => item.on == true)
+    return map(items, (item, i) => ["id": item.id, "y": reduce(slice(items, 0, i), 0, (sum, above) => sum + above.h), "h": item.h])
+}
+
+func composerExtras(f) {
+    let stack = composerStack(f)
+    return ["stack": stack, "total": reduce(stack, 0, (sum, item) => sum + item.h), "chips": f.chips ? 38 : 0]
+}
+
+func composerStackFrame(stack, id, x, w) {
+    let item = first(stack, entry => entry.id == id)
+    return item == nil ? nil : [x, item.y, max(0, w), item.h]
+}
+
+func composerBase(f, measured) {
+    let extra = composerExtras(f)
+    return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
+}
+
+func composerMeasured(f) = composerMeasure([...f, "menu": f.bot.pill[2], "inField": f.inField && !composerBar(stripMetrics),
+    "inset": 4, "textGap": 6, "edge": composerEdge(stripMetrics, 12), "gap": composerGap(stripMetrics, 10), "textInset": composerTextInset(stripMetrics)])
+
+func composerRootFacts(f, height, ai) = [
+    "w": f.w, "keyboardShown": f.keyboardShown == true, "bottomHeight": f.bottomHeight ?? 0, "contentHeight": height,
+    "hasBotMenu": f.bot != nil, "botW": f.bot.w ?? 0, "botH": f.bot.h ?? 0, "botPillX": f.bot.pill[0] ?? 0, "botPillY": f.bot.pill[1] ?? 0,
+    "botPillW": f.bot.pill[2] ?? 0, "botPillH": f.bot.pill[3] ?? 0, "attachW": f.attach, "attachH": ai ? 74 : 40,
+    "hasChips": f.chips == true, "inField": f.inField == true, "sendW": f.send, "sendH": 40, "chipsH": 38, "fieldInset": 4, "fieldH": 32,
+    "inputBottomInset": 12, "glassBottomMargin": 12, "stripMetrics": stripMetrics
+]
+
+on measureComposer(f) {
+    emit("screenResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil).height])
 }
 
 func composerTextHeight(measured, minimum, maximum, previousHold, rewriteFloor, transcribing) {
     let natural = min(max(measured, minimum), maximum)
-    let hold = transcribing ? max(previousHold, natural) : previousHold
+    let hold = transcribing ? max(previousHold, natural) : 0
     let fitted = transcribing ? hold : natural
     return ["natural": natural, "hold": hold, "height": max(fitted, rewriteFloor)]
 }
 
-on fitComposerText(measured, minimum, maximum, previousHold, rewriteFloor, transcribing) {
-    emit("screenResult", composerTextHeight(measured, minimum, maximum, previousHold, rewriteFloor, transcribing))
-}
+func composerFit(f, hold) = f.measured == nil ? ["hold": f.dictating ? hold : 0]
+    : composerTextHeight(f.measured, f.minimum, f.maximum, hold, f.floor ?? 0, f.dictating == true)
 
 func draftFrame(x, y, w, slot, h) = [x, y + (slot - h) / 2, w, h]
 
@@ -700,8 +828,8 @@ func composerField(f) {
     let expandY = beside ? f.contentH - (f.entertainmentH + f.expandH) / 2 : stacked
     return [
         "accessory": [5, f.shown ? 5 : -f.accessoryH, f.w - 8, f.accessoryH],
-        "staged": f.staged ? [2, f.reply, f.w - 4, f.stagedH] : nil,
-        "plugin": [2, f.reply + (f.staged ? f.stagedH : 0), max(0, f.w - 4), f.pluginH],
+        "staged": composerStackFrame(f.stack, "staged", 2, f.w - 4),
+        "plugin": composerStackFrame(f.stack, "plugin", 2, f.w - 4),
         "sendAs": [3, row - 37, 34, 34],
         "text": [x, y, f.textW, f.textH],
         "textAnchor": f.naturalTextH != nil && f.naturalTextH < f.textH ? f.naturalTextH : nil,
@@ -710,10 +838,6 @@ func composerField(f) {
         "chips": f.chips ? [4, row, trailing - 8, f.chipsH] : nil,
         "actions": f.chips ? [0, row + (f.chipsH - 40) / 2, trailing - 4, 40] : [0, y, f.contentW, f.textH]
     ]
-}
-
-on planField(f) {
-    emit("screenResult", composerField([...f, "textInset": composerTextInset(stripMetrics)]))
 }
 
 func placementMinX(rect) = rect[0] + min(0, rect[2])
@@ -799,16 +923,52 @@ func composerPlacements(height, side, root, field, visible, extras) {
     ]
 }
 
-on planPlacements(height, side, root, field, visible, extras) {
-    let style = [
-        "opacity": 1, "contentOpacity": 1, ...visible, "actionsHidden": visible.preview || visible.chipsHidden,
-        "chipsFrom": visible.chipsEntering ? 0 : nil, "chipsFade": visible.chipsEntering ? ["duration": 0.2, "curve": "easeOut"] : nil
-    ]
-    emit("screenResult", composerPlacements(height, side, root, field, style, [...extras, "botMenuEdge": composerEdge(stripMetrics, 12)]))
+func composerStaged(c, visible, entrance) = c.root == nil ? [:] : composerPlacements(c.h, 40, c.root, c.field, [
+    "opacity": 1, "contentOpacity": 1, ...visible, "preview": visible.preview == true,
+    "chipsHidden": visible.chipControlsHidden == true && c.chips, "actionsHidden": visible.preview == true || (visible.chipControlsHidden == true && c.chips),
+    "chipsFrom": visible.chipsEntering ? 0 : nil, "chipsFade": visible.chipsEntering ? ["duration": 0.2, "curve": "easeOut"] : nil
+], ["accessoryShown": c.accessoryShown, "keyboardHeight": visible.keyboardHeight,
+    "botMenu": botFrame ?? [12, c.h - placementMinY(c.root.content) - 40, 40, 40],
+    "botMenuEdge": composerEdge(stripMetrics, 12), "entrance": entrance])
+
+func composerFieldFacts(f, fit, content, root, extra) {
+    let w = root.field[2]
+    return ["w": w, "contentW": w - composerMeasured(f).inside, "contentH": content.height, "textW": composerMeasured(f).text, "textH": fit.height, "naturalTextH": fit.natural,
+        "accessoryH": f.accessoryH, "shown": f.accessoryShown, "stack": extra.stack, "accessory": extra.total,
+        "sendAs": f.sendAs, "draft": f.preview ? f.draft : nil, "slot": content.slot, "expand": content.expand, "expandW": 24, "expandH": 24,
+        "entertainmentW": 40, "entertainmentH": 40, "chips": f.chips, "chipsH": 38, "inField": f.inField, "sendW": f.send, "sendH": 40, "inset": 4,
+        "textInset": composerTextInset(stripMetrics)]
 }
 
-on initialDraft(sendAs, y, w, slot, h) {
-    emit("screenResult", ["frame": draftFrame(12 + composerInset(sendAs), y, w, slot, h)])
+func composerAccessoryState(st, fold) = fold == "shown" ? st : ["acc": [...st.acc, "hasTap": false, "menu": nil, "progress": nil, "inert": true,
+    "content": fold == "folding" ? st.acc.content : "", "canDismiss": fold == "folding" && st.acc.canDismiss]]
+
+on compose(f, motion, morph) {
+    if (f.accessoryShown == true) != (accessoryFold == "shown") {
+        accessoryJob.cancel()
+        accessoryFold = f.accessoryShown == true ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
+        if accessoryFold == "folding" { accessoryJob = after(0.3) { accessoryFold = "rested" } }
+    }
+    stage = [...stage, ...f.stage]
+    let fit = composerFit(f, dictationHold)
+    let content = composerBase(f, fit.height)
+    let root = rootPlan(composerRootFacts(f, content.height, content.ai))
+    let field = composerField(composerFieldFacts(f, fit, content, root, composerExtras(f)))
+    let animated = motion.duration > 0
+    dictationHold = fit.hold
+    if f.bot != nil { botFrame = [12, f.h - root.content[1] - f.bot.pill[1] - f.bot.pill[3], f.bot.pill[2], f.bot.pill[3]] }
+    composition = ["h": f.h, "root": root, "field": field, "accessoryShown": f.accessoryShown, "chips": f.chips]
+    let glass = composerGlass(glassRoot, "layout", ["root": root, "morph": morph, "chips": f.chips, "inField": f.inField,
+        "keyboard": f.bottomHeight > 12, "spring": f.spring && animated && f.merges, "motion": motion])
+    glassSeed = glass.seed ?? glassSeed
+    glassRoot = glass.members
+    entrance = animated ? ["height": shown.h, "bottom": shown.root.bottom, "accessoryY": shown.field.accessory[1], "spring": f.spring] : nil
+    placements = composerStaged(composition, stage, entrance)
+    emit("screenResult", ["ai": content.ai, "content": root.content, "fieldW": root.field[2], "field": field])
+}
+
+on initialDraft(f, w) {
+    emit("screenResult", ["frame": draftFrame(12 + composerInset(f.sendAs), composerExtras(f).total, w, composerBase(f, nil).slot, f.draft)])
 }
 
 func composerHeight(h, shown, keyboard, limit, margin, inset) {
@@ -816,8 +976,10 @@ func composerHeight(h, shown, keyboard, limit, margin, inset) {
     return ["bottom": bottom, "height": h + inset + (shown ? bottom : 0)]
 }
 
-on planHeight(h, shown, keyboard, margin, inset) {
-    emit("screenResult", composerHeight(h, shown, keyboard, replyKeyboardMaxHeight(), margin, composerVerticalInset(stripMetrics, inset)))
+on planHeight(f, keyboard) {
+    let fit = composerFit(f, dictationHold)
+    dictationHold = fit.hold
+    emit("screenResult", composerHeight(composerBase(f, fit.height).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(), 12, composerVerticalInset(stripMetrics, 12)))
 }
 
 on replyKeyboardAppearance(rows, persistent, message, closed, normal) {
@@ -886,8 +1048,13 @@ on shimmerTransition(old, event, now, delay, length) {
     emit("screenResult", shimmerTransition(old, event, now, delay, length))
 }
 
-on shimmerBand(s, now) {
-    emit("screenResult", shimmerBand(s, now))
+on shimmerBand(s, now, n) {
+    let band = shimmerBand(s, now)
+    emit("screenResult", [...band, "factors": shimmerFactors(band, n)])
+}
+
+on dictationReveals(event, reveals, now, seed, symbols) {
+    emit("screenResult", dictationReveals(event, reveals, now, seed, symbols))
 }
 
 on dictationGlyphPlan(arrive, n, size, glyphs) {
@@ -902,57 +1069,109 @@ on dictationBubble(previous, event, now, input) {
     emit("screenResult", bubbleMotion(previous, event, now, input))
 }
 
-on dictationWave(previous, reveal, input, on, fade, animated) {
-    emit("screenResult", dictationWave(previous, reveal, input, on, fade, animated))
-}
-
 func sendActivation(plan, changed, now) = [
     "incoming": [...sendVisibility(true, plan.appear, changed && !plan.animated, now), "built": true, "vis": true],
-    "outgoing": changed ? [...sendVisibility(false, plan.disappear, !plan.animated, now), "vis": plan.hideDelay != nil] : nil
+    "outgoing": changed ? [...sendVisibility(false, plan.disappear, !plan.animated, now), "vis": plan.hideDelay != nil, "leaves": now] : [:]
 ]
 
-on sendActivation(plan, changed, now) {
-    emit("screenResult", sendActivation(plan, changed, now))
+func sendControlRest() = [
+    "c": sendClusterRest(), "s": ["key": "send", "hidden": false, "morph": false, "sparkles": false, "twinkle": true, "w": 40, "h": 32],
+    "flight": sendClusterRestFlight(), "capsule": ["visible": true], "shown": false, "state": ["kind": "voice", "enabled": true, "editing": false, "loading": false],
+    "active": "voice", "applied": false, "inside": false, "width": 40, "flags": [:], "reveal": nil, "fades": false, "finishes": false
+]
+
+func sendControlFaces(control, morph) {
+    let state = control.state
+    let flags = control.flags
+    let change = sendIconChange(control.s, ["part": control.active, "editing": state.editing, "dictating": flags.dictating == true, "hidden": flags.hidden == true,
+        "available": flags.available == true, "busy": flags.busy == true, "twinkle": flags.twinkle != false, "morph": morph])
+    let c = [...control.c, "w": control.width, "se": state.enabled, "editing": state.editing, "dictating": flags.dictating == true,
+        "assistant": flags.assistant == true, "voice": [...control.c.voice, "video": flags.video == true]]
+    return ["send": [...control, "c": c, "s": change.icon], "seed": change.seed, "animated": change.animated]
 }
 
-on sendFlight(x, y, now, kind) {
-    emit("screenResult", sendFlight(x, y, now, kind))
+func sendControlUpdate(old, state, o, now) {
+    let t = sendClusterTransition(old.state, state, old.active, !old.applied, o.animated)
+    let m = sendClusterMetrics(state, o.scale ?? 1, o.tint ?? [], paidStarSize(stripMetrics))
+    let motion = sendActivation(t, t.next != old.active, now)
+    let sized = [...old.c, "slow": [...old.c.slow, ...(m.slow ?? [:])], "paid": [...old.c.paid, ...(m.paid ?? [:])]]
+    let switched = sendClusterWith(sendClusterWith(sized, t.next, motion.incoming), old.active, t.next == old.active ? [:] : motion.outgoing)
+    let finishes = old.finishes && t.next == "send"
+    let flies = t.update && t.sendMotion == "fly"
+    let next = sendControlFaces([
+        ...old, "state": state, "active": t.next, "applied": true, "finishes": false, "width": m.width, "inside": t.update ? t.inside : old.inside,
+        "flags": [...old.flags, "twinkle": o.twinkle], "shown": t.update ? t.showSend : old.shown,
+        "c": t.update ? [...switched, "paid": [...switched.paid, "shown": t.next == "paid"]] : sized,
+        "flight": finishes ? sendFlight(state.editing ? 0 : -22, state.editing ? 0 : 18, now, "finish").send : flies ? sendFlight(-22, 18, now, "send").send : old.flight
+    ], t.morph)
+    let moves = t.update && (t.animatePaid || t.sendMotion != "settle")
+    let seed = [...next.send, "shown": old.shown, "flight": old.flight, "s": next.seed ?? old.s, "c": [...next.send.c, "paid": [...next.send.c.paid, "shown": old.c.paid.shown]]]
+    return ["send": next.send, "seed": moves || next.seed != nil ? seed : nil, "animated": moves || next.animated,
+        "releaseDrag": t.update && t.releaseDrag, "hide": t.update ? t.hideDelay : nil]
 }
 
-func sendAsTransition(old, change, now) {
-    let items = old.items ?? []
-    let last = count(items) - 1
-    let leaving = last >= 0 && change.animated
-    let previous = last < 0 ? [] : removeAt(items, last)
-    let outgoing = leaving ? [sendAsItem([...items[last], "leaving": true, "since": now])] : []
-    let current = sendAsItem(["key": (old.key ?? 0) + 1, "avatar": change.avatar, "side": change.side,
-        "leaving": false, "since": change.animatesIn ? now : 0])
-    return ["key": current.key, "items": previous + outgoing + [current], "expire": leaving ? items[last].key : nil]
+func sendControlFacts(control) = ["active": control.active, "inside": control.inside, "width": control.width, "kind": control.state.kind,
+    "enabled": control.state.enabled, "editing": control.state.editing]
+
+on sendUpdate(facts, o, now) {
+    let old = sendControl
+    let plan = sendControlUpdate(old, composerSendState(facts), o, now)
+    let next = plan.send
+    sendSettled = plan.seed == nil ? nil : next
+    sendControl = plan.seed ?? next
+    if plan.hide != nil {
+        after(plan.hide) {
+            if sendControl.active != old.active && sendControl.c[old.active].leaves == now {
+                sendControl = [...sendControl, "c": sendClusterWith(sendControl.c, old.active, ["vis": false])]
+            }
+        }
+    }
+    emit("screenResult", [...sendControlFacts(next), ...composerSendMotion(old.inside, next.inside, o.animated, old.applied, o.window, o.normal, old.width != next.width),
+        "seeded": plan.seed != nil, "animated": plan.animated, "releaseDrag": plan.releaseDrag])
 }
 
-func sendAsPanel(old, update, now) {
-    let current = update.current ?? old.current
-    let peers = update.peers ?? old.peers ?? []
-    let selection = sendAsControl(peers, current, old.current)
-    let change = ["avatar": selection.index < 0 ? "" : "peer:" + current, "side": update.side,
-        "animated": update.animated, "animatesIn": update.animated && old.current != nil]
-    let next = selection.changed ? sendAsTransition(old, change, now)
-        : ["items": filter(old.items, item => item.key != update.remove), "key": old.key ?? 0]
-    return [...next, "w": old.w, "h": old.h, "d": 0.3, "current": current, "peers": peers,
-        "label": current == nil ? l10n("Chat.SendAs.Header") : selection.label, "off": update.off ?? old.off,
-        "interactiveStandalone": old.interactiveStandalone, "anim": update.anim ?? old.anim ?? false]
+on sendFlags(flags, animated) {
+    let next = sendControlFaces([...sendControl, "flags": [...sendControl.flags, ...flags]], false)
+    let turned = next.send.c.voice.video != sendControl.c.voice.video
+    sendControl = next.send
+    emit("screenResult", [...sendControlFacts(next.send), "animated": turned ? animated : next.animated])
 }
 
-on sendAsPanel(old, update, now) {
-    emit("screenResult", sendAsPanel(old, update, now))
+on sendDictating(on, o, now) {
+    let rested = [...sendControl, "reveal": nil, "finishes": false, "flags": [...sendControl.flags, "dictating": on],
+        "c": [...sendControl.c, "df": sendClusterRestFlight(), "di": sendClusterRestIcon()]]
+    let next = on ? sendControlUpdate(rested, ["kind": "send", "editing": false, "enabled": true, "loading": false], o, now).send : sendControlFaces(rested, false).send
+    let fades = on ? o.twinkle : sendControl.fades && o.animated
+    let wave = dictationWave(on ? nil : next.c.wave, sendClusterRestWave(), nil, on, fades, false)
+    sendSettled = [...next, "c": [...next.c, "wave": wave], "fades": on && fades, "finishes": !on && o.animated, "capsule": on && o.twinkle ? ["visible": false] : next.capsule]
+    sendControl = [...next, "c": [...next.c, "wave": on ? wave : [...next.c.wave, "fade": fades]]]
+    emit("screenResult", [...sendControlFacts(next), "seeded": true, "animated": on || o.animated])
 }
 
-on sendState(s) {
-    emit("screenResult", composerSendState(s))
+on sendLevel(level, animated) {
+    sendControl = [...sendControl, "c": [...sendControl.c, "wave": dictationWave(sendControl.c.wave, sendControl.reveal ?? sendClusterRestWave(), level, true, sendControl.fades, animated)]]
 }
 
-on sendClusterTransition(old, current, previous, first, animated) {
-    emit("screenResult", sendClusterTransition(old, current, previous, first, animated))
+on sendDictationFlight(x, y, now, icon) {
+    let flight = sendFlight(x, y, now, "dictation")
+    sendControl = [...sendControl, "reveal": flight.wave, "c": [...sendControl.c, "df": flight.send,
+        "wave": dictationWave(sendControl.c.wave, flight.wave, nil, true, sendControl.fades, false),
+        "di": icon == "" ? sendControl.c.di : [...flight.icon, "on": true, "icon": icon]]]
+    after(flight.icon.d) {
+        if sendControl.c.di.since == now { sendControl = [...sendControl, "c": [...sendControl.c, "di": sendClusterRestIcon()]] }
+    }
+}
+
+on sendBubble(art) {
+    let ends = art == nil && !sendControl.c.dictating
+    sendControl = [...sendControl, "c": [...sendControl.c, "bub": art ?? sendClusterRestBubble()], "capsule": ends ? ["visible": true] : sendControl.capsule]
+    emit("screenResult", ["animated": ends])
+}
+
+on sendAsPanel(update, now) {
+    let next = sendAsPanel(sendAs, update, now)
+    sendAs = next
+    if next.expire != nil { after(next.d) { sendAs = sendAsPanel(sendAs, ["remove": next.expire], now) } }
 }
 
 func sendClusterMetrics(state, scale, tint, star) {
@@ -965,27 +1184,11 @@ func sendClusterMetrics(state, scale, tint, star) {
     return ["width": width, "slow": slow, "paid": paid]
 }
 
-on sendClusterMetrics(state, scale, tint) {
-    emit("screenResult", sendClusterMetrics(state, scale, tint, paidStarSize(stripMetrics)))
-}
-
-on sendIconChange(previous, v) {
-    emit("screenResult", sendIconChange(previous, v))
-}
-
-on sendClusterTooltip(part, dictating, assistant, video, language) {
-    emit("screenResult", ["text": sendClusterTooltip(part, dictating, assistant, video)])
-}
-
 func composerSendMotion(wasInside, inside, animated, ready, window, normal, desiredChanged) {
     let animate = animated && ready && window
     let moved = wasInside != inside
     return ["layout": moved || desiredChanged, "moved": moved, "spring": animate && moved && inside && normal,
             "duration": animate ? (moved ? 0.22 : 0.2) : 0, "threshold": 0.5]
-}
-
-on sendMotion(wasInside, inside, animated, ready, window, normal, desiredChanged) {
-    emit("screenResult", composerSendMotion(wasInside, inside, animated, ready, window, normal, desiredChanged))
 }
 
 on editorHeight(height, scale) {
@@ -1049,8 +1252,8 @@ on accessoryLinkMenu(below, largeOverride, defaultLarge) {
     emit("screenResult", ["rows": linkPreviewMenuRows(below, largeOverride, defaultLarge)])
 }
 
-on measureAccessory(width) {
-    emit("screenResult", ["width": width - 35, "scroll": firstAccessory])
+on measureAccessory() {
+    emit("screenResult", ["width": (composition.root.field[2] ?? 0) - 35, "scroll": firstAccessory])
     firstAccessory = false
 }
 
@@ -1142,14 +1345,6 @@ on root(g) {
     emit("screenResult", g.presentationChanges == nil ? rootPlan(g) : composerPresentationUpdate(g.presentationChanges))
 }
 
-on update(value) {
-    g = value
-}
-
-on document(value) {
-    doc = value
-}
-
 func composerClipStart(row, previous, start, overhang) {
     let frame = [...row, "x": start[0], "y": start[1] + overhang, "w": start[2], "h": start[3], "d": 0]
     return previous.cl && row.cl
@@ -1194,21 +1389,83 @@ func composerPart(key, kind, role, slots, p, local, top, motion, appears, previo
     return ["row": row, "seed": composerPartStart(row, previous, role, start, p.frame, top, animated, p.motion.duration ?? 0, initial)]
 }
 
-on planPart(key, kind, role, slots, p, local, top, motion, appears, previous, start, animated) {
-    emit("screenResult", composerPart(key, kind, role, slots, p, local, top, motion, appears, previous, start, animated))
+func composerPartFolded(row) = [...row, "cy": row.cy + row.ch, "ch": 0, "exit": nil]
+
+func composerRoles() = ["keyboard", "botmenu", "attach", "ai", "field", "accessory", "sendas", "text", "fieldbuttons", "chips", "staged", "expand", "send",
+    "actionchips", "dictation.enhance", "transcription", "selection", "state", "recording"]
+
+func composerRow(part, p, previous, v, entering) = composerPart(part.key, part.kind, part.role, part.st, p, part.frame, v.top,
+    v.motion ?? ["duration": 0, "curve": "easeOut"], part.appears, previous, entering ? p.start : nil, v.motion != nil)
+
+func composerRowPlan(part, previous, v, placed, entering) =
+    [...composerRow(part, placed[part.role], previous, v, entering), "previous": previous]
+
+func composerRows(v, rows, placed, entering) {
+    let shownParts = filter(v.parts, part => placed[part.role] != nil && !placed[part.role].hidden)
+    let ordered = reduce(composerRoles(), [], (all, role) => all + filter(shownParts, part => part.role == role))
+    return map(ordered, part => composerRowPlan(part, first(rows, row => row.key == part.key), v, placed, entering))
 }
 
-func composerPartCollapse(row, duration) {
-    let folded = [...row, "cy": row.cy + row.ch, "ch": 0, "exit": nil]
-    return duration == nil ? folded : [...folded, "d": duration, "c": "easeOut", "o": 0, "od": duration, "oc": "easeOut"]
+func composerSeed(plan) = plan.previous != nil ? plan.seed ?? plan.previous
+    : plan.row.kind == "accessory" ? composerPartFolded(plan.row) : plan.seed ?? plan.row
+
+func composerLeaving(rows, plans, exits) = filter(map(rows, (row, i) => [...row, "exit": exits[row.key], "at": i]),
+    row => row.exit != nil && findIndex(plans, plan => plan.row.key == row.key) < 0)
+
+func composerSeeds(plans, leaving) = reduce(leaving, map(plans, plan => composerSeed(plan)),
+    (rows, row) => slice(rows, 0, row.at) + [row] + slice(rows, row.at))
+
+func composerShifted(row, dy) = [...row, "y": row.y + dy, "cy": row.cy == nil ? nil : row.cy + dy]
+
+func composerCanvas(old, v) = old.on && old.w == v.w && old.h == v.h && old.top == v.top ? old
+    : ["on": true, "w": v.w, "h": v.h, "top": v.top, "d": v.motion.duration ?? 0, "c": v.motion.curve ?? "easeOut"]
+
+func composerLock(lock, text, top, visible) = lock == nil || !visible
+    ? ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "boosts": nil, "allowed": [], "color": ""]
+    : ["on": true, "x": text[0] ?? 0, "y": (text[1] ?? 0) + top, "w": text[2] ?? 0, "h": text[3] ?? 0,
+        "boosts": lock.boosts, "allowed": lock.allowed ?? [], "color": lock.color ?? ""]
+
+on composerSync(v) {
+    let placed = [...placements, ...overlays]
+    let plans = composerRows(v, parts, placed, entrance != nil)
+    let rows = map(plans, plan => plan.row)
+    let leaving = composerLeaving(parts, plans, v.exits)
+    let seeded = count(leaving) > 0 || glassSeed != nil || findIndex(plans, plan => plan.seed != nil) >= 0
+    let next = composerGlassGroup(v, glassRoot, placed)
+    let visible = placed.field != nil && !placed.field.hidden
+    let fade = placed.field == nil ? fieldFade : composerEditorFade(placed.field, fieldFade)
+    let box = placementOffset(placed.field.frame, 0, v.top)
+    doc = composerCanvas(doc, v)
+    settled = seeded ? ["parts": rows, "glass": next] : nil
+    parts = seeded ? composerSeeds(plans, leaving) : rows
+    glass = glassSeed == nil ? (seeded ? glass : next) : composerGlassGroup(v, glassSeed, placed)
+    field = box == nil ? [...field, "on": true] : ["on": true, "x": box[0], "y": box[1], "w": box[2], "h": box[3]]
+    disallow = composerLock(v.lock, placed.text.frame, v.top, visible)
+    emit("screenResult", ["seeded": seeded, "keys": map(rows, row => row.key), "visible": visible, "fade": fade == fieldFade ? nil : fade])
+    fieldFade = fade
+    shown = composition
+    entrance = nil
+    glassSeed = nil
 }
 
-on partCollapse(row, duration) {
-    emit("screenResult", composerPartCollapse(row, duration))
+on composerSettle() {
+    if sendSettled != nil {
+        sendControl = sendSettled
+        sendSettled = nil
+    }
+    if settled != nil {
+        parts = settled.parts
+        glass = settled.glass
+        settled = nil
+    }
 }
 
-on parts(list) {
-    parts = list
+on composerShift(v) {
+    let dy = v.top - (doc.top ?? 0)
+    settled = ["parts": map(parts, row => composerShifted(row, dy)), "glass": [...glass, "h": v.h, "members": map(glass.members, m => [...m, "y": m.y + dy])]]
+    doc = composerCanvas(doc, v)
+    parts = map(settled.parts, row => [...row, "d": 0])
+    glass = [...settled.glass, "members": map(settled.glass.members, m => [...m, "d": 0, "c": "easeOut"])]
 }
 
 func composerEditorFade(p, last) {
@@ -1219,14 +1476,6 @@ func composerEditorFade(p, last) {
         "d": active ? p.fade.duration : 0, "c": active ? (p.fade.curve ?? "easeOut") : "easeOut", "k": (last.k ?? 0) + (start ? 1 : 0)]
 }
 
-on editorFade(p, last) {
-    emit("screenResult", composerEditorFade(p, last))
-}
-
-on field(value) {
-    field = value
-}
-
 func composerGlassTargets(v) {
     let r = v.root
     let morph = v.morph
@@ -1235,7 +1484,7 @@ func composerGlassTargets(v) {
     let voice = morph != nil ? morph.voice : v.chips && !v.inField ? nil : r.voiceGlass ?? r.send
     let bot = r.botMenuGlass != nil && morph != nil ? morph.attach ?? morph.text : r.botMenuGlass
     return [
-        ["frame": button, "hidden": v.hideAttach], ["frame": morph.text ?? r.textGlass, "hidden": r.bar],
+        ["frame": button], ["frame": morph.text ?? r.textGlass, "hidden": r.bar],
         ["frame": voice], ["frame": bot], ["frame": morph == nil ? r.keyboardGhost : nil, "hidden": !v.keyboard]
     ]
 }
@@ -1274,8 +1523,8 @@ func composerGlass(previous, event, v) {
     ]
 }
 
-on composerGlass(previous, event, input) {
-    emit("screenResult", composerGlass(previous, event, input))
+on composerGlass(event, input) {
+    glassRoot = composerGlass(glassRoot, event, input).members
 }
 
 func composerRecordingGlass(v) {
@@ -1297,7 +1546,7 @@ func composerChipGlass(v) = map(v.slots ?? [], slot => [
 func composerGlassMembers(value) {
     let recording = value.extra.recording
     let extra = (recording == nil ? [] : composerRecordingGlass(recording)) + composerChipGlass(value.extra.chips)
-    let members = map(extra, m => [...m, "y": m.y + (value.overhang ?? 0)])
+    let members = map(extra, m => [...m, "y": m.y + (value.top ?? 0)])
     let names = ["glass.attach", "glass.text", "glass.voice", "glass.botMenu", "glass.keyboard"]
     return value.bottom == nil ? members : map(value.root, (item, i) => [
         "id": names[i], "on": item.on && !value.hidden, "x": item.frame[0] ?? 0, "y": value.bottom - (item.frame[1] ?? 0) - (item.frame[3] ?? 0),
@@ -1306,19 +1555,25 @@ func composerGlassMembers(value) {
     ]) + members
 }
 
-on glass(value) {
-    let members = composerGlassMembers(value)
-    glass = [...value, "members": value.immediate ? map(members, m => [...m, "d": 0, "c": "easeOut"]) : members]
+func composerGlassGroup(v, root, placed) {
+    let place = placed.glass
+    let recording = placed.recording.frame
+    let chips = placed.actionchips.frame
+    return ["on": true, "w": v.w, "h": v.h, "tint": v.tint ?? [1, 1, 1, 0.4], "appearance": v.appearance ?? "", "members": composerGlassMembers([
+        "root": root, "top": v.top, "bottom": place == nil ? nil : place.frame[1] + place.frame[3] + v.top, "hidden": place.hidden == true,
+        "extra": ["recording": v.extra.recording == nil || recording == nil ? nil : [...v.extra.recording, "x": recording[0], "y": recording[1]],
+            "chips": v.extra.chips == nil || chips == nil ? nil : [...v.extra.chips, "x": chips[0], "y": chips[1]]]
+    ])]
 }
 
-on disallow(lock, x, y, w, h) {
-    disallow = ["on": lock != nil, "x": x, "y": y, "w": w, "h": h, "boosts": lock.boosts, "allowed": lock.allowed ?? [], "color": lock.color ?? ""]
+on composerGlassGroup(v) {
+    glass = composerGlassGroup(v, glassRoot, [...placements, ...overlays])
 }
 
 on disallowTap(pasted) {
     if disallow.boosts != nil && !pasted {
         emit("boost", disallow.boosts)
-    } else {
+    } else if disallow.on {
         ui.toast(textLockHint(disallow.allowed))
     }
 }
@@ -1366,10 +1621,11 @@ component ChatInputDocumentPart(p) {
             ChatInputStagedPart(key: p.key, st: p.st)
         }
         if p.kind == "accessory" {
-            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...p.st, "acc": [...p.st.acc, "bar": true, "width": p.w, "height": p.h]] : p.st)
+            let resting = composerAccessoryState(p.st, accessoryFold)
+            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting)
         }
         if p.kind == "fieldbuttons" {
-            ChatInputFieldButtonsPart(key: p.key, st: p.st)
+            ChatInputFieldButtonsPart(key: p.key, st: ["s": fieldButtons])
         }
         if p.kind == "iconbutton" {
             ChatInputIconButtonPart(key: p.key, st: p.st)
@@ -1378,13 +1634,13 @@ component ChatInputDocumentPart(p) {
             ChatInputBotMenuPart(key: p.key, st: [...p.st, "s": botMenuLayout(p.st.s, composerBotMenuStyle())])
         }
         if p.kind == "sendcluster" {
-            ChatInputSendClusterPart(key: p.key, st: composerBar(stripMetrics) ? [...p.st, "c": [...p.st.c, "voice": [...p.st.c.voice, "color": "grayIcon"]]] : p.st)
+            ChatInputSendClusterPart(key: p.key, st: composerBar(stripMetrics) ? [...sendControl, "c": [...sendControl.c, "voice": [...sendControl.c.voice, "color": "grayIcon"]]] : sendControl)
         }
         if p.kind == "sendas" {
-            ChatInputSendAsPart(key: p.key, st: p.st)
+            ChatInputSendAsPart(key: p.key, st: ["s": sendAs])
         }
         if p.kind == "recording.panel" {
-            ChatInputRecordingPanelPart(key: p.key, st: p.st)
+            ChatInputRecordingPanelPart(key: p.key, st: [...p.st, "timer": recordingTimerValue(p.st.clock, recordingElapsed)])
         }
         if p.kind == "actionchips" {
             ChatInputActionChipsPart(key: p.key, st: p.st)
@@ -1432,19 +1688,6 @@ component ChatInputDocumentRow(p) {
 }
 
 ZStack(alignment: .topLeading) {
-    let r = rootPlan(g)
-    HostSlotArea(r: r.keyboardGlass, name: "keyboardGlass")
-    HostSlotArea(r: r.bottom, name: "bottom")
-    HostSlotArea(r: r.content, name: "content")
-    HostSlotArea(r: r.botMenu, name: "botMenu")
-    HostSlotArea(r: r.botMenuGlass, name: "glass.botMenu")
-    HostSlotArea(r: r.attach, name: "attach")
-    HostSlotArea(r: r.attachGlass, name: "glass.attach")
-    HostSlotArea(r: r.field, name: "field")
-    HostSlotArea(r: r.textGlass, name: "glass.text")
-    HostSlotArea(r: r.send, name: "send")
-    HostSlotArea(r: r.voiceGlass, name: "glass.voice")
-    HostSlotArea(r: r.keyboardGhost, name: "glass.keyboard")
     if doc.on && composerBar(stripMetrics) {
         ZStack(alignment: .topLeading) {
             ComposerPanelStrip(width: doc.w, height: doc.h, top: 0, rule: composerRule(stripMetrics))
@@ -1495,5 +1738,5 @@ ZStack(alignment: .topLeading) {
         }
     }
 }
-    .frame(width: doc.on ? doc.w : g.w)
+    .frame(width: doc.w)
     .accessibility(role: doc.on ? "" : "none")

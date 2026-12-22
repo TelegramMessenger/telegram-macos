@@ -1,6 +1,8 @@
+import Colors
+import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 
 enum LoomContextInkDrawing {
@@ -27,7 +29,7 @@ public final class QuoteFadeInk {
 public final class CaptionBlocksInk {
     private static let document = LoomContextInkDrawing.document("input.caption-blocks.ink")
     private static let headerFont = "captionBlockHeader"
-    private static let fallbackHeaderFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private static let fallbackHeaderFont = LoomFont.systemFont(ofSize: 13, weight: .medium)
     private static let quoteIcon = LoomImageNames.named("Icon_Quote")?.precomposed()
     private static let copyIcon = LoomImageNames.named("Icon_CopyCode")?.precomposed()
     private static let theme: LoomTheme = {
@@ -44,16 +46,20 @@ public final class CaptionBlocksInk {
 
     public let ink: LoomContextInk
 
-    public init?(blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], size: CGSize) {
-        guard let document = Self.document, !blocks.isEmpty else { return nil }
-        var headerFont: NSFont?
-        let records = blocks.enumerated().map { index, block -> Value in
-            let colors = block.data.colors
-            let header = block.data.header.map { layout -> Value in
+    public convenience init?(blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], size: CGSize) {
+        self.init(quotes: blocks.map { .init(frame: $0.frame, range: .init(), colors: $0.data.colors, isCode: $0.data.isCode, header: $0.data.header) }, size: size)
+    }
+
+    public init?(quotes: [TelegramTextLayout.Quote], size: CGSize, dimsCode: Bool = false, headerColor: (PlatformColor) -> PlatformColor = { $0 }) {
+        guard let document = Self.document, !quotes.isEmpty else { return nil }
+        var headerFont: LoomFont?
+        let records = quotes.enumerated().map { index, block -> Value in
+            let colors = block.colors, tint = PlatformColor(block.isCode ? colors.tertiary ?? colors.main : colors.main)
+            let header = block.header.map { layout -> Value in
                 let label = layout.label
                 if headerFont == nil { headerFont = label.firstFont }
                 let font = headerFont ?? Self.fallbackHeaderFont
-                let color = label.firstColor ?? colors.main
+                let color = headerColor(PlatformColor(label.firstColor ?? colors.main)).cgColor
                 return .record(["title": .string(label.string), "color": Self.hex(color),
                                 "width": .double(Double(layout.size.width)), "height": .double(Double(layout.size.height)),
                                 "ascent": .double(Double(font.ascender)), "descent": .double(Double(-font.descender))])
@@ -61,9 +67,9 @@ public final class CaptionBlocksInk {
             return .record([
                 "id": .int(index), "x": .double(Double(block.frame.minX)), "y": .double(Double(block.frame.minY)),
                 "width": .double(Double(block.frame.width)), "height": .double(Double(block.frame.height)),
-                "code": .bool(block.data.isCode), "main": Self.hex(colors.main),
+                "code": .bool(block.isCode), "fill": dimsCode && block.isCode ? Self.hex(tint.darker(amount: 0.5).withAlphaComponent(0.5).cgColor) : .null, "main": Self.hex(colors.main),
                 "secondary": colors.secondary.map(Self.hex) ?? .null, "tertiary": colors.tertiary.map(Self.hex) ?? .null,
-                "secondaryAlpha": colors.secondary.map { .double(Double($0.alphaComponent)) } ?? .null,
+                "secondaryAlpha": colors.secondary.map { .double(Double($0.alpha)) } ?? .null,
                 "header": header ?? .null,
             ])
         }
@@ -75,8 +81,8 @@ public final class CaptionBlocksInk {
         ], size: size, theme: Self.theme, fonts: [Self.headerFont: headerFont ?? Self.fallbackHeaderFont])
     }
 
-    private static func hex(_ color: NSColor) -> Value {
-        .string(color.loomSRGBHex(uppercase: false))
+    private static func hex(_ color: CGColor) -> Value {
+        .string(PlatformColor(color).loomSRGBHex(uppercase: false))
     }
 
     private static func iconSize(_ image: CGImage?) -> Value {

@@ -6,7 +6,7 @@ import TelegramTheme
 import Cocoa
 import QuartzCore
 import TelegramCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 protocol QrStudioBackgroundContent: AnyObject {
     var layer: CALayer { get }
@@ -78,10 +78,10 @@ func qrStudioPixelsImage(_ pixels: [UInt8], width: Int, height: Int, premultipli
     return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: qrStudioSRGB, bitmapInfo: bitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
 
-func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CGFloat, color: NSColor, ready: @escaping (CGImage) -> Void) -> ImageDecodeTask? {
+func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CGFloat, color: PlatformColor, ready: @escaping (CGImage) -> Void) -> ImageDecodeTask? {
     guard let data = file.immediateThumbnailData else { return nil }
     let side = file.dimensions.map { CGFloat(max($0.width, $0.height)) } ?? 512
-    return ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side, color: color) { $0.map(ready) }
+    return ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side, colorRGBA: color.sRGB.components.map { Double($0) }) { $0.map(ready) }
 }
 
 let qrStudioMotion = LoomMotionPlan("qr.motion", bundle: .module, tokens: ["qrFade", "qrReveal"])

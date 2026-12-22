@@ -54,16 +54,29 @@ final class CanvasChecklistTests: AppKitTestCase {
         XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, false, "undo restores unchecked")
     }
 
-    func test_tapInsideCheckbox_resolvesChecklistBox() throws {
+    func test_checklistDraw_usesEighteenPointBox_notGlyph() {
         let (v, _) = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
-        let area = try XCTUnwrap(v.decorationFrame("hit", of: v.boxes[0]))
-        XCTAssertEqual(area.width, StyleSheet.checkboxSize + 8, "the box and 4 points around it take the click")
-        XCTAssertNotNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.midX, y: area.midY)), "tapping the box resolves its item")
-        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.maxX + 100, y: area.midY)), "tapping far away resolves nothing")
+        let draw = v.listMarkerDraws().first
+        XCTAssertNotNil(draw?.checkboxRect, "a checklist item draws a custom box, not a label glyph")
+        XCTAssertEqual(draw?.checkboxRect?.size, NSSize(width: StyleSheet.checkboxSize, height: StyleSheet.checkboxSize))
+    }
+
+    func test_bulletDraw_hasNoCheckbox() {
+        let (v, _) = seeded()
+        v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.bullet)
-        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.midX, y: area.midY)), "bullets have no box to tap")
+        XCTAssertNil(v.listMarkerDraws().first?.checkboxRect, "bullets draw a label glyph, not a checkbox")
+    }
+
+    func test_tapInsideCheckbox_resolvesChecklistBox() {
+        let (v, _) = seeded()
+        v.setCaret(global: v.boxes[0].textStart + 2)
+        v.setList(.checklist)
+        guard let rect = v.listMarkerDraws().first?.checkboxRect else { return XCTFail("no checkbox rect") }
+        XCTAssertNotNil(v.checklistBox(atCanvasPoint: CGPoint(x: rect.midX, y: rect.midY)), "tapping the box resolves its item")
+        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: rect.maxX + 100, y: rect.midY)), "tapping far away resolves nothing")
     }
 
     func test_checklistMembership_codableRoundTrips() throws {

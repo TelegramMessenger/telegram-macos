@@ -4,7 +4,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI
 import ChatModeTypes
 import TelegramContext
 import TelegramUtils
@@ -70,6 +70,8 @@ public struct ChatHistoryCombinedInitialData {
     public var limitsConfiguration: LimitsConfiguration = .defaultValue
     public var autoplayMedia: AutoplayMediaPreferences = .defaultSettings
     public var autodownloadSettings: AutomaticMediaDownloadSettings = .defaultSettings
+
+    public static let empty = ChatHistoryCombinedInitialData()
 }
 
 public enum ChatHistoryViewUpdateType: Equatable {
@@ -277,8 +279,7 @@ private func extractAdditionalData(view: MessageHistoryView, initialData: Initia
             if case .peer(peerIdValue) = chatLocation { result.cachedData = value }
         case let .cachedPeerDataMessages(peerIdValue, value):
             if case .peer(peerIdValue) = chatLocation { result.cachedDataMessages = value?.mapValues { [$0] } }
-        case let .message(messageId, messages):
-            result.cachedDataMessages = [messageId: messages]
+        case let .message(messageId, messages): result.cachedDataMessages = [messageId: messages]
         case let .preferencesEntry(key, value):
             if key == PreferencesKeys.limitsConfiguration { result.limitsConfiguration = value?.get(LimitsConfiguration.self) ?? .defaultValue }
             if key == ApplicationSpecificPreferencesKeys.autoplayMedia { result.autoplayMedia = value?.get(AutoplayMediaPreferences.self) ?? .defaultSettings }

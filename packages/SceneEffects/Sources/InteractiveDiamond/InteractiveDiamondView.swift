@@ -1,7 +1,7 @@
 import Cocoa
 import Strings
 import Metal
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 
 public final class InteractiveDiamondView: NSObject {
@@ -228,7 +228,7 @@ public final class InteractiveDiamondView: NSObject {
         return area.contains(local)
     }
 
-    private func mouseDown(with event: NSEvent) {
+    private func mouseDown(with event: PlatformInputEvent) {
         guard let window = self.slot.view.window, !self.isTracking else { return }
         self.isTracking = true
         var previous = self.slot.view.convert(event.locationInWindow, from: nil)
@@ -457,9 +457,9 @@ public final class InteractiveDiamondView: NSObject {
         self.applyExpansion()
     }
 
-    public func setTint(_ color: NSColor?, amount: CGFloat) {
+    public func setTint(_ color: PlatformColor?, amount: CGFloat) {
         var style = self.diamondLayer.diamondStyle
-        if let color, amount > 0.001, let converted = color.usingColorSpace(self.slot.view.window?.colorSpace ?? .sRGB) {
+        if let color, amount > 0.001, let converted = color.nsColor.usingColorSpace(self.slot.view.window?.colorSpace ?? .sRGB) {
             style.tint = SIMD4(Float(converted.redComponent), Float(converted.greenComponent), Float(converted.blueComponent), Float(min(1.0, amount)))
         } else {
             style.tint = .zero

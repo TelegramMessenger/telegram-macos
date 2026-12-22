@@ -1,4 +1,4 @@
-import LoomAppKit
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -27,8 +27,8 @@ extension ChatController {
                       dropAction.takeIfCurrent(), let media = media(self, board) else { return }
                 let replacement = self.chatInteraction.beginMediaReplacement(entry: .dropTarget, mode: .media, context: analyticsContext)
                 Platform.current.application.activate(ignoringOtherApps: true)
-                self.editCurrentMessagePhotoDisposable.set(nil)
-                self.updateMediaDisposable.set(analyticsContext.preservingPresentation(media |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                self.cancel(.editedPhoto)
+                self.run(.editedMedia, analyticsContext.preservingPresentation(media |> deliverOnMainQueue).start(next: { [weak self] media, _ in
                     guard let self, self.editingSessionId == editingSessionId,
                           self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
                     self.chatInteraction.applyMediaReplacement(media, request: replacement)

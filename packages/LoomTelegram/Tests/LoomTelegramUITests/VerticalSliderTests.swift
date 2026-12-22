@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class VerticalSliderTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class VerticalSliderTests: WindowTestCase {
     private static let volume = "ZStack(alignment: .topLeading) { Slider(value: $v, step: 0.1, vertical: true).tint(\"#0000ff\").background(\"#00ff00\").foreground(\"#ffffff\").borderColor(\"#ff0000\").offTint(\"#888888\").padding(h: 6, v: 11).frame(width: 30, height: 100) }.frame(width: 60, height: 140)"
 
     private func makeView(_ source: String, value: Double = 0.8) throws -> LoomView {

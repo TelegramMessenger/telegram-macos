@@ -12,7 +12,7 @@ enum UITestBootstrap {
         System.updateScaleFactor(2)
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in stub },
+            image: { _ in LoomImage(stub) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -22,7 +22,7 @@ enum UITestBootstrap {
     }()
 
     private static let stub = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-        NSColor.black.setFill()
+        PlatformColor.black.nsColor.setFill()
         rect.fill()
         return true
     }

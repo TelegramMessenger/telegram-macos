@@ -1,6 +1,8 @@
+import LoomAppKit
+import Colors
 import LoomCore; import TelegramTheme
 import LoomUI
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatModeTypes
@@ -80,7 +82,7 @@ enum ChatLoomDrawnActivityGeometry {
 
 struct ChatLoomDrawnActivityHeader {
     private static let shortDigitWidth: CGFloat = {
-        let font = NSFont.normal(.short)
+        let font = LoomFont.normal(.short)
         var width: CGFloat = 0
         for digit in 0...9 {
             let measured = ChatTextSpans("\(digit)", color: .clear, font: font).singleLine
@@ -102,7 +104,7 @@ struct ChatLoomDrawnActivityHeader {
     init(_ item: ChatCompactActivityItem, now: Int32) {
         let text = item.subtitle(now: now)
         let color = item.presentation.colors.grayText
-        let font = NSFont.normal(.short)
+        let font = LoomFont.normal(.short)
         header = item.currentHeaderHeight
         icon = ChatLoomDrawnActivityGeometry.iconFrame(header: header)
         headline = item.headlineLayout.size
@@ -117,7 +119,7 @@ struct ChatLoomDrawnActivityHeader {
         for index in 0 ..< ns.length {
             let symbol = ns.substring(with: NSMakeRange(index, 1))
             symbols.append(symbol)
-            let layout = TelegramTextLayout(LoomCoreTextBackend.Label(symbol, font: font, color: color), width: remaining, lineLimit: 1, alignment: .center)
+            let layout = TelegramTextLayout(LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor), width: remaining, lineLimit: 1, alignment: .center)
             var w = layout.layoutSize.width
             if Int(symbol) != nil {
                 w = max(w, numeroSize)
@@ -127,7 +129,7 @@ struct ChatLoomDrawnActivityHeader {
             fallbackSize.height = max(fallbackSize.height, layout.layoutSize.height)
             layouts.append(layout)
         }
-        let full = TelegramTextLayout(LoomCoreTextBackend.Label(symbols.joined(), font: font, color: color), width: .greatestFiniteMagnitude, lineLimit: 1)
+        let full = TelegramTextLayout(LoomCoreTextBackend.Label(symbols.joined(), font: font, color: color.cgColor), width: .greatestFiniteMagnitude, lineLimit: 1)
         subtitleLayouts = layouts
         if !full.lines.isEmpty {
             subtitleSize = NSMakeSize(full.size.width, max(fallbackSize.height, full.size.height))
@@ -159,14 +161,14 @@ extension ChatLoomDrawnCard {
         card.add(.text(layout, origin))
     }
 
-    public static func activityCounterOffsets(_ layouts: [TelegramTextLayout], color: NSColor) -> [CGFloat]? {
+    public static func activityCounterOffsets(_ layouts: [TelegramTextLayout], color: PlatformColor) -> [CGFloat]? {
         let segments = layouts.map { $0.value.string }
-        let full = TelegramTextLayout(LoomCoreTextBackend.Label(segments.joined(), font: .normal(.short), color: color), width: .greatestFiniteMagnitude, lineLimit: 1)
+        let full = TelegramTextLayout(LoomCoreTextBackend.Label(segments.joined(), font: .normal(.short), color: color.cgColor), width: .greatestFiniteMagnitude, lineLimit: 1)
         guard let line = full.lines.first else { return nil }
         var index = 0
         return segments.map { segment in
             defer { index += segment.utf16.count }
-            return CTLineGetOffsetForStringIndex(line.line, index, nil) + line.frame.minX
+            return line.line.offset(at: index) + line.frame.minX
         }
     }
 
@@ -186,7 +188,7 @@ extension ChatLoomDrawnCard {
         guard ChatLoomDrawnRecord.validRect(container) else { return nil }
 
         let now = Int32(Date().timeIntervalSince1970)
-        let clock = CACurrentMediaTime()
+        let clock = ProcessInfo.processInfo.systemUptime
         let running = activity.state == .running
         let compacting = running && activity.compaction != nil
         let metrics = ChatLoomDrawnActivityHeader(item, now: now)
@@ -463,7 +465,7 @@ extension ChatLoomDrawnCard {
         return true
     }
 
-    public static func activityHeadlineStyle(_ item: ChatCompactActivityItem) -> (font: NSFont, color: NSColor) {
+    public static func activityHeadlineStyle(_ item: ChatCompactActivityItem) -> (font: LoomFont, color: PlatformColor) {
         (item.headlineLayout.spans.font, item.headlineLayout.spans.color)
     }
 

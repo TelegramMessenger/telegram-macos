@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class InfiniteProgressReviveTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class InfiniteProgressReviveTests: WindowTestCase {
     private func shape(in layer: CALayer) -> CAShapeLayer? {
         if let progress = layer as? InfiniteProgressLayer { return progress.shape }
         for sub in layer.sublayers ?? [] {

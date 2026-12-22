@@ -21,7 +21,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -38,7 +38,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/WebAppUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -53,7 +53,7 @@ let package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/WebAppUITests"),
     ]

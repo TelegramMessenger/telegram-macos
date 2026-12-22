@@ -1,0 +1,78 @@
+scenario "default" {
+    width(360)
+    height(140)
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "boxes": [["x": 20, "y": 10, "w": 220, "h": 58, "r": 5, "c": "accent@0.1", "bar": ["x": 0, "y": 0, "w": 3, "h": 58, "c": ["accent"]]]],
+        "blocks": [["s": [["text": "A folded quote keeps\nthree lines and hides\nthe rest of its text", "size": 13, "color": "text"]], "x": 28, "y": 13,
+            "f": ["k": "q0", "block": "b0", "w": 212, "h": 52, "r": 0, "ink": "accent", "shown": false]]]]])
+    state(rows: [["k": 1, "h": 130, "r": 0]])
+}
+
+scenario "quote-expanded" {
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "boxes": [["x": 20, "y": 10, "w": 220, "h": 90, "r": 5, "c": "accent@0.1", "bar": ["x": 0, "y": 0, "w": 3, "h": 90, "c": ["accent"]]]],
+        "blocks": [["s": [["text": "An expanded quote shows\nevery line it has,\nwith the arrow pointing up\nand a short last line\nend", "size": 13, "color": "text"]], "x": 28, "y": 13,
+            "f": ["k": "q0", "block": "b0", "w": 212, "h": 84, "r": 0, "ink": "accent", "shown": true]]]]])
+}
+
+scenario "quote-rtl" {
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "boxes": [["x": 20, "y": 10, "w": 220, "h": 58, "r": 5, "c": "green@0.1", "bar": ["x": 0, "y": 0, "w": 3, "h": 58, "c": ["green"]]]],
+        "blocks": [["s": [["text": "ציטוט מקופל בעברית\nעם שלוש שורות\nקצר", "size": 13, "color": "text"]], "x": 28, "y": 13,
+            "f": ["k": "q0", "block": "b0", "w": 212, "h": 52, "r": 0, "ink": "green", "shown": false]]]]])
+}
+
+scenario "pattern" {
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "boxes": [["x": 20, "y": 10, "w": 320, "h": 70, "r": 5, "c": "accent@0.1", "bar": ["x": 0, "y": 0, "w": 3, "h": 70, "c": ["accent"]]]],
+        "parts": [["s": [["text": "Telegram", "size": 13, "weight": "medium", "color": "accent"]], "x": 30, "y": 16]],
+        "x6": [["k": "wpPattern", "i": "wpPattern", "n": "icon.menuCocoon", "c": "accent", "x": 340, "y": 10]]]])
+}
+
+scenario "auction" {
+    height(190)
+    library("time.now", 1800000000)
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 160, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "x5": [["k": "wpAuction", "i": "wpAuction.t.1800003725", "n": "", "x": 20, "y": 10, "w": 150, "h": 150, "title": "Plush Pepe", "left": 120, "sold": false,
+            "start": nil, "end": 1800003725, "now": 1800000000, "skew": 0, "colors": [6003670, 2902682], "still": "icon.menuCocoon"]]]])
+    state(rows: [["k": 1, "h": 180, "r": 0]])
+}
+
+scenario "auction-finished" {
+    height(190)
+    library("time.now", 1800000000)
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 160, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "x5": [["k": "wpAuction", "i": "wpAuction.t.1799999999", "n": "", "x": 190, "y": 10, "w": 150, "h": 150, "title": "Lunar Snake", "left": 0, "sold": true,
+            "start": nil, "end": 1799999999, "now": 1800000000, "skew": 0, "colors": [6003670, 2902682], "still": "icon.menuCocoon"]]]])
+    state(rows: [["k": 1, "h": 180, "r": 0]])
+}
+
+scenario "previews" {
+    library("app.rowData", ["value": ["list": true, "tx": 0, "ty": 0, "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]],
+        "x5": [
+            ["k": "wpStickers", "i": "wpStickers", "n": "", "x": 20, "y": 10, "w": 50, "h": 50, "files": [["still": "icon.menuCocoon"], ["still": "icon.menuCocoon"], ["still": "icon.menuCocoon"]]],
+            ["k": "r", "i": "photo", "x": 90, "y": 10, "w": 120, "h": 80, "c": "accent@0.2", "r": 5, "a": 1, "v": 0],
+            ["k": "wpProgress", "i": "wpProgress.a", "x": 90, "y": 10, "w": 120, "h": 80, "st": "fetching", "spins": false],
+            ["k": "r", "i": "video", "x": 220, "y": 10, "w": 120, "h": 80, "c": "green@0.2", "r": 5, "a": 1, "v": 0],
+            ["k": "wpProgress", "i": "wpProgress.b", "x": 220, "y": 10, "w": 120, "h": 80, "st": "local", "spins": false, "play": ["n": "icon.menuCocoon", "w": 24, "h": 24]]
+        ]]])
+}
+
+scenario "chrome-incoming" {
+    library("app.rowData", ["value": ["list": true, "tx": 70, "ty": 30, "text": [["text": "A channel post with comments", "size": 13, "color": "text"]], "dx": 240, "dy": 52,
+        "time": [["text": "14:30", "size": 11, "color": "grayText"]], "boxes": [["x": 60, "y": 4, "w": 230, "h": 110, "r": 12, "c": "listBackground"]],
+        "chrome": ["k": 1, "boxes": [["x": 160, "y": 9, "w": 46, "h": 16, "r": 8, "c": "accent@0.2"]],
+            "parts": [["s": [["text": "Alice", "size": 13, "weight": "medium", "color": "accent"]], "x": 70, "y": 9, "r": "senderName"],
+                ["s": [["text": "admin", "size": 11, "color": "accent"]], "x": 167, "y": 10, "r": "adminBadge"]],
+            "share": ["x": 300, "y": 80, "w": 31, "h": 31, "r": 15.5, "i": "icon.menuCocoon", "iw": 16, "ih": 16, "ix": 7.5, "iy": 7.5],
+            "cmf": ["x": 60, "y": 72, "w": 230, "h": 42, "l": 0, "tr": 5, "b": true, "bc": "border", "bs": 1, "c": "text", "m": true, "ld": false, "u": true, "av": [], "ws": [86],
+                "i": "icon.menuCocoon", "iw": 18, "ih": 18, "a": "icon.menuCocoon", "aw": 12, "ah": 12, "t": "12 Comments", "s": 13, "th": 16, "mx": ["commentsAvatar": 22, "commentsAvatarStep": 19, "commentsAvatarCut": 2]]]]])
+    state(chromeHover: 1)
+}
+
+scenario "chrome-outgoing" {
+    library("app.rowData", ["value": ["list": true, "tx": 110, "ty": 30, "text": [["text": "A short reply", "size": 13, "color": "text"]], "dx": 280, "dy": 52,
+        "time": [["text": "14:30", "size": 11, "color": "grayText"]], "boxes": [["x": 100, "y": 4, "w": 230, "h": 70, "r": 12, "c": "accent@0.1"]],
+        "chrome": ["k": 1, "parts": [["s": [["text": "via @gif", "size": 13, "weight": "medium", "color": "accent"]], "x": 110, "y": 9, "r": "senderName"]],
+            "share": ["x": 60, "y": 40, "w": 31, "h": 31, "r": 15.5, "i": "icon.menuCocoon", "iw": 16, "ih": 16, "ix": 7.5, "iy": 7.5]]]])
+}

@@ -1,6 +1,7 @@
 meta sections = "tabs"
 meta done = "Modal.Apply"
 meta doneState = "bar"
+requires account
 
 import selectColor
 import ui

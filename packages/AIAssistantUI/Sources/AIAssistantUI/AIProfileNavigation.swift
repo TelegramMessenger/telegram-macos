@@ -15,27 +15,28 @@ final class AIProfileNavigation {
         self.hostDepth = host?.stack.count ?? 0
     }
 
-    @discardableResult
-    func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], onResult: ((Value) -> Void)? = nil) -> LoomScreenController? {
+    func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], onResult: ((Value) -> Void)? = nil, observers: [String: (Value) -> Void] = [:]) {
         var arguments = native
         arguments["navigation"] = self
         if let host {
-            return LoomScreens.open(id, context: context, state: state, native: arguments, presentation: .push, navigation: host, onResult: onResult) as? LoomScreenController
+            let page = LoomScreens.open(id, context: context, state: state, native: arguments, presentation: .push, navigation: host, onResult: onResult) as? LoomScreenController
+            for (key, handler) in observers { page?.observe(key, handler) }
+            return
         }
-        guard let modal, let screen = LoomScreens.controller(id, context: context, state: state, native: arguments, onResult: onResult) as? LoomScreenController else { return nil }
+        guard let modal, let screen = LoomScreens.controller(id, context: context, state: state, native: arguments, onResult: onResult) as? LoomScreenController else { return }
         screen.barHeight = 0
         screen.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak modal] in
             modal?.pop(animated: true)
         }, isCloseButton: false)
         modal.push(screen, animated: true)
-        return screen
+        for (key, handler) in observers { screen.observe(key, handler) }
     }
 
-    static func present(_ id: String, context: any AccountContextProtocol, native: [String: Any], in window: Window) {
+    static func present(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], in window: Window) {
         let navigation = AIProfileNavigation()
         var arguments = native
         arguments["navigation"] = navigation
-        guard let root = LoomScreens.controller(id, context: context, native: arguments) as? LoomScreenController else { return }
+        guard let root = LoomScreens.controller(id, context: context, state: state, native: arguments) as? LoomScreenController else { return }
         let modalController = LoomScreenModal(root, size: NSMakeSize(400, 0), keepsHeaderEdgeVisible: true)
         root.hostModal = nil
         root.popFromStack = { [weak modalController] in

@@ -5,6 +5,7 @@ meta closeButton = true
 meta returnKey = "primary"
 meta navigationTitleState = "pageTitle"
 meta width = 400
+requires account
 
 import "./ai.error.loom"
 import aiAgentEditor

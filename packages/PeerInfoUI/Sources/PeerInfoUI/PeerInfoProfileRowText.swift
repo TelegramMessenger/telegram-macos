@@ -1,5 +1,5 @@
-import InputDataUI; import ChatCore
-import Cocoa
+import InputDataUI; import ChatCore; import PlatformServices
+import Foundation
 import LoomAppKit
 import InputView
 import TelegramCore
@@ -24,17 +24,17 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
         return (layout?.size.height ?? 0) + (stacked ? 22 : inset.top + inset.bottom + inner.top + inner.bottom)
     }
 
-    static func captionText(_ text: PeerInfoRowTextType, textColor: NSColor, usesMediumEmphasis: Bool = false) -> PeerInfoRowText {
+    static func captionText(_ text: PeerInfoRowTextType, textColor: PlatformColor, usesMediumEmphasis: Bool = false) -> PeerInfoRowText {
         let fontSize: CGFloat = 11.5
-        let font = NSFont.normal(fontSize)
-        let emphasis: NSFont = usesMediumEmphasis ? .medium(fontSize) : .bold(fontSize)
+        let font = LoomFont.normal(fontSize)
+        let emphasis: LoomFont = usesMediumEmphasis ? .medium(fontSize) : .bold(fontSize)
         switch text {
         case let .plain(value):
-            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized([.init(value, font: font, color: textColor)], font: emphasis))
+            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized([.init(value, font: font, color: textColor.cgColor)], font: emphasis))
         case let .markdown(value, action):
             var spans: [LoomCoreTextBackend.Label.Span] = []
             LoomMarkdown.forEachLinkRun(value, keepUnmatchedBrackets: false) { run, target in
-                var span = LoomCoreTextBackend.Label.Span(run, font: font, color: target == nil ? textColor : theme.colors.link)
+                var span = LoomCoreTextBackend.Label.Span(run, font: font, color: (target == nil ? textColor : theme.colors.link).cgColor)
                 span.linkValue = target.map { LinkHooks.shared.callbackLink($0, action) }
                 spans.append(span)
             }
@@ -54,16 +54,16 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
     private(set) var codeHeaders: [CodeHeader] = []
 
     static func make(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowTextType, viewType: PeerInfoViewType,
-                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
-        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(text, textColor: textColor), viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20, top: 4, bottom: 2))
+                     textColor: PlatformColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
+        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(text, textColor: textColor), viewType: viewType, inset: PlatformEdgeInsets(top: 4, left: 20, bottom: 2, right: 20))
     }
 
     static func make(_ size: NSSize, stableId: AnyHashable, text: String, viewType: PeerInfoViewType,
-                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
-        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(.plain(text), textColor: textColor, usesMediumEmphasis: true), viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20))
+                     textColor: PlatformColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
+        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(.plain(text), textColor: textColor, usesMediumEmphasis: true), viewType: viewType, inset: PlatformEdgeInsets(left: 20, right: 20))
     }
 
-    private init(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowText, viewType: PeerInfoViewType, inset: NSEdgeInsets) {
+    private init(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowText, viewType: PeerInfoViewType, inset: PlatformEdgeInsets) {
         originalText = text
         self.text = text
         content = text.content
@@ -93,8 +93,8 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
     var shaped: LoomCoreTextBackend.Label { content.shaped }
     var spokenText: String { content.spokenText }
 
-    func copyCode(_ index: Int, interactions: TextViewInteractions, from control: NSView?) {
-        guard codeHeaders.indices.contains(index), let window = control?.window as? Window else { return }
+    func copyCode(_ index: Int, interactions: TextViewInteractions, in window: Window) {
+        guard codeHeaders.indices.contains(index) else { return }
         (interactions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(codeHeaders[index].text)
         LoomAppUI.toast(L.share.linkCopied, for: window)
     }
@@ -176,13 +176,13 @@ enum PeerInfoProfileTextRow {
         let description = value?.description ?? fallback()
         let color = theme.colors.listGrayText
         var spans = LoomCoreTextBackend.Label.SpanText()
-        let icon = spans.append(clown, font: .normal(.text), color: value == nil ? nil : color)
-        spans.append(" " + description, font: .normal(.text), color: color)
+        let icon = spans.append(clown, font: .normal(.text), color: value == nil ? nil : color.cgColor)
+        spans.append(" " + description, font: .normal(.text), color: color.cgColor)
         let item = value.map { InlineStickerItem(source: .attribute(.init(fileId: $0.iconFileId, file: nil, emoji: clown))) }
             ?? .bundled(name: "Icon_Verified_Telegram", color: theme.colors.grayIcon, resize: false)
         var formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = [(icon, .embedded(item))]
         for link in ChatHistoryLink.linkValues(in: spans.string, type: [.Url]) {
-            spans.update(link.range) { $0.color = color }
+            spans.update(link.range) { $0.color = color.cgColor }
             formats.append((link.range, .link(link.value)))
         }
         return PeerInfoSectionTextItem.make(size, stableId: stableId, text: .text(PeerInfoRowText(LoomCaptionSpans(spans: spans.spans, formats: formats))), viewType: viewType)

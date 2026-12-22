@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomAppKit
 import SwiftSignalKit
 import Postbox
@@ -279,7 +279,8 @@ private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment:
 }
 
 @available(macOS 10.15, *)
-public final class WalletSendSession {
+public final class WalletSendSession: LoomBoundLibrary {
+    private weak var parent: LoomScreenModal?
     let context: any AccountContextProtocol
     let environment: WalletUIEnvironment
     public let walletContext: WalletContext
@@ -306,32 +307,35 @@ public final class WalletSendSession {
     let avatars: any FeaturePeerAvatarSource
     let visuals = WalletSendVisuals()
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?, staking: Bool) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
+        let peer: Peer? = arguments.native("peer"), initialRecipientPublicKey: Data? = arguments.native("publicKey")
+        parent = arguments.native("parent")
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
         let avatars = FeaturePeerAvatars.make(account: context.account, fallback: nil)
         avatars.loadsPlaceholdersSynchronously = true
         self.avatars = avatars
-        self.transferAnimation = transferAnimation
-        self.transferAnimationWillStart = transferAnimationWillStart
-        self.completed = completed
-        self.staking = staking
+        transferAnimation = arguments.native("animation")
+        transferAnimationWillStart = arguments.native("willStart")
+        completed = arguments.native("completed")
+        staking = arguments.state["stakingMode"]?.asString != nil
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
         var initialState = WalletSendState()
         initialState.selectedPeer = peer.map(EnginePeer.init)
-        if let initialAmount, initialAmount > 0 {
-            initialState.amount = initialAmount
+        if let initialAmount = arguments.state["initialAmount"]?.asInt, initialAmount > 0 {
+            initialState.amount = Int64(initialAmount)
             initialState.amountSource = .transferLink
         }
-        if let initialAddress, !initialAddress.isEmpty {
+        if let initialAddress = arguments.state["initialAddress"]?.asString, !initialAddress.isEmpty {
             let parsed = walletParseRecipient(initialAddress)
             if let amount = parsed.amount {
                 initialState.amount = amount
                 initialState.amountSource = .transferLink
             }
-            initialState.comment = parsed.comment ?? initialComment
+            initialState.comment = parsed.comment ?? arguments.state["initialComment"]?.asString
             if let address = walletSendRecipientAddress(parsed.address) {
                 initialState.resolved = WalletContext.ResolvedTransferRecipient(address: address, displayName: peer.map { environment.peerTitle($0, compact: true) })
                 if let initialRecipientPublicKey, !initialRecipientPublicKey.isEmpty {
@@ -398,7 +402,7 @@ public final class WalletSendSession {
         let state = stateValue.with { $0 }
         let peer = state.selectedPeer ?? walletSendLinkedPeer(state)
         let title = peer.map { environment.peerTitle($0._asPeer(), compact: false) } ?? ""
-        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), CACurrentMediaTime())
+        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), ProcessInfo.processInfo.systemUptime)
     }
 
     public func subscribe(_ update: @escaping () -> Void) -> () -> Void {
@@ -583,7 +587,7 @@ public final class WalletSendSession {
         } : nil
         guard let base = InputDataUIHooks.shared.loomEnvironment(walletAlertPresentation) else { return }
         LoomScreens.present("wallet.recipientInfo", environment: base, account: environment.account, for: window,
-                            state: ["peerId": recipientPeer.map { .string(String($0.id.toInt64())) } ?? .null, "address": .string(recipientAddress), "linksPeer": .bool(openPeer != nil)],
+                            state: ["peerId": recipientPeer.map { .string(String($0.id.toInt64())) } ?? .null, "address": .string(recipientAddress), "linksPeer": .bool(openPeer != nil)], native: ["presentation": walletAlertPresentation],
                             style: .alert, onResult: { if $0.asString == "openPeer" { openPeer?() } })
     }
 
@@ -794,32 +798,33 @@ public final class WalletSendSession {
         }
     }
 
-    static func make(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?, staking: Bool = false) -> (libraries: LoomLibraries, images: LoomImageSource, media: LoomNativeControlFactory, bind: (LoomScreenController, LoomScreenModal) -> Void) {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount])
         _ = WalletCardAssets.shadersRegistered
-        let session = WalletSendSession(context: context, environment: environment, walletContext: walletContext, initialAddress: initialAddress, initialRecipientPublicKey: initialRecipientPublicKey, peer: peer, initialAmount: initialAmount, initialComment: initialComment, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed, staking: staking)
-
-        libraries.bindAction("walletAmount.spinDiamond") { (velocity: Double, decay: Double, _: LoomCall) in
-            session.visuals.spinDiamond(velocity, decay: decay)
+        libraries.bindAction("walletAmount.spinDiamond") { [visuals] (velocity: Double, decay: Double, _: LoomCall) in
+            visuals.spinDiamond(velocity, decay: decay)
         }
+        (screen.libraries, screen.images) = (libraries, avatars)
+        screen.media = { [visuals] element, _ in visuals.makeControl(element) }
+        screen.state["drawsFooter"] = .bool(parent == nil)
+        if parent != nil { screen.meta["presentation"] = "page" }
+        if let mode = screen.state["stakingMode"]?.asString { screen.meta["analytics"] = .string("wallet." + mode) }
+    }
 
-        let media: LoomNativeControlFactory = { element, _ in
-            session.visuals.makeControl(element)
-        }
-        let bind: (LoomScreenController, LoomScreenModal) -> Void = { [weak session] screen, modal in
-            guard let session else { return }
-            _ = screen.hostObject("transferDraft") { session }
-            session.modal = modal
-            session.screen = screen
-            session.visuals.bind(screen)
-            if staking {
-                session.signing = screen.hostObject("walletSigning") {
-                    WalletSigning(context: context, environment: environment, wallet: walletContext, window: { [weak session] in session?.window ?? context.window },
-                                  registered: { [weak session] in session?.closeAfterTransferRegistration($0) })
-                }
+    public func attach(_ screen: LoomScreenController) {
+        guard let modal = screen.hostModal ?? parent else { return }
+        _ = screen.hostObject("transferDraft") { self }
+        self.modal = modal
+        self.screen = screen
+        visuals.bind(screen)
+        if staking {
+            signing = screen.hostObject("walletSigning") {
+                WalletSigning(context: context, environment: environment, wallet: walletContext, window: { [weak self, context] in self?.window ?? context.window },
+                              registered: { [weak self] in self?.closeAfterTransferRegistration($0) })
             }
         }
-
-        return (libraries, session.avatars, media, bind)
+        guard let parent else { return }
+        screen.analyticsContext = parent.screen.analyticsContext ?? parent.analyticsContext
+        screen.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak screen] in screen?.handle("back") }, isCloseButton: false)
     }
 }

@@ -1,9 +1,9 @@
 import Strings
-import Cocoa
+import Foundation; import LoomCore; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI
 import TelegramUtils
 import InputView
 
@@ -458,12 +458,12 @@ public struct ChatCustomInputChip: ValueEquatable {
 }
 
 public struct ChatCustomHeaderAction {
-    public let icon: () -> CGImage?
+    public let icon: () -> LoomPixelImage?
     public let accessibilityLabel: String
-    public let handler: (_ button: NSView, _ chatView: NSView) -> Void
+    public let handler: (_ button: PlatformHost, _ chatView: PlatformHost) -> Void
     public let showsInPlainLayout: Bool
 
-    public init(icon: @escaping () -> CGImage?, accessibilityLabel: String, showsInPlainLayout: Bool = false, handler: @escaping (_ button: NSView, _ chatView: NSView) -> Void) {
+    public init(icon: @escaping () -> LoomPixelImage?, accessibilityLabel: String, showsInPlainLayout: Bool = false, handler: @escaping (_ button: PlatformHost, _ chatView: PlatformHost) -> Void) {
         self.icon = icon
         self.accessibilityLabel = accessibilityLabel
         self.showsInPlainLayout = showsInPlainLayout

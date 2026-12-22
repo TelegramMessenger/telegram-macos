@@ -6,7 +6,7 @@ component CollectiblePlainHero(width, header, caption, data, photoKey, captionSp
                 Picture(name: photoKey).frame(width: 164, height: 164)
             }
             if data.lottieId != nil {
-                Media("walletCollectible:lottie:\(data.address):\(data.lottieId)").frame(width: 164, height: 164).cornerRadius(16).clip()
+                Media("walletAsset:lottie:once:0:\(data.address)").frame(width: 164, height: 164).cornerRadius(16).clip()
                     .pressScale(1).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Play"), role: "button")
                     .onTap { emit("replayCollectibleLottie") }.id("collectible_lottie")
             }

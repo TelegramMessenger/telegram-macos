@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import MtProtoKit
+import NetworkPrimitives
 import Strings
 
 public func escape(with link:String, addPercent: Bool = true) -> String {

@@ -1,0 +1,17 @@
+{
+ "repository": "TelegramMessenger/telegram-macos",
+ "build": {"package": "packages/LoomTelegramCLI", "scratch": "packages/LoomTelegram/.build/arena", "product": "loomc-telegram", "environment": {"LOOM_DEVELOPER_CLI": "1"}},
+ "gpuiBundle": "packages/Loom/Devkit/gpui/target/LoomGPUI.bundle",
+ "fixed": ["tools/arena", ":(glob)packages/*/Sources/*/Loom/**/*.mock.json", ":(glob)packages/*/Sources/*/Loom/**/*.mock.loom"],
+ "paths": ["packages/Loom", "packages/LoomTelegram/"],
+ "benches": {
+  "every-screen": {"kind": "screens", "screens": "tools/arena/screens.txt", "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/*/Sources/*/Loom/*"]},
+  "emoji-panel-100-packs": {"kind": "screens", "screens": ["entertainment.emojies"], "fixture": "emoji-panel-100-packs", "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/EntertainmentUI/"]},
+  "sticker-panel-100-packs": {"kind": "screens", "screens": ["entertainment.stickers"], "fixture": "sticker-panel-100-packs", "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/EntertainmentUI/"]},
+  "chat-open-history": {"kind": "screens", "screens": ["chat.history.list.drawn"], "fixture": "chat-history-200", "maintainers": true, "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/ChatUI/"]},
+  "chat-list-400": {"kind": "screens", "screens": ["chatlist.list"], "fixture": "chat-list-400", "maintainers": true, "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/ChatListUI/"]},
+  "media-viewer": {"kind": "screens", "screens": ["gallery.controls", "gallery.caption", "gallery.video", "gallery.image.progress", "gallery.recognition", "gallery.public-photo", "gallery.save"], "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/GalleryUI/"]},
+  "settings-open": {"kind": "screens", "screens": ["settings.root"], "fixture": "settings-root", "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/SettingsUI/"]},
+  "peer-info-open": {"kind": "screens", "screens": ["peer.info.page"], "fixture": "peer-info", "paths": ["packages/Loom", "packages/LoomTelegram/", "packages/PeerInfoUI/"]}
+ }
+}

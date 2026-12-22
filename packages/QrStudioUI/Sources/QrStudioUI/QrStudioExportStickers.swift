@@ -1,7 +1,8 @@
+import Colors
 import ImageDecodeXPC
-import AppKit
+import Foundation
 import InputDataUI
-import LoomCore
+import LoomCore; import LoomUI
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -9,15 +10,15 @@ import TelegramContext
 import LottiePlayer
 
 final class QrStudioExportSticker {
-    let frames: [CGImage]
+    let frames: [LoomPixelImage]
     let period: Double
 
-    init(frames: [CGImage], period: Double) {
+    init(frames: [LoomPixelImage], period: Double) {
         self.frames = frames
         self.period = period
     }
 
-    func image(group: Int, at time: Double, motion: LoomMotionPlan) -> CGImage? {
+    func image(group: Int, at time: Double, motion: LoomMotionPlan) -> LoomPixelImage? {
         guard !self.frames.isEmpty else { return nil }
         let plan = motion("frames", .int(self.frames.count), .double(self.period), .int(group), .int(qrStudioPhaseGroupCount), .double(0), .double(time), .bool(true), .bool(false))
         return plan["frame"]?.asInt.flatMap { self.frames.indices.contains($0) ? self.frames[$0] : nil }
@@ -31,14 +32,14 @@ private let qrStudioPreviewDecodeQueue = Queue(name: "org.telegram.QrStudioPrevi
 
 func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> QrStudioExportSticker? {
     assert(!Thread.isMainThread)
-    guard pixelSide > 0, let data = NSDataAsset(name: "PlaneLogoPlain")?.data else { return nil }
+    guard pixelSide > 0, let data = LoomAssets.data("PlaneLogoPlain") else { return nil }
     let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_plane"), size: CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide)), backingScale: 1), type: .lottie, cachePurpose: .none)
     guard let renderer = animation.initialize() else { return nil }
     let frameCount = Int(renderer.endFrame - renderer.startFrame)
     guard frameCount > 0 else { return nil }
     let frameRate = max(1, renderer.mainFps)
     let step = QrStudioExportMotion.frameStep(frameDuration: 1.0 / Double(frameRate))
-    var frames: [CGImage] = []
+    var frames: [LoomPixelImage] = []
     for index in stride(from: 0, to: firstFrameOnly ? 1 : frameCount, by: step) {
         guard let image = renderer.renderWaiting(at: renderer.startFrame + Int32(index), timeout: qrStudioExportRenderTimeout)?.image, let tinted = qrStudioTinted(image, color: .white) else {
             return nil
@@ -48,7 +49,7 @@ func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> 
     return frames.isEmpty ? nil : QrStudioExportSticker(frames: frames, period: Double(frameCount) / Double(frameRate))
 }
 
-func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<CGImage?, NoError> {
+func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<LoomPixelImage?, NoError> {
     Signal { subscriber in
         subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide, firstFrameOnly: true)?.frames.first)
         subscriber.putCompletion()
@@ -56,7 +57,7 @@ func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<CGImage?, NoError
     } |> runOn(qrStudioExportDecodeQueue)
 }
 
-private func qrStudioExportFrame(_ image: CGImage, side: Int, tint: NSColor?) -> CGImage? {
+private func qrStudioExportFrame(_ image: LoomPixelImage, side: Int, tint: PlatformColor?) -> LoomPixelImage? {
     var result = image
     if image.width != side || image.height != side {
         guard image.width > 0, image.height > 0, let squared = qrStudioBitmapImage(width: side, height: side, { context in
@@ -71,7 +72,7 @@ private func qrStudioExportFrame(_ image: CGImage, side: Int, tint: NSColor?) ->
     return tint.map { qrStudioTinted(result, color: $0) } ?? result
 }
 
-private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSide: Int, tint: NSColor?, firstFrameOnly: Bool) -> QrStudioExportSticker? {
+private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> QrStudioExportSticker? {
     assert(!Thread.isMainThread)
     let type: LottieAnimationType
     let data: Data
@@ -105,7 +106,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
     case .webp: nil
     }
     let limit = firstFrameOnly ? 1 : min(total, qrStudioExportMaxFrames)
-    var frames: [CGImage] = []
+    var frames: [LoomPixelImage] = []
     var period = 0.0
     var step = 1
     for index in 0 ..< limit {
@@ -124,9 +125,9 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
     return frames.isEmpty ? nil : QrStudioExportSticker(frames: frames, period: frames.count > 1 ? period : 0.0)
 }
 
-func qrStudioDecodeExportSticker(context: any AccountContextProtocol, file: TelegramMediaFile, pixelSide: Int, tint: NSColor?, firstFrameOnly: Bool) -> Signal<QrStudioExportSticker?, NoError> {
+func qrStudioDecodeExportSticker(context: any AccountContextProtocol, file: TelegramMediaFile, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> Signal<QrStudioExportSticker?, NoError> {
     guard pixelSide > 0 else { return .single(nil) }
-    let paint: NSColor? = tint ?? (file.isCustomTemplateEmoji ? .white : nil)
+    let paint: PlatformColor? = tint ?? (file.isCustomTemplateEmoji ? .white : nil)
     let queue = firstFrameOnly ? qrStudioPreviewDecodeQueue : qrStudioExportDecodeQueue
     guard let resourcePath = AppActions.perform(.stickerResourcePath, context, file) else { return .single(nil) }
     return resourcePath

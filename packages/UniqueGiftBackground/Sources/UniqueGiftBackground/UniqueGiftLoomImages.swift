@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 import SwiftSignalKit
 import TelegramContext
 import UniqueGiftRenderer
@@ -8,6 +8,7 @@ import LoomUI
 public final class UniqueGiftLoomImages: LoomImageSource {
     public var onHeaderReady: ((String) -> Void)?
     private static let prefix = "uniqueGiftBackdrop:"
+    static let glyphPrefix = "uniqueGiftGlyph:"
 
     private static let renderQueue: OperationQueue = {
         let queue = OperationQueue()
@@ -207,7 +208,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
     }
 
     private static func isBackdrop(_ name: String) -> Bool {
-        name.hasPrefix(prefix)
+        name.hasPrefix(prefix) || name.hasPrefix(glyphPrefix)
     }
 
     private static func resolved(named name: String, backdrop: Backdrop? = nil) -> Resolved? {
@@ -257,10 +258,10 @@ public final class UniqueGiftLoomImages: LoomImageSource {
     private static let colorSpaceObservers: (windows: [NSObjectProtocol], screens: PlatformObservation) = {
         let center = NotificationCenter.default
         let names: [Notification.Name] = [
-            NSWindow.didBecomeKeyNotification,
-            NSWindow.didBecomeMainNotification,
-            NSWindow.didChangeScreenNotification,
-            NSWindow.didChangeBackingPropertiesNotification,
+            Platform.current.application.notification(.windowDidBecomeKey),
+            Platform.current.application.notification(.windowDidBecomeMain),
+            Platform.current.application.notification(.windowDidChangeScreen),
+            Platform.current.application.notification(.windowDidChangeBacking),
         ]
         let windows = names.map { center.addObserver(forName: $0, object: nil, queue: nil) { _ in cachedColorSpace = nil } }
         return (windows, Platform.current.screens.observeParameters { cachedColorSpace = nil })
@@ -272,7 +273,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             return space
         }
         let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible })
-        let space = UniqueGiftBackgroundRenderer.renderColorSpace(window?.colorSpace?.cgColorSpace ?? Platform.current.screens.main?.colorSpace)
+        let space = UniqueGiftBackgroundRenderer.renderColorSpace(window?.colorSpace?.cgColorSpace ?? Platform.current.screens.main?.colorSpace?.cgColorSpace)
         cachedColorSpace = space
         return space
     }
@@ -320,6 +321,11 @@ public final class UniqueGiftLoomImages: LoomImageSource {
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         guard UniqueGiftLoomImages.isBackdrop(name) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
+        }
+        if name.hasPrefix(Self.glyphPrefix) {
+            guard let context, let id = Int64(name.dropFirst(Self.glyphPrefix.count)) else { update(nil, false); return nil }
+            let glyph = (UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: patterns[id] ?? .fileId(id)) |> deliverOnMainQueue).start(next: { update($0.template, false) })
+            return LoomImageRequest { glyph.dispose() }
         }
         guard let resolved = Self.resolved(named: name), size.width > 0, size.height > 0 else {
             update(nil, false)

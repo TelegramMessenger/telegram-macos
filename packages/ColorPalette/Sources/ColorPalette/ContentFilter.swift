@@ -1,6 +1,5 @@
-import Accelerate
-import AppKit
-import CoreGraphics
+import Foundation
+import Colors
 
 public struct ContentFilter: Hashable, Codable {
     public let saturation: Double
@@ -11,10 +10,7 @@ public struct ContentFilter: Hashable, Codable {
         self.tint = tint
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case saturation
-        case tint
-    }
+    private enum CodingKeys: String, CodingKey { case saturation, tint }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -58,11 +54,12 @@ public struct ContentFilter: Hashable, Codable {
     }
 
     public var flatMatrix: [Double]? { isIdentity ? nil : matrix.flatMap { $0 } }
-    public func apply(_ color: NSColor) -> NSColor {
-        guard !isIdentity, let rgb = color.usingColorSpace(.sRGB) else { return color }
-        let input = [Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent)]
+    public func apply(_ color: PlatformColor) -> PlatformColor {
+        guard !isIdentity else { return color }
+        let color = color.sRGB
+        let input = [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent)]
         let output = matrix.map { row in min(1, max(0, zip(row, input).reduce(0) { $0 + $1.0 * $1.1 })) }
-        return NSColor(srgbRed: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: rgb.alphaComponent)
+        return PlatformColor(red: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: color.alpha)
     }
     public func apply(rgb: UInt32) -> UInt32 {
         guard !isIdentity else { return rgb }
@@ -71,6 +68,53 @@ public struct ContentFilter: Hashable, Codable {
         return (output[0] << 16) | (output[1] << 8) | output[2]
     }
 
+    private static let divisor: Int32 = 1024
+
+    private func coefficients(channels: [Int]) -> [Int16] {
+        let rows = matrix
+        var coefficients = [Int16](repeating: 0, count: 16)
+        for source in 0 ..< 3 {
+            for destination in 0 ..< 3 {
+                coefficients[source * 4 + destination] = Int16((rows[channels[destination]][channels[source]] * Double(ContentFilter.divisor)).rounded())
+            }
+        }
+        coefficients[15] = Int16(ContentFilter.divisor)
+        return coefficients
+    }
+
+    public func applyBGRA(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
+        guard !isIdentity, width > 0, height > 0 else { return }
+        let rowLength = width.multipliedReportingOverflow(by: 4)
+        let lastRowStart = (height - 1).multipliedReportingOverflow(by: bytesPerRow)
+        guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
+        let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
+        guard !end.overflow, end.partialValue <= pixels.count else { return }
+        let weights = coefficients(channels: [2, 1, 0]).map { Int32($0) }
+        for row in 0 ..< height {
+            var index = row * bytesPerRow
+            for _ in 0 ..< width {
+                let first = Int32(pixels[index])
+                let second = Int32(pixels[index + 1])
+                let third = Int32(pixels[index + 2])
+                for destination in 0 ..< 3 {
+                    let sum = first * weights[destination] + second * weights[4 + destination] + third * weights[8 + destination]
+                    pixels[index + destination] = ContentFilter.channel(sum)
+                }
+                index += 4
+            }
+        }
+    }
+
+    private static func channel(_ sum: Int32) -> UInt8 {
+        return UInt8(clamping: (sum + divisor / 2) / divisor)
+    }
+}
+
+#if canImport(CoreGraphics) && canImport(Accelerate)
+import CoreGraphics
+import Accelerate
+
+extension ContentFilter {
     public func apply(to image: CGImage) -> CGImage {
         guard !isIdentity, image.width > 0, image.height > 0 else {
             return image
@@ -114,54 +158,8 @@ public struct ContentFilter: Hashable, Codable {
         vImageMatrixMultiply_ARGB8888(&buffer, &buffer, coefficients, ContentFilter.divisor, nil, nil, flags)
         return true
     }
-
-    private static let divisor: Int32 = 1024
-
-    private func coefficients(channels: [Int]) -> [Int16] {
-        let rows = matrix
-        var coefficients = [Int16](repeating: 0, count: 16)
-        for source in 0 ..< 3 {
-            for destination in 0 ..< 3 {
-                coefficients[source * 4 + destination] = Int16((rows[channels[destination]][channels[source]] * Double(ContentFilter.divisor)).rounded())
-            }
-        }
-        coefficients[15] = Int16(ContentFilter.divisor)
-        return coefficients
-    }
-
-    public func applyBGRA(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
-        guard !isIdentity, width > 0, height > 0 else {
-            return
-        }
-        let rowLength = width.multipliedReportingOverflow(by: 4)
-        let lastRowStart = (height - 1).multipliedReportingOverflow(by: bytesPerRow)
-        guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else {
-            return
-        }
-        let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
-        guard !end.overflow, end.partialValue <= pixels.count else {
-            return
-        }
-        let weights = coefficients(channels: [2, 1, 0]).map { Int32($0) }
-        for row in 0 ..< height {
-            var index = row * bytesPerRow
-            for _ in 0 ..< width {
-                let first = Int32(pixels[index])
-                let second = Int32(pixels[index + 1])
-                let third = Int32(pixels[index + 2])
-                for destination in 0 ..< 3 {
-                    let sum = first * weights[destination] + second * weights[4 + destination] + third * weights[8 + destination]
-                    pixels[index + destination] = ContentFilter.channel(sum)
-                }
-                index += 4
-            }
-        }
-    }
-
-    private static func channel(_ sum: Int32) -> UInt8 {
-        return UInt8(clamping: (sum + divisor / 2) / divisor)
-    }
 }
+#endif
 
 public enum ThemeFontFamily: String, CaseIterable {
     case system

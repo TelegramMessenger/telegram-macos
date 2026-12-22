@@ -405,6 +405,17 @@ import Other
         self.assertEqual(found(result, "core_member"), {("Feature", "LoomNative")})
         self.assertTrue(result["details"][("core_member", "Feature", "LoomNative")]["redundant"])
 
+    def test_packages_below_shared_core_declare_its_members_directly(self):
+        self.core()
+        repo = self.repo
+        repo.package("Below", simple("Below", ["LoomNative"]), repo.swift("Below", "LoomNative"))
+        graph = lint_deps.Graph(repo.root)
+        self.assertEqual("Below" in lint_deps.packages_below(graph, "SharedCore"), False)
+        self.assertEqual(found(repo.analyze(), "core_member"), {("Below", "LoomNative")})
+        repo.package("LoomNative", simple("LoomNative", ["Below"]), repo.swift("LoomNative"))
+        self.assertIn("Below", lint_deps.packages_below(lint_deps.Graph(repo.root), "SharedCore"))
+        self.assertEqual(found(repo.analyze(), "core_member"), set())
+
     def test_duplicate_declarations(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
@@ -690,6 +701,10 @@ class SourceScanTests(unittest.TestCase):
         text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])
 
+    def test_joined_imports_count_and_other_statements_do_not(self):
+        text = 'import A; import B; @testable import C\nlet s = "x; import Fake"\n// note; import Commented\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "B", "C"])
+
     def test_manifest_is_not_a_source(self):
         repo = Repo(self)
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
@@ -716,6 +731,11 @@ let important = "import Fake"
         self.assertEqual(modules, ["Foundation", "Feature", "Kit", "Old", "Open", "Tools", "Debug"])
         self.assertEqual([entry[0] for entry in entries if entry[0]], ["#if", "#endif"])
 
+    def test_imports_sharing_a_line(self):
+        text = 'import A; import B;@testable import C\nlet a = 1; import D\n// see; import E\nlet s = "x; import F"\n'
+        modules = [module for _, _, module, _ in lint_deps.swift_imports(text) if module]
+        self.assertEqual(modules, ["A", "B", "C", "D"])
+
     def test_conditions(self):
         self.assertIs(lint_deps._condition("SHARE", {"SHARE"}, {"SHARE"}), True)
         self.assertIs(lint_deps._condition("!SHARE", set(), {"SHARE"}), True)
@@ -723,6 +743,14 @@ let important = "import Fake"
         self.assertIs(lint_deps._condition("os(macOS) && !SHARE", set(), {"SHARE"}), True)
         self.assertIs(lint_deps._condition("os(iOS) || os(visionOS)", set(), set()), False)
         self.assertIs(lint_deps._condition("swift(>=5.8)", set(), set()), True)
+
+    def test_unsupported_statements_count_only_where_a_macos_manifest_runs_them(self):
+        body = "package.targets = package.targets.filter { $0.isTest }\npackage.targets.append(.target(name: \"A\"))\n"
+        guard = "let portable = ProcessInfo.processInfo.environment[\"PORTABLE\"] == \"1\"\n"
+        self.assertIs(evaluate(guard + "if portable {\n" + body + "}\n")["portable"], False)
+        for text in (body, guard + "if !portable {\n" + body + "}\n"):
+            with self.subTest(text=text), self.assertRaises(ManifestError):
+                evaluate(text)
 
     def test_removal_spans(self):
         text = "[.a, .b, .c]"

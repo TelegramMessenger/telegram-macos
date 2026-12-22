@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation; import LoomAppKit
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
@@ -42,27 +42,21 @@ func chatsBadgeCount(_ account: Account, sharedContext: any SharedAccountContext
 
 public func forceUpdateStatusBarIconByDockTile(sharedContext: any SharedAccountContextProtocol) {
     if let count = Int(Platform.current.application.dockBadgeLabel ?? "0") {
-        var light = true
-        if #available(OSX 10.14, *) {
-            light = systemAppearance.name == .aqua
-        }
+        var light = Platform.current.application.effectiveAppearance == .light
         if #available(OSX 11.0, *) {
             light = false
         }
         Queue.mainQueue().async {
-            sharedContext.updateStatusBarImage(statusBarIcon(count, light: light, scale: System.backingScale))
+            sharedContext.updateStatusBarImage(statusBarIcon(count, light: light, scale: System.backingScale), isTemplate: true)
         }
     }
 }
 
-func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> NSImage? {
+func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> CGImage? {
     let icon = TelegramThemeHooks.shared.image(.statusIcon)
     let images = LoomSnapshotImages()
     images.set(icon.precomposed(.white, scale: scale), for: "icon")
-    guard let full = LoomArtwork.image("chatlist.status-icon", bundle: .module,
+    return LoomArtwork.image("chatlist.status-icon", bundle: .module,
         state: ["unread": .int(unreadCount), "light": .bool(light), "scale": .double(Double(scale)), "icon": .list([.double(icon.size.width), .double(icon.size.height)])],
-        images: images, scale: scale, space: CGColorSpaceCreateDeviceRGB()) else { return nil }
-    let image = NSImage(cgImage: full, size: NSSize(width: CGFloat(full.width) / scale, height: CGFloat(full.height) / scale))
-    image.isTemplate = true
-    return image
+        images: images, scale: scale, space: .device)
 }

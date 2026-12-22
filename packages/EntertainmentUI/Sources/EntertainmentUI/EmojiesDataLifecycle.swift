@@ -31,11 +31,12 @@ final class EmojiesDataLifecycle {
         timer.dispose()
     }
 
-    static func whileOnStage<T>(_ onStage: Signal<Bool, NoError>, full: Signal<[T], NoError>, loading: PanelViewportPlanner.CatalogLoading, queue: Queue, needsFullAtOnce: @escaping () -> Bool) -> Signal<[T], NoError> {
-        let featuredStage = Atomic(value: loading.featuredStage(active: false, warm: false, linked: false))
+    static func whileOnStage<T>(_ onStage: Signal<Bool, NoError>, full: Signal<[T], NoError>, loading: PanelCatalogLoading.Plan, queue: Queue, needsFullAtOnce: @escaping () -> Bool) -> Signal<[T], NoError> {
+        let warm = Atomic(value: false)
         return onStage |> mapToSignal { onStage -> Signal<[T], NoError> in
             let linked = needsFullAtOnce()
-            let next = featuredStage.modify { loading.featuredStage(active: onStage, warm: $0.warm, linked: linked) }
+            let next = loading.featuredStage(active: onStage, warm: warm.with { $0 }, linked: linked)
+            _ = warm.swap(next.warm)
             switch next.action {
             case .idle:
                 return .never()

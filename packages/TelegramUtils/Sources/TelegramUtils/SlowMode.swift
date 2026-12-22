@@ -11,15 +11,7 @@ public struct SlowMode: Equatable {
         self.sendingIds = sendingIds
     }
 
-    public func withUpdatedValidUntil(_ validUntil: Int32?) -> SlowMode {
-        SlowMode(validUntil: validUntil, timeout: timeout, sendingIds: sendingIds)
-    }
-
     public func withUpdatedTimeout(_ timeout: Int32?) -> SlowMode {
-        SlowMode(validUntil: validUntil, timeout: timeout, sendingIds: sendingIds)
-    }
-
-    public func withUpdatedSendingIds(_ sendingIds: [MessageId]) -> SlowMode {
         SlowMode(validUntil: validUntil, timeout: timeout, sendingIds: sendingIds)
     }
 

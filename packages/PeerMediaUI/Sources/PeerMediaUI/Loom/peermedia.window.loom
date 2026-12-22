@@ -1,0 +1,108 @@
+func mediaPhase(ready, loading, query, rows) = count(rows) > 0 ? "content"
+    : loading || ready == false ? "loading" : query != "" ? "noResults" : "empty"
+
+func mediaColumns(w) = clamp(floor(w / 92), 1, 7)
+
+func mediaCapacity(w, h) {
+    let columns = mediaColumns(w)
+    let cell = max(92, w) / columns - 2
+    return floor(max(0, h) / cell * columns) + columns
+}
+
+func mediaGrid(w, sections) {
+    let columns = mediaColumns(w)
+    let step = sections ? max(3, floor((w - 4) / columns)) : max(3, ceil(w / columns))
+    let left = sections ? max(0, floor((w - step * columns + 2) / 2)) : 0
+    return ["columns": columns, "step": step, "left": left, "tile": sections ? step - 2 : step,
+        "art": sections ? step - 2 : step - 1, "line": sections ? step : step + 1, "gap": sections ? 2 : 0]
+}
+
+func mediaBoundary(month, adjacent, hole) = adjacent == nil ? !hole : adjacent != month
+
+func mediaLeading(items, columns, page, starts, lastMonth) {
+    let month = first(items).month
+    let loaded = mediaBoundary(month, page.laterMonth, page.holeLater)
+    let endLoaded = !lastMonth || mediaBoundary(month, page.earlierMonth, page.holeEarlier)
+    let anchor = loaded ? -1 : findIndex(items, item => starts[item.id] != nil)
+    return loaded ? 0 : anchor >= 0 ? anchor % columns : endLoaded ? count(items) % columns : 0
+}
+
+func mediaLines(items, columns, leading) {
+    let gaps = leading > 0 ? columns - leading : 0
+    let lines = chunk((gaps == 0 ? [] : range(gaps)) + items, columns)
+    return map(lines, (line, i) => mediaLine(line, i == 0 ? gaps : 0))
+}
+
+func mediaLine(line, gap) {
+    let items = gap == 0 ? line : slice(line, gap)
+    return ["id": "line.\(first(items).id)", "gap": gap, "items": items]
+}
+
+func mediaMonth(items, columns, page, starts, i, total) {
+    let stamp = first(items).month
+    let heading = i == 0 ? [] : [["id": "date.\(stamp)", "timestamp": stamp, "items": []]]
+    let leading = i == 0 ? mediaLeading(items, columns, page, starts, total == 1) : 0
+    return heading + mediaLines(items, columns, leading)
+}
+
+func mediaMonths(items, index) {
+    let byId = sortBy(items, item => -(item.messageId ?? index[item.id].messageId ?? 0))
+    let ordered = sortBy(byId, item => -(item.timestamp ?? item.postedAt))
+    let months = groupBy(ordered, item => item.month ?? index[item.id].month)
+    let keys = unique(map(ordered, item => item.month ?? index[item.id].month))
+    return map(keys, key => months[str(key)])
+}
+
+func mediaGridRows(page, columns, hint) {
+    let starts = hint.columns == columns && hint.query == page.query ? hint.starts : [:]
+    let months = mediaMonths(page.items, nil)
+    return reduce(months, [], (rows, items, i) => rows + mediaMonth(items, columns, page, starts, i, count(months)))
+}
+
+func mediaHint(rows, columns, query) {
+    let full = filter(rows, row => count(row.items) == columns)
+    return ["columns": columns, "query": query, "starts": groupBy(map(full, row => first(row.items).id), id => id)]
+}
+
+func mediaVisible(viewport) {
+    let visible = filter(viewport.items ?? [], item => item.y < viewport.height && item.y + item.height > (viewport.top ?? 0))
+    let ordered = sortBy(sortBy(visible, item => item.x), item => item.y)
+    return map(ordered, item => [...item, "top": viewport.top ?? 0])
+}
+
+func mediaTarget(anchors, rows, lineHeight) {
+    let grid = lineHeight != nil
+    let available = groupBy(anchors, anchor => anchor.id)
+    let matches = filter(rows, row => grid ? any(row.items, item => available[item.id] != nil) : available[row.id] != nil)
+    let chosen = first(anchors, anchor => any(matches, row => grid ? any(row.items, item => item.id == anchor.id) : row.id == anchor.id))
+    let line = grid ? first(matches, row => any(row.items, item => item.id == chosen.id)) : chosen
+    return chosen == nil ? nil : ["id": line.id, "offset": min(-chosen.y, (lineHeight ?? chosen.height) - chosen.top - 1)]
+}
+
+func mediaWindow(previous, query, loading, viewport, rows, lineHeight) {
+    let changed = previous.query != nil && previous.query != query
+    let visible = mediaVisible(viewport)
+    let history = changed && previous.query == "" ? (viewport.y > 0 ? visible : []) : previous.history ?? []
+    let returning = query == "" && (changed || previous.returning)
+    let candidates = returning ? history : changed || viewport.y <= 0 ? [] : visible
+    let wait = returning && loading && count(rows) == 0
+    let target = count(candidates) == 0 || wait ? nil : mediaTarget(candidates, rows, lineHeight)
+    return ["query": query, "returning": wait, "history": query != "" || wait ? history : [],
+        "target": target, "reset": changed && !wait && target == nil]
+}
+
+func mediaSection(page) = page.section ?? (page.tinted ? page.secondary : "listGray")
+
+component MediaEmpty(available, search, ink = "text") {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            Spacer()
+            Icon(name: search ? "icon.emptySearch" : "icon.peerMediaEmpty").offset(x: 1)
+        }.fillWidth().grow()
+        VStack(spacing: 0) {
+            TintedLabel(text: search ? l10n("PageFind.NoResults") : l10n("Peer.Media.SharedMediaEmptyList"), font: 15, ink: ink)
+                .textAlign(.center).frame(maxWidth: max(1, available - 60)).padding(top: 16).offset(x: 1)
+            Spacer()
+        }.fillWidth().grow()
+    }.fillWidth().fillHeight().id(search ? "searchEmpty" : "empty")
+}

@@ -287,7 +287,7 @@ final class StoryMorphFadeTests: XCTestCase {
 final class StoryMorphImageShapeTests: XCTestCase {
     static func image(side: Int, radius: CGFloat) -> CGImage {
         let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.setFillColor(NSColor.systemPink.cgColor)
+        context.setFillColor(PlatformColor(.systemPink).cgColor)
         let rect = CGRect(x: 0, y: 0, width: side, height: side)
         context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
         context.fillPath()
@@ -296,15 +296,15 @@ final class StoryMorphImageShapeTests: XCTestCase {
 
     func testDetectsCircleForumAndSquareShapes() {
         let display = CGSize(width: 50, height: 50)
-        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: Self.image(side: 100, radius: 50), displaySize: display) ?? -1, 25, accuracy: 0.8)
-        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: Self.image(side: 100, radius: 25), displaySize: display) ?? -1, 12.5, accuracy: 0.8)
-        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: Self.image(side: 168, radius: 56), displaySize: CGSize(width: 56, height: 56)) ?? -1, 18.67, accuracy: 0.8)
-        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: Self.image(side: 100, radius: 0), displaySize: display) ?? -1, 0, accuracy: 0.8)
+        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: PlatformImage(Self.image(side: 100, radius: 50)), displaySize: display) ?? -1, 25, accuracy: 0.8)
+        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: PlatformImage(Self.image(side: 100, radius: 25)), displaySize: display) ?? -1, 12.5, accuracy: 0.8)
+        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: PlatformImage(Self.image(side: 168, radius: 56)), displaySize: CGSize(width: 56, height: 56)) ?? -1, 18.67, accuracy: 0.8)
+        XCTAssertEqual(StoryMorphImageShape.cornerRadius(of: PlatformImage(Self.image(side: 100, radius: 0)), displaySize: display) ?? -1, 0, accuracy: 0.8)
     }
 
     func testTransparentImageHasNoShape() {
         let context = CGContext(data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 40, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        XCTAssertNil(StoryMorphImageShape.cornerRadius(of: context.makeImage()!, displaySize: CGSize(width: 50, height: 50)))
+        XCTAssertNil(StoryMorphImageShape.cornerRadius(of: PlatformImage(context.makeImage()!), displaySize: CGSize(width: 50, height: 50)))
     }
 }
 
@@ -399,7 +399,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
             let image = NSImage(size: NSSize(width: 10, height: 10))
             image.lockFocus()
-            NSColor.gray.setFill()
+            PlatformColor(white: 0.5, alpha: 1).nsColor.setFill()
             NSRect(x: 0, y: 0, width: 10, height: 10).fill()
             image.unlockFocus()
             image.setName(name)

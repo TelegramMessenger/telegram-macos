@@ -22,7 +22,7 @@ final class MacMediaControls: PlatformMediaControls {
         ]
         info[MPMediaItemPropertyArtist] = item.artist
         if item.kind == .video { info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.video.rawValue }
-        if #available(macOS 10.13.2, *), let artwork = item.artwork {
+        if #available(macOS 10.13.2, *), let artwork = item.artwork?.cgImage {
             let image = NSImage(cgImage: artwork, size: CGSize(width: artwork.width, height: artwork.height))
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }

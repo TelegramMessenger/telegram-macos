@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineStickerLayer; import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
@@ -79,7 +79,10 @@ public final class WebappBrowserController {
         let initialOrigin = initialTab.map { BrowserAnalyticsOrigin(account: context, data: $0, inherited: analyticsContext) }
         let browserWindow = WebappBrowser(parent: context.window)
         let session = WebappBrowserSession(context: context, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
-        guard let screen = WebappBrowserScreen(context: context, session: session) else { return nil }
+        guard let key = session.register(),
+              let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
+        screen.onPublish = { [weak session] in session?.perform($0) }
+        screen.barHeight = 0
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
@@ -299,8 +302,8 @@ final class WebappBrowserSession {
         let route: (String) -> KeyHandlerResult = { [weak self] name in
             self?.screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
         }
-        window.set(handler: { route($0.modifierFlags.contains(.shift) ? "findPrevious" : "findNext") }, with: findKeys, for: .G, priority: .medium, modifierFlags: [.command])
-        window.set(handler: { route($0.modifierFlags.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: findKeys, for: .Return, priority: .modal)
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }, with: findKeys, for: .G, priority: .medium, modifierFlags: [.command])
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: findKeys, for: .Return, priority: .modal)
         window.set(escape: { [weak window] _ in
             (window?.firstResponder as? NSTextView)?.hasMarkedText() == true ? .invokeNext : route("escape")
         }, with: findKeys, priority: .modal)
@@ -546,15 +549,9 @@ final class WebappBrowserSession {
         }))
     }
 
-    private func moreMenuEvent(anchor: String, view: LoomView, window: NSWindow) -> NSEvent? {
-        if let event = view.menuEvent { return event }
-        if let current = Platform.current.input.nativeEvent, current.window === window,
-           [.leftMouseDown, .leftMouseUp, .rightMouseDown].contains(current.type) {
-            return current
-        }
-        let local = view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
-            ?? NSPoint(x: view.bounds.maxX - 25, y: 25)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(local, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+    private func moreMenuEvent(anchor: String, view: LoomView, window: NSWindow) -> PlatformInputEvent? {
+        view.menuEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+            ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
     func dismissed() { owner?.dismissed() }
@@ -575,7 +572,7 @@ final class WebappBrowserSession {
             let id = tabId(for: tab.unique)
             let peer = tab.peer?._asPeer()
             let siteIcon: String
-            if tab.external?.isSite == true, let image = tab.external?.faviconImage {
+            if tab.external?.isSite == true, let image = tab.external?.favicon {
                 siteIcon = "browserSite:\(id):\(tab.selected ? 1 : 0):\(snapshot.themeVersion):\(snapshot.faviconVersion)"
                 if siteImages.count > 64 { siteImages.removeAll(keepingCapacity: true) }
                 siteImages[siteIcon] = image

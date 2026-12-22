@@ -8,14 +8,6 @@ final class CodeHighlightValidationTests: XCTestCase {
         try body(dir.appendingPathComponent("poison.bin"))
     }
 
-    func testSharedBoard() throws {
-        try XCTSkipIf(CodeHighlightLimits.makeBoard() == nil, "IOSurface unavailable")
-        let board = try XCTUnwrap(CodeHighlightLimits.makeBoard()), data = Data([0, 0, 0, 0, 1, 0, 0, 0, 25, 0, 0, 0])
-        XCTAssertEqual(CodeHighlightLimits.writeReply(data, board: board), 1)
-        XCTAssertEqual(CodeHighlightLimits.readReply(1, board: board), data)
-        for bad in [nil, Data([0]), Data(repeating: 0, count: CodeHighlightLimits.maximumReplyBytes + 12)] { XCTAssertEqual(CodeHighlightLimits.writeReply(bad, board: board), -1) }
-    }
-
     func testFailurePolicyCooldownEvictionBackoffAndPoisonPersistence() throws {
         var p = CodeHighlightFailurePolicy()
         p.record(key: "bad", language: "swift", now: 0)
@@ -49,6 +41,14 @@ final class CodeHighlightValidationTests: XCTestCase {
         XCTAssertFalse(tr.contains(key: "bad0", language: "swift", now: 0.75))
         tr.succeeded(key: "bad0"); tr.recordTransient(key: "bad0", now: 1)
         XCTAssertFalse(tr.contains(key: "bad0", language: "swift", now: 1.25))
+
+        var lost = CodeHighlightFailurePolicy()
+        lost.recordLoss(key: "bad", language: "swift", now: 0)
+        XCTAssertFalse(lost.contains(key: "bad", language: "swift", now: 1))
+        lost.recordLoss(key: "bad", language: "swift", now: 400)
+        XCTAssertFalse(lost.contains(key: "bad", language: "swift", now: 500))
+        lost.recordLoss(key: "bad", language: "swift", now: 600)
+        XCTAssertTrue(lost.contains(key: "bad", language: "swift", now: 10_000_000))
 
         try withTempPoisonFile { file in
             var pf = CodeHighlightFailurePolicy(poisonFile: file)

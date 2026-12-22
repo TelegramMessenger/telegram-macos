@@ -2,7 +2,7 @@ import Cocoa
 import InputDataUI
 import Localization
 import LoomUI
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import PlatformServices; import FoundationUtils; import TelegramTheme
 
 public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererOwner {
     private static let source = LoomScreenSource.bundled(id: "chat.html.passive-preview", bundle: .module)
@@ -96,9 +96,9 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         }
     }
 
-    private func rendererLeaf(for key: String) -> HTMLInteractiveRenderer? {
+    private func rendererLeaf(for key: String) -> LoomHostedControl? {
         guard key == rendererKey, let renderer else { return nil }
-        return HTMLInteractiveRenderer(view: renderer)
+        return LoomHostedControl(renderer)
     }
 
     private func reportSize() {

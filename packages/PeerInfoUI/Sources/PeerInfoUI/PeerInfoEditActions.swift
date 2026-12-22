@@ -1,9 +1,10 @@
+import PlatformServices
 import Cocoa
 import InputDataUI
 import InputView
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import Colors
 import TelegramTheme
 import TelegramUtils
 
@@ -31,7 +32,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
     private var footer: LoomRecord = [:]
 
     init(_ size: NSSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType,
-         textColor: NSColor = theme.colors.listGrayText, linkAction: ((String) -> Void)? = nil) {
+         textColor: PlatformColor = theme.colors.listGrayText, linkAction: ((String) -> Void)? = nil) {
         self.kind = kind
         self.markdown = text
         self.ink = .string(PeerInfoLoomRowsItem.hex(textColor))
@@ -78,9 +79,8 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         return !whole.isEmpty && whole == part ? linkValues[kind.rawValue + ":" + link.target] : nil
     }
 
-    override var accessibilityRole: NSAccessibility.Role? {
-        if onlyLink != nil { return .link }
-        return linkValues.isEmpty ? .staticText : nil
+    override var accessibilityRole: PlatformAccessibilityRole? {
+        onlyLink != nil ? .link : linkValues.isEmpty ? .staticText : nil
     }
 
     override var accessibilityIncludesChildren: Bool { !linkValues.isEmpty && onlyLink == nil }
@@ -135,7 +135,7 @@ enum PeerInfoEditActionRecords {
         let inner = row.viewType.innerInset
         var values: LoomRecord = [
             "id": .string("a\(index)"), "kind": "action", "index": .int(index), "height": .double(row.height),
-            "name": .string(row.name), "nameSize": .double(NSFont.normal(.title).pointSize), "editor": row.profileRole["editor"] ?? .null,
+            "name": .string(row.name), "nameSize": .double(LoomFont.normal(.title).pointSize), "editor": row.profileRole["editor"] ?? .null,
             "nameInk": .string(PeerInfoLoomRowsItem.hex(row.enabled ? row.nameColor : theme.colors.grayText)),
             "layoutWidth": .double(width), "outerInset": .double(row.inset.left),
             "leftInset": .double(inner.left), "rightInset": .double(inner.right), "topInset": .double(inner.top),

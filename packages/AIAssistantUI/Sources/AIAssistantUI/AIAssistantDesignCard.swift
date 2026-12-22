@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatModeTypes
 import InputDataUI
 import LocalAgent
@@ -69,8 +69,8 @@ final class AIAssistantDesignCard: ChatEmbeddedCard {
         return height
     }
 
-    func view(width: CGFloat) -> NSView {
-        makeScreen(width: width)?.view ?? NSView()
+    func view(width: CGFloat) -> LoomView? {
+        makeScreen(width: width)?.view
     }
 
     func handleKey(_ name: String) -> Bool {
@@ -84,7 +84,7 @@ final class AIAssistantDesignCard: ChatEmbeddedCard {
         if let screen { return screen }
         guard Thread.isMainThread, let context, let environment = (context as? LoomUIContextProviding)?.loomUI,
               let screen = LoomEmbeddedScreen(.bundled(id: AIAssistantDesignCard.screenId, bundle: .module), environment: environment, account: context,
-                                              frame: NSRect(x: 0, y: 0, width: width, height: estimatedHeight(for: width)), state: ["card": state], prefetchImages: false) else {
+                                              frame: CGRect(x: 0, y: 0, width: width, height: estimatedHeight(for: width)), state: ["card": state], prefetchImages: false) else {
             return nil
         }
         screen.onEvent = { [weak self] name, arguments in

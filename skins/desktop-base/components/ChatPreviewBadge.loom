@@ -1,13 +1,15 @@
 component ChatPreviewBadge(part, previewBadgeAnimation) {
     let frame = part.frame
     if part.ink {
-        Media("preview:badge:" + part.key).frame(width: frame[2], height: frame[3])
+        ZStack(alignment: .topLeading) {
+            MessageText(s: part.spans, x: 0, y: 0, f: ["immediate": part.immediate])
+        }.frame(width: frame[2], height: frame[3])
             .offset(x: frame[0], y: frame[1]).id("preview-admin-badge-" + part.key)
             .accessibility(role: part.leaving || part.speech == "" ? "none" : "staticText", value: part.speech)
             .hitThrough().opacity(part.leaving ? 0 : 1).scale(part.leaving ? 0.01 : 1)
             .animation(duration: previewBadgeAnimation, curve: "easeOut")
     } else {
-        Rect().fill("previewBadge-" + part.key + "@0.2").frame(width: frame[2], height: frame[3])
+        Rect().fill(part.color + "@0.2").frame(width: frame[2], height: frame[3])
             .cornerRadius(frame[3] / 2, curve: "continuous").clip()
             .offset(x: frame[0], y: frame[1]).id("preview-admin-badge-" + part.key)
             .accessibility(role: "none").hitThrough().opacity(part.leaving ? 0 : 1).scale(part.leaving ? 0.01 : 1)

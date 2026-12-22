@@ -1,4 +1,4 @@
-import Cocoa
+import LoomAppKit
 import ChatCore
 import InlineStickerLayer
 import LoomCore
@@ -13,7 +13,7 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import InputView
 
 extension ChatLoomBubbleFamilies {
@@ -38,21 +38,18 @@ public struct ChatLoomDrawnService {
         case photo
         case topic
         case commonGroups
-        case logAvatar
         case updateApp
     }
 
     public enum Asset: String {
-        case photo
         case topicAvatar
         case topicIcon
-        case logAvatar
     }
 
     public indirect enum Layer {
-        case fill(CGRect, NSColor, radius: CGFloat)
+        case fill(CGRect, PlatformColor, radius: CGFloat)
         case component(String, CGRect, Value)
-        case separatorLine(CGRect, NSColor)
+        case separatorLine(CGRect, PlatformColor)
         case text(String, ChatDrawnSelectableText, CGPoint)
         case preparedText(String, LoomHostTextLayout, CGPoint)
         case asset(Asset, CGRect)
@@ -238,7 +235,7 @@ public struct ChatLoomDrawnService {
                             values.append(layer("topicIcon", rect, source: source, key: id))
                         } else {
                             let name = ChatLoomDrawnServiceAssets.name(asset, key: key, item: item)
-                            values.append(layer("asset", rect, radius: asset == .photo ? rect.width / 2 : 0, source: .string(name), key: id))
+                            values.append(layer("asset", rect, source: .string(name), key: id))
                         }
                     case let .walletTransfer(rect):
                         values.append(layer("walletTransfer", rect, source: .string("\(Self.sourcePrefix)\(key):walletTransfer")))
@@ -285,7 +282,7 @@ extension ChatLoomDrawnService {
         source.hasPrefix(topicEmojiPrefix)
     }
 
-    public static func topicIconSource(_ row: any ChatDrawnTopicSeparatorRow, key: Int, color: NSColor, assets: ChatLoomDrawnServiceAssets?) -> Value {
+    public static func topicIconSource(_ row: any ChatDrawnTopicSeparatorRow, key: Int, color: PlatformColor, assets: ChatLoomDrawnServiceAssets?) -> Value {
         let image = ChatLoomDrawnServiceAssets.name(.topicIcon, key: key, item: row, topicColor: color)
         let file = ChatLoomDrawnServiceAssets.topic(row)?.info.icon
         let template = file.flatMap { assets?.animatedTemplate($0) }
@@ -305,62 +302,34 @@ extension ChatLoomDrawnService {
         return hostedTopicEmoji(row: row, source: source, size: size, tint: row.drawnTopicColor)
     }
 
-    public static func hostedTopicEmoji(row: any ChatDrawnTopicSeparatorRow, source: String, size: CGSize, tint: NSColor) -> LoomHostedLayer? {
+    public static func hostedTopicEmoji(row: any ChatDrawnTopicSeparatorRow, source: String, size: CGSize, tint: PlatformColor) -> LoomHostedLayer? {
         guard hostsTopicEmoji(source), size.width > 0, size.height > 0 else { return nil }
         let parts = source.dropFirst(topicEmojiPrefix.count).split(separator: ":")
         guard parts.count == 4, let fileId = Int64(parts[1]),
               ChatLoomDrawnServiceAssets.topic(row)?.info.icon == fileId,
               let context = row.drawnTopicContext else { return nil }
-        return ChatLoomTopicEmojiLayer(context: context, fileId: fileId, size: size, tint: parts[3] == "template" ? tint : nil)
+        let ink = parts[3] == "template" ? tint : nil
+        return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
+                                                        emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .framesCount(1),
+                                                        getColors: { file in ink.map { file.isCustomTemplateEmoji ? [.init(keyPath: "", color: $0)] : [] } ?? [] }),
+                                 respectsLiteMode: false)
     }
-}
-
-private final class ChatLoomTopicEmojiLayer: LoomHostedLayer {
-    private let sticker: InlineStickerItemLayer
-
-    init(context: any AccountContextProtocol, fileId: Int64, size: CGSize, tint: NSColor?) {
-        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                         emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .framesCount(1),
-                                         getColors: { file in
-            guard let tint, file.isCustomTemplateEmoji else { return [] }
-            return [.init(keyPath: "", color: tint)]
-        })
-        sticker.isPlayable = false
-    }
-
-    var layer: CALayer { sticker }
-    var playsMedia: Bool { true }
-
-    func hosted(in view: NSView?) {
-        sticker.superview = view
-    }
-
-    func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 }
 
 public final class ChatLoomDrawnServiceAssets: LoomImageSource {
     private static let prefix = "chatserviceimage:"
     private static let applicationIconName = "app.icon"
     private let rowForKey: (Int) -> HostedRowItem?
-    private let topicColor: ((any ChatDrawnTopicSeparatorRow) -> NSColor)?
+    private let topicColor: ((any ChatDrawnTopicSeparatorRow) -> PlatformColor)?
     private let topicChanged: (HostedRowItem) -> Void
     private let fallback: LoomImageSource?
     private var animatedTopics: [Int64: Bool] = [:]
-    private lazy var photos = LoomMediaImages(itemForKey: { [weak self] key in
-        guard let row = self?.row(key) as? any ChatDrawnEventLogServiceRow, let image = row.drawnEventLogImage else { return nil }
-        return LoomMediaImages.Item(media: image, dimensions: nil, signal: { [weak row] scale in row?.drawnEventLogPhotoSignal(scale: scale) ?? .complete() })
-    })
-
     public convenience init(owner: ChatLoomDrawnRows, fallback: LoomImageSource?) {
         self.init(fallback: fallback, rowForKey: { [weak owner] in owner?.rowItem?($0) }, topicChanged: ChatLoomDrawnRichTextRefresh.invalidate)
     }
 
     public init(fallback: LoomImageSource? = nil, rowForKey: @escaping (Int) -> HostedRowItem?,
-                topicColor: ((any ChatDrawnTopicSeparatorRow) -> NSColor)? = nil, topicChanged: @escaping (HostedRowItem) -> Void) {
+                topicColor: ((any ChatDrawnTopicSeparatorRow) -> PlatformColor)? = nil, topicChanged: @escaping (HostedRowItem) -> Void) {
         self.fallback = fallback
         self.rowForKey = rowForKey
         self.topicColor = topicColor
@@ -374,10 +343,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         return (id, info)
     }
 
-    private static func avatar(_ row: HostedRowItem?) -> (Peer, Account, NSFont)? {
-        if let row = row as? any ChatDrawnEventLogServiceRow, let peer = row.drawnEventLogAvatarPeer {
-            return (peer, row.drawnEventLogContext.account, .avatar(.short))
-        }
+    private static func avatar(_ row: HostedRowItem?) -> (Peer, Account, LoomFont)? {
         if let row = row as? any ChatDrawnTopicSeparatorRow, let context = row.drawnTopicContext,
            case let .topicSeparator(_, .peer(peer), _, _) = row.drawnTopicEntry {
             return (peer._asPeer(), context.account, .avatar(10))
@@ -385,12 +351,10 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         return nil
     }
 
-    public static func name(_ asset: ChatLoomDrawnService.Asset, key: Int, item: HostedRowItem?, topicColor: NSColor? = nil) -> String {
+    public static func name(_ asset: ChatLoomDrawnService.Asset, key: Int, item: HostedRowItem?, topicColor: PlatformColor? = nil) -> String {
         let identity: String
         switch asset {
-        case .photo:
-            identity = (item as? any ChatDrawnEventLogServiceRow)?.drawnEventLogImage?.representations.last?.resource.id.stringRepresentation ?? ""
-        case .topicAvatar, .logAvatar:
+        case .topicAvatar:
             if let (peer, _, _) = avatar(item) {
                 let photo = peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
                 identity = "\(peer.id.toInt64()):\(photo):\(String(describing: peer.namePeerColor)):\(peerDisplayLetters(peer))"
@@ -417,11 +381,11 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
     }
 
     private static func applicationIcon(size: CGSize, scale: CGFloat) -> CGImage? {
-        return Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))
+        return Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage
     }
 
     public func appliesTransforms(_ name: String) -> Bool {
-        if name.hasPrefix(Self.prefix) { return name.hasPrefix(Self.prefix + "photo:") }
+        if name.hasPrefix(Self.prefix) { return false }
         return fallback?.appliesTransforms(name) == true
     }
 
@@ -445,9 +409,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         guard token.count == 2, let asset = ChatLoomDrawnService.Asset(rawValue: String(token[0])),
               let row = row(String(token[1])) else { return nil }
         switch asset {
-        case .photo:
-            return photos.loadImage(LoomMediaImages.name(String(token[1])), size: size, scale: scale, options: options, update: update)
-        case .topicAvatar, .logAvatar:
+        case .topicAvatar:
             guard let (peer, account, font) = Self.avatar(row) else { return nil }
             let load = (ChatLoomDrawnRichImages.signal(peer, account: account, size: size, scale: scale, font: font)
                 |> deliverOnMainQueue).start(next: { image, animated in update(image, animated) })
@@ -480,7 +442,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
             }
             guard let resource = file.resource as? ForumTopicIconResource else { return nil }
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
-            let signal = makeTopicIcon(resource.title, bgColors: resource.bgColors, strokeColors: resource.strokeColors)
+            let signal = makeTopicIcon(resource.title, resource.iconColor)
                 |> map { $0.execute(arguments, $0.data)?.makeImage() }
             let load = (signal |> deliverOnMainQueue).start(next: { update($0, false) })
             return LoomImageRequest { load.dispose() }

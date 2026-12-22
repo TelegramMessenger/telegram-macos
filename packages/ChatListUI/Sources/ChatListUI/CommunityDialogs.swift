@@ -12,9 +12,8 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
-public final class CommunityDialogs {
+public final class CommunityDialogs: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     public let id: PeerId
     private var snapshot: CommunityViewSnapshot?
@@ -28,9 +27,15 @@ public final class CommunityDialogs {
     private var tagged = false
     private var filter = ""
 
-    init(context: any AccountContextProtocol, id: PeerId) {
-        self.context = context
-        self.id = id
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let id = arguments.state["communityId"].flatMap(PeerId.init(loomArgument:)) else { return nil }
+        (self.context, self.id) = (context, id)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["windowControlsInset"] = .double(Double(AppActions.perform(.chatListMainEffectiveNavigation, context, ())?.navigationBarLeftPosition ?? 0))
+        screen.state["titleActionWidth"] = .int(LoomSkinHost.chat?.titleActionWidth ?? 0)
+        screen.images = ChatListLoomRows.dialogAvatars(context)
     }
 
     deinit { requests.dispose() }
@@ -64,7 +69,7 @@ public final class CommunityDialogs {
                 let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.readCounters.isMuted == true, context: context)
                 return fields.merging([
                     "sender": sender.map { .string($0.peer.displayTitle) } ?? .null, "senderIsMe": .bool(sender?.peer.id == context.peerId),
-                    "mention": .bool((preview?.unseenMentions ?? 0) > 0), "reaction": .bool((preview?.unseenReactions ?? 0) > 0),
+                    "mention": .bool((preview?.unseen.mentionCount ?? 0) > 0), "reaction": .bool((preview?.unseen.reactionCount ?? 0) > 0), "poll": .bool((preview?.unseen.pollVoteCount ?? 0) > 0),
                     "isForum": .bool(peerIsChannelForum(rendered)),
                     "forumAsTabs": .bool(rendered.displayForumAsTabs(splitState: context.layout)),
                     "members": .int(Int(snapshot.memberCounts[peer.id] ?? 0)), "previewCount": .int(messages.count),
@@ -182,7 +187,7 @@ public final class CommunityDialogs {
         }
         let open = { [weak screen] in
             guard let screen else { return }
-            guard let session: CommunityDialogs = screen.hostObject("communityDialogs") else { return }
+            guard let session: CommunityDialogs = screen.host() else { return }
             session.externalResults = cached.map { (query, $0) }
             if session.query == query, publicPosts, let cached {
                 session.searchMessages = cached

@@ -55,6 +55,10 @@ public extension AppAction where Input == BusinessSelectChatsRequest, Output == 
 }
 
 public enum BusinessCustomChats {
+    public static func acceptsQuickReplyShortcut(_ shortcut: String) -> Bool {
+        !shortcut.isEmpty && shortcut.count <= 40
+    }
+
     public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) {
         let messages = AutomaticBusinessMessageSetupChatContents(context: context, kind: .quickReplyMessageInput(shortcut: shortcut), shortcutId: id)
         AppActions.perform(.businessOpenCustomChat, context, (.customChatContents(contents: messages), nil))

@@ -40,9 +40,9 @@ private func crashReportIcon(bundleIdentifier: String? = nil) -> CGImage? {
     let workspace = Platform.current.workspace
     let size = CGSize(width: 60, height: 60)
     if let application = bundleIdentifier.flatMap(workspace.urlForApplication(withBundleIdentifier:)) {
-        return workspace.iconImage(forFile: application.path, pixelSize: size)
+        return workspace.iconImage(forFile: application.path, pixelSize: size)?.cgImage
     }
-    return Platform.current.application.icon?.bitmap(pixelSize: size)
+    return Platform.current.application.icon?.bitmap(pixelSize: size)?.cgImage
 }
 
 private func sendCrashReports(_ reports: [CrashReport], caption: String, context: AccountContext) {

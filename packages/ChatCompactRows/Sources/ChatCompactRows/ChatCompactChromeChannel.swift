@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomAppKit
 import ChatCore
 import ChatDrawnRows
 import ChatModeTypes
@@ -8,7 +8,6 @@ import Strings
 import TelegramCore
 import TelegramTheme
 import LoomCore
-import LoomAppKit
 import InputView
 
 extension ChatCompactChrome {
@@ -133,14 +132,16 @@ extension ChatCompactChrome {
         return true
     }
 
-    public static func shareButton(bubble: CGRect, stamp: CGRect, presentation: TelegramPresentationTheme, scale: CGFloat, listWidth: CGFloat? = nil, source: Bool = false, leading: Bool = false) -> ChatLoomDrawnRowChrome.Button? {
+    public static func shareButton(bubble: CGRect, stamp: CGRect, presentation: TelegramPresentationTheme, scale: CGFloat, listWidth: CGFloat? = nil,
+                                   shares: Bool, source: Bool = false, pinned: Bool = false, incoming: Bool = true) -> ChatLoomDrawnRowChrome.Button? {
         let wallpaper = presentation.backgroundMode.hasWallpaper
-        let icon = wallpaper ? presentation.chat.serviceIcon(source ? .gotoMessage : .share, theme: presentation)
-            : presentation.icons[source ? .chat_goto_message : .chat_share_message]
         guard let plan = ChatHistoryStatus.plan("shareButton", [
             "bubble": ChatLoomDrawnRecord.rect(bubble), "stamp": ChatLoomDrawnRecord.rect(stamp), "scale": .double(scale),
-            "list": listWidth.map { .double($0) } ?? .null, "leading": .bool(leading)
+            "list": listWidth.map { .double($0) } ?? .null, "shares": .bool(shares), "source": .bool(source), "pinned": .bool(pinned), "incoming": .bool(incoming)
         ]), let frame = ChatHistoryStatus.rect(plan["frame"]), listWidth != nil || ChatLoomDrawnChrome.valid(frame) else { return nil }
+        let goes = plan["goes"]?.isTruthy == true
+        let icon = wallpaper ? presentation.chat.serviceIcon(goes ? .gotoMessage : .share, theme: presentation)
+            : presentation.icons[goes ? .chat_goto_message : .chat_share_message]
         return (frame, icon, wallpaper && listWidth != nil ? presentation.chatServiceItemColor : nil,
                 wallpaper && listWidth == nil ? presentation.blurServiceColor : nil, frame.height / 2)
     }

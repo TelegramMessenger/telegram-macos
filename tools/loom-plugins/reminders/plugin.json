@@ -2,7 +2,7 @@
   "format": 1,
   "id": "org.telegram.sample.reminders",
   "name": "Reminders",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "Telegram Loom Samples",
   "minimumEngineVersion": "1.0.0",
   "documents": {

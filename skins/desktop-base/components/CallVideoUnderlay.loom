@@ -1,0 +1,9 @@
+component CallVideoUnderlay(width, height, duration) {
+    Rect().frame(width: width, height: height).color("#000000@0.7")
+        .transition("|fade").animation(duration: duration, curve: "easeOut")
+        .accessibility(role: "none").id("videoDim")
+    Rect().frame(width: width, height: height).color("clear")
+        .backdrop(material: "dark")
+        .transition("|fade").animation(duration: duration, curve: "easeOut")
+        .accessibility(role: "none").id("videoBackdrop")
+}

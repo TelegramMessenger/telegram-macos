@@ -54,9 +54,7 @@ public struct GroupCallScreenUIHooks {
     public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext?
     public let updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void
     public let showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void
-    public let makeVolumeMenuItem: (CGFloat, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem
     public let groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>
-    public let makeMessageEmojiPicker: (any AccountContextProtocol, @escaping (String) -> Void, @escaping (TelegramMediaFile) -> Void) -> LoomScreenController?
     public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
@@ -69,16 +67,12 @@ public struct GroupCallScreenUIHooks {
                 getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> GroupCallContext?,
                 updateCurrentGroupCallValue: @escaping (any SharedAccountContextProtocol, GroupCallContext?) -> Void,
                 showGroupCall: @escaping (any SharedAccountContextProtocol, GroupCallContext) -> Void,
-                makeVolumeMenuItem: @escaping (CGFloat, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem,
-                groupCallContext: @escaping (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>,
-                makeMessageEmojiPicker: @escaping (any AccountContextProtocol, @escaping (String) -> Void, @escaping (TelegramMediaFile) -> Void) -> LoomScreenController? = { _, _, _ in nil }) {
+                groupCallContext: @escaping (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>) {
         self.forceUpdateStatusBarIconByDockTile = forceUpdateStatusBarIconByDockTile
         self.getCrossAccountGroupCall = getCrossAccountGroupCall
         self.updateCurrentGroupCallValue = updateCurrentGroupCallValue
         self.showGroupCall = showGroupCall
-        self.makeVolumeMenuItem = makeVolumeMenuItem
         self.groupCallContext = groupCallContext
-        self.makeMessageEmojiPicker = makeMessageEmojiPicker
     }
 
     private static var _shared: GroupCallScreenUIHooks?

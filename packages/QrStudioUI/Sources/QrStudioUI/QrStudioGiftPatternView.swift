@@ -2,8 +2,7 @@ import ImageDecodeXPC
 import Foundation
 import CoreGraphics
 import LoomCore
-import LoomUI
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
 
@@ -108,7 +107,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         self.gradientLayer.addSublayer(self.discLayer)
         for sublayer in [self.gradientLayer, self.symbolsLayer, self.shinesLayer, self.modelsLayer] { self.layer.addSublayer(sublayer) }
 
-        let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: Self.modelSide, height: Self.modelSide), placeholderColor: gift.patternColor.nsColor.withAlphaComponent(0.55))
+        let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: Self.modelSide, height: Self.modelSide), placeholderColor: gift.patternColor.platformColor.withAlphaComponent(0.55))
         if animation.hasPreview { shownAt = QrStudioClock.now }
         else { animation.onFirstFrame = { [weak self] in self?.shownAt = QrStudioClock.now } }
         self.modelAnimation = animation
@@ -129,8 +128,8 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     deinit { self.symbolDisposable.dispose() }
 
     private func applySymbolTemplate(_ template: CGImage, animated: Bool) {
-        self.symbolImage = qrStudioTinted(template, color: self.gift.patternColor.nsColor)
-        self.shineImage = qrStudioTinted(template, color: self.gift.text.nsColor)
+        self.symbolImage = qrStudioTinted(template, color: self.gift.patternColor.platformColor)
+        self.shineImage = qrStudioTinted(template, color: self.gift.text.platformColor)
         for node in self.symbolNodes.values {
             if animated { qrStudioFade(node.layer) }
             node.layer.contents = self.symbolImage

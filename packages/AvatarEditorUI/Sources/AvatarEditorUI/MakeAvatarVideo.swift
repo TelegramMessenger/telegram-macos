@@ -1,7 +1,7 @@
-import Cocoa
+import LoomCore
 import SwiftSignalKit
 
-public func makeAvatarVideo(_ object: MediaObjectToAvatar, updatePhoto: @escaping(Signal<NSImage, NoError>) -> Void, updateVideo: @escaping(Signal<VideoAvatarGeneratorState, NoError>) -> Void) {
+public func makeAvatarVideo(_ object: MediaObjectToAvatar, updatePhoto: @escaping(Signal<LoomPixelImage, NoError>) -> Void, updateVideo: @escaping(Signal<VideoAvatarGeneratorState, NoError>) -> Void) {
     
     switch object.object.foreground.type {
     case .emoji, .sticker:

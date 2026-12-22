@@ -6,15 +6,8 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-final class ReorderTests: XCTestCase {
+final class ReorderTests: WindowTestCase {
     private var events: [String] = []
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
 
     static let source = """
     state items = [["id": "a", "t": "Alpha"], ["id": "b", "t": "Beta"], ["id": "c", "t": "Gamma"], ["id": "d", "t": "Delta"]]

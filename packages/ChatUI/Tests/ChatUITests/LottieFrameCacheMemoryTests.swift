@@ -34,7 +34,7 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
         return bytes
     }
 
-    func testEncoderBufferReleasePoolIdleTrimAndReadBack() {
+    func testEncoderBufferReleaseAndReadBack() {
         let count = 40, scratch = compression_encode_scratch_buffer_size(COMPRESSION_LZFSE)
         for (tag, side, includeBuffer) in [("large", CGFloat(64), true), ("small", CGFloat(20), false)] {
             let before = mallocInUse()
@@ -44,7 +44,7 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
                 return pair
             }
             for (s, _) in supplyments { _ = s.fps }
-            let grown = mallocInUse() - before + (includeBuffer ? LottieFrameBufferPool.shared.pooled : 0)
+            let grown = mallocInUse() - before
             let budget = count * (scratch + (includeBuffer ? supplyments[0].1 : 0)) / 4
             XCTAssertLessThan(grown, budget, tag)
             let (first, size) = supplyments[0]
@@ -54,17 +54,5 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
             first.addFrame(pixels: second, frame: 1); _ = first.fps
             XCTAssertTrue(first.readFrame(frame: 1) == second && first.readFrame(frame: 0) == frame(0, size: size))
         }
-
-        let pool = LottieFrameBufferPool(byteLimit: 1024 * 1024, idleTrim: 0.05), size = 64 * 64 * 4
-        let buffers = (0 ..< 8).compactMap { _ in pool.take(size) }
-        XCTAssertEqual(buffers.count, 8)
-        for b in buffers { pool.give(b, size: size) }
-        XCTAssertEqual(pool.pooled, 8 * LottieFrameBufferPool.length(size))
-        let reused = pool.take(size)
-        XCTAssertTrue(buffers.contains { $0 == reused })
-        pool.give(reused!, size: size)
-        let deadline = Date().addingTimeInterval(2)
-        while pool.pooled > 0, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        XCTAssertEqual(pool.pooled, 0)
     }
 }

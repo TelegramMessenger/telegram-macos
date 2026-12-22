@@ -291,10 +291,10 @@ final class ChatHistoryProjectionTests: XCTestCase {
         let chId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(301))
         let channel = makeChannel(chId)
         let page = history([1000, 1020], peer: chId)
-        XCTAssertEqual(messageEntries(page, cachedData: CachedChannelData().withUpdatedFlags(.init(rawValue: 0)), peer: channel).count, 2)
+        XCTAssertEqual(messageEntries(page, isNotAccessible: false, peer: channel).count, 2)
         let restricted = makeChannel(chId, restriction: PeerAccessRestrictionInfo(rules: [RestrictionRule(platform: "all", reason: "terms", text: "Blocked")]))
         XCTAssertEqual(messageEntries(page, includeBottom: true, topFixedMessages: [page[0].message], peer: restricted).isEmpty, restricted.restrictionText(nil) != nil)
-        let joinByRequest = messageEntries(page, location: .peer(chId), cachedData: CachedChannelData().withUpdatedInvitedOn(1010), peer: channel, includeJoin: true)
+        let joinByRequest = messageEntries(page, location: .peer(chId), invitedOn: 1010, peer: channel, includeJoin: true)
         XCTAssertEqual(joinByRequest.count, 3)
         guard case .joinedByRequest = (joinByRequest[1].message?.media.first as? TelegramMediaAction)?.action else { return XCTFail() }
 

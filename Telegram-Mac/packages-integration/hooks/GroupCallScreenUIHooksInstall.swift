@@ -52,16 +52,8 @@ func installGroupCallScreenUIHooks() {
         observeAIAssistantGroupCall(value)
     }, showGroupCall: { sharedContext, context in
         sharedContext.concrete.showGroupCall(with: context)
-    }, makeVolumeMenuItem: { volume, didUpdateValue in
-        return SliderContextMenuItem(volume: volume, didUpdateValue)
     }, groupCallContext: { sharedContext in
         return sharedContext.concrete.groupCallContext
-    }, makeMessageEmojiPicker: { context, onSendEmoji, onSendAnimatedEmoji in
-        AppEmojiPicker(context, presentation: TelegramThemeHooks.shared.darkAppearance(), sendEmoji: { emoji, _ in
-            onSendEmoji(emoji)
-        }, sendAnimatedEmoji: { sticker, _, _, _, _ in
-            onSendAnimatedEmoji(sticker.file._parse())
-        })?.controller
     })
     hooks.callRoom = { context, session in
         guard let context = context as? AccountContext else { return nil }

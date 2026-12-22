@@ -1,4 +1,5 @@
 title "PeerInfo.RemovedUsers"
+requires account, peerId
 meta analytics = "peer_info.removed_users"
 meta search = "searching"
 meta barButtons = "bar"

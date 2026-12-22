@@ -100,7 +100,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
             let targetOrigin = origin.restricting(peerId: target.messageId.peerId)
             let presentation = targetOrigin.beginPresentation()
             defer { presentation.end() }
-            let controller = ChatController.makePage(context: context as! AccountContext, chatLocation: .peer(target.messageId.peerId), focusTarget: target, additional: true)
+            let controller = LoomScreens.controller("chat.screen", context: context as! AccountContext, state: ["peerId": .int(Int(target.messageId.peerId.toInt64())), "additional": .bool(true)], native: ["focus": target as Any]) as! LoomScreenController
             ChatController.binding(controller)?.inheritAnalyticsContext(targetOrigin)
             context.bindings.rootNavigation().push(controller)
         }
@@ -108,7 +108,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         self.rows = LoomChatRows(interaction: interaction)
     }
 
-    func makeScreen(_ id: String) -> LoomScreenController? { rows.makeScreen(id) }
+    var configuration: LoomScreenConfiguration? { rows.configuration }
 
     var referencePresentation: TelegramPresentationTheme? {
         get { rows.referencePresentation }
@@ -155,17 +155,17 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         rows.setActive(false)
     }
 
-    func updateMainPeer(_ peer: Peer?) { interaction.update { $0.updatedMainPeer(peer) } }
+    func updateMainPeer(_ peer: Peer?) { interaction.update { $0.updatingHeader { $0.mainPeer = peer } } }
 
     func update(_ entries: [ChatHistoryEntry]) -> [Value] { rows.update(entries) }
 
-    func givePollVoteFeedback(_ message: Message) { ChatPollVoteFeedback.give(message, interaction: interaction) }
+    func givePollVoteFeedback(_ message: Message) { (message.anyMedia as? TelegramMediaPoll).map { ChatPollVoteFeedback.give($0, for: message.id, interaction: interaction) } }
 
     func clean() { interaction.endEmbeddedSession() }
 }
 
 func installPeerMediaUIHooks() {
-    var hooks = PeerMediaUIHooks(getAudioPlayer: appAudioPlayer, showInlineAudioPlayer: showInlineAudioPlayer)
+    var hooks = PeerMediaUIHooks(showInlineAudioPlayer: showInlineAudioPlayer)
     hooks.showChatGallery = { context, message, delegate, contentInteractions, type, reversed, chatMode, chatLocation, contextHolder, cachedPeerData in
         let appearType: GalleryAppearType
         switch type {
@@ -201,9 +201,6 @@ func installPeerMediaUIHooks() {
             context?.appConfiguration.data?["music_search_username"] as? String
         }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
     }
-    hooks.adaptChatInteraction = { interaction, context, peerId in
-        interaction as? any PeerMediaChatInteraction ?? PlaceholderPeerMediaChatInteraction(context: context, peerId: peerId)
-    }
     hooks.mediaHistory = { context, peerId, saved, input in
         (context as? AccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
     }
@@ -235,6 +232,7 @@ func installPeerMediaUIHooks() {
             return (entity, link.link, link)
         }
     }
+    hooks.profileColors = peerMediaProfileColors
     hooks.executeLink = { value in ChatHistoryLink.execute(inapp: value) }
     PeerMediaUIHooks.install(hooks)
 }

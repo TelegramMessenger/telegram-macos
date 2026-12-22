@@ -13,6 +13,17 @@ loader.exec_module(tool)
 
 
 class RewriteSwiftTests(unittest.TestCase):
+    def test_import_keeps_trailing_line_comment(self):
+        source = "    @testable import TGUIKit  // TGUIKit.View\n"
+        expected = "    @testable import LoomNative  // TGUIKit.View\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+        self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_duplicate_import_leaves_its_comment_in_place(self):
+        source = "    import TGUIKit // widgets\n    import LoomNative // existing\n"
+        expected = "    // widgets\n    import LoomNative // existing\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+
     def test_plain_import_becomes_loom_native(self):
         self.assertEqual(tool.rewrite_swift("import Cocoa\nimport TGUIKit\n"), "import Cocoa\nimport LoomNative\n")
 

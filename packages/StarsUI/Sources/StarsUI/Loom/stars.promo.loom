@@ -3,6 +3,7 @@ meta button = "Fragment.AdsInfo.OK"
 meta width = 370
 meta modalBackground = "card"
 meta analytics = "stars.about"
+requires account
 
 import ui
 

@@ -290,8 +290,7 @@ component LoadingShimmer() {
 }
 
 component SideShade(side, visible) {
-    MediaShade(kind: side)
-        .frame(width: 40, height: height)
+    MediaTileClip(corners: side == "prev" ? [10, 0, 10, 0] : [0, 10, 0, 10]) { MediaShade(kind: side).frame(width: 40, height: height) }
         .margin(leading: side == "prev" ? 0 : width - 40)
         .opacity(visible ? 1 : 0)
         .animation(duration: chromeHidden() ? fade() : 0.2, curve: "easeOut")
@@ -444,8 +443,7 @@ component BarButton(bid, box, image, label, note) {
 
 component Header() {
     ZStack(alignment: .topLeading) {
-        MediaShade(kind: "header")
-            .frame(width: width, height: 74)
+        MediaTileClip(corners: [10, 10, 0, 0]) { MediaShade(kind: "header").frame(width: width, height: 74) }
             .hitThrough()
             .accessibilityRole("none")
             .id("headerShadow")

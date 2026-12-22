@@ -41,28 +41,24 @@ final class StoryCaptionLinkHover {
     private var target: String?
     private var timer: SwiftSignalKit.Timer?
     private let request = MetaDisposable()
+    var closed = false { didSet { stop() } }
 
-    deinit {
-        timer?.invalidate()
-        request.dispose()
-    }
+    deinit { stop() }
 
-    func move(target: String?, view: LoomView, interactions: TextViewInteractions, value: @escaping (String) -> Any?) {
-        if let target, let link = value(target) {
-            interactions.hoverOnLink(.entered(link))
-        } else {
-            interactions.hoverOnLink(.exited)
-        }
-        guard target != self.target else { return }
+    private func stop() {
         timer?.invalidate()
         timer = nil
         request.set(nil)
+    }
+
+    func move(target: String?, view: LoomView, interactions: TextViewInteractions, value: @escaping (String) -> Any?) {
+        interactions.hoverOnLink(target.flatMap(value).map(LinkHoverValue.entered) ?? .exited)
+        guard target != self.target else { return }
+        stop()
         self.target = target
-        guard let target, interactions.longHoverOnLink != nil else { return }
+        guard let target, !closed, interactions.longHoverOnLink != nil else { return }
         let timer = SwiftSignalKit.Timer(timeout: 1, repeat: false, completion: { [weak self, weak view] timer in
-            guard let self, let view, self.timer === timer, self.target == target, let link = value(target) else { return }
-            self.timer = nil
-            guard !LoomMenuPresenter.isShown else { return }
+            guard let self, let view, self.timer === timer, self.target == target, let link = value(target), !LoomMenuPresenter.isShown else { return }
             request.set(interactions.longHoverOnLink?(link, view))
         }, queue: .mainQueue())
         self.timer = timer
@@ -163,7 +159,7 @@ extension StoryChromeView {
         let overflows = shape.truncated
         var more: Value = .null
         if overflows, !state.revealed {
-            let moreContent = LoomCaptionContent(LoomCaptionSpans(spans: [.init(L.storyItem.textShowMore, font: .bold(.text), color: darkAppearance.colors.text)], formats: []))
+            let moreContent = LoomCaptionContent(LoomCaptionSpans(spans: [.init(L.storyItem.textShowMore, font: .bold(.text), color: darkAppearance.colors.text.cgColor)], formats: []))
             let moreShape = moreContent.measure(width: .greatestFiniteMagnitude, lineLimit: nil)
             shape = content.measure(width: width, lineLimit: lineLimit, reserve: moreShape.size.width)
             let moreLayout = LoomCaptionSurface(content: moreContent, shape: moreShape, presentation: LoomCaptionSurface.Presentation()).hosted
@@ -268,7 +264,7 @@ extension StoryChromeView {
             return
         }
         guard let link = state.links[target] else { return }
-        if let event, event.type == .leftMouseUp, let window = view.window,
+        if let event, event.kind == .mouseUp, let window = view.window,
            let hit = view.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
             LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))

@@ -3,6 +3,8 @@ meta analytics = "settings.devices.websites"
 meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+requires account
 
 import navigate
 import time

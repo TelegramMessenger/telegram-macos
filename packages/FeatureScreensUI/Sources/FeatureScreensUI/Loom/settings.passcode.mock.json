@@ -1,7 +1,7 @@
-{"width": 440, "height": 520, "state": {"mode": "install", "codeLength": 4, "againLength": 2, "level": 2, "previous": 1},
+{"width": 440, "height": 520, "state": {"interactive": false, "mode": "install", "codeLength": 4, "againLength": 2, "level": 2, "previous": 1},
   "scenarios": {
-    "change": {"state": {"mode": "change", "currentLength": 4, "codeLength": 8, "againLength": 8, "level": 3, "previous": 2, "newError": "Passcodes don't match"}},
-    "weak": {"state": {"mode": "install", "codeLength": 2, "level": 1, "previous": 0}},
-    "reduced": {"state": {"mode": "install", "codeLength": 6, "level": 3, "previous": 3, "reduce": true}}
+    "change": {"state": {"interactive": false, "mode": "change", "currentLength": 4, "codeLength": 8, "againLength": 8, "level": 3, "previous": 2, "newError": "Passcodes don't match"}},
+    "weak": {"state": {"interactive": false, "mode": "install", "codeLength": 2, "level": 1, "previous": 0}},
+    "reduced": {"state": {"interactive": false, "mode": "install", "codeLength": 6, "level": 3, "previous": 3, "reduce": true}}
   }
 }

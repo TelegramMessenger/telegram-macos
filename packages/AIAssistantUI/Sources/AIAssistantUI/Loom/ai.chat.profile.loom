@@ -1,4 +1,6 @@
 title "AIConversation.ProfileController.Chat"
+meta host = "AIAssistantUI.AIProfileBox"
+requires account, id
 
 import ui
 import aiProfile

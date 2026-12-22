@@ -1,6 +1,6 @@
+import CoreServices; import Foundation
+import ImageIO
 import PlatformServices
-import AppKit
-import CoreServices
 
 public func isPDFImport(_ data: Data) -> Bool {
     return data.starts(with: Data("%PDF-".utf8))
@@ -10,42 +10,36 @@ public func isolatedImportCGImage(data: Data, maxPixelSize: Int = 4096, client: 
     return isolatedCGImage(data: data, maxPixelSize: maxPixelSize, client: client, preservingSourceColorSpace: preservingSourceColorSpace)
 }
 
-private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (NSImage?) -> Void) {
-    guard let data else {
-        DispatchQueue.main.async { completion(nil) }
-        return
-    }
+private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (CGImage?) -> Void) {
+    guard let data else { return DispatchQueue.main.async { completion(nil) } }
     var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true
     client.decode(data, options: options) { result in
         DispatchQueue.main.async {
-            completion(result?.image.map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) })
+            completion(result?.image)
         }
     }
 }
 
-public func isolatedImage(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (NSImage?) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
-        importedImage(isolatedImageData(contentsOf: url), client: client, completion: completion)
-    }
+public func isolatedImage(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async { importedImage(isolatedImageData(contentsOf: url), client: client, completion: completion) }
 }
 
-public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (NSImage?) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
-        importedImage(data, client: client, completion: completion)
-    }
+public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async { importedImage(data, client: client, completion: completion) }
 }
 
+private let importableImageTypes = (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []) + ["com.adobe.pdf", "public.svg-image"]
 let preferredImageTypeIdentifiers = ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"]
 
 private func imagePasteboardType(_ pasteboard: PlatformPasteboardReading) -> PlatformPasteboardType? {
     let preferred = preferredImageTypeIdentifiers.map { PlatformPasteboardType($0) }
-    return pasteboard.availableType(from: preferred + NSImage.imageTypes.map { PlatformPasteboardType($0) })
+    return pasteboard.availableType(from: preferred + importableImageTypes.map { PlatformPasteboardType($0) })
 }
 
 public func isImportableImageFile(_ url: URL) -> Bool {
     guard url.isFileURL, let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, url.pathExtension as CFString, nil)?.takeRetainedValue() else { return false }
-    return NSImage.imageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
+    return importableImageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
 }
 
 private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
@@ -74,7 +68,7 @@ public func isolatedImagePasteboardHasImage(_ pasteboard: PlatformPasteboardRead
     return imagePasteboardType(pasteboard) != nil || imagePasteboardURL(pasteboard) != nil
 }
 
-public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (NSImage?) -> Void) {
+public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
     if let content = isolatedImagePasteboardData(pasteboard) {
         isolatedImage(data: content.data, client: client, completion: completion)
     } else if let url = imagePasteboardURL(pasteboard) {
@@ -121,6 +115,13 @@ public func isolatedImportPixelSize(data: Data, client: ImageDecodeClient = .sha
     guard let probe = client.decodeSynchronouslyWithStatus(data, options: ImageDecodeOptions(probeOnly: true)).result else { return nil }
     let size = probe.originalSize
     return probe.orientation >= 5 ? CGSize(width: size.height, height: size.width) : size
+}
+
+public func isolatedEditorImage(contentsOf url: URL, completion: @escaping (CGImage?) -> Void) {
+    ImageDecodeClient.synchronousQueue.async {
+        let image = isolatedEditorImage(contentsOf: url)
+        DispatchQueue.main.async { completion(image) }
+    }
 }
 
 public func isolatedEditorImage(contentsOf url: URL, client: ImageDecodeClient = .shared) -> CGImage? {

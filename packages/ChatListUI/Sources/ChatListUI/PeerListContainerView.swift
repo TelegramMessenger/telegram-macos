@@ -1,5 +1,5 @@
 import ChatHistoryModel
-import Cocoa
+import PlatformServices
 import ColorPalette
 import LoomAppKit; import FoundationUtils
 import Postbox
@@ -26,31 +26,7 @@ struct PeerListActions {
     let setPeerAsTag:(Peer?)->Void
 }
 
-final class ChatListHeaderSlot: LoomNativeControl {
-    let view: NSView
-    private let apply: ((Double) -> Void)?
-    private let keepsSize: Bool
-    let followsAncestorMotion: Bool
-
-    init(_ view: NSView, followsAncestorMotion: Bool = false, keepsSize: Bool = false, apply: ((Double) -> Void)? = nil) {
-        self.view = view
-        self.followsAncestorMotion = followsAncestorMotion
-        self.keepsSize = keepsSize
-        self.apply = apply
-    }
-
-    func frame(for rect: CGRect) -> CGRect {
-        keepsSize ? CGRect(origin: rect.origin, size: view.frame.size) : rect
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        apply?(element.style.value)
-    }
-
-    var followsAncestorOpacity: Bool { true }
-}
-
-public final class PeerListPane: NSObject {
+public final class PeerListPane: NSObject, LoomScreenLibrary {
     private weak var page: LoomScreenController?
     private let initialFrame: NSRect
     public var frame: NSRect { page?.bounds ?? initialFrame }
@@ -58,44 +34,37 @@ public final class PeerListPane: NSObject {
     private var backingScaleFactor: CGFloat { page?.window?.backingScaleFactor ?? System.backingScale }
     private var dragWidth: CGFloat = 0
     private var revision = 0
-    private var search: [String: ChatListHeaderSlot] = [:]
+    private var search: [String: LoomHostedControl] = [:]
     private var lastMetrics: [Value] = []
 
-    func makePage(context: (any AccountContextProtocol)?, contacts: Bool, navigation: Value) -> LoomScreenController? {
-        let environment = (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
-            LoomUIContext(theme: .light, localize: { $0 })
-        }
-        let media: LoomNativeControlFactory = { [weak self] element, _ in
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.media = { [weak self] element, _ in
             guard let self else { return nil }
             switch element.style.image {
-            case "header": return self.header.map { ChatListHeaderSlot($0.view) }
-            case "dock": return self.dockScreen.map { ChatListHeaderSlot($0.view) }
-            default: return self.search[element.style.image] ?? self.listOverlay
+            case "header": return header.map { LoomHostedControl($0.view, opacity: true) }
+            case "dock": return dockScreen.map { LoomHostedControl($0.view, opacity: true) }
+            default: return search[element.style.image] ?? listOverlay
             }
         }
-        guard let screen = LoomScreens.make(.bundled(id: "chatlist.pane", bundle: .module), environment: environment, account: context,
-                                            state: ["contacts": .bool(contacts), "navigation": navigation], media: media) as? LoomScreenController else { return nil }
-        page = screen
-        screen.isEmbeddedPage = true
-        _ = screen.hostObject("chatlist.slots") { self }
-        return screen
     }
 
-    func presentSearch(_ slot: ChatListHeaderSlot, animated: Bool) {
+    public func attach(_ screen: LoomScreenController) {
+        page = screen
+        screen.isEmbeddedPage = true
+    }
+
+    func presentSearch(_ slot: LoomHostedControl, animated: Bool) {
         revision += 1
         let key = "search.\(revision)"
         search[key] = slot
-        page?.handle("showSearch", [.string(key), .bool(animated), LoomSkinHost.chat?.tokens ?? .record(LoomRecord())])
+        page?.handle("showSearch", [.string(key), .bool(animated), LoomSkinHost.chatTokens])
     }
 
     func closeSearch(animated: Bool) {
         page?.handle("closeSearch", [.bool(animated)])
     }
 
-    func releaseSearch(_ key: String) {
-        search.removeValue(forKey: key)
-    }
-
+    func releaseSearch(_ key: String) { search.removeValue(forKey: key) }
 
     var folderSidebarWindowControlsInset: CGFloat? {
         didSet {
@@ -150,8 +119,8 @@ public final class PeerListPane: NSObject {
 
     private var listFrame: NSRect = .zero
     private var listBottomInset: CGFloat = 0
-    var forwardLoomListScroll: ((NSEvent) -> Bool)?
-    var listOverlay: ChatListHeaderSlot? {
+    var forwardLoomListScroll: ((PlatformInputEvent) -> Bool)?
+    var listOverlay: LoomHostedControl? {
         didSet {
             if let oldValue, let root = page?.loomView, oldValue.view.superview !== root,
                let key = root.runtime.value(of: "list")?.asString {
@@ -163,7 +132,7 @@ public final class PeerListPane: NSObject {
         }
     }
 
-    private func forwardListScroll(_ event: NSEvent) {
+    private func forwardListScroll(_ event: PlatformInputEvent) {
         _ = forwardLoomListScroll?(event)
     }
 
@@ -217,6 +186,7 @@ public final class PeerListPane: NSObject {
     public var openStatus: ((LoomView, String) -> Void)?
 
     @objc private func skinDidChange() {
+        page?.handle("skinChanged", [LoomSkinHost.chatTokens])
         if let environment { searchView.attach(environment) }
         guard let state, let arguments else { return }
         updateState(state, arguments: arguments, animated: false)
@@ -254,15 +224,16 @@ public final class PeerListPane: NSObject {
     private func slot(_ name: String) -> LoomNativeControl? {
         switch name {
         case "chatlist.header.search":
-            return ChatListHeaderSlot(searchView.searchView) { [weak searchView] value in
+            return LoomHostedControl(searchView.searchView, opacity: true) { [weak searchView] element in
+                let value = element.style.value
                 searchView?.searchView.isHidden = value == 0
                 searchView?.embeddedInPill = value == 2
                 searchView?.place(value)
             }
         case "chatlist.header.stories":
-            return storiesStrip.map { ChatListHeaderSlot($0.view, keepsSize: true) }
+            return storiesStrip.map { LoomHostedControl($0.view, opacity: true, keepsSize: true) }
         case "chatlist.header.folders":
-            return loomFolders?.screen.map { ChatListHeaderSlot($0.view) }
+            return loomFolders?.screen.map { LoomHostedControl($0.view, opacity: true) }
         default:
             return nil
         }
@@ -306,16 +277,9 @@ public final class PeerListPane: NSObject {
 
     private func showMenu(anchor id: String) {
         guard let header, let menu = arguments?.contextMenu(), let anchor = header.view.popoverAnchor(id: id), let window = anchor.window else { return }
-        let event: NSEvent
-        if let current = header.view.menuEvent ?? Platform.current.input.nativeEvent, current.window === window,
-           current.type == .leftMouseDown || current.type == .leftMouseUp || current.type == .rightMouseDown || current.type == .rightMouseUp {
-            event = current
-        } else {
-            let center = anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
-            guard let synthetic = NSEvent.mouseEvent(with: .leftMouseDown, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
-            event = synthetic
-        }
+        let current = header.view.menuEvent ?? Platform.current.input.currentEvent
+        let isClick = current.map { $0.hostWindow === window && [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains($0.kind) } ?? false
+        guard let event = isClick ? current : anchor.centeredMenuEvent() else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(PresentationTheme.current.colors)
         menus.present(menu, in: header.view, options: options) { record in
@@ -554,7 +518,7 @@ public final class PeerListPane: NSObject {
                     if let pending = self?.pendingDownloads {
                         self?.downloads?.markSeen(context: pending.context, wait: arguments.first?.asDouble)
                     }
-                case "countdownClock": self?.dockScreen?.handle("tick", [.double(CACurrentMediaTime())])
+                case "countdownClock": self?.dockScreen?.handle("tick", [.double(PlatformClock.now)])
                 default: break
                 }
             }
@@ -578,7 +542,7 @@ public final class PeerListPane: NSObject {
             if let toast {
                 let accent = TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex(uppercase: false)
                 runtime.handle("toast", [
-                    .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(CACurrentMediaTime())
+                    .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(PlatformClock.now)
                 ])
             }
         }

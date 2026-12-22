@@ -1,17 +1,17 @@
-import Cocoa
-import LoomAppKit
+import LoomCore; import Foundation
+import LoomUI
 import TelegramTheme
 
 enum StorageUsageResources {
-    private static func image(_ name: String) -> NSImage {
+    private static func image(_ name: String) -> LoomImage {
         guard let image = TelegramVectorIcons.image(named: name) else {
             preconditionFailure("Missing storage usage image: \(name)")
         }
         return image
     }
 
-    static func particle(for category: StorageUsageCategory) -> CGImage {
-        let image: NSImage
+    static func particle(for category: StorageUsageCategory) -> LoomPixelImage {
+        let image: LoomImage
         switch category {
         case .photos:
             image = TelegramThemeHooks.shared.image(.iconSvgParticlePhotos)
@@ -31,7 +31,7 @@ enum StorageUsageResources {
         return image.precomposed()
     }
 
-    static var storiesIcon: CGImage? {
-        image("StorageStories").cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)])
+    static var storiesIcon: LoomPixelImage? {
+        image("StorageStories").cgImage(scale: System.backingScale)
     }
 }

@@ -21,10 +21,7 @@ extension DocumentParser {
         let width = Int(ceil(formula.size.width * 2)), height = Int(ceil(formula.size.height * 2))
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.scaleBy(x: 2, y: 2)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        formula.image.draw(in: CGRect(origin: .zero, size: formula.size))
-        NSGraphicsContext.restoreGraphicsState()
+        formula.display.draw(context)
         guard let image = context.makeImage().flatMap({ DocumentImagePreview(image: $0, size: formula.size) }) else { return nil }
         return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }

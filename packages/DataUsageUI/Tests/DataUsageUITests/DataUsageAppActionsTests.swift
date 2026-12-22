@@ -17,7 +17,6 @@ final class DataUsageAppActionsTests: XCTestCase {
     }
 
     func testDataUsageScreensAndAppActionsRegister() {
-        DataUsageLoomScreens.register()
         XCTAssertNotNil(LoomScreenRegistry.entry("storage.usage"))
         check(AppAction<(TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Void>.dataUsageShowQuickLookPreview, "dataUsage.showQuickLookPreview") { _, _ in }
         check(AppAction<(PeerId, Bool, Int64), Void>.dataUsageOpenForum, "dataUsage.openForum") { _, _ in }

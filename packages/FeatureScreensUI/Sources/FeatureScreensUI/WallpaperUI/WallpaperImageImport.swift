@@ -3,7 +3,7 @@ import ImageDecodeXPC
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public func importWallpaperImage(postbox: Postbox, data: Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
     let load = Signal<(CGImage, CGSize)?, NoError> { subscriber in

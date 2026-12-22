@@ -88,18 +88,20 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     }
 
     public func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
-        run { $0.submit(Post(request: request, completion: completion)) }
+        run(ifReleased: { completion?(DesktopNotificationError.cancelled) }) {
+            $0.submit(Post(request: request, completion: completion))
+        }
     }
 
     public func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { center in
+        run(ifReleased: { completion([]) }) { center in
             let delivered = center.store.delivered
             center.deliver { completion(delivered) }
         }
     }
 
     public func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { center in
+        run(ifReleased: { completion([]) }) { center in
             let queued = center.queued.map { PlatformDeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.userInfo) }
             let pending = center.store.pending + queued
             center.deliver { completion(pending) }
@@ -119,14 +121,15 @@ public final class DesktopNotificationCenter: PlatformNotifications {
         }
     }
 
-    private func run(_ body: @escaping (DesktopNotificationCenter) -> Void) {
-        isolate { [weak self] in
+    private func run(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (DesktopNotificationCenter) -> Void) {
+        isolate { [weak self, deliver] in
             if let self = self { body(self) }
+            else if let fallback = fallback { deliver(fallback) }
         }
     }
 
     private func whenConnected(_ body: @escaping (DesktopNotificationCapabilities?) -> Void) {
-        run { center in
+        run(ifReleased: { body(nil) }) { center in
             switch center.server {
             case .connecting: center.waiting.append(body)
             case let .ready(capabilities): center.deliver { body(capabilities) }

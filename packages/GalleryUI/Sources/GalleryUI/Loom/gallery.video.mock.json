@@ -20,7 +20,8 @@
             "authorId": 1
           },
           "status": "paused"
-        }
+        },
+        "controlsHidden": false
       }
     },
     "error": {
@@ -40,7 +41,8 @@
             "authorId": 1
           },
           "status": "paused"
-        }
+        },
+        "controlsHidden": false
       }
     },
     "sponsor": {
@@ -61,7 +63,8 @@
             "authorId": 1
           },
           "status": "paused"
-        }
+        },
+        "controlsHidden": false
       }
     },
     "replaced": {
@@ -71,11 +74,14 @@
           "ad": {
             "generation": 2
           }
-        }
+        },
+        "controlsHidden": false
       }
     },
     "done": {
-      "state": {}
+      "state": {
+        "controlsHidden": false
+      }
     },
     "compact-clock": {
       "width": 260,
@@ -87,7 +93,8 @@
           "timestamp": 3723,
           "duration": 7265,
           "status": "paused"
-        }
+        },
+        "controlsHidden": false
       }
     },
     "quality-menu": {
@@ -114,7 +121,8 @@
             ],
             "preferred": 601
           }
-        }
+        },
+        "controlsHidden": false
       }
     },
     "auto-menu": {
@@ -125,7 +133,8 @@
             "available": [],
             "preferred": null
           }
-        }
+        },
+        "controlsHidden": false
       }
     },
     "pip": {
@@ -142,7 +151,8 @@
               0.6
             ]
           ]
-        }
+        },
+        "controlsHidden": false
       }
     },
     "buffering": {
@@ -161,7 +171,8 @@
               0.5
             ]
           ]
-        }
+        },
+        "controlsHidden": false
       }
     },
     "preview": {
@@ -175,9 +186,9 @@
             "width": 160,
             "height": 90
           },
-          "previewFraction": 0.4,
-          "previewDuration": 120
-        }
+          "previewFraction": 0.4
+        },
+        "controlsHidden": false
       }
     }
   },
@@ -185,6 +196,7 @@
     "menuOptions": {
       "rate": 1,
       "quality": null
-    }
+    },
+    "controlsHidden": false
   }
 }

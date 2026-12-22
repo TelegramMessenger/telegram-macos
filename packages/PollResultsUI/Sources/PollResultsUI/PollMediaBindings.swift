@@ -2,7 +2,6 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import InputView
 import FeatureNavigation
 import InputDataUI
@@ -16,7 +15,7 @@ import Strings
 import LoomCore
 import LoomUI
 
-final class PollMediaBindings {
+final class PollMediaBindings: LoomScreenLibrary {
     let chatInteraction: any NewPollChatInteraction
     let context: any AccountContextProtocol
     let source: NewPollSource
@@ -45,6 +44,13 @@ final class PollMediaBindings {
     }
 
     deinit { stop() }
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.onPublish = publish
+    }
+
+    func close() { stop() }
 
     func stop() {
         uploadDisposables.dispose()
@@ -209,9 +215,11 @@ final class PollMediaBindings {
         case "sticker":
             guard let view = loomView else { return }
             if stickersController == nil {
-                stickersController = AppActions.perform(.pollResultsMakeStickersPicker, context, (chatInteraction.pollPeerId, chatInteraction, { [weak self] file in
-                    self?.stickerCallback?(file)
-                })) ?? nil
+                let picker = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.pollPeerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
+                picker?.onResult = { [weak self, weak picker] result in
+                    if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") { self?.stickerCallback?(file) }
+                }
+                stickersController = picker
             }
             stickerCallback = { [weak self] file in
                 self?.uploadDisposables.set(nil, forKey: slot)
@@ -232,7 +240,7 @@ final class PollMediaBindings {
                 self.uploadProgress.removeValue(forKey: slot)
                 self.setSlotMedia(slot, .location(map, hasThumbnail: false))
                 let name = "map:\(map.latitude),\(map.longitude):\(slot)_\(self.revisionBySlot[slot] ?? 0):thumbnail"
-                self.mapRequests[slot] = self.images.loadImage(name, size: CGSize(width: 48, height: 48), scale: Platform.current.screens.main?.backingScaleFactor ?? 2) { [weak self] image, _ in
+                self.mapRequests[slot] = self.images.loadImage(name, size: CGSize(width: 48, height: 48), scale: 2) { [weak self] image, _ in
                     guard let self, let image, case let .location(currentMap, _) = self.mediaBySlot[slot], currentMap == map else { return }
                     self.setSlotMedia(slot, .location(map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
                 }
@@ -251,13 +259,13 @@ final class PollMediaBindings {
 
     private func pickEmoji(field: String, anchorId: String) {
         guard let view = loomView else { return }
-        guard let emojis = PollResultsHooks.shared.makeEmojiPicker?(context, { [weak self] file in
-            self?.customEmojiFiles[file.fileId.id] = file
-            let text = file.customEmojiText ?? file.stickerText ?? clown
-            self?.screen?.handle("emojiPicked", [.string(field), .string(text), .string(String(file.fileId.id))])
-        }, { [weak self] string in
-            self?.screen?.handle("emojiPicked", [.string(field), .string(string), .null])
-        }) else { return }
+        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true]) as? LoomScreenController else { return }
+        emojis.onResult = { [weak self, weak emojis] result in
+            if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
+                self?.customEmojiFiles[file.fileId.id] = file
+                self?.screen?.handle("emojiPicked", [.string(field), .string(file.customEmojiText ?? file.stickerText ?? clown), .string(String(file.fileId.id))])
+            } else if let string = result.asString { self?.screen?.handle("emojiPicked", [.string(field), .string(string), .null]) }
+        }
         LoomPopovers.show(emojis, in: view, element: anchorId)
     }
 

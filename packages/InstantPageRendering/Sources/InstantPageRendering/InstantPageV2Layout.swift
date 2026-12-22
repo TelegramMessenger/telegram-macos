@@ -1,7 +1,7 @@
-import Cocoa
+import LoomCore; import Foundation
 import TelegramCore
 import Postbox
-import LoomAppKit; import FoundationUtils
+import LoomUI; import LoomAppKit; import PlatformServices; import FoundationUtils
 import TelegramUtils
 import TelegramTheme
 
@@ -144,7 +144,7 @@ public struct InstantPageV2UnsupportedItem {
 
 public struct InstantPageV2BlockQuoteDecorationItem {
     public var frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
     public let backgroundCornerRadius: CGFloat
     public let barWidth: CGFloat
     public let drawsIcon: Bool
@@ -170,18 +170,18 @@ public struct InstantPageV2TextItem {
 
 public struct InstantPageV2CodeBlockItem {
     public var frame: CGRect
-    public let backgroundColor: NSColor
+    public let backgroundColor: PlatformColor
     public let cornerRadius: CGFloat
     public let textItem: InstantPageTextItem
-    public let inset: NSEdgeInsets
+    public let inset: PlatformEdgeInsets
     public let headerText: String?
     public let headerHeight: CGFloat
-    public let headerColor: NSColor
+    public let headerColor: PlatformColor
 }
 
 public struct InstantPageV2DividerItem {
     public var frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public enum InstantPageV2ListMarkerKind {
@@ -191,20 +191,20 @@ public enum InstantPageV2ListMarkerKind {
 }
 
 public struct InstantPageV2CheckboxColors {
-    public let background: NSColor
-    public let foreground: NSColor
-    public let border: NSColor
+    public let background: PlatformColor
+    public let foreground: PlatformColor
+    public let border: PlatformColor
 }
 
 public struct InstantPageV2ListMarkerItem {
     public var frame: CGRect
     public let kind: InstantPageV2ListMarkerKind
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public struct InstantPageV2BarItem {
     public var frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
     public let cornerRadius: CGFloat
 }
 
@@ -216,7 +216,7 @@ public enum InstantPageV2ShapeKind {
 public struct InstantPageV2ShapeItem {
     public var frame: CGRect
     public let kind: InstantPageV2ShapeKind
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public enum InstantPageV2PullQuoteMarkKind {
@@ -226,7 +226,7 @@ public enum InstantPageV2PullQuoteMarkKind {
 
 public struct InstantPageV2PullQuoteMarkItem {
     public var frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
     public let kind: InstantPageV2PullQuoteMarkKind
 }
 
@@ -270,7 +270,7 @@ public struct InstantPageV2DetailsItem {
 
 public struct InstantPageV2TableCell {
     public let frame: CGRect
-    public let backgroundColor: NSColor?
+    public let backgroundColor: PlatformColor?
     public let subLayout: InstantPageV2Layout?
 }
 
@@ -285,7 +285,7 @@ public struct InstantPageV2TableItem {
     public let outerFrame: CGRect
     public let outerCornerRadius: CGFloat
     public let bordered: Bool
-    public let borderColor: NSColor
+    public let borderColor: PlatformColor
 
     public var isHorizontallyScrollable: Bool {
         return self.contentSize.width - self.frame.width > System.pixel
@@ -320,8 +320,8 @@ public func layoutInstantPageV2(
     toggledDetails: Set<Int> = [],
     fitToWidth: Bool = true,
     computeRevealCharacterRects: Bool = false,
-    codeSyntaxThemeKeys: [String: NSColor] = [:],
-    codeTextColor: NSColor? = nil,
+    codeSyntaxThemeKeys: [String: PlatformColor] = [:],
+    codeTextColor: PlatformColor? = nil,
     collageMosaic: (([Media], CGFloat) -> [CGRect])? = nil,
     mediaBleed: CGFloat = 0,
     unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)? = nil,
@@ -392,8 +392,8 @@ private struct LayoutContextV2 {
     let toggledDetails: Set<Int>
     let computeRevealCharacterRects: Bool
 
-    let codeSyntaxThemeKeys: [String: NSColor]
-    let codeTextColor: NSColor?
+    let codeSyntaxThemeKeys: [String: PlatformColor]
+    let codeTextColor: PlatformColor?
     let collageMosaic: (([Media], CGFloat) -> [CGRect])?
     var mediaBleed: CGFloat
     let unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)?
@@ -408,7 +408,7 @@ private struct LayoutContextV2 {
     func layoutText(
         _ string: InstantPageText,
         boundingWidth: CGFloat,
-        alignment: NSTextAlignment = .natural,
+        alignment: LoomTextAlignment = .natural,
         offset: CGPoint,
         maxNumberOfLines: Int = 0,
         lineMetrics: InstantPageTextLineMetrics?
@@ -1046,7 +1046,7 @@ private func layoutAuthorDateV2(
     if case let .text(prev) = previousItems.last, prev.textItem.containsRTL {
         previousItemHasRTL = true
     }
-    let alignment: NSTextAlignment = (context.rtl || previousItemHasRTL) ? .right : .natural
+    let alignment: LoomTextAlignment = (context.rtl || previousItemHasRTL) ? .trailing : .natural
 
     let (textItem, _, _) = context.layoutText(
         instantPageText(resolvedText, styleStack: styleStack, inlineButtonMaxWidth: boundingWidth - horizontalInset * 2.0),
@@ -1106,7 +1106,7 @@ private func layoutDividerV2(
 }
 
 
-private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, theme: InstantPageTheme, themeKeys: [String: NSColor], baseTextColor: NSColor? = nil) -> InstantPageText? {
+private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, theme: InstantPageTheme, themeKeys: [String: PlatformColor], baseTextColor: PlatformColor? = nil) -> InstantPageText? {
     guard let language, !language.isEmpty else { return nil }
     let textValue = spans.string
     guard !textValue.isEmpty else { return nil }
@@ -1119,7 +1119,7 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
 
     var highlightColors = themeKeys
     if highlightColors.isEmpty {
-        let colors: [(NSColor, [String])] = [
+        let colors: [(PlatformColor, [String])] = [
             (baseColor.withAlphaComponent(0.6), ["comment", "block-comment", "prolog", "doctype", "cdata"]),
             (baseColor.withAlphaComponent(0.7), ["punctuation"]),
             (markerColor, ["property", "tag", "char", "class-name", "important"]),
@@ -1140,9 +1140,9 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
         language.lowercased(),
         isDark,
         baseColor,
-        NSFont.code(fontSize),
-        NSFont.italicMonospace(fontSize),
-        NSFont.semiboldMonospace(fontSize),
+        LoomFont.code(fontSize),
+        LoomFont.italicMonospace(fontSize),
+        LoomFont.semiboldMonospace(fontSize),
         highlightColors
     ) else {
         return nil
@@ -1168,7 +1168,7 @@ private func layoutCodeBlockV2(
 
     var spans = instantPageText(text, styleStack: styleStack)
     if let codeTextColor = context.codeTextColor, spans.length > 0 {
-        spans.update { $0.face.color = codeTextColor }
+        spans.update { $0.face.color = codeTextColor.cgColor }
     }
     let highlighted = applyCodeSyntaxV2(to: spans, language: language, theme: context.theme, themeKeys: context.codeSyntaxThemeKeys, baseTextColor: context.codeTextColor)
 
@@ -1196,7 +1196,7 @@ private func layoutCodeBlockV2(
         ) {
             guard let colored = applyCodeSyntaxV2(to: plain, language: language, theme: theme, themeKeys: themeKeys, baseTextColor: textColor) else { return nil }
             let typesetter = colored.label.typesetter
-            return ranges.map { CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: $0.location, length: $0.length), 100.0) }
+            return ranges.map { typesetter.line($0) }
         }
     }
 
@@ -1221,7 +1221,7 @@ private func layoutCodeBlockV2(
         backgroundColor: codeBackgroundColor,
         cornerRadius: cornerRadius,
         textItem: textItem,
-        inset: NSEdgeInsets(top: topPad, left: lineInset, bottom: bottomPad, right: lineInset),
+        inset: PlatformEdgeInsets(top: topPad, left: lineInset, bottom: bottomPad, right: lineInset),
         headerText: hasHeader ? normalizedLanguage : nil,
         headerHeight: headerHeight,
         headerColor: accent
@@ -1344,7 +1344,7 @@ private func layoutBlockQuoteCaptionV2(
     guard spans.length > 0 else { return (nil, 0.0, nil) }
     let captionSpacing: CGFloat = 3.0
     let (textItem, _, size) = context.layoutText(
-        spans, boundingWidth: width, alignment: rtl ? .right : .natural,
+        spans, boundingWidth: width, alignment: rtl ? .trailing : .natural,
         offset: CGPoint(x: origin.x, y: origin.y + captionSpacing), lineMetrics: lineMetrics
     )
     let item = textItem.map { InstantPageV2LaidOutItem.text(.init(frame: $0.frame, textItem: $0)) }
@@ -1686,7 +1686,7 @@ private func layoutListV2(
                 } else if context.fitToWidth, instantPageV2IsList(previousSubBlock) || instantPageV2IsList(effectiveSubBlock) {
                     spacing = 4.0
                 } else {
-                    spacing = spacingBetweenBlocks(upper: previousSubBlock, lower: effectiveSubBlock, fitToWidth: context.fitToWidth)
+                    spacing = spacingBetweenBlocks(upper: previousSubBlock, lower: effectiveSubBlock)
                 }
                 let offsetY = subContentHeight + spacing
                 subContentHeight = offsetY
@@ -1718,7 +1718,7 @@ private func layoutListV2(
             let (textItem, _, textSize) = context.layoutText(
                 spans,
                 boundingWidth: textBoundingWidth,
-                alignment: rtl ? .right : .natural,
+                alignment: rtl ? .trailing : .natural,
                 offset: CGPoint(x: textOriginX, y: contentHeight),
                 lineMetrics: indexLineMetrics
             )
@@ -1931,7 +1931,7 @@ private func layoutDetailsV2(
 }
 
 
-private let v2TableCellInsets = NSEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
+private let v2TableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 private let v2TableBorderWidth: CGFloat = 1.0
 private let v2TableMinimumTextWidth: Int = 84
 private let v2TableCaptionSkip: CGFloat = 6.0
@@ -2038,7 +2038,7 @@ private func layoutTableV2(
     let rows = tableRowsWithClampedSpans(unclampedRows)
 
     let cellInsets = compact
-        ? NSEdgeInsets(top: v2TableCellInsets.top / 2.0, left: v2TableCellInsets.left / 2.0, bottom: v2TableCellInsets.bottom / 2.0, right: v2TableCellInsets.right / 2.0)
+        ? PlatformEdgeInsets(top: v2TableCellInsets.top / 2.0, left: v2TableCellInsets.left / 2.0, bottom: v2TableCellInsets.bottom / 2.0, right: v2TableCellInsets.right / 2.0)
         : v2TableCellInsets
 
     let styleStack = context.textStyleStack(category: .paragraph)
@@ -2246,7 +2246,7 @@ private func layoutCaptionAndCreditV2(
     var totalHeight: CGFloat = 0.0
     let width = boundingWidth - horizontalInset * 2.0
 
-    func append(_ text: RichText, category: InstantPageTextCategoryType, alignment: NSTextAlignment, gap: CGFloat) -> Bool? {
+    func append(_ text: RichText, category: InstantPageTextCategoryType, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
         if case .empty = text { return nil }
         y += gap
         totalHeight += gap
@@ -2264,7 +2264,7 @@ private func layoutCaptionAndCreditV2(
     }
 
     let rtl = append(caption.text, category: .caption, alignment: .natural, gap: 7.0) ?? context.rtl
-    _ = append(caption.credit, category: .credit, alignment: rtl ? .right : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
+    _ = append(caption.credit, category: .credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
     return (items, totalHeight)
 }
 

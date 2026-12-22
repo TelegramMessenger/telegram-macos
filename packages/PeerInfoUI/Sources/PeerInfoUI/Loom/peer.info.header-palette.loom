@@ -212,4 +212,4 @@ export func headerEmojiFraction(d) = min(1, headerPhotoFraction(d) + 0.3)
 
 export func headerAvatarScale(d) = (1 + d.pull * 0.15) * ((d.unique || d.emoji) && !d.expanded ? 1 - headerPhotoFraction(d) : 1)
 
-export func headerScrollDecor(d) = ["photoFraction": headerPhotoFraction(d), "emojiFraction": headerEmojiFraction(d), "avatarScale": headerAvatarScale(d)]
+export func headerScrollDecor(d) = ["emojiFraction": headerEmojiFraction(d), "avatarScale": headerAvatarScale(d)]

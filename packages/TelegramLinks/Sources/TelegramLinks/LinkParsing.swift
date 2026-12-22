@@ -1,7 +1,7 @@
 import Foundation
 import Postbox
 import TelegramCore
-import MtProtoKit
+import NetworkPrimitives
 import Strings
 
 private func parseDuration(_ durationStr: String) -> Int32? {

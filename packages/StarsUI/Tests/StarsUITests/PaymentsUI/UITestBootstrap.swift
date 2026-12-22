@@ -22,7 +22,7 @@ enum UITestBootstrap {
         }
         LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { text, _ in text }))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { TestImages.theme($0) },
+            image: { LoomImage(TestImages.theme($0)) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -95,7 +95,7 @@ enum TestImages {
         let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
         let offset = CGFloat((hash & 0x7fffffff) % 12)
         return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
+            PlatformColor.black.nsColor.setFill()
             NSRect(x: offset, y: 0, width: 4, height: rect.height).fill()
             return true
         }

@@ -1,5 +1,6 @@
 meta analytics = "bot.game"
 meta background = "clear"
+requires account
 
 import ui
 import messages

@@ -14,40 +14,14 @@ final class StarsLoomScreensTests: XCTestCase {
         EnglishCatalog.install()
     }
 
-    private let screenIds = [
-        "stars.transaction", "stars.purchase", "stars.reaction", "stars.list",
-        "stars.gift.nft", "stars.gift.sell", "stars.gift.add_message",
-        "stars.promo", "stars.gifting", "stars.marketplace",
-        "stars.auction.info",
-        "stars.app_examples",
-        "stars.gift_offer",
-        "stars.fragment_price",
-        "stars.onchain_offer",
-        "stars.auction.list",
-        "stars.nft_value",
-    ]
-
     override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.featureShowMultigift)
         AppActions.unregister(.featureShowStarsProlongSubscriptionTopup)
         super.tearDown()
     }
 
-    func testRegisterPopulatesStarsScreensWithBundledDocuments() throws {
+    func testRegistersItsAppActions() {
         StarsLoomScreens.register()
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
-        }
-        XCTAssertEqual(LoomScreenRegistry.entry("stars.auction.list")?.requiresAccount, true)
         XCTAssertTrue(AppActions.isRegistered(.featureShowMultigift))
         XCTAssertTrue(AppActions.isRegistered(.featureShowStarsProlongSubscriptionTopup))
     }

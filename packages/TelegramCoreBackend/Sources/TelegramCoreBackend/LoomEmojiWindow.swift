@@ -13,24 +13,22 @@ public final class LoomEmojiWindow {
     public typealias Files = ([ItemCollectionId: Set<MediaId>], @escaping ([MediaId: TelegramMediaFile]) -> Void) -> () -> Void
     public typealias Lists = (media: [String: [RecentMediaItem]], reactions: [String: [RecentReactionItem]], gifts: [RecentStarGiftItem])
     public typealias Pack = (info: StickerPackCollectionInfo, first: StickerPackItem?, count: Int, items: [StickerPackItem])
-    public typealias Slice = (items: [StickerPackItem], count: Int, premium: Bool)
     public typealias Collections = (observe: ([String], Int?, Bool) -> Signal<([Pack], Lists), NoError>,
-        page: ([(ItemCollectionId, Bool, Int?)]) -> Signal<[Slice], NoError>,
-        recent: ([MediaId], [ItemCollectionId], Double) -> Signal<[MediaId: StickerPackItem], NoError>,
-        search: ([String], [ItemCollectionId]) -> Signal<[StickerPackItem], NoError>,
         contents: (ItemCollectionId) -> Signal<[StickerPackItem], NoError>, data: (TelegramMediaFile) -> Signal<Data?, NoError>,
         thumbnail: (StickerPackCollectionInfo) -> TelegramMediaFile?)
-    public typealias Feed = (collections: Collections, files: Files, keywords: Keywords, group: (PeerId) -> Signal<Group?, NoError>, recent: () -> Signal<RecentUsedEmoji, NoError>,
+    public typealias Feed = (collections: Collections, files: Files, group: (PeerId) -> Signal<Group?, NoError>, recent: () -> Signal<RecentUsedEmoji, NoError>,
         featured: () -> Signal<[FeaturedStickerPackItem], NoError>, categories: (EmojiSearchCategories.Kind) -> Signal<EmojiSearchCategories?, NoError>,
         effects: () -> Signal<AvailableMessageEffects?, NoError>, peer: () -> Signal<Peer?, NoError>,
-        pack: (StickerPackReference) -> Signal<[StickerPackItem], NoError>, search: (String?, [String], String) -> Signal<Page, NoError>)
+        pack: (StickerPackReference) -> Signal<[StickerPackItem], NoError>)
     public typealias Binding = (observe: (LoomCall, Feed, @escaping (Value) -> Void) -> () -> Void,
-        query: (String, String) -> Void, more: () -> Void, file: (String) -> MediaId?,
+        file: (String) -> MediaId?,
         resolve: (String, @escaping (TelegramMediaFile, Bool) -> Void) -> Void,
-        pack: (String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)?)
+        pack: (String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)?, language: () -> String,
+        found: (Set<String>, [StickerPackItem], [TelegramMediaFile], FoundStickerSets) -> [String: Value])
     private var statusTask: MetaDisposable?
     private let binding: Binding
     private let keywords: Keywords
+    private var results: EmojiSearchContext?
     public init(_ binding: Binding, _ keywords: @escaping Keywords) { self.binding = binding; self.keywords = keywords }
 
     func start(_ engine: TelegramEngine, _ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -47,7 +45,7 @@ public final class LoomEmojiWindow {
                 return result
             } |> deliverOnMainQueue).start(next: receive).dispose
         }
-        let feed: Feed = (Self.collections(engine), files, keywords, { id in
+        let feed: Feed = (Self.collections(engine), files, { id in
             engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.EmojiPack(id: id))
             |> mapToSignal { info -> Signal<Group?, NoError> in
                 guard let info else { return .single(nil) }
@@ -62,8 +60,29 @@ public final class LoomEmojiWindow {
                 if case let .result(_, items, _) = $0 { return items }
                 return []
             }
-        }, { Self.search(engine, $0, $1, $2) })
+        })
         return binding.observe(call, feed) { emit(LoomAppDataUpdate($0)) }
+    }
+
+    static func keywords(_ search: Keywords, _ query: String, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        guard !query.isEmpty else { emit(.emptyUpdate); return {} }
+        return (search(query, false) |> distinctUntilChanged |> delay(0.15, queue: .mainQueue()) |> deliverOnMainQueue).start(next: { values in
+            emit(LoomAppDataUpdate(["query": .string(query), "values": .list(values.map(Value.string))]))
+        }).dispose
+    }
+
+    func search(_ engine: TelegramEngine, _ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        if case let .emojiKeywords(query) = requestRead.fields { return Self.keywords(keywords, query, emit) }
+        guard case let .emojiFound(query, values, tokens, remote) = requestRead.fields, !query.isEmpty || !values.isEmpty else { emit(.emptyUpdate); return {} }
+        let page = remote ? Self.search(engine, query.isEmpty ? nil : query, values, query.isEmpty ? "" : binding.language()) |> map(Optional.some) : .single(nil)
+        return combineLatest(queue: .mainQueue(), Self.installed(engine, tokens), page).start(next: { [weak self] installed, page in
+            guard let self else { return }
+            results = page?.3
+            let found = binding.found(Set(tokens), installed, page?.1 ?? [], page?.2 ?? FoundStickerSets())
+            emit(LoomAppDataUpdate(.record(LoomRecord(found.merging([
+                "query": .string(query), "values": .list(values.map(Value.string)), "loading": .bool(page?.0 ?? false), "more": .bool(page != nil),
+            ]) { $1 }))))
+        }).dispose
     }
 
     private static func search(_ engine: TelegramEngine, _ query: String?, _ values: [String], _ languageCode: String) -> Signal<Page, NoError> {
@@ -121,8 +140,7 @@ public final class LoomEmojiWindow {
     static func perform(_ engine: TelegramEngine, _ window: LoomEmojiWindow?, _ requestAction: LoomActionRequest) {
         let store = engine.account.postbox
         switch requestAction.fields {
-        case .searchEmoji(let inputQuery, let inputCategory): window?.binding.query(inputQuery, inputCategory)
-        case .moreEmoji: window?.binding.more()
+        case .moreEmoji: window?.results?.loadMore()
         case .setSkinTone(let inputEmoji, let inputModifier, let inputRecentSource):
             func text(_ value: Value) -> String? { value.asString.flatMap { $0.isEmpty ? nil : $0 } }
             _ = modifySkinEmoji(inputEmoji, modifier: text((inputModifier.map(Value.string) ?? .null)), recentEmoji: text((inputRecentSource.map(Value.string) ?? .null)), postbox: store).startStandalone()
@@ -203,11 +221,17 @@ extension LoomEmojiWindow {
         return !top.isEmpty && top.count >= minimum ? top : transaction.getItemCollectionItems(collectionId: id).compactMap { $0 as? StickerPackItem }
     }
 
+    private static func installed(_ engine: TelegramEngine, _ tokens: [String]) -> Signal<[StickerPackItem], NoError> {
+        guard !tokens.isEmpty else { return .single([]) }
+        return engine.account.postbox.transaction { transaction in
+            transaction.searchItemCollection(namespace: namespace, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem }
+        }
+    }
+
     private static func collections(_ engine: TelegramEngine) -> Collections {
         let box = engine.account.postbox
         typealias CachedPack = (hash: Int32, first: MediaId?, count: Int, limit: Int, filtered: Bool, items: [StickerPackItem])
         let cache = Atomic(value: [ItemCollectionId: CachedPack]())
-        let recent = Atomic(value: LoomMediaCache<MediaId, (version: Int, item: StickerPackItem?)>(capacity: 256))
         return ({ names, limit, templates in
             let infos = PostboxViewKey.itemCollectionInfos(namespaces: [namespace])
             let keys = names.compactMap { orderedListIds[$0].map { PostboxViewKey.orderedItemList(id: $0) } }
@@ -243,62 +267,6 @@ extension LoomEmojiWindow {
                     }
                     return (page, lists)
                 }
-            }
-        }, { refs in
-            guard !refs.isEmpty else { return .single([]) }
-            return box.transaction { transaction in
-                refs.map { id, promoted, limit -> Slice in
-                    let items = promoted ? featured(transaction, id) : transaction.getItemCollectionItems(collectionId: id).compactMap { $0 as? StickerPackItem }
-                    let kept = limit.flatMap { $0 < items.count ? Array(items.prefix($0)) : nil } ?? items
-                    return (kept, items.count, items.contains { $0.file.isPremiumEmoji })
-                }
-            }
-        }, { ids, installed, wait in
-            guard !ids.isEmpty, !installed.isEmpty else { return .single([:]) }
-            let version = installed.hashValue
-            var hits: [MediaId: StickerPackItem] = [:]
-            let pending = recent.with { cache in ids.filter { id in
-                guard let entry = cache.item(id), entry.version == version else { return true }
-                hits[id] = entry.item
-                return false
-            } }
-            guard !pending.isEmpty else { return .single(hits) }
-            let packs = Set(installed)
-            let fast = box.transaction { transaction -> ([MediaId: StickerPackItem], Set<MediaId>) in
-                var result = hits, missing = Set(pending)
-                for id in pending {
-                    guard let file = transaction.getMedia(id) as? TelegramMediaFile else { continue }
-                    for case let .CustomEmoji(_, _, _, .id(packId, _)?) in file.attributes {
-                        let item = packs.contains(ItemCollectionId(namespace: namespace, id: packId)) ?
-                            StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: id.id), file: file, indexKeys: []) : nil
-                        result[id] = item
-                        missing.remove(id)
-                        recent.with { _ = $0.store((version, item), for: id) }
-                        break
-                    }
-                }
-                return (result, missing)
-            }
-            return fast |> mapToSignal { found, missing -> Signal<[MediaId: StickerPackItem], NoError> in
-                guard !missing.isEmpty else { return .single(found) }
-                let scan = box.transaction { transaction -> [MediaId: StickerPackItem] in
-                    var result = found, wanted = missing
-                    for id in installed where !wanted.isEmpty {
-                        for case let item as StickerPackItem in transaction.getItemCollectionItems(collectionId: id) where wanted.remove(item.file.fileId) != nil {
-                            result[item.file.fileId] = item
-                        }
-                    }
-                    recent.with { cache in for id in missing { cache.store((version, result[id]), for: id) } }
-                    return result
-                }
-                return .single(found) |> then(.complete() |> delay(wait, queue: .concurrentDefaultQueue())) |> then(scan)
-            }
-        }, { tokens, promoted in
-            box.transaction { transaction in
-                var matches = transaction.searchItemCollection(namespace: namespace, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem }
-                let installed = Set(transaction.getItemCollectionsInfos(namespace: namespace).map(\.0))
-                for id in promoted where !installed.contains(id) { matches += featured(transaction, id) }
-                return matches
             }
         }, { id in box.transaction { contents($0, id, 0) } },
         { file in engine.resources.data(resource: EngineMediaResource(file.resource)) |> map { $0.read() } },

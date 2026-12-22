@@ -1,30 +1,35 @@
 import InputDataUI
-import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 
-public func EmptyChatLoomController(context: some AccountContextProtocol, hiddenSpace: Bool = false) -> LoomScreenHost? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let first = hiddenSpace ? LoomScreens.controller("widget.hiddenspace", context: context) as? LoomScreenController : nil
-    guard let carousel = widgetCarouselController(context, leading: first.map { [$0] } ?? []) else { return nil }
-    carousel.isEmbeddedPage = true
-    carousel.loadViewIfNeeded()
-    let control = LoomDocumentModalView.HostedControl(view: carousel.view)
-    guard let screen = LoomScreens.make(.bundled(id: "widget.emptychat", bundle: .module), environment: environment, account: context, state: ["hiddenSpace": .bool(hiddenSpace)], media: { element, _ in
-        element.style.image == "widgetEmptyChat:carousel" ? control : nil
-    }) as? LoomScreenController else { return nil }
-    screen.isEmbeddedPage = true
-    let subscriptions = screen.hostObject("widget.subscriptions") { WidgetSubscriptions() }
-    subscriptions.work.add((carousel.ready.get() |> deliverOnMainQueue).start(next: { [weak screen] in screen?.set("carouselReady", .bool($0)) }))
-    subscriptions.work.add(screen.viewOnStage.start(next: { [weak screen] in _ = screen?.handle("stage", [.bool($0)]) }))
-    screen.onPublish = { [weak context] command in
-        switch command {
-        case "clearSelection": context?.globalPeerHandler.set(.single(nil))
-        case "search": context?.bindings.globalSearch("", nil, nil)
-        case "left", "right": _ = carousel.handle("key", [command])
-        default: break
+final class EmptyChatPage: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, carousel: LoomScreenController, work = DisposableSet()
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let carousel = LoomScreens.controller("widget.carousel", context: context, state: arguments.state) as? LoomScreenController else { return nil }
+        (self.context, self.carousel) = (context, carousel)
+        carousel.isEmbeddedPage = true
+        carousel.loadViewIfNeeded()
+    }
+    deinit { work.dispose() }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let control = LoomDocumentModalView.HostedControl(view: carousel.view)
+        screen.media = { element, _ in element.style.image == "widgetEmptyChat:carousel" ? control : nil }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.isEmbeddedPage = true
+        work.add((carousel.ready.get() |> deliverOnMainQueue).start(next: { [weak screen] in screen?.set("carouselReady", .bool($0)) }))
+        work.add(screen.viewOnStage.start(next: { [weak screen] in _ = screen?.handle("stage", [.bool($0)]) }))
+        screen.onPublish = { [weak context, carousel] command in
+            switch command {
+            case "clearSelection": context?.globalPeerHandler.set(.single(nil))
+            case "search": context?.bindings.globalSearch("", nil, nil)
+            case "left", "right": _ = carousel.handle("key", [command])
+            default: break
+            }
         }
     }
-    return screen
 }

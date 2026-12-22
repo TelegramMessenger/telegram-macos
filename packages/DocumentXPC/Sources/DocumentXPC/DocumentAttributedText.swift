@@ -51,8 +51,8 @@ extension DocumentAttributedText {
 public struct DocumentTextSpan {
     public let text: String
     public let font: NSFont?
-    public let foreground: NSColor?
-    public let background: NSColor?
+    public let foreground: CGColor?
+    public let background: CGColor?
     public let underline: Int?
     public let strikethrough: Int?
     public let link: String?
@@ -60,8 +60,8 @@ public struct DocumentTextSpan {
     public let attachment: NSTextAttachment?
 
     fileprivate init(_ source: NSString, _ range: NSRange, _ run: DocumentTextRun? = nil) {
-        func color(_ value: [Double]) -> NSColor {
-            NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3])
+        func color(_ value: [Double]) -> CGColor {
+            NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3]).cgColor
         }
         text = source.substring(with: range)
         font = run?.resolvedFont

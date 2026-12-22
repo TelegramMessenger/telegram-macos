@@ -1,70 +1,65 @@
-# Screen registry and app actions
+# Opening screens and app actions
 
-A Loom screen is its `.loom` document plus its library. You no longer write a Swift factory, a tag enum or a `*Hooks` struct for it. There are two registries:
+A screen is known from its `.loom` document. Nothing registers it in Swift (`python3 -B tools/lint-screen-registrations --ci` enforces it).
 
-| Registry | Lives in | Replaces |
+| Entry point | Lives in | Use |
 |---|---|---|
-| `LoomScreenRegistry` + `LoomScreens.open/present/controller/modal` | `InputDataUI/LoomScreenRegistry.swift` | `public func XController(context, …) -> ViewController?` factories, `XEntryTag` focus enums, `FeatureNavigationHooks.makeX` / `SettingsNavigationHooks.makeX` entries that only build a Loom screen |
-| `AppActions` + `AppAction<Input, Output>` | `TelegramContext/AppActions.swift` | per-feature `enum XHook { static var open: ((Context) -> Void)? }` closures installed from `Telegram-Mac/packages-integration/hooks/*Install.swift` |
+| `LoomScreens.open/present/controller/modal` | `InputDataUI/LoomScreenRegistry.swift` | Open any screen by id, from any package |
+| `AppActions` + `AppAction<Input, Output>` | `TelegramContext/AppActions.swift` | Call code of another feature without importing it |
 
-Reference migrations: `settings.privacy` (focus + hidden chats actions), `settings.blocked`, `sessions.websites` (cross-package, was `SettingsNavigationHooks.makeWebSessionsController`), `premium.lock` (modal, was `FeatureNavigationHooks.makePremiumLockModal`, opened from StarsUI and BoostUI).
+`LoomScreensPlugin` compiles a package's `Loom/` folder and writes `screens.json` beside it: each document's id, what it requires and the libraries it binds. `LoomScreenIndex` reads these manifests from the app's bundles, so a new document can be opened as soon as it is built.
 
-## API
+## The document's header
 
-```swift
-// in the package, once
-LoomScreenRegistry.register("settings.privacy", bundle: .module, access: .app) { context, arguments in
-    PrivacySecurityLoomLibrary.make(context: context, initialSettings: arguments.native("initialSettings"), twoStep: arguments.native("twoStep"))
-}
+```
+title "Stats.Boosts"
+requires account, peerId
+meta presentation = modal ? "modal" : "push"
+meta analytics = isGroup ? "group.boosts" : "channel.boosts"
+meta analyticsPeer = "peerId"
 
-// account-less screen, a template with placeholder names (feature.panel and FeaturePanel* do not exist); runs even when account == nil; arguments.context is optional
-LoomScreenRegistry.registerScreen("feature.panel", bundle: .module) { _, arguments in
-    guard let request = arguments.native("request", as: FeaturePanelRequest.self) else { return nil }
-    return LoomScreenConfiguration(libraries: FeaturePanelLoomLibrary.make(request: request))
-}
-
-// screen that also provides media, images, modal, meta, title, presentation, derived environment or post-create configure
-LoomScreenRegistry.registerScreen("model.viewer", bundle: .module) { _, arguments in
-    guard let request = arguments.native("request", as: ModelViewerRequest.self) else { return nil }
-    let screen = ModelViewerLoomLibrary.make(request)
-    return LoomScreenConfiguration(state: [...], libraries: screen.libraries, media: screen.media)
-}
-
-// account-backed screen that sets controller properties after creation (sectionControllers, sectionsBarFactory, analyticsContext, isEmbeddedPage, onDeinit, protection)
-LoomScreenRegistry.registerScreen("settings.selectcolor.parent", bundle: .module, requiresAccount: true) { _, arguments in
-    guard let context = arguments.context, let peer = arguments.native("peer", as: Peer.self) else { return nil }
-    let parent = SelectColorParentLoomLibrary.make(context: context, peer: peer)
-    return LoomScreenConfiguration(
-        libraries: parent.libraries,
-        configure: { controller in
-            guard let screen = controller as? LoomScreenController else { return }
-            screen.sectionControllers = parent.controllers
-            screen.sectionsBarFactory = {
-                $0.makeSectionsBar(source: .bundled(id: "settings.selectcolor.tabs", bundle: .module))
-            }
-        }
-    )
-}
-
-// anyone, from any package
-LoomScreens.open("settings.privacy", context: context, state: ["focus": .string("lockdown")])            // push or modal from meta
-LoomScreens.open("sessions.websites", context: context, presentation: .push, navigation: navigation)    // a specific navigation
-let controller = LoomScreens.controller("settings.blocked", context: context)                          // caller presents it
-LoomScreens.present("premium.lock", context: context)
-let loading = LoomScreens.controller("auth.loading", environment: environment)                         // account == nil
-let viewer: ModalPresentable? = LoomScreens.modal("model.viewer", environment: environment, native: ["request": request])
+state peerId = ""
+state isGroup = false
+state modal = false
 ```
 
-- A controller that the caller places itself, such as a native slot in another document, loads its view on first access to `view`: call `loadViewIfNeeded()` before reading `loomView` or calling `handle`, or the hooks find no view and the first events are lost.
-- `state` is the screen's initial slot values. Typed arguments become state values: a focus tag becomes `"focus": .string(<element id>)`, an id becomes `.string`/`.int`, a flag `.bool`.
-- `native` is only for prefetched Swift values that can't be Loom values (an `AccountPrivacySettings` the caller already has, or an account-less screen's session/request/prompt). The library reads them with `arguments.native("key")` and must work without them when possible. Plugins and Loom can't pass them.
-- For a screen that can open without an account, use `registerScreen` with its default `requiresAccount: false` and return a `LoomScreenConfiguration`. The closure can read the optional account from `arguments.context`. Swift callers can supply an environment to `LoomScreens.controller` or `LoomScreens.modal` and omit the account. The simpler `register` overload only invokes its library builder when an account context exists.
-- `presentation`: `.automatic` (the default) shows a modal-meta screen as a modal and pushes anything else onto `navigation ?? context.bindings.rootNavigation()`. `.push` and `.modal` refuse the other kind and return nil.
-- `access` (default `.app`): the lowest trust that may open the screen. `trust:` defaults to `.app` for Swift callers. A plugin or Dictator screen calls with its own trust, so app-only screens don't open from there. Register with `access: .user` only when a user plugin may open the screen.
-- From Loom: `ui.open("settings.privacy", ["focus": "lockdown"], "push")`. Its trust is the calling screen's trust. `ui.push` still pushes a page of the same bundle that shares the caller's libraries. Use `ui.open` for a registered screen with its own libraries.
-- Registration: each package has a `public enum <Feature>LoomScreens { public static func register() }` (the name follows the feature, not always the package: SettingsUI has `SettingsLoomScreens` in `SettingsLoomScreen.swift`). `installLoomScreens()` in `Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift` calls it at startup. A package test that opens a screen registers it itself.
+- `requires account, slot` lists what the opener must pass. Without it the screen does not open and `LoomScreens.controller` returns nil. A screen that also works signed out leaves `account` out.
+- `state` slots are the parameters. The document derives everything else from them.
+- `meta` values can read those slots. They are evaluated once, from the opener's arguments ([screen metadata](../../../packages/Loom/Sources/LoomCompiler/Docs/screens.md#opening-a-screen)).
 
-### App actions
+Metadata that replaces a Swift configuration:
+
+| Key | Effect |
+|---|---|
+| `analyticsPeer = "slot"` | The screen's analytics context is captured for the peer in that slot |
+| `sectionScreens = [["screen": id, …arguments]]` | The pages of a `meta sections` screen, in order |
+| `avatarFont = 10` or `[20, 30]` | Placeholder letters of `peer:` images; the second size is for avatars of 60 points and more |
+| `confirmLayout = "fullHeader"` | `ui.confirm` and `ui.choose` use the full-header alert |
+| `host = "Module.ClassName"` | A new `LoomBoundLibrary` of that class serves the screen, as with a bound library |
+| `layers = "callCamera"` | The hosted layers come from the factory of that name in `LoomScreenConfiguration.layerSources` |
+| `barHeight = 0`, `backAnimation = "push"` | The navigation bar's height, and the animation of going back |
+| `chromeBackground`, `footerListBackground = "card"` | The modal's chrome or its footer uses the card background |
+
+## Opening it
+
+```swift
+LoomScreens.open("settings.privacy", context: context, state: ["focus": "lockdown"])
+LoomScreens.open("sessions.websites", context: context, presentation: .push, navigation: navigation)
+LoomScreens.present("premium.lock", context: context)
+let controller = LoomScreens.controller("channel.booststats", context: context, native: ["peerId": peerId])
+let loading = LoomScreens.controller("auth.loading", environment: environment)
+```
+
+- `state` holds the initial slot values.
+- `native` takes Swift values. A `LoomValueConvertible` value (`PeerId`, `String`, `Bool`, numbers, arrays of them) becomes the slot with the same name. These names set up the host: `title`, `stickers`, `libraries`, `media`, `mediaMeasure`, `layers`, `images`, `hostText`, `presentation`, `avatarPeers` (peers whose `peer:` images may not be stored yet), `analyticsContext`, and `check` (a password check for the screen's secret field).
+- A native value that conforms to `LoomScreenLibrary` is the live object behind the screen: a session, a player, a request. `bind` fills the configuration, `attach` gets the controller, `finish` the result and `close` the end of the screen. A library function reads it with `call.host()`. The screen keeps it alive, so an object that owns the screen must hold it weakly or pass closures instead.
+- A library declared with `"binding": "Module.ClassName"` in `TelegramLibraries.json` names a `LoomBoundLibrary`. A document that imports it gets a new instance from the opener's arguments. When its `init?` returns nil, the screen does not open. The class must be top-level and not private, because it is found by name. A native object of the same class replaces it, and other native objects bind after it.
+- A controller that the caller places itself, such as a native slot in another document, loads its view on first access to `view`: call `loadViewIfNeeded()` before reading `loomView` or calling `handle`, or the first events are lost.
+- `presentation`: `.automatic` (the default) shows a modal-meta screen as a modal and pushes anything else onto `navigation ?? context.bindings.rootNavigation()`. `.push` and `.modal` refuse the other kind and return nil.
+- `trust:` defaults to `.app` for Swift callers. A plugin or Dictator screen calls with its own trust, and app screens don't open from there.
+- From Loom: `ui.open("settings.privacy", ["focus": "lockdown"], "push")`, with the calling screen's trust. `ui.push` pushes a page of the same bundle that shares the caller's libraries.
+
+## App actions
 
 ```swift
 // in the package that needs it (declares the key, never implements it)
@@ -86,24 +81,15 @@ AppActions.register(.hiddenChatsOpen) { context, _ in … }
 
 Name keys `<feature>.<verb>`. Keys must be computed `static var` in a constrained extension, because generic types can't have stored statics. `perform` returns nil when nothing is registered, so give a fallback (`?? .single(false)`).
 
-## Recipe: migrate one screen
+## Recipe: move a screen's setup into its document
 
-1. Find the factory: `grep -rn "func <Name>Controller\|LoomScreens.make(" packages/<Pkg>/Sources`. Read what it passes to `LoomScreens.make`: the source id, the libraries and their arguments, `state`, and `title`/`meta`/`media`/`images`/`modal`/`presentation` overrides.
-   - If it runs with `account == nil` and only needs `libraries`, use `registerScreen` and return `LoomScreenConfiguration(libraries: libraries)`.
-   - If it also supplies `media`, `images`, `mediaMeasure`, `layers`, `title`, `modal:`, `presentation:`, `meta` overrides, a derived `environment`, or post-create controller setup (`sectionControllers`, `sectionsBarFactory`, `analyticsContext`, `isEmbeddedPage`, `onDeinit`, screen protection), register it with `registerScreen` returning a `LoomScreenConfiguration` and move post-create setup into `configure`. Pass `requiresAccount: true` when the screen requires an `AccountContextProtocol`.
-2. Register it in `<Package>LoomScreens.register()`. Create that enum, and its call in `installLoomScreens()`, if the package has none yet. The `makeLibraries` or `make` closure replaces the old factory body. Map typed arguments to `arguments.state`/`arguments.native`.
-3. Turn the focus tag into a string. The tag's `rawValue` is already the element id the `.loom` reveals (`state focus = ""`, `ui.reveal(focus)`). Callers pass `"focus": .string("<rawValue>")`. Delete the `…EntryTag` enum once nothing else uses it (`grep -rn <Tag> packages Telegram-Mac TelegramShare tools`).
-4. Replace every call site (grep `packages`, `Telegram-Mac`, `TelegramShare`, `tools`):
-   - a call that pushed or showed the result itself → `LoomScreens.open(id, context:, …)`, passing `navigation:` when it pushed onto a specific navigation;
-   - a call that hands the controller on (search results, `presentController`, InAppLinks `controller = …`, lock modals kept in a variable) → `LoomScreens.controller(…)` or `LoomScreens.modal(…)`;
-   - a `FeatureNavigationHooks`/`SettingsNavigationHooks` `makeX` entry that only built the screen → delete the hook var and its installer line, and call `LoomScreens.*` directly. The calling package no longer needs a dependency on the screen's package, so remove that dependency if nothing else uses it.
-5. Replace `*Hook` static closures with app actions. Declare `AppAction` keys next to the screen, move each closure body into `installAppActions()`, change callers to `AppActions.perform(.key, context)` and delete the hook enum and its installer lines.
-6. Delete the factory file and fix imports: callers need `import InputDataUI` (and `LoomCore` for `.string`). If you add a Swift file to `Telegram-Mac`, add it to `Telegram.xcodeproj` too: PBXBuildFile, PBXFileReference, group and Sources phase.
-7. Update flow-test comments that name the old hook. Add the analytics id: it still comes from `meta analytics` or the screen id.
-8. Typecheck every changed package and the app module (`tools/perflab/typecheck/tc.sh`; emit changed modules with `EMIT=1` first, with `-D DEBUG`). Commit with `git commit -- <paths>`.
-
-Batch size: 5–10 screens per commit, grouped by package. A screen whose factory has extra logic (choosing between screens, waiting for data before opening, wrapping in a navigation) keeps a small helper in its package that calls `LoomScreens.controller`. Don't force it into the registry.
+1. Write `requires` and turn each value the Swift setup computed into a `state` slot, a `func` or a `meta` expression.
+2. Let callers pass plain values. Delete enums and structs that only carried them.
+3. If a live object stays, make it a `LoomScreenLibrary` and pass it in `native`, or bind it to the library the document imports.
+4. Replace factories and `makeX` hooks that only opened the screen with `LoomScreens.open`, `controller` or `modal`, and drop package dependencies that become unused.
+5. Replace `*Hook` static closures with app actions. Declare the keys next to the screen and register the handlers in `installAppActions()`.
+6. Run `python3 -B tools/lint-screen-registrations --ci`, `tools/tgcheck --changed` and the package's tests.
 
 ## Tests
 
-`packages/InputDataUI/Tests/InputDataUITests/LoomScreenRegistryTests.swift` covers state passing, push vs modal, trust (`.user`/`.untrusted` cannot open `.app` screens), account-less screen library execution and configuration (`registerScreen`, `LoomScreens.modal(..., environment:)`), the `ui.open` declaration and typed `AppActions` keys. The flow tests of the migrated screens (`PrivacySecurityFlowTests` and others in `packages/LoomTelegram/Tests/LoomTelegramTests`) test the `.loom` itself and don't change.
+`packages/InputDataUI/Tests/InputDataUITests/LoomScreenRegistryTests.swift` covers the index, requirements, state passing, live objects, push and modal, trust, the `ui.open` declaration and typed `AppActions` keys. A test adds a screen of its own through `LoomScreenIndex.added`.

@@ -7,7 +7,7 @@ import TelegramUtils
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 public final class NewsHomeFeeds {
     private static var live: [() -> NewsHomeFeeds?] = []
@@ -96,7 +96,7 @@ public final class NewsHomeFeeds {
     private var allRows: [NewsFeedRows] { pages.map(\.feed.rows) + [search?.rows].compactMap { $0 } }
 
     func viewResized() {
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let width = surface.bounds.width
         if width != resizedWidth {
             resizedWidth = width
@@ -124,7 +124,7 @@ public final class NewsHomeFeeds {
             offscreenRemeasure.schedule(after: NewsHomeFeeds.offscreenRemeasureDelay)
             return
         }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         for rows in allRows {
             rows.defersOffscreenWidth = false
         }
@@ -247,20 +247,24 @@ public final class NewsHomeFeeds {
         return subscribe(search)
     }
 
-    private static func describeTrigger(_ event: NSEvent?) -> String {
+    private static func describeTrigger(_ event: PlatformInputEvent?) -> String {
         guard let e = event else { return "no event" }
         let age = (ProcessInfo.processInfo.systemUptime - e.timestamp) * 1000
-        return String(format: "event type %lu %.0f ms ago window %d at %@ mouse %@ buttons %lu", e.type.rawValue, age, e.window?.windowNumber ?? -1, "\(e.locationInWindow)", "\(Platform.current.input.mouseLocation)", Platform.current.input.pressedMouseButtons)
+        return String(format: "event type %@ %.0f ms ago window %d at %@ mouse %@ buttons %lu", "\(e.kind)", age, e.hostWindow?.windowNumber ?? -1, "\(e.locationInWindow)", "\(Platform.current.input.mouseLocation)", Platform.current.input.pressedMouseButtons)
     }
 }
 
-final class NewsFeedHost {
+final class NewsFeedHost: LoomScreenLibrary {
     private let feeds: NewsHomeFeeds, actions: NewsHomeActions, state: Signal<Value, NoError>?, reading: NewsReadingChannel?, viewed: NewsViewedStore?
     private let openSettings: (() -> Void)?, jumpToPost: ((String) -> Void)?, prepareChannel: ((String) -> Void)?, prepareMode: (() -> Void)?, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)?
 
     init(feeds: NewsHomeFeeds, actions: NewsHomeActions, state: Signal<Value, NoError>? = nil, reading: NewsReadingChannel? = nil, viewed: NewsViewedStore? = nil, openSettings: (() -> Void)? = nil, jumpToPost: ((String) -> Void)? = nil, prepareChannel: ((String) -> Void)? = nil, prepareMode: (() -> Void)? = nil, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)? = nil) {
         self.feeds = feeds; self.actions = actions; self.state = state; self.reading = reading; self.viewed = viewed
         self.openSettings = openSettings; self.jumpToPost = jumpToPost; self.prepareChannel = prepareChannel; self.prepareMode = prepareMode; self.readerMatches = readerMatches
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        (screen.media, screen.layers, screen.images, screen.hostTextRegistry) = (feeds.media, NewsRefreshDropMedia.layers, feeds.imageSource, feeds.hostText)
     }
 
     func observe(_ name: String, args: [Value], call: LoomCall, update: @escaping (Value) -> Void) -> (() -> Void)? {

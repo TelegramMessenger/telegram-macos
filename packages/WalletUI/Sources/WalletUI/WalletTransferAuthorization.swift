@@ -104,7 +104,7 @@ func walletTransactionCollectibleHeroContent(_ state: WalletAuthorizationState, 
 }
 
 @available(macOS 10.15, *)
-public final class WalletTransferAuthorization {
+public final class WalletTransferAuthorization: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let environment: WalletUIEnvironment
     public let walletContext: WalletContext
@@ -154,24 +154,16 @@ public final class WalletTransferAuthorization {
     private var didCleanUp = false
     private let publisher = WalletLoomPublisher()
 
-    init(
-        context: any AccountContextProtocol,
-        environment: WalletUIEnvironment,
-        walletContext: WalletContext,
-        subject: WalletTransactionSubject,
-        origin: WalletTransactionOrigin,
-        decryptCommentOnOpen: Bool,
-        transferAnimation: WalletSendTransferAnimation?,
-        onSuccess: (() -> Void)?
-    ) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let (context, environment, walletContext) = arguments.walletServices, let subject: WalletTransactionSubject = arguments.native("subject") else { return nil }
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
         self.subject = subject
-        self.origin = origin
-        self.decryptCommentOnOpen = decryptCommentOnOpen
-        self.transferAnimation = transferAnimation
-        self.onSuccess = onSuccess
+        origin = arguments.state["fromChat"]?.isTruthy == true ? .chat : .wallet
+        decryptCommentOnOpen = arguments.state["decrypt"]?.isTruthy == true
+        transferAnimation = arguments.native("animation")
+        onSuccess = arguments.native("success")
         self.previewTimestamp = Int32(Date().timeIntervalSince1970)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
@@ -247,10 +239,25 @@ public final class WalletTransferAuthorization {
     }
 
     deinit {
-        cleanup()
+        close()
     }
 
-    func cleanup() {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount]), collectibleLayers = collectibleHero.layers
+        amountHero.implement(libraries)
+        (screen.libraries, screen.images, screen.media) = (libraries, images, amountHero.media)
+        screen.layers = { $0.style.image == "walletCommentLock" ? WalletLottieLayer() : collectibleLayers($0) }
+        let analytics: AnalyticsScreen = switch subject {
+        case .transaction: .walletTransaction
+        case .preview: .walletTransferConfirmation
+        case .collectiblePreview: .walletCollectibleConfirmation
+        }
+        screen.meta["analytics"] = .string(analytics.rawValue)
+    }
+
+    public func attach(_ screen: LoomScreenController) { _ = screen.hostObject("playback.collectible") { collectibleHero } }
+
+    public func close() {
         guard !didCleanUp else { return }
         didCleanUp = true
         if isPreview, !state.previewOperation.isTerminal, state.previewOperation != .submitting, let preparedTransfer = state.preparedTransfer {
@@ -739,67 +746,5 @@ public final class WalletTransferAuthorization {
     public func showWhatsGram(fromRow: Bool, call: LoomCall) {
         let source: LoomModalSource = fromRow ? (call.origin as? LoomView).map { .element("whats_gram", in: $0) } ?? .automatic : .automatic
         LoomScreens.present("wallet.info", context: context, state: ["mode": "wallet"], source: source, window: window)
-    }
-}
-
-@available(macOS 10.15, *)
-extension WalletTransferAuthorization {
-    struct Built {
-        let environment: LoomUIEnvironment
-        let libraries: LoomLibraries
-        let images: LoomImageSource
-        let authorization: WalletTransferAuthorization
-        let media: LoomNativeControlFactory
-        let layers: LoomHostedLayerFactory?
-        let meta: [String: Value]
-        let onClose: () -> Void
-    }
-
-    private static func analytics(subject: WalletTransactionSubject) -> AnalyticsScreen {
-        switch subject {
-        case .transaction: return .walletTransaction
-        case .preview: return .walletTransferConfirmation
-        case .collectiblePreview: return .walletCollectibleConfirmation
-        }
-    }
-
-    static func make(
-        baseEnvironment: LoomUIEnvironment,
-        context: any AccountContextProtocol,
-        environment: WalletUIEnvironment,
-        walletContext: WalletContext,
-        subject: WalletTransactionSubject,
-        origin: WalletTransactionOrigin,
-        decryptCommentOnOpen: Bool,
-        transferAnimation: WalletSendTransferAnimation?,
-        onSuccess: (() -> Void)?
-    ) -> Built {
-        let flow = WalletTransferAuthorization(
-            context: context,
-            environment: environment,
-            walletContext: walletContext,
-            subject: subject,
-            origin: origin,
-            decryptCommentOnOpen: decryptCommentOnOpen,
-            transferAnimation: transferAnimation,
-            onSuccess: onSuccess
-        )
-        let libraries = LoomLibraries([
-            LoomTelegramLibraries.walletAmount,
-        ])
-        flow.amountHero.implement(libraries)
-        let collectibleLayers = flow.collectibleHero.layers
-        return Built(
-            environment: walletLoomEnvironment(baseEnvironment),
-            libraries: libraries,
-            images: flow.images, authorization: flow,
-            media: flow.amountHero.media,
-            layers: { element in
-                if element.style.image == "walletCommentLock" { return WalletLottieLayer() }
-                return collectibleLayers(element)
-            },
-            meta: ["analytics": .string(analytics(subject: subject).rawValue)],
-            onClose: { flow.cleanup() }
-        )
     }
 }

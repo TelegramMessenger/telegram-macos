@@ -1,7 +1,9 @@
 @_exported import ColorLiterals
 @_exported import IdentifiedEquatable
 import Foundation
-import CoreText
+import PlatformServices
+
+private let plainTypeface = Platform.current.fonts.typeface(named: "Helvetica", size: 12)
 
 public extension String {
     
@@ -160,16 +162,7 @@ public extension String {
     }
     
     var glyphCount: Int {
-        return CTLineGetGlyphCount(coreTextLine(font: nil))
-    }
-
-    func typographicWidth(font: CTFont) -> CGFloat {
-        return CGFloat(CTLineGetTypographicBounds(coreTextLine(font: font), nil, nil, nil))
-    }
-
-    private func coreTextLine(font: CTFont?) -> CTLine {
-        let attributes: [NSAttributedString.Key: Any] = font.map { [NSAttributedString.Key(kCTFontAttributeName as String): $0] } ?? [:]
-        return CTLineCreateWithAttributedString(NSAttributedString(string: self, attributes: attributes))
+        return plainTypeface.glyphCount(in: self)
     }
     
     var isSingleEmoji: Bool {

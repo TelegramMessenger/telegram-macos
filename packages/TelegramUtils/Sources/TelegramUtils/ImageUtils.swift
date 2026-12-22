@@ -1,16 +1,15 @@
-import Cocoa
 import ColorPalette
 import TelegramCore
-import LoomAppKit; import Colors
+import Colors
 
 private extension PeerNameColors.Colors {
     init?(colors: EngineAvailableColorOptions.MultiColorPack) {
         let values = colors.colors
         guard let main = values.first else { return nil }
         self.init(
-            main: NSColor(rgb: main),
-            secondary: values.count > 1 ? NSColor(rgb: values[1]) : nil,
-            tertiary: values.count > 2 ? NSColor(rgb: values[2]) : nil
+            main: PlatformColor(rgb: main),
+            secondary: values.count > 1 ? PlatformColor(rgb: values[1]) : nil,
+            tertiary: values.count > 2 ? PlatformColor(rgb: values[2]) : nil
         )
     }
 }
@@ -27,8 +26,8 @@ extension PeerNameColors {
         case .stories: if let colors = match(profileStoryColors, profileStoryDarkColors) { return colors }
         }
         if let colors = match(profileColors, profileDarkColors) { return colors }
-        if fallbackToRawColor, case let .other(value) = color { return Colors(main: NSColor(UInt32(bitPattern: value))) }
-        return Colors(main: NSColor(rgb: 0xcc5049))
+        if fallbackToRawColor, case let .other(value) = color { return Colors(main: PlatformColor(UInt32(bitPattern: value))) }
+        return Colors(main: PlatformColor(rgb: 0xcc5049))
     }
 
     public static func with(availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions) -> PeerNameColors {

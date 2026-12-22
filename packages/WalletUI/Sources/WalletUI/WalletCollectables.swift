@@ -1,32 +1,40 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import WalletContext
 
-struct WalletStickerPose {
-    var center: CGPoint
-    var side: CGFloat
-    var angle: CGFloat = 0
-    var border: CGFloat = 1
-    var opacity: CGFloat = 1
-
-    var value: Value {
-        .record([
-            "x": .double(Double(center.x)), "y": .double(Double(center.y)), "side": .double(Double(side)),
-            "angle": .double(Double(angle)), "border": .double(Double(border)), "opacity": .double(Double(opacity)),
-        ])
-    }
+struct WalletStickerPose: LoomEncodableRecord {
+    let x, y, side: Double
+    var angle = 0.0
+    var border = 1.0
+    var opacity = 1.0
 }
 
-enum WalletCollectableImages {
-    static func art(_ id: String) -> CGImage? {
-        return WalletCollectibleArtworks.shared.current(id).art
-    }
+private struct WalletStickerTile: LoomEncodableRecord {
+    let x, y, side: Double
+    let tile = true
+
+    init(_ rect: CGRect) { (x, y, side) = (rect.midX, rect.midY, rect.width) }
+}
+
+struct WalletStickerStageFacts: LoomEncodableRecord {
+    let canEdit, editing, pending: Bool
+    let dragging: String?
+    let placed, styled, sent: [String]
+    let carried: Value
+}
+
+private struct WalletStickerTutorialFacts: LoomEncodableRecord {
+    let stage: WalletStickerStageFacts
+    let accepts, seen: Bool
+    let visible: [String]
+    let offered: String?
 }
 
 @available(macOS 10.15, *)
@@ -54,7 +62,7 @@ final class WalletCollectablesStage {
     private var collectibles: [String: WalletContext.Collectible] = [:]
     private var suppressed: Set<String> = []
     private var artworkDisposables: [String: Disposable] = [:]
-    private var patterns: [String: CGImage] = [:]
+    private var patterns: [String: WalletCollectibleArtwork] = [:]
 
     var limitReached: (() -> Void)?
 
@@ -74,9 +82,7 @@ final class WalletCollectablesStage {
         if self.card !== card {
             self.card.map(detachHandlers(from:))
             self.card = card
-            card.stickerEvent = { [weak self] event in
-                self?.handle(event)
-            }
+            card.stickerEvent = { [weak self] in self?.handle($0, $1) }
             card.attached = { [weak self] in
                 self?.sync()
             }
@@ -97,21 +103,12 @@ final class WalletCollectablesStage {
 
     private func tutorialAnswer(offered: String?) -> LoomRecord? {
         guard let view = gridView?.coordinateView else { return nil }
-        let facts: Value = .record([
-            "stage": stickerFacts,
-            "accepts": .bool(card?.acceptsStickers == true),
-            "visible": .list((gridView?.visibleIds ?? []).map(Value.string)),
-            "seen": .bool(tutorial.seen),
-            "offered": offered.map(Value.string) ?? .null,
-        ])
-        guard view.handle("stickerTutorial", [facts]), case let .record(answer)? = view.runtime.value(of: "stickerTutorialAnswer") else { return nil }
+        let facts = WalletStickerTutorialFacts(stage: self.facts, accepts: card?.acceptsStickers == true, seen: tutorial.seen, visible: gridView?.visibleIds ?? [], offered: offered)
+        guard view.handle("stickerTutorial", [facts.loomValue]), case let .record(answer)? = view.runtime.value(of: "stickerTutorialAnswer") else { return nil }
         return answer
     }
 
-    func attach(grid: WalletCollectablesGrid) {
-        gridView = grid
-        grid.stage = self
-    }
+    func attach(grid: WalletCollectablesGrid) { gridView = grid }
 
     func detach(grid: WalletCollectablesGrid) {
         if gridView === grid {
@@ -131,6 +128,7 @@ final class WalletCollectablesStage {
         if address != self.address {
             cancel()
             placements = []
+            collectibles = [:]
             pendingCommit = nil
             card?.clearStyle()
         }
@@ -163,17 +161,9 @@ final class WalletCollectablesStage {
         placements.filter { $0.style != nil }.map(\.gift.address)
     }
 
-    var stickerFacts: Value {
-        .record([
-            "canEdit": .bool(canEdit),
-            "dragging": drag.map { .string($0.id) } ?? .null,
-            "editing": .bool(card?.isEditing == true),
-            "pending": .bool(pendingCommit != nil),
-            "placed": .list(placements.map { .string($0.gift.address) }),
-            "styled": .list(styledIds.map(Value.string)),
-            "sent": .list(suppressed.sorted().map(Value.string)),
-            "carried": overlay?.carried ?? .list([]),
-        ])
+    var facts: WalletStickerStageFacts {
+        WalletStickerStageFacts(canEdit: canEdit, editing: card?.isEditing == true, pending: pendingCommit != nil, dragging: drag?.id, placed: placements.map(\.gift.address),
+                                styled: styledIds, sent: suppressed.sorted(), carried: overlay?.carried ?? .list([]))
     }
 
     func invalidate() {
@@ -195,7 +185,7 @@ final class WalletCollectablesStage {
             drag = nil
             Platform.current.cursor.pop()
         }
-        for id in overlay?.carriedIds ?? [] { gridView?.setReturn(id, since: nil) }
+        for id in overlay?.carriedIds ?? [] { gridView?.animate("tileReturn", id, since: nil) }
         finishOverlay()
         sync()
     }
@@ -215,8 +205,8 @@ final class WalletCollectablesStage {
     }
 
     private func artworkUpdated(_ id: String, _ artwork: WalletCollectibleArtwork) {
-        if let style = artwork.style, let pattern = artwork.pattern {
-            patterns[walletCardStyleKey(style)] = pattern
+        if let style = artwork.style, artwork.pattern != nil {
+            patterns[walletCardStyleKey(style)] = artwork
         }
         if let index = placements.firstIndex(where: { $0.gift.address == id }), let modelFile = artwork.modelFile, placements[index].modelFile != modelFile || (artwork.style != nil && walletCardStyleKey(placements[index].giftStyle) != walletCardStyleKey(artwork.style)) {
             let sticker = placements[index]
@@ -230,7 +220,7 @@ final class WalletCollectablesStage {
 
     private func sync() {
         syncCard()
-        gridView?.updateTiles()
+        gridView?.publish()
         guard card != nil else { return }
         gridDidUpdate()
     }
@@ -238,7 +228,7 @@ final class WalletCollectablesStage {
     private func syncCard(settling: String? = nil, animated: Bool = true) {
         guard let card else { return }
         card.stickerMode = canEdit ? .edit : .receive
-        card.update(stickers: placements, stage: stickerFacts, settling: settling, animated: animated, canStyle: { [weak self] in self?.canApplyColor(for: $0) == true }, pattern: { [weak self] in self?.stylePattern($0.style) })
+        card.update(stickers: placements, stage: facts.loomValue, settling: settling, animated: animated, canStyle: { [weak self] in self?.canApplyColor(for: $0) == true }, pattern: { [weak self] in self?.styleArtwork($0.style)?.pattern })
     }
 
     private func commit() {
@@ -256,7 +246,7 @@ final class WalletCollectablesStage {
 
     func canCustomizeCard(for id: String) -> Bool {
         guard canEdit, let gift = placements.first(where: { $0.gift.address == id })?.gift ?? collectibles[id] else { return false }
-        return gift.kind == .gift && WalletCollectableImages.art(id) != nil
+        return gift.kind == .gift && WalletCollectibleArtworks.shared.current(id).art != nil
     }
 
     func canApplyColor(for id: String) -> Bool {
@@ -275,21 +265,20 @@ final class WalletCollectablesStage {
         return placements.first(where: { $0.gift.address == id })
     }
 
-    @discardableResult
-    func showMenu(for id: String, facts: Value, event: NSEvent, anchor: NSView) -> Bool {
-        guard case let .record(data) = facts else { return false }
-        return LoomMenuHost.show("wallet.collectible.menu", bundle: .module, data: data.dictionary, event: event, for: anchor) { [weak self] picked in
+    func showMenu(for id: String, facts: LoomRecord, event: PlatformInputEvent?, anchor: LoomView) {
+        guard let event else { return }
+        LoomMenuHost.show("wallet.collectible.menu", bundle: .module, data: facts.dictionary, event: event, for: anchor) { [weak self] picked in
             self?.menuAction(id, color: picked == "color")
         }
     }
 
-    func placeFromDetails(_ id: String, color: Bool, source: NSView, sourceRect: CGRect) -> Bool {
+    func placeFromDetails(_ id: String, color: Bool, source: LoomView, sourceRect: CGRect) -> Bool {
         guard !sourceRect.isEmpty, placements.count < WalletCollectablesStage.limit, canPlace(id, color: color),
-              let gift = collectibles[id], let window = card?.window, source.window === window,
+              let gift = collectibles[id], let window = card?.view?.window, source.window === window,
               let spot = card?.spreadSticker(excluding: id, aim: nil, scale: 1), let overlay = prepareOverlay(window) else { return false }
         let frame = overlay.view.convert(sourceRect, from: source)
-        let origin = WalletStickerPose(center: NSMakePoint(frame.midX, frame.midY), side: frame.width, border: 0)
-        place(gift, from: origin.value, spot: spot, angle: 0, cause: "added", style: color ? WalletCollectibleArtworks.shared.current(id).style : nil)
+        let origin = WalletStickerPose(x: frame.midX, y: frame.midY, side: frame.width, border: 0)
+        place(gift, from: origin.loomValue, spot: spot, angle: 0, cause: "added", style: color ? WalletCollectibleArtworks.shared.current(id).style : nil)
         return true
     }
 
@@ -299,7 +288,7 @@ final class WalletCollectablesStage {
     }
 
     func menuAction(_ id: String, color: Bool) {
-        guard canEdit, let card, let window = card.window else {
+        guard canEdit, let card, let window = card.view?.window else {
             return
         }
         let artwork = WalletCollectibleArtworks.shared.current(id)
@@ -319,7 +308,7 @@ final class WalletCollectablesStage {
                 }
                 let sticker = placements.remove(at: index)
                 if let overlay = prepareOverlay(window), let from = card.stickerPose(sticker, in: overlay.view) {
-                    returnGift(id, from: from.value, cause: "removed")
+                    returnGift(id, from: from.loomValue, cause: "removed")
                 }
             }
             commit()
@@ -329,27 +318,27 @@ final class WalletCollectablesStage {
                 WalletCollectablesStage.haptic()
                 return
             }
-            let from = Self.tile(cell)
+            let from = WalletStickerTile(cell).loomValue
             place(gift, from: from, spot: spot, angle: 0, cause: "added", style: color ? artwork.style : nil)
         }
     }
 
-    func beginCellDrag(_ id: String, in grid: WalletCollectablesGrid, windowPoint: NSPoint) -> Bool {
-        guard let gift = collectibles[id], let window = grid.coordinateView?.window, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay) else {
+    func beginCellDrag(_ id: String, windowPoint: CGPoint) -> Bool {
+        guard let gift = collectibles[id], let window = gridView?.coordinateView?.window, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay) else {
             return false
         }
-        let origin = Self.tile(cell)
+        let origin = WalletStickerTile(cell).loomValue
         return pick(id, gift: gift, origin: origin, fromCard: false, scale: 1, windowPoint: windowPoint)
     }
 
-    func moveCellDrag(to windowPoint: NSPoint) {
+    func moveCellDrag(to windowPoint: CGPoint) {
         guard let drag, !drag.fromCard else {
             return
         }
         move(to: windowPoint)
     }
 
-    func endCellDrag(at windowPoint: NSPoint?) {
+    func endCellDrag(at windowPoint: CGPoint?) {
         guard let drag, !drag.fromCard else {
             return
         }
@@ -359,70 +348,62 @@ final class WalletCollectablesStage {
         release()
     }
 
-    private func handle(_ event: WalletCardSession.StickerEvent) {
+    private func handle(_ event: String, _ arguments: [Value]) {
+        let id = arguments.first?.asString ?? ""
+        func number(_ index: Int) -> Double { arguments.indices.contains(index) ? arguments[index].asDouble ?? 0 : 0 }
+        func point(_ index: Int) -> CGPoint { CGPoint(x: number(index), y: number(index + 1)) }
         switch event {
-        case let .pick(id, point, scale):
-            guard let card, let window = card.window, let start = card.windowPoint(point), let overlay = prepareOverlay(window), let sticker = placements.first(where: { $0.gift.address == id }), let origin = card.stickerPose(sticker, in: overlay.view) else { return }
-            _ = pick(id, gift: sticker.gift, origin: origin.value, fromCard: true, scale: scale, windowPoint: start)
-        case let .detach(id, point, geometry, scale):
-            guard let card, let window = card.window, let start = card.windowPoint(point), let overlay = prepareOverlay(window), let sticker = placements.first(where: { $0.gift.address == id }).map(geometry.applied(to:)), let origin = card.stickerPose(sticker, in: overlay.view) else { return }
-            _ = pick(id, gift: sticker.gift, origin: origin.value, fromCard: true, scale: scale, windowPoint: start)
-        case let .move(point):
-            guard drag?.fromCard == true, let target = card?.windowPoint(point) else { return }
-            move(to: target)
-        case let .release(point):
+        case "stickerPick", "stickerDetach":
+            let detached = event == "stickerDetach"
+            guard var sticker = placements.first(where: { $0.gift.address == id }) else { return }
+            if detached { sticker = sticker.updated(x: number(3), y: number(4), angle: number(5), scale: number(6), geometryVersion: 1) }
+            guard let card, let window = card.view?.window, let start = card.windowPoint(point(1)), let overlay = prepareOverlay(window), let origin = card.stickerPose(sticker, in: overlay.view) else { return }
+            _ = pick(id, gift: sticker.gift, origin: origin.loomValue, fromCard: true, scale: number(detached ? 7 : 3), windowPoint: start)
+        case "stickerMove", "stickerRelease":
             guard drag?.fromCard == true else { return }
-            card?.windowPoint(point).map(move(to:))
-            release()
-        case let .pinch(magnification, degrees):
-            guard drag?.fromCard == true else { return }
-            overlay?.pinch(magnification: magnification, degrees: degrees)
-        case .grabbed:
+            card?.windowPoint(point(0)).map(move(to:))
+            if event == "stickerRelease" { release() }
+        case "stickerPinch":
+            if drag?.fromCard == true { pinch(magnification: number(0), degrees: number(1)) }
+        case "stickerGrabbed":
             Platform.current.cursor.set(.closedHand)
-        case let .edited(id, geometry, outcome):
-            edited(id, geometry, outcome)
-        case .editing:
-            gridView?.updateTiles()
-        case let .menu(id, facts):
-            guard let view = card?.view, let event = view.menuEvent ?? Platform.current.input.nativeEvent else { return }
-            showMenu(for: id, facts: facts, event: event, anchor: view)
+        case "stickerEdited":
+            edited(id, { $0.updated(x: number(1), y: number(2), angle: number(3), scale: number(4), geometryVersion: 1) }, arguments.last?.asString ?? "")
+        case "stickerEditing":
+            gridView?.publish()
+        case "stickerMenu":
+            if let view = card?.view, case let .record(facts)? = arguments.last { showMenu(for: id, facts: facts, event: view.menuEvent ?? Platform.current.input.currentEvent, anchor: view) }
+        default:
+            break
         }
     }
 
-    func adjustDrag(magnification: CGFloat) {
-        overlay?.pinch(magnification: magnification, degrees: 0)
+    func pinch(magnification: CGFloat = 0, degrees: CGFloat = 0) {
+        overlay?.pinch(magnification: magnification, degrees: degrees)
     }
 
-    func adjustDrag(rotation degrees: CGFloat) {
-        overlay?.pinch(magnification: 0, degrees: degrees)
-    }
-
-    private func edited(_ id: String, _ geometry: WalletCardSession.Geometry, _ outcome: WalletCardSession.EditOutcome) {
+    private func edited(_ id: String, _ change: (WalletContext.CardSticker) -> WalletContext.CardSticker, _ outcome: String) {
         guard canEdit, let index = placements.firstIndex(where: { $0.gift.address == id }) else {
             return
         }
         Platform.current.cursor.set(.openHand)
-        if outcome != .reverted {
-            placements[index] = geometry.applied(to: placements[index])
-        }
+        if outcome != "reverted" { placements[index] = change(placements[index]) }
         commit()
-        if outcome == .fits {
+        if outcome == "fits" {
             sync()
         } else {
             syncCard(settling: id)
-            gridView?.updateTiles()
+            gridView?.publish()
         }
     }
 
-    static func overlayHost(for view: NSView) -> NSView? {
-        var ancestor = view.superview
-        while let current = ancestor, !(current is LoomView) {
-            ancestor = current.superview
-        }
-        return (ancestor ?? view.enclosingScrollView ?? view.superview)?.superview
+    private static func overlayHost(for view: LoomView) -> PlatformHost? {
+        var host = view.parentHost
+        while let current = host, !(current is LoomView) { host = current.parentHost }
+        return (host ?? view.enclosingScrollView ?? view.parentHost)?.parentHost
     }
 
-    private func prepareOverlay(_ window: NSWindow) -> WalletStickerOverlay? {
+    private func prepareOverlay(_ window: PlatformWindow) -> WalletStickerOverlay? {
         guard let presenter = gridView?.coordinateView, presenter.window === window else {
             return nil
         }
@@ -439,13 +420,11 @@ final class WalletCollectablesStage {
 
     private func trashArea(in overlay: WalletStickerOverlay) -> CGRect {
         let host = card?.view.flatMap(WalletCollectablesStage.overlayHost(for:)) ?? gridView?.coordinateView.flatMap(WalletCollectablesStage.overlayHost(for:))
-        guard let host, host.window === overlay.view.window else {
-            return overlay.view.bounds
-        }
-        return overlay.view.convert(host.bounds, from: host)
+        guard let host, let window = host.hostWindow, window === overlay.view.window else { return overlay.view.bounds }
+        return overlay.view.rect(host.bounds, fromHost: host)
     }
 
-    private func pick(_ id: String, gift: WalletContext.Collectible, origin: Value, fromCard: Bool, scale: CGFloat, windowPoint: NSPoint) -> Bool {
+    private func pick(_ id: String, gift: WalletContext.Collectible, origin: Value, fromCard: Bool, scale: CGFloat, windowPoint: CGPoint) -> Bool {
         guard drag == nil, let overlay else {
             return false
         }
@@ -461,14 +440,14 @@ final class WalletCollectablesStage {
         return true
     }
 
-    private func move(to windowPoint: NSPoint) {
+    private func move(to windowPoint: CGPoint) {
         guard drag != nil, let overlay else {
             return
         }
         overlay.move(to: overlay.view.convert(windowPoint, from: nil))
     }
 
-    private func cardRect(in overlay: WalletStickerOverlay) -> NSRect? {
+    private func cardRect(in overlay: WalletStickerOverlay) -> CGRect? {
         guard let view = card?.view, view.window === overlay.view.window, view.frame.width > 0 else {
             return nil
         }
@@ -478,19 +457,15 @@ final class WalletCollectablesStage {
         return overlay.view.convert(view.bounds, from: view)
     }
 
-    private func tileRect(_ id: String, in overlay: WalletStickerOverlay) -> NSRect? {
+    private func tileRect(_ id: String, in overlay: WalletStickerOverlay) -> CGRect? {
         if let home = gridView?.coordinateView, let rect = overlay.rect(ofElement: WalletCollectablesGrid.elementId(id), in: home), rect.width > 0 {
             return rect
         }
         return gridView?.tileFrame(id, in: overlay.view)
     }
 
-    private static func tile(_ cell: NSRect) -> Value {
-        return .record(["tile": true, "x": .double(Double(cell.midX)), "y": .double(Double(cell.midY)), "side": .double(Double(cell.width))])
-    }
-
     private func tilePose(_ id: String, in overlay: WalletStickerOverlay) -> Value? {
-        return tileRect(id, in: overlay).map(Self.tile)
+        return tileRect(id, in: overlay).map { WalletStickerTile($0).loomValue }
     }
 
     private func places(in overlay: WalletStickerOverlay) -> [String: Value] {
@@ -499,7 +474,7 @@ final class WalletCollectablesStage {
             if anchor == "tile" {
                 places[id] = tilePose(id, in: overlay)
             } else if anchor == "card", let sticker = placements.first(where: { $0.gift.address == id }) {
-                places[id] = card?.stickerPose(sticker, in: overlay.view)?.value
+                places[id] = card?.stickerPose(sticker, in: overlay.view)?.loomValue
             }
         }
         return places
@@ -531,9 +506,9 @@ final class WalletCollectablesStage {
             tutorial.finish()
             sync()
         case "returnAt":
-            gridView?.setReturn(id, since: arguments.last?.asDouble)
+            gridView?.animate("tileReturn", id, since: arguments.last?.asDouble)
         case "done":
-            gridView?.setReturn(id, since: nil)
+            gridView?.animate("tileReturn", id, since: nil)
             sync()
         case "idle":
             DispatchQueue.main.async { [weak self] in
@@ -567,7 +542,7 @@ final class WalletCollectablesStage {
         }
         WalletCollectablesStage.haptic()
         if case .snapBack = outcome, let overlay, let original = placements.first(where: { $0.gift.address == drag.id }), let to = card?.stickerPose(original, in: overlay.view) {
-            fly(drag.id, cause: "snapBack", from: pose, to: to.value)
+            fly(drag.id, cause: "snapBack", from: pose, to: to.loomValue)
             sync()
             return
         }
@@ -636,21 +611,13 @@ final class WalletCollectablesStage {
         overlay?.view.updateNow()
     }
 
-    private func stylePattern(_ style: WalletContext.CardGiftStyle?) -> CGImage? {
-        guard let style else {
-            return nil
-        }
+    private func styleArtwork(_ style: WalletContext.CardGiftStyle?) -> WalletCollectibleArtwork? {
+        guard let style else { return nil }
         let key = walletCardStyleKey(style)
-        if let cached = patterns[key] {
-            return cached
+        if patterns[key] == nil {
+            patterns[key] = placements.lazy.filter { walletCardStyleKey($0.giftStyle) == key }.map { WalletCollectibleArtworks.shared.current($0.gift.address) }.first { $0.pattern != nil }
         }
-        for sticker in placements where walletCardStyleKey(sticker.giftStyle) == key {
-            if let pattern = WalletCollectibleArtworks.shared.current(sticker.gift.address).pattern {
-                patterns[key] = pattern
-                return pattern
-            }
-        }
-        return nil
+        return patterns[key]
     }
 
     static func haptic() {
@@ -660,6 +627,12 @@ final class WalletCollectablesStage {
 
 @available(macOS 10.15, *)
 final class WalletStickerOverlay {
+    private struct Flight: LoomEncodableRecord {
+        let id, cause: String
+        let start: TimeInterval
+        let from, to: Value
+    }
+
     private static let document = try? LoomScreenSource.bundled(id: "wallet.sticker-stage", bundle: .module).bundledDocument()
     private static let artPrefix = "walletStickerArt:"
     private static let trashIcon = "Icon_ChatSwipingDelete"
@@ -681,11 +654,7 @@ final class WalletStickerOverlay {
         view.onEmit = { [weak self] name, arguments in
             self?.event?(name, arguments)
         }
-        #if arch(arm64)
-        view.runtime.set("wave", .bool(WalletCardAssets.shadersRegistered))
-        #else
-        view.runtime.set("wave", .bool(false))
-        #endif
+        view.runtime.set("wave", .bool(WalletCardDiamond.isSupported && WalletCardAssets.shadersRegistered))
     }
 
     private func updateBackingScale() {
@@ -715,7 +684,7 @@ final class WalletStickerOverlay {
         _ = view.runtime.handle(name, arguments)
     }
 
-    private var now: Value { .double(CACurrentMediaTime()) }
+    private var now: Value { .double(ProcessInfo.processInfo.systemUptime) }
 
     func pick(_ id: String, origin: Value, fromCard: Bool, scale: CGFloat, at point: CGPoint, area: CGRect) {
         updateBackingScale()
@@ -735,7 +704,7 @@ final class WalletStickerOverlay {
     }
 
     func fly(_ id: String, cause: String, from: Value, to: Value) {
-        send("fly", [.record(["id": .string(id), "cause": .string(cause), "start": now, "from": from, "to": to])])
+        send("fly", [Flight(id: id, cause: cause, start: ProcessInfo.processInfo.systemUptime, from: from, to: to).loomValue])
     }
 
     func keepOnCard(_ ids: [String]) {
@@ -771,7 +740,7 @@ final class WalletStickerOverlay {
         return images
     }
 
-    func frame(at time: CFTimeInterval = CACurrentMediaTime(), places: [String: Value], card: CGRect?, area: CGRect?) {
+    func frame(at time: TimeInterval = ProcessInfo.processInfo.systemUptime, places: [String: Value], card: CGRect?, area: CGRect?) {
         updateBackingScale()
         send("frame", [.double(time), .record(LoomRecord(places)), card.map(Self.list) ?? .null, area.map(Self.list) ?? .null])
     }

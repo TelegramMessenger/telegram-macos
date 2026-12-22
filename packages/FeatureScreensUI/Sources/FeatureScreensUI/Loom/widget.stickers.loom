@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.WidgetStickers"
 meta background = "clear"
 meta acceptsFocus = false
 meta analytics = "widget.stickers"

@@ -1,8 +1,8 @@
-import AppKit
-import LoomUI
+import Foundation
+import LoomCore; import LoomUI
 
 public extension LoomCaptionSpans {
-    static func emphasized(_ caption: LoomCaptionSpans, font: NSFont) -> LoomCaptionSpans {
+    static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {
         let markers = boldMarkers(caption.spans)
         func shifted(_ position: Int) -> Int {
             position - markers.reduce(0) { $0 + max(0, min(NSMaxRange($1), position) - $1.location) }
@@ -31,7 +31,7 @@ public extension LoomCaptionSpans {
         return markers
     }
 
-    static func emphasized(_ spans: [LoomCoreTextBackend.Label.Span], font: NSFont) -> [LoomCoreTextBackend.Label.Span] {
+    static func emphasized(_ spans: [LoomCoreTextBackend.Label.Span], font: LoomFont) -> [LoomCoreTextBackend.Label.Span] {
         let string = spans.map(\.text).joined() as NSString
         let markers = boldMarkers(spans)
         guard !markers.isEmpty else { return spans }

@@ -166,11 +166,11 @@ final class ThemeDissolveLayer {
 
 
     func fade(_ duration: TimeInterval, completion: @escaping () -> Void) {
-        CATransaction.begin()
+        Platform.current.compositor.begin(animated: nil)
         CATransaction.setAnimationDuration(duration)
         CATransaction.setCompletionBlock(completion)
         surface.opacity = 0
-        CATransaction.commit()
+        Platform.current.compositor.commit()
     }
 
 }
@@ -272,7 +272,7 @@ final class ThemeDissolveRun {
         contentView.layer?.addSublayer(view.surface)
         Self.active[windowID] = self
         let center = NotificationCenter.default
-        for name in [NSWindow.didResizeNotification, NSWindow.willCloseNotification, NSWindow.didChangeBackingPropertiesNotification] {
+        for name in [Platform.current.application.notification(.windowDidResize), Platform.current.application.notification(.windowWillClose), Platform.current.application.notification(.windowDidChangeBacking)] {
             observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 self?.finish()
             })
@@ -337,7 +337,7 @@ final class ThemeDissolveRun {
         guard start == nil, mainIsFree, firstPresented, !finished else {
             return false
         }
-        start = CACurrentMediaTime() + 0.035
+        start = ProcessInfo.processInfo.systemUptime + 0.035
         return true
     }
 

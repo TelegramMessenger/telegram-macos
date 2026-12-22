@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 public struct PlatformNowPlaying {
@@ -12,9 +11,9 @@ public struct PlatformNowPlaying {
     public let duration: TimeInterval
     public let elapsed: TimeInterval
     public let rate: Double
-    public var artwork: CGImage?
+    public var artwork: PlatformImage?
 
-    public init(title: String, artist: String? = nil, kind: Kind, state: State, duration: TimeInterval, elapsed: TimeInterval, rate: Double, artwork: CGImage? = nil) {
+    public init(title: String, artist: String? = nil, kind: Kind, state: State, duration: TimeInterval, elapsed: TimeInterval, rate: Double, artwork: PlatformImage? = nil) {
         let duration = duration.isFinite ? max(0, duration) : 0
         self.title = title
         self.artist = artist

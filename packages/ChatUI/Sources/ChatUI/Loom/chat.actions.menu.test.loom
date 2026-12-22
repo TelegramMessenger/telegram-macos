@@ -1,11 +1,11 @@
 test "A private chat offers edit, info, mute, call, group, background, auto-delete, clear and delete" {
     handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["voiceChat": false, "liveStream": false, "user": true, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0, "values": [["value": 0, "label": ""], ["value": 86400, "label": "1 day"]]]]]])
-    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Unmute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
+    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
 }
 
 test "A channel offers live stream, export and leave, with translation and plugins around" {
     handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": true, "translation": true, "plugins": true, "peer": ["voiceChat": true, "liveStream": true, "user": false, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "exportTitle": "Export Chat History", "clearHistory": false, "kind": "channel"]]])
-    expect(state("items") == [["custom": "translation"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_unmuted", "id": "notifications"], ["title": "Live Stream", "icon": "menu_video_chat", "id": "voiceChat"], ["title": "Export Chat History", "icon": "menu_file", "id": "export"], ["separator": true], ["title": "Leave Channel", "icon": "menu_leave", "id": "leave", "destructive": true], ["separator": true], ["custom": "plugins"]])
+    expect(state("items") == [["custom": "translation"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Unmute", "icon": "menu_unmuted", "id": "notifications"], ["title": "Live Stream", "icon": "menu_video_chat", "id": "voiceChat"], ["title": "Export Chat History", "icon": "menu_file", "id": "export"], ["separator": true], ["title": "Leave Channel", "icon": "menu_leave", "id": "leave", "destructive": true], ["separator": true], ["custom": "plugins"]])
 }
 
 test "Scheduled messages offer clear scheduled" {
@@ -21,6 +21,18 @@ test "A topic its owner manages offers edit, close and delete" {
 test "A forum bot offers search and new topic" {
     handle("menu", args: [["botForum": ["managedByUser": true]]])
     expect(state("items") == [["title": "Search", "icon": "menu_search", "id": "search"], ["title": "New Topic", "icon": "menu_edit", "id": "createTopic"]])
+}
+
+test "A forum with a sidebar puts its own actions above the topic's" {
+    handle("menu", args: [["mode": "thread", "sidebar": ["muted": true, "createTopics": true, "inviteMembers": true]]])
+    expect(state("items") == [["title": "Unmute", "icon": "menu_unmuted", "id": "muteAll"], ["title": "New Topic", "icon": "menu_edit", "id": "createForumTopic"], ["title": "Add Members", "icon": "menu_add_member", "id": "addMembers"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit"]])
+    handle("menu", args: [["mode": "preview", "sidebar": ["muted": false, "createTopics": false, "inviteMembers": false]]])
+    expect(state("items") == [["title": "Mute", "icon": "menu_mute", "id": "muteAll"]])
+}
+
+test "A channel's direct messages offer to read everything" {
+    handle("menu", args: [["mode": "preview", "sidebar": ["messages": true, "muted": false]]])
+    expect(state("items") == [["title": "Mute", "icon": "menu_mute", "id": "muteAll"], ["title": "Mark As Read", "icon": "menu_read", "id": "readAll"]])
 }
 
 test "The AI assistant without header items offers nothing" {

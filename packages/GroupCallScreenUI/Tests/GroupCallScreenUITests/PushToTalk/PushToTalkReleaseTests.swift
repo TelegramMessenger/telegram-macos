@@ -22,8 +22,8 @@ final class PushToTalkReleaseTests: XCTestCase {
 
     func testHoldTransitions() {
         let shift = PushToTalkValue.ModifierFlag(keyCode: 56, flag: 1 << 17)
-        func value(_ keys: [UInt16] = [], _ mouse: [Int] = [], _ modifiers: [PushToTalkValue.ModifierFlag] = []) -> PushToTalkValue {
-            PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: modifiers, string: "")
+        func value(_ keys: [UInt16] = [], _ mouse: [Int] = [], _ modifiers: [PushToTalkValue.ModifierFlag] = [], label: String = "") -> PushToTalkValue {
+            PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: modifiers, string: label)
         }
         func ended(_ value: PushToTalkValue) -> PushToTalkHold.Change { .ended(value, isCancelled: false) }
         func down(_ code: UInt16) -> PushToTalkInput { .keyDown(code, isRepeat: false) }
@@ -37,6 +37,7 @@ final class PushToTalkReleaseTests: XCTestCase {
             ("modifier", value([], [], [shift]), [.modifierChanged(shift, isPressed: true), .modifierChanged(.init(keyCode: 56, flag: 0), isPressed: false)], [.began, ended(value([], [], [shift]))]),
             ("modifier released before it was pressed", value([], [], [shift]), [.modifierChanged(shift, isPressed: false), .interrupted], []),
             ("empty binding", value(), [down(0), .keyUp(0)], []),
+            ("label without inputs", value(label: "Space"), [down(0), .keyUp(0), .mouseDown(3), .mouseUp(3), .modifierChanged(shift, isPressed: true), .interrupted], []),
             ("recording", nil, [down(0), .mouseDown(3), .keyUp(0), .mouseUp(3)], [.began, ended(value([0], [3]))]),
             ("interrupted recording", nil, [down(0), .mouseDown(3), .interrupted, .keyUp(0), .mouseUp(3)], [.began, .ended(value([0], [3]), isCancelled: true)]),
         ]
@@ -82,8 +83,7 @@ final class PushToTalkReleaseTests: XCTestCase {
         ]
         for (name, mismatchedBinding, presses) in mismatched {
             var hold = PushToTalkHold()
-            let changes = presses.compactMap { hold.apply(.modifierChanged($0, isPressed: true), binding: mismatchedBinding) }
-            XCTAssertEqual(changes, [], name)
+            XCTAssertTrue(presses.compactMap { hold.apply(.modifierChanged($0, isPressed: true), binding: mismatchedBinding) }.isEmpty, name)
             XCTAssertNil(hold.apply(.interrupted, binding: mismatchedBinding), name)
         }
     }

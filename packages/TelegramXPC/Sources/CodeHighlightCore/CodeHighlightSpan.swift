@@ -54,11 +54,13 @@ public enum CodeHighlightLimits {
     public static let maximumCodeBytes = 64 * 1024
     public static let maximumSpans = 16 * 1024
     public static let maximumReplyBytes = maximumSpans * 12
+    public static let watchdog: TimeInterval = 0.75
 
     public static func normalizedLanguage(_ language: String) -> String? {
         guard !language.isEmpty, language.utf8.prefix(65).count <= 64 else { return nil }
         let normalized = language.lowercased()
-        return CodeHighlightLanguages.supported.contains(normalized) ? normalized : nil
+        let grammar = normalized.hasPrefix("diff-") ? String(normalized.dropFirst(5)) : normalized
+        return CodeHighlightLanguages.supported.contains(grammar) ? normalized : nil
     }
 
     public static func validInput(code: String, language: String) -> Bool {

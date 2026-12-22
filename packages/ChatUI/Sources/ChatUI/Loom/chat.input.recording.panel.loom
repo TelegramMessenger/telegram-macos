@@ -1,5 +1,6 @@
 import "./chat.input.recording.view.loom"
 import "./chat.input.recording.panel.view.loom"
+import time
 
 meta background = "clear"
 
@@ -14,26 +15,28 @@ state s = [
     "trim": ["on": false, "x": 0, "y": 0, "w": 0, "h": 34, "enabled": true, "lx": 0, "rx": 16, "hw": 16, "slop": 9, "seekX": 16, "seekW": 0, "seekLabel": "", "sepColor": "clear", "thumbs": [], "t": ["w": 0, "h": 34, "r": 17, "video": false, "handles": true, "hw": 16, "leftX": 0, "rightX": 16, "selX": 0, "selW": 32, "dimL": 0, "dimR": 0, "dim": "clear", "accent": "accent", "grip": "white", "gripOffset": 8, "gripY": 11, "wave": false, "peaks": [], "waveX": 16, "waveW": 0, "lo": 0, "hi": 0, "outside": "clear", "unplayed": "clear", "played": "clear"], "pill": ["on": false, "x": 0, "y": 0, "w": 63, "h": 22, "label": "", "value": "", "s": ["icon": "", "iconX": 0, "iconY": 0, "iconW": 12, "iconH": 12, "text": "", "textX": 0, "textY": 0, "showText": true, "color": "text", "w": 63, "h": 22]]]
 ]
 
-state timer = 0
+state clock = ["duration": 0, "running": false, "at": 0]
+
+state elapsed = 0 from time.frame(60, clock.at, clock.running, true)
 
 state blink = 1
 
-state progress = 0
+state position = 0
 
 on update(value) {
     s = value
 }
 
-on timer(value) {
-    timer = value
+on clock(value) {
+    clock = value
 }
 
 on blink(value) {
     blink = value
 }
 
-on progress(value) {
-    progress = value
+on position(value) {
+    position = value
 }
 
-ChatInputRecordingPanelPart(key: "", st: ["s": s, "timer": timer, "blink": blink, "progress": progress])
+ChatInputRecordingPanelPart(key: "", st: ["s": s, "timer": recordingTimerValue(clock, elapsed), "blink": blink, "position": position])

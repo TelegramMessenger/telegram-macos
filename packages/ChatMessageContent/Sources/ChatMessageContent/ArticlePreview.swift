@@ -1,11 +1,10 @@
 import Cocoa
-import CoreText
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InstantPageRendering
 import LoomCore
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import TelegramContext
 import TelegramCore
@@ -35,10 +34,10 @@ let articleEnvironment = LoomUIEnvironment {
 }
 
 private final class ArticleFormulaImages: LoomImageSource {
-    private var images: [String: NSImage] = [:]
+    private var images: [String: LoomImage] = [:]
 
-    func add(_ image: NSImage) -> String {
-        let source = "articleFormula:\(ObjectIdentifier(image))"
+    func add(_ image: LoomImage) -> String {
+        let source = "articleFormula:\(image.identity)"
         images[source] = image
         return source
     }
@@ -48,27 +47,20 @@ private final class ArticleFormulaImages: LoomImageSource {
     func handles(_ name: String) -> Bool { name.hasPrefix("articleFormula:") }
 
     func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(images[name]?.cgImage(forProposedRect: nil, context: nil, hints: nil), false)
+        update(images[name]?.cgImage, false)
         return nil
     }
 }
 
-final class ArticleAttachment<Content>: LoomNativeControl {
-    let view: NSView
+final class ArticleAttachment<Content>: LoomHostedControl {
     let content: Content
-    let followsAncestorMotion: Bool
-    private let apply: (Content, Element) -> Void
     private let clean: (Content) -> Void
 
     init(_ view: NSView, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, Element) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
-        self.view = view
         self.content = content
-        self.followsAncestorMotion = followsAncestorMotion
-        self.apply = apply
         self.clean = clean
+        super.init(view, motion: followsAncestorMotion) { apply(content, $0) }
     }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) { apply(content, element) }
 
     deinit { clean(content) }
 }
@@ -204,7 +196,7 @@ public final class ArticlePreview {
     private var concealsSpoilers: Bool { !isTrue("revealed") }
     private var selectionInk: CGColor { theme.colors.selectText.cgColor }
 
-    private func publishScale(_ window: NSWindow?) {
+    private func publishScale(_ window: PlatformWindow?) {
         set("scale", .double(Double(window?.backingScaleFactor ?? System.backingScale)))
     }
 
@@ -524,7 +516,7 @@ private extension ArticlePreview {
         let shaped = item.codeHighlight?.lines ?? item.lines.map(\.line)
         let host = item.label.hostLayout(
             lines: shaped, origins: frames.map { CGPoint(x: $0.minX, y: $0.maxY) }, size: item.frame.size, lineHeight: item.lines.first?.frame.height ?? 0,
-            paletteIdentity: view.theme.identity, spoilers: concealed ? spoilers : [], spoilerColor: NSColor.clear.cgColor,
+            paletteIdentity: view.theme.identity, spoilers: concealed ? spoilers : [], spoilerColor: PlatformColor.clear.cgColor,
             lineFills: strikes.allSatisfy(\.isEmpty) ? [] : strikes
         )
         let value = CGRect(origin: origin, size: item.frame.size).articleFrame([
@@ -580,7 +572,7 @@ private extension ArticlePreview {
         buttons[id] = attachment
         let label = attachment.labelString.buttonLabel()
         let line = label.line
-        let ink = CTLineGetImageBounds(line, nil)
+        let ink = line.inkBounds
         let width = attachment.size.width - attachment.horizontalPadding * 2
         let textID = (inline ? "article-inline/" : "article-button/") + id
         let layout = label.hostLayout(lines: [line], origins: [CGPoint(x: 0, y: attachment.ascent)], size: CGSize(width: width, height: attachment.size.height),
@@ -588,8 +580,8 @@ private extension ArticlePreview {
         registry.unregister(textID)
         var strike: [Value] = []
         attachment.labelString.strikes { range in
-            let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
-            let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
+            let a = line.offset(at: range.location)
+            let b = line.offset(at: NSMaxRange(range))
             if a != b { strike.append(.list([.double(min(a, b)), .double(abs(b - a))])) }
         }
         let url: String? = switch attachment.button.action {

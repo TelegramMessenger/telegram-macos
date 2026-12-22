@@ -15,7 +15,6 @@ import LoomCore
 import LoomUI
 
 func WebGamePage(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let page = WebGameSession(context: context, gameUrl: gameUrl, browser: browser)
     guard let source = BrowserHooks.shared.game?(context, messageId, { [weak page] game, peer in
         page?.start(with: game, peer: peer)
@@ -23,8 +22,8 @@ func WebGamePage(context: any AccountContextProtocol, messageId: MessageId, game
         page?.chooseRecipients(callback)
     }) else { return nil }
     page.releaseSource = source.close
-    guard let controller = LoomScreens.make(.bundled(id: "webapp.game", bundle: .module),
-        environment: environment, account: context, state: ["source": .string(source.key)], media: page.mediaFactory,
+    guard let controller = LoomScreens.controller("webapp.game", context: context,
+        state: ["source": .string(source.key)], native: ["media": page.mediaFactory],
         onResult: { [weak page] value in if value == "close" { page?.close() } }) as? LoomScreenHost else { return nil }
     page.attach(controller: controller)
     return WebpageModalPage(controller: controller, page: page)

@@ -18,7 +18,7 @@ public enum EditImageCanvasArchive {
         }
 
         var touch: EditImageDrawTouch {
-            return EditImageDrawTouch(action: action, lines: lines, canvasSize: canvasSize, color: color.nsColor, width: width)
+            return EditImageDrawTouch(action: action, lines: lines, canvasSize: canvasSize, color: color.platformColor, width: width)
         }
     }
 

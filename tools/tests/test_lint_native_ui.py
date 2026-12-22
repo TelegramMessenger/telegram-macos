@@ -143,6 +143,11 @@ class ScanTests(unittest.TestCase):
             "menu-alert-popover": 1, "appkit-import": 2,
         })
 
+    def test_package_access_level_is_counted_as_a_view_subclass(self):
+        repo = Repo(self)
+        repo.write("packages/FeatureUI/Sources/FeatureUI/PackageView.swift", "package final class Foo: NSView {}\n")
+        self.assertEqual(totals(repo.counts()), {"view-subclass": 1})
+
     def test_loom_native_imports_count_like_tguikit(self):
         repo = Repo(self)
         repo.write("packages/FeatureUI/Sources/FeatureUI/Moved.swift", "import Foundation\nimport LoomNative\n@testable import TGUIKit\nimport protocol LoomNative.Identifiable\nimport LoomNativeHelpers\n")

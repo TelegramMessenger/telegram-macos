@@ -1,5 +1,5 @@
-import QuartzCore
 import LoomAppKit
+import Foundation
 import SceneEffects
 
 final class WalletDiamondHeroView {
@@ -70,11 +70,8 @@ final class WalletDiamondHeroView {
               let source = WalletSendTransferAnimationSource.capture(diamond: diamond, width: diamondWidth) else {
             return nil
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
         released = true
-        diamond.prepareForWalletTransfer()
+        withoutLayerActions { diamond.prepareForWalletTransfer() }
         return source
     }
     #else

@@ -9,7 +9,10 @@ meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "wallet.connected_app"
 meta headerContentInset = 56
+requires account
 
+import walletIcons
+import walletTheme
 import ui
 import payments
 import navigate

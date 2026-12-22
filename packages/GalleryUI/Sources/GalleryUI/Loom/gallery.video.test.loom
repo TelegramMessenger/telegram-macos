@@ -97,9 +97,92 @@ test "menu picks reset the speed and choose a quality by its height" {
 
 test "an open options menu keeps the controls up until it closes" {
     handle("optionsMenuOpen")
-    expectCall("ui.publish", args: [["optionsMenuShown", true]])
+    handle("controlsIdle", args: [[:]])
+    expect(!state("controlsHidden"))
     handle("optionsMenuClose")
-    expectCall("ui.publish", args: [["optionsMenuShown", false]])
+    handle("adMenuOpen")
+    handle("controlsIdle", args: [[:]])
+    expect(!state("controlsHidden"))
+    handle("adMenuClose")
+    handle("controlsIdle", args: [[:]])
+    expect(state("controlsHidden"))
+}
+
+test "the overlay follows the pointer, picture in picture, fullscreen clicks and menus" {
+    expect(!pointerHidesControls([:]))
+    expect(pointerHidesControls(["rootHidden": false]))
+    expect(!pointerHidesControls(["rootHidden": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "insideVideo": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "insideControls": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "leftDown": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "insideVideo": true, "click": true]))
+    set(data: mergeRecord(data, ["isPip": true]))
+    expect(pointerHidesControls(["rootHidden": false, "leftDown": true]))
+    set(data: mergeRecord(data, ["isPip": false, "isFullscreen": true]))
+    expect(pointerHidesControls(["rootHidden": false, "insideVideo": true, "click": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "insideVideo": true, "insideControls": true, "click": true]))
+    expect(!pointerHidesControls(["rootHidden": false, "click": true, "menu": true]))
+}
+
+test "a viewer that attaches away from the pointer starts hidden and hover shows the controls" {
+    handle("controlsAttached", args: [false])
+    expect(!element("controlsPanel").exists)
+    handle("controlsPointer", args: [["rootHidden": false, "insideVideo": true]])
+    expect(element("controlsPanel").exists)
+    handle("controlsAttached", args: [true])
+    expect(element("controlsPanel").exists)
+}
+
+test "one idle second asks for the pointer, hides the controls with their preview and then the cursor" {
+    handle("controlsAttached", args: [true])
+    advance(900)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 0)
+    handle("controlsPointer", args: [nil])
+    advance(900)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 0)
+    advance(110)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("controlsIdle", args: [["insideControls": true]])
+    expect(element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["hideCursor"]], count: 0)
+    handle("controlsIdle", args: [["menu": true]])
+    expect(element("controlsPanel").exists)
+    handle("controlsIdle", args: [["insideVideo": true]])
+    expect(!element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["hidePreview"]], count: 1)
+    expectCall("ui.publish", args: [["hideCursor"]], count: 1)
+}
+
+test "controls reopened during their fade wait a full idle second again" {
+    handle("controlsAttached", args: [true])
+    advance(1010)
+    handle("controlsIdle", args: [["insideVideo": true]])
+    advance(100)
+    handle("controlsReveal")
+    expect(element("controlsPanel").exists)
+    advance(950)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    expect(element("controlsPanel").exists)
+    advance(60)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+}
+
+test "losing focus cancels the idle deadline" {
+    handle("controlsAttached", args: [true])
+    advance(500)
+    handle("controlsSuspended")
+    advance(2000)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 0)
+    expect(element("controlsPanel").exists)
+}
+
+test "reduced motion shows and hides the controls without a fade" {
+    set(reduceMotion: true)
+    handle("controlsAttached", args: [true])
+    handle("controlsIdle", args: [[:]])
+    expect(!element("controlsPanel").exists)
+    handle("controlsReveal")
+    expect(element("controlsPanel").exists)
 }
 
 test "the ad pill opens the sponsored menu, which reports when it opens and closes" {
@@ -218,32 +301,105 @@ test "a paused video can still skip 15 seconds" {
     tap("rewindBackward")
     expectCall("ui.publish", args: [["seek", 85]])
     tap("rewindForward")
-    expectCall("ui.publish", args: [["seek", 115]])
+    expectCall("ui.publish", args: [["seek", 100]])
 }
 
 test "buffering ignores brief stalls and clears as soon as playback resumes" {
-    set(data: ["streamable": true, "status": "buffering"])
-    handle("change", args: ["data"])
+    handle("playbackChanged", args: [["streamable": true]])
+    handle("playerSample", args: [["status": "buffering", "timestamp": 5, "generationTimestamp": 1005], [:]])
     advance(100)
     expect(!element("buffering").exists)
-    set(data: ["streamable": true, "status": "playing"])
-    handle("change", args: ["data"])
+    handle("playerSample", args: [["status": "playing", "timestamp": 5, "generationTimestamp": 1005], [:]])
     advance(150)
     expect(!element("buffering").exists)
-    set(data: ["streamable": true, "status": "buffering"])
-    handle("change", args: ["data"])
+    handle("playerSample", args: [["status": "buffering", "timestamp": 5, "generationTimestamp": 1005, "bufferingWhilePlaying": true], [:]])
     advance(210)
     expect(element("buffering").exists)
-    set(data: ["streamable": true, "status": "paused"])
-    handle("change", args: ["data"])
+    handle("playerSample", args: [["status": "paused", "timestamp": 5, "generationTimestamp": 1005], [:]])
     expect(!element("buffering").exists)
-    set(data: ["streamable": true, "status": nil])
-    handle("change", args: ["data"])
-    expect(element("buffering").exists)
-    set(data: ["streamable": false, "status": "buffering"])
-    handle("change", args: ["data"])
+    handle("playbackChanged", args: [["streamable": false]])
+    handle("playerSample", args: [["status": "buffering", "timestamp": 5, "generationTimestamp": 1005], [:]])
     advance(210)
     expect(!element("buffering").exists)
+}
+
+test "steady samples keep one clock and drift, speed, duration or a seek restarts it" {
+    handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 10, "generationTimestamp": 1010], [:]])
+    expect(clock == ["begin": 1010, "duration": 120, "offset": 10, "seek": 1, "speed": 1])
+    handle("playerSample", args: [["status": "playing", "timestamp": 10, "generationTimestamp": 1010], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 11, "generationTimestamp": 1011.1], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 11, "generationTimestamp": 1010.9], [:]])
+    expect(clock.offset == 10 && clockTime(clock, 1012) == 12)
+    handle("playerSample", args: [["status": "playing", "timestamp": 12, "generationTimestamp": 1013], [:]])
+    expect(clock.offset == 12 && clockTime(clock, 1013) == 12)
+    handle("playerSample", args: [["status": "playing", "timestamp": 13, "generationTimestamp": 1014, "baseRate": 2], [:]])
+    expect(clock.speed == 2 && clockTime(clock, 1015) == 15)
+    handle("playerSample", args: [["status": "playing", "timestamp": 13, "generationTimestamp": 1014, "baseRate": 2, "duration": 14], [:]])
+    expect(clockTime(clock, 1020) == 14)
+    handle("playerSample", args: [["status": "playing", "timestamp": 3, "seekId": 2, "generationTimestamp": 1015], [:]])
+    expect(clock.seek == 2 && clockTime(clock, 1015) == 3)
+}
+
+test "the scrubber freezes while paused or buffering and for a video without a duration" {
+    handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 10, "generationTimestamp": 1010], [:]])
+    expect(clock != nil)
+    handle("playerSample", args: [["status": "paused", "timestamp": 12, "bufferingWhilePlaying": false, "generationTimestamp": 1012], [:]])
+    expect(clock == nil && position() == 12)
+    handle("playerSample", args: [["status": "playing", "timestamp": 10, "generationTimestamp": 1010], [:]])
+    expect(clock != nil)
+    handle("playerSample", args: [["status": "buffering", "timestamp": 12, "bufferingWhilePlaying": true, "generationTimestamp": 1012], [:]])
+    expect(clock == nil && position() == 12)
+    handle("playerSample", args: [["status": "playing", "timestamp": 0, "generationTimestamp": 1000, "duration": 0], [:]])
+    expect(clock == nil && progressFraction() == 0 && currentTimeText() == "--:--")
+    handle("playerSample", args: [["status": "playing", "timestamp": 4, "generationTimestamp": 0], [:]])
+    expect(clock == nil && position() == 4)
+}
+
+test "a seek moves the scrubber at once and stale samples cannot pull it back" {
+    handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 60, "generationTimestamp": 1060], [:]])
+    handle("sliderChange", args: ["progress", 0.1])
+    expectCall("ui.publish", args: [["seek", 12.0]])
+    expect(clock == nil && position() == 12 && currentTimeText() == "00:12")
+    handle("playerSample", args: [["status": "playing", "timestamp": 60.2, "generationTimestamp": 1060.2], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 12.1, "generationTimestamp": 1012.1], [:]])
+    expect(clock == nil && position() == 12)
+    handle("playerSample", args: [["status": "buffering", "timestamp": 12, "generationTimestamp": 1012, "seekId": 2], [:]])
+    expect(clock == nil && position() == 12 && seekTarget == nil)
+    handle("playerSample", args: [["status": "playing", "timestamp": 12.1, "generationTimestamp": 1012.1, "seekId": 2], [:]])
+    expect(clockTime(clock, 1013.1) == 13.1)
+}
+
+test "repeated rewinds add up and a player that never answers gives the position back" {
+    handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 60, "generationTimestamp": 1060], [:]])
+    handle("rewindBackward")
+    handle("rewindBackward")
+    expectCall("ui.publish", args: [["seek", 45]])
+    expectCall("ui.publish", args: [["seek", 30]])
+    handle("playerSample", args: [["status": "playing", "timestamp": 45, "generationTimestamp": 1045, "seekId": 2], [:]])
+    expect(position() == 30)
+    advance(1010)
+    expect(position() == 45 && clock.offset == 45)
+    handle("sliderChange", args: ["progress", 1.5])
+    handle("rewindForward")
+    expect(position() == 120)
+    handle("sliderChange", args: ["progress", -1])
+    expect(position() == 0)
+}
+
+test "scrubbing asks for frames in seconds and hover moves the preview" {
+    handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
+    handle("playerSample", args: [["status": "paused", "timestamp": 60, "generationTimestamp": 1060], [:]])
+    handle("sliderScrub", args: ["progress", "hover", 0.25])
+    expectCall("ui.publish", args: [["scrub", 30.0, false]])
+    expect(data.previewFraction == 0.25)
+    handle("sliderScrub", args: ["progress", "start", 0.25])
+    handle("sliderScrub", args: ["progress", "move", 0.5])
+    expectCall("ui.publish", args: [["scrub", 60.0, true]])
+    expect(data.previewFraction == 0.25)
 }
 
 test "dragging the controls clamps both axes and resizing restores the default position" {
@@ -257,6 +413,12 @@ test "dragging the controls clamps both axes and resizing restores the default p
     set(viewWidth: 700, viewHeight: 400)
     expect(element("controlsPanel").frame.x == controlsX())
     expect(element("controlsPanel").frame.y == controlsY())
+}
+
+test "playback updates preserve initial preferences and untouched controls" {
+    handle("playbackChanged", args: [["videoRate": 1.5, "volume": 0.7]])
+    handle("playbackChanged", args: [["timestamp": 3]])
+    expect(data.videoRate == 1.5 && data.volume == 0.7 && data.timestamp == 3)
 }
 
 test "dragging the controls after a resize starts from the restored position" {

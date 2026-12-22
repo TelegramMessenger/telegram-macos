@@ -6,24 +6,6 @@ import LoomTelegram
 import LoomTelegramAddons
 import LoomTelegramAPI
 
-public enum LoomCompileProfile {
-    case screen
-    case plugin
-    case widget
-
-    public var trustCeiling: LoomTrust {
-        switch self {
-        case .screen: return .app
-        case .plugin: return .user
-        case .widget: return .untrusted
-        }
-    }
-}
-
-private struct LoomModuleRefusal: Error, CustomStringConvertible {
-    let description: String
-}
-
 public enum LoomSourceCompiler {
     private static let preludeCache = LoomCompiler.PreludeCache(capacity: 2)
     private static let addonPreludeCache = LoomCompiler.PreludeCache()
@@ -39,10 +21,10 @@ public enum LoomSourceCompiler {
             if documents.insert(module.id).inserted { bytes += module.text.utf8.count }
             guard module.text.utf8.count <= LoomWidgetProfile.maximumSourceBytes, !module.text.utf8.contains(0),
                   !module.text.utf8.starts(with: Document.magic) else {
-                throw LoomModuleRefusal(description: "widget modules are Loom source of at most 64 KiB each")
+                throw LoomCompileRefusal("widget modules are Loom source of at most 64 KiB each")
             }
             guard documents.count < LoomWidgetProfile.maximumPackageDocuments, bytes <= LoomWidgetProfile.maximumPackageBytes else {
-                throw LoomModuleRefusal(description: "a widget package has at most \(LoomWidgetProfile.maximumPackageDocuments) documents and 256 KiB of source")
+                throw LoomCompileRefusal("a widget package has at most \(LoomWidgetProfile.maximumPackageDocuments) documents and 256 KiB of source")
             }
             return module
         }

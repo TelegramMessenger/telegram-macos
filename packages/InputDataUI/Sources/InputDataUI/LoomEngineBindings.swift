@@ -15,6 +15,10 @@ extension PeerId: @retroactive LoomValueConvertible {
     public var loomValue: Value { .string(String(toInt64())) }
 }
 
+extension TelegramForbiddenInvitePeer: @retroactive LoomValueConvertible {
+    public var loomValue: Value { ["id": peer.id.loomValue, "canInviteWithPremium": .bool(canInviteWithPremium), "premiumRequiredToContact": .bool(premiumRequiredToContact)] }
+}
+
 extension LoomEmit {
     public func observe<T, E>(_ signal: Signal<T, E>, _ transform: @escaping (T) -> Value) -> () -> Void {
         let disposable = (signal |> deliverOnMainQueue).start(next: { self(transform($0)) })

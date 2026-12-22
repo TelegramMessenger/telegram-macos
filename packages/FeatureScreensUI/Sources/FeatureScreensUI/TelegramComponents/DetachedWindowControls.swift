@@ -1,8 +1,8 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import LoomAppKit; import PlatformLoom; import FoundationUtils; import TelegramTheme
 
 public final class DetachedWindowControls {
-    private static let registry = NSMapTable<NSWindow, DetachedWindowControls>.weakToStrongObjects()
+    private static let registry = NSMapTable<Window, DetachedWindowControls>.weakToStrongObjects()
 
     @discardableResult
     public static func install(on window: Window) -> DetachedWindowControls {
@@ -12,9 +12,8 @@ public final class DetachedWindowControls {
         return controls
     }
 
-    public static func reservedWidth(in window: NSWindow?) -> CGFloat {
-        guard let window, let controls = registry.object(forKey: window) else { return 0 }
-        return controls.reservedWidth
+    public static func reservedWidth(in window: PlatformWindow?) -> CGFloat {
+        (window as? Window).flatMap { registry.object(forKey: $0)?.reservedWidth } ?? 0
     }
     private weak var window: Window?
     private let glass = Platform.current.glass.group(frame: .zero, flipped: true, spacing: 5)
@@ -35,16 +34,16 @@ public final class DetachedWindowControls {
         place()
         window.set(mouseHandler: { [weak self] event in
             guard let self, let window = self.window, self.startsDrag(event) else { return .rejected }
-            window.performDrag(with: event)
+            (event as? NSEvent).map(window.performDrag)
             return .invoked
-        }, with: glass, for: .leftMouseDown)
+        }, with: glass, for: .mouseDown)
         let notifications = NotificationCenter.default
-        observers.append(notifications.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+        observers.append(notifications.addObserver(forName: Platform.current.application.notification(.windowWillEnterFullScreen), object: window, queue: .main) { [weak self] _ in
             self?.fullScreenTransition = true
             self?.glass.isHidden = true
             self?.notifyReservedWidth()
         })
-        observers.append(notifications.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+        observers.append(notifications.addObserver(forName: Platform.current.application.notification(.windowDidExitFullScreen), object: window, queue: .main) { [weak self] _ in
             self?.fullScreenTransition = false
             self?.glass.isHidden = false
             self?.notifyReservedWidth()
@@ -53,10 +52,10 @@ public final class DetachedWindowControls {
     }
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        window?.remove(object: glass, for: .leftMouseDown)
+        window?.remove(object: glass, for: .mouseDown)
         glass.removeFromSuperview()
     }
-    private func startsDrag(_ event: NSEvent) -> Bool {
+    private func startsDrag(_ event: PlatformInputEvent) -> Bool {
         guard glass.superview != nil, !glass.isHidden, let frameView = window?.contentView?.superview,
               let hit = frameView.hitTest(frameView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) else { return false }
         return hit === glass || hit.isDescendant(of: glass)

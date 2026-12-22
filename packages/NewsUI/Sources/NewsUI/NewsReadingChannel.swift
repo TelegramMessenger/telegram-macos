@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import PlatformServices
 import LoomUI
@@ -72,7 +72,7 @@ final class NewsReadingChannel {
     }
 
     private enum Motion {
-        case ease(from: CGFloat, to: CGFloat, start: CFTimeInterval, duration: Double)
+        case ease(from: CGFloat, to: CGFloat, start: TimeInterval, duration: Double)
         case track(to: CGFloat)
     }
 
@@ -94,7 +94,7 @@ final class NewsReadingChannel {
     private weak var view: LoomView?
     private var sent: Reading?
     private var latest: Value = .null
-    private var hostUntil: CFTimeInterval = 0
+    private var hostUntil: TimeInterval = 0
     private lazy var settleTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
         self.send(self.placementPending ? Self.snapped(self.latest) : self.latest)
@@ -105,11 +105,11 @@ final class NewsReadingChannel {
     private var movingList = false
     private var placedOffset: CGFloat?
     private var motion: Motion?
-    private var motionTime: CFTimeInterval = 0
+    private var motionTime: TimeInterval = 0
     private var followDirection: CGFloat = 0
     private var directionAnchor: CGFloat?
     private let motionFrames = NewsDisplayLink()
-    private var userInputUntil: CFTimeInterval = 0
+    private var userInputUntil: TimeInterval = 0
     private var geometry: Geometry?
     private var updatingHome = false
     private var followedGeometry: Geometry?
@@ -161,7 +161,7 @@ final class NewsReadingChannel {
         return (edgeValue.get() |> deliverOnMainQueue).start(next: update).dispose
     }
 
-    func noteUserScroll() { userInputUntil = CACurrentMediaTime() + Self.userInputWindow }
+    func noteUserScroll() { userInputUntil = ProcessInfo.processInfo.systemUptime + Self.userInputWindow }
     func expectPlacement() { placementPending = true }
     func appeared() { placeIfPending() }
     func shown(_ identities: [String]) { tracker?.shown(identities) }
@@ -173,7 +173,7 @@ final class NewsReadingChannel {
     }
 
     private func isUserMoving(_ view: LoomView, scroll: Element) -> Bool {
-        if CACurrentMediaTime() < userInputUntil { return true }
+        if ProcessInfo.processInfo.systemUptime < userInputUntil { return true }
         guard Platform.current.input.pressedMouseButtons & 1 != 0, let window = view.window else { return false }
         return view.rect(of: scroll).contains(view.convert(window.convertPoint(fromScreen: Platform.current.input.mouseLocation), from: nil))
     }
@@ -286,7 +286,7 @@ final class NewsReadingChannel {
             return
         }
         let jump = current.record["jump"]?.isTruthy == true
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if jump || current.identity != sent?.identity || (now >= hostUntil && current.fraction != sent?.fraction) {
             send(reading, coalesced: !jump)
             if jump {
@@ -395,7 +395,7 @@ final class NewsReadingChannel {
         let reach = scroll.frame.height
         let from = abs(target - current) > reach ? (target > current ? target - reach : target + reach) : current
         placedOffset = current
-        motion = .ease(from: from, to: target, start: CACurrentMediaTime(), duration: duration)
+        motion = .ease(from: from, to: target, start: ProcessInfo.processInfo.systemUptime, duration: duration)
         startMotion(view)
     }
 
@@ -411,7 +411,7 @@ final class NewsReadingChannel {
         } else {
             directionAnchor = target
         }
-        if case let .ease(from, _, start, duration)? = motion, CACurrentMediaTime() < start + duration {
+        if case let .ease(from, _, start, duration)? = motion, ProcessInfo.processInfo.systemUptime < start + duration {
             motion = .ease(from: from, to: target, start: start, duration: duration)
             return
         }
@@ -437,7 +437,7 @@ final class NewsReadingChannel {
     }
 
     private func startMotion(_ view: LoomView) {
-        if !motionFrames.isRunning { motionTime = CACurrentMediaTime() }
+        if !motionFrames.isRunning { motionTime = ProcessInfo.processInfo.systemUptime }
         motionFrames.start(on: view) { [weak self, weak view] time in
             guard let self, let view else { return false }
             return self.stepMotion(view, at: time)
@@ -449,7 +449,7 @@ final class NewsReadingChannel {
         motionFrames.stop()
     }
 
-    private func stepMotion(_ view: LoomView, at time: CFTimeInterval) -> Bool {
+    private func stepMotion(_ view: LoomView, at time: TimeInterval) -> Bool {
         guard let motion, view.window != nil, let scroll = channelsScroll(in: view) else {
             self.motion = nil
             return false
@@ -541,16 +541,12 @@ struct NewsHomeActions {
 
 enum NewsHomeChrome {
     static func headerHeight(_ standalone: Bool) -> CGFloat { standalone ? 102 : 136 }
-    private static var usesModernChrome: Bool {
+    static var usesModernChrome: Bool {
         if #available(macOS 26.0, *) { return true }
         return false
     }
 
     static func record(mode: NewsDisplayMode, hasReader: Bool = false, readerMode: NewsDisplayMode = .expanded) -> Value {
         .record(["mode": .int(mode.rawValue), "hasReader": .bool(hasReader), "readerMode": .int(readerMode.rawValue), "now": .int(Int(Date().timeIntervalSince1970) / 60 * 60), "tz": .int(TimeZone.current.secondsFromGMT())])
-    }
-
-    static func initialState(standalone: Bool) -> [String: Value] {
-        ["modernChrome": .bool(usesModernChrome), "standalone": .bool(standalone), "headerHeight": .double(Double(headerHeight(standalone))), "searchTop": .int(standalone ? 54 : 90)]
     }
 }

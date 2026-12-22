@@ -63,37 +63,53 @@ final class ListRenderingTests: XCTestCase {
         return v
     }
 
-    func test_listOrdinals_matchCoreNumbering() {
-        let markers: [ListMarker?] = [.ordered, .ordered, .bullet, .checklist, nil]
-        for seed in 1 ... 40 {
-            let blocks = (0 ..< 24).map { index -> ParagraphBlock in
-                let pick = (seed * 7919 + index * index * 31 + index * seed) % 97
-                return ParagraphBlock(id: BlockID("\(index)"), list: markers[pick % 5].map { ListMembership(marker: $0, level: pick % 7 / 2) },
-                                      runs: [TextRun(text: "Item")])
-            }
-            let labels = ListNumbering.labels(for: blocks.map { block in
-                ParagraphBlock(id: block.id, list: block.list.map { ListMembership(marker: $0.marker, level: $0.level * 3) })
-            })
-            for (block, ordinal) in zip(blocks, canvas(blocks).listOrdinals(before: blocks.count)) where block.list?.marker == .ordered {
-                XCTAssertEqual(labels[block.id], "\(ordinal).")
-            }
-        }
+    func test_listMarkerLabels_matchCoreNumbering() {
+        let v = canvas([
+            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "One")]),
+            ParagraphBlock(id: BlockID("b"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "Two")]),
+            ParagraphBlock(id: BlockID("c"), runs: [TextRun(text: "Plain")]),
+            ParagraphBlock(id: BlockID("d"), list: ListMembership(marker: .bullet), runs: [TextRun(text: "Dot")]),
+        ])
+        let labels = v.listMarkerLabels()
+        XCTAssertEqual(labels[BlockID("a")], "1.")
+        XCTAssertEqual(labels[BlockID("b")], "2.")
+        XCTAssertNil(labels[BlockID("c")])
+        XCTAssertEqual(labels[BlockID("d")], "•")
+        XCTAssertEqual(labels, ListNumbering.labels(for: v.currentParagraphs()))
     }
 
-    func test_listMarker_baselineAlignsWithTextFirstLine() throws {
+    func test_listMarker_baselineAlignsWithTextFirstLine() {
+        let v = canvas([ParagraphBlock(id: BlockID("a"), style: .body,
+                                       list: ListMembership(marker: .ordered), runs: [TextRun(text: "Item")])])
+        let box = v.boxes[0] as! BlockBox
+        let draw = v.listMarkerDraws().first { $0.id == box.id }!
+        let markerBaseline = draw.origin.y + draw.font.ascender
+        let textBaseline = box.textOrigin.y + (box.layout.firstLineBaselineFromTop ?? 0)
+        XCTAssertEqual(markerBaseline, textBaseline, accuracy: 0.5)
+    }
+
+    func test_listMarker_origin_isBelowTextOrigin_dueToLineHeightMultiple() {
+        let v = canvas([ParagraphBlock(id: BlockID("a"), style: .body,
+                                       list: ListMembership(marker: .ordered), runs: [TextRun(text: "Item")])])
+        let box = v.boxes[0] as! BlockBox
+        let draw = v.listMarkerDraws().first { $0.id == box.id }!
+        XCTAssertGreaterThan(draw.origin.y, box.textOrigin.y)
+    }
+
+    func test_listMarkerDraws_oneEntryPerListBox_withLabelAndIndentColumn() {
         let v = canvas([
             ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "One")]),
             ParagraphBlock(id: BlockID("c"), runs: [TextRun(text: "Plain")]),
-            ParagraphBlock(id: BlockID("d"), style: .heading2, list: ListMembership(marker: .bullet, level: 1), runs: [TextRun(text: "Dot")]),
+            ParagraphBlock(id: BlockID("d"), list: ListMembership(marker: .bullet, level: 1), runs: [TextRun(text: "Dot")]),
         ])
-        XCTAssertEqual(v.decoratedBoxes.map(\.id), [BlockID("a"), BlockID("d")])
-        for (index, level) in [CGFloat(0), 1].enumerated() {
-            let box = try XCTUnwrap(v.decoratedBoxes[index] as? BlockBox)
-            let marker = try XCTUnwrap(v.decorationFrame("marker", of: box))
-            let font = v.mapper.styleSheet.font(for: box.style, attributes: .plain)
-            XCTAssertEqual(marker.minX, box.textOrigin.x + StyleSheet.listIndentStep * level, accuracy: 0.01)
-            XCTAssertEqual(marker.minY + font.ascender, box.textOrigin.y + (box.layout.firstLineBaselineFromTop ?? 0), accuracy: 0.01)
-        }
+        let draws = v.listMarkerDraws()
+        XCTAssertEqual(draws.count, 2)
+        let a = draws.first { $0.id == BlockID("a") }!
+        XCTAssertEqual(a.label, "1.")
+        XCTAssertEqual(a.origin.x, (v.boxes[0] as! BlockBox).textOrigin.x, accuracy: 0.5)
+        let d = draws.first { $0.id == BlockID("d") }!
+        XCTAssertEqual(d.label, "◦")
+        XCTAssertEqual(d.origin.x, (v.boxes[2] as! BlockBox).textOrigin.x + StyleSheet.listIndentStep, accuracy: 0.5)
     }
 
     func test_setList_appliesBulletToTouchedBlocks() {

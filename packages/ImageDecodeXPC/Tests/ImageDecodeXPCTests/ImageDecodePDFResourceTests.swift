@@ -140,7 +140,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         let cyclic = pagePDF(resources: "5 0 R", extra: [Data("<< /Cycle 5 0 R /XObject << /A 6 0 R /B 6 0 R >> >>".utf8), smallImage])
         let cyclicWS = ImageDecodeWorkingSet()
         try reserve(cyclic, workingSet: cyclicWS)
-        XCTAssertEqual(cyclicWS.bytes, 8 + cyclic.count * 7)
+        XCTAssertEqual(cyclicWS.bytes, 8 + cyclic.count * 3 + 3 * 2)
 
         let data256 = try imagePDF(width: 256, height: 256)
         let measurement = ImageDecodeWorkingSet()
@@ -173,12 +173,19 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         let plain = pagePDF(resources: "<< /Stored 5 0 R >>", extra: [flate])
         let exact = ImageDecodeWorkingSet()
         try reserve(plain, workingSet: exact)
-        XCTAssertLessThan(exact.bytes, plain.count * 1032)
-        XCTAssertGreaterThanOrEqual(exact.bytes, compressed.count * 1032 * 2)
-        let objStm = pagePDF(resources: "<< /Stored 5 0 R /Marker 6 0 R >>", extra: [flate, Data("<< /Type /ObjStm >>".utf8)])
-        let conservative = ImageDecodeWorkingSet()
-        try reserve(objStm, workingSet: conservative)
-        XCTAssertGreaterThanOrEqual(conservative.bytes, objStm.count * 1032 * 2)
+        XCTAssertEqual(exact.bytes, plain.count * 3 + 65536 * 2)
+        let marked = pagePDF(resources: "<< /Stored 5 0 R /Marker 6 0 R >>", extra: [flate, Data("<< /Type /ObjStm >>".utf8)])
+        let markedWS = ImageDecodeWorkingSet()
+        try reserve(marked, workingSet: markedWS)
+        XCTAssertEqual(markedWS.bytes, marked.count * 3 + 65536 * 2)
+
+        let trailing = pagePDF(resources: "<< /Stored 5 0 R >>", extra: [stream(compressed + Data(repeating: 0, count: 10), dictionary: "/Filter /FlateDecode")])
+        let trailingWS = ImageDecodeWorkingSet()
+        try reserve(trailing, workingSet: trailingWS)
+        XCTAssertEqual(trailingWS.bytes, trailing.count * 3 + (65536 + 10 * 1032) * 2)
+
+        let hiddenHeader = pagePDF(resources: "<< /Stored 5 0 R >>", extra: [Data("<< /Length \(compressed.count) /Filter /FlateDecode >>\nstream%c\n".utf8) + compressed + Data("\nendstream".utf8)])
+        XCTAssertThrowsError(try reserve(hiddenHeader))
     }
 
     func testPDFPaddingUncompressedResourcesJPEGHeadersVectorTextAndBombRejection() throws {
@@ -226,5 +233,203 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         let bombDoc = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: bomb as CFData))))
         XCTAssertEqual(bombDoc.page(at: 1)?.getBoxRect(.mediaBox), CGRect(x: 0, y: 0, width: 64, height: 64))
         XCTAssertNil(ImageDecodeEngine.decode(bomb, options: ImageDecodeOptions(maxPixelSize: 64)))
+    }
+
+    private func noise(_ count: Int, seed: UInt32) -> Data {
+        var state = seed
+        return Data((0 ..< count).map { _ in
+            state = state &* 1664525 &+ 1013904223
+            return UInt8(truncatingIfNeeded: state >> 24)
+        })
+    }
+
+    private func storedFlate(_ data: Data) -> Data {
+        let bytes = Array(data)
+        var result: [UInt8] = [0x78, 0x01], first: UInt32 = 1, second: UInt32 = 0, offset = 0
+        repeat {
+            let count = min(65535, bytes.count - offset)
+            result += [offset + count == bytes.count ? 1 : 0, UInt8(count & 255), UInt8(count >> 8), UInt8(~count & 255), UInt8((~count >> 8) & 255)]
+            result += bytes[offset ..< offset + count]
+            offset += count
+        } while offset < bytes.count
+        for byte in bytes {
+            first = (first + UInt32(byte)) % 65521
+            second = (second + first) % 65521
+        }
+        return Data(result + [second >> 8, second, first >> 8, first].map { UInt8(truncatingIfNeeded: $0) })
+    }
+
+    private func prefixed(_ prefix: Data, _ compressed: Data) -> Data {
+        Data([0x78, 0x01, 0, UInt8(prefix.count), 0, UInt8(255 - prefix.count), 255]) + prefix + compressed.dropFirst(2)
+    }
+
+    private func storedStreams(_ streams: [Data]) -> Data {
+        pagePDF(resources: "<< " + streams.indices.map { "/S\($0) \($0 + 5) 0 R" }.joined(separator: " ") + " >>", extra: streams)
+    }
+
+    private func objectStreamPDF(pageStreams: [Data], objectStream: Data? = nil, dictionary: String = "/Filter /FlateDecode") -> Data {
+        let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << " + pageStreams.indices.map { "/S\($0) \($0 + 5) 0 R" }.joined(separator: " ") + " >> >>"
+        let packed = objectStream ?? storedFlate(Data("3 0 \(page)".utf8))
+        let objects: [Data?] = [
+            Data("<< /Type /Catalog /Pages 2 0 R >>".utf8),
+            Data("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".utf8),
+            nil,
+            stream(packed, dictionary: "/Type /ObjStm /N 1 /First 4 \(dictionary)")
+        ] + pageStreams
+        var data = Data("%PDF-1.5\n".utf8), entries: [[Int]] = [[0, 0, 0]]
+        for (index, object) in objects.enumerated() {
+            entries.append(object == nil ? [2, 4, 0] : [1, data.count, 0])
+            if let object = object { data.append(Data("\(index + 1) 0 obj\n".utf8) + object + Data("\nendobj\n".utf8)) }
+        }
+        let start = data.count
+        entries.append([1, start, 0])
+        let table = Data(entries.flatMap { [$0[0], $0[1] >> 24, $0[1] >> 16, $0[1] >> 8, $0[1], $0[2]].map { UInt8(truncatingIfNeeded: $0) } })
+        data.append(Data("\(entries.count - 1) 0 obj\n".utf8))
+        data.append(stream(storedFlate(table), dictionary: "/Type /XRef /W [1 4 1] /Size \(entries.count) /Root 1 0 R /Filter /FlateDecode"))
+        data.append(Data("\nendobj\nstartxref\n\(start)\n%%EOF\n".utf8))
+        return data
+    }
+
+    func testOrdinaryDocumentsWithManyStreamsTokensInsideBodiesAndObjectStreamsAreAdmitted() throws {
+        let filler = (0 ..< 10).map { stream(storedFlate(noise(40_000, seed: $0)), dictionary: "/Filter /FlateDecode") }
+        for token in ["/~}", "/FilteX ", "/ObjStm ", "/XRef ", "/Encrypt ", "live stream ", "\nstream of text"] {
+            let marked = stream(storedFlate(noise(500, seed: 99) + Data(token.utf8) + noise(500, seed: 98)), dictionary: "/Filter /FlateDecode")
+            let data = storedStreams(filler + [marked])
+            XCTAssertGreaterThan(data.count, 254 * 1024)
+            XCTAssertNoThrow(try reserve(data), token)
+            XCTAssertNotNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), token)
+        }
+        let packed = objectStreamPDF(pageStreams: filler)
+        XCTAssertGreaterThan(packed.count, 254 * 1024)
+        XCTAssertNoThrow(try reserve(packed))
+        XCTAssertNotNil(ImageDecodeEngine.decode(packed, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNoThrow(try reserve(storedStreams((0 ..< 6).map { stream(noise(60_000, seed: $0)) })))
+    }
+
+    func testObjectStreamBombsAreRejectedBeforeCoreGraphicsExpandsThem() throws {
+        let page = Data("3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << >> >>".utf8)
+        let small = objectStreamPDF(pageStreams: [], objectStream: prefixed(page, try compressedPixels(count: 1024)))
+        XCTAssertNotNil(ImageDecodeEngine.decode(small, options: ImageDecodeOptions(maxPixelSize: 64)))
+        var disguised = small
+        disguised.replaceSubrange(try XCTUnwrap(small.range(of: Data("\nstream\n".utf8))), with: Data("stream(\n".utf8))
+        XCTAssertNil(ImageDecodeEngine.decode(disguised, options: ImageDecodeOptions(maxPixelSize: 64)))
+        let bomb = prefixed(page, try compressedPixels(count: 300 * 1024 * 1024))
+        let documents = [
+            objectStreamPDF(pageStreams: [], objectStream: bomb),
+            objectStreamPDF(pageStreams: [], objectStream: bomb, dictionary: "/Fi#6cter /FlateDecode"),
+            objectStreamPDF(pageStreams: [], objectStream: bomb, dictionary: "/Filter 2 0 R /Filter /FlateDecode"),
+            objectStreamPDF(pageStreams: [], objectStream: Data([0x78, 0x9c, 7]) + bomb)
+        ]
+        for (index, data) in documents.enumerated() {
+            let start = Date()
+            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
+            XCTAssertLessThan(Date().timeIntervalSince(start), 5, "\(index)")
+        }
+    }
+
+    func testObjectStreamsAreChargedForTheObjectsCoreGraphicsBuildsFromThem() throws {
+        let page = "3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << >> /Text (\(String(repeating: "a", count: 3 * 1024 * 1024))) >>"
+        let documents = [
+            objectStreamPDF(pageStreams: [], objectStream: storedFlate(Data(page.utf8))),
+            objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DecodeParms << /Predictor 1 /Columns 2000000000 >>"),
+            objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DP << /Predictor 1 /Colu#6dns 2000000000 >>")
+        ]
+        for (index, data) in documents.enumerated() {
+            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
+        }
+        XCTAssertNotNil(ImageDecodeEngine.decode(objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DecodeParms << /Predictor 1 /Columns 5 >>"), options: ImageDecodeOptions(maxPixelSize: 64)))
+    }
+
+    func testNestedObjectStreamsCannotInflateTheSameTailRepeatedly() throws {
+        let tail = try compressedPixels(count: 200 * 1024 * 1024).dropFirst(2).dropLast(20) + Data(repeating: 255, count: 20)
+        var nested = Data()
+        for index in 0 ..< 200 {
+            nested = Data(" endstream \(index) 0 obj<</W 1/Length 1/Filter/Fl>>stream\n".utf8) + Data([0x78, 0x01, 0, UInt8(nested.count & 255), UInt8(nested.count >> 8), UInt8(~nested.count & 255), UInt8((~nested.count >> 8) & 255)]) + nested
+        }
+        let start = Date()
+        XCTAssertNil(ImageDecodeEngine.decode(pagePDF(resources: "<< >>", content: nested + tail), options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    func testStreamBombsAreRejectedHoweverTheyAreSplitSharedChainedOrDisguised() throws {
+        let flate = "/Filter /FlateDecode"
+        let bomb = try compressedPixels(count: 300 * 1024 * 1024)
+        let part = try compressedPixels(count: 40 * 1024 * 1024)
+        let twice = storedFlate(bomb)
+        let decoy = Data("\nendstream\nendobj\n90 0 obj\n<< /Filter /A >>\nstream\n".utf8)
+        let disguised = prefixed(decoy, bomb)
+        var shared = Data("%PDF-1.4\n".utf8), offsets: [Int] = []
+        let sharedCount = 12
+        for (index, object) in [
+            Data("<< /Type /Catalog /Pages 2 0 R >>".utf8), Data("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".utf8),
+            Data(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << " + (0 ..< sharedCount).map { "/S\($0) \($0 + 4) 0 R" }.joined(separator: " ") + " >> >>").utf8),
+            stream(part, dictionary: flate)
+        ].enumerated() {
+            offsets.append(shared.count)
+            shared.append(Data("\(index + 1) 0 obj\n".utf8) + object + Data("\nendobj\n".utf8))
+        }
+        offsets += Array(repeating: offsets[3], count: sharedCount - 1)
+        let table = shared.count
+        shared.append(Data(("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n" + offsets.map { String(format: "%010d 00000 n \n", $0) }.joined() + "trailer\n<< /Size \(offsets.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n").utf8))
+        let documents: [(String, Data)] = [
+            ("single", storedStreams([stream(bomb, dictionary: flate)])),
+            ("split", storedStreams((0 ..< 8).map { _ in stream(part, dictionary: flate) })),
+            ("chained", storedStreams([stream(twice, dictionary: "/Filter [/FlateDecode /FlateDecode]")])),
+            ("disguised", storedStreams([stream(disguised, dictionary: flate)])),
+            ("shared", shared)
+        ]
+        for (label, data) in documents {
+            let start = Date()
+            XCTAssertThrowsError(try reserve(data), label)
+            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), label)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 5, label)
+        }
+    }
+
+    func testTruncatedAndCorruptDocumentsFinishQuickly() throws {
+        let body = try compressedPixels(count: 200_000)
+        let packed = objectStreamPDF(pageStreams: [stream(body, dictionary: "/Filter /FlateDecode")])
+        let start = Date()
+        for original in [packed, try imagePDF(width: 64, height: 64)] {
+            for seed in 0 ..< 200 {
+                var data = original
+                for byte in noise(3, seed: UInt32(seed)).enumerated() {
+                    data[(Int(byte.element) * 977 + seed * 131 + byte.offset * 53) % data.count] ^= UInt8(truncatingIfNeeded: seed + 1)
+                }
+                _ = ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64))
+                _ = ImageDecodeEngine.decode(original.prefix(original.count * seed / 200), options: ImageDecodeOptions(maxPixelSize: 64))
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 30)
+
+        for unit in ["#41", " stream ", "\nstream ", "1 0 obj<</Filter/A>>stream\n", "1 0 obj<</W 1/Filter/Fl>>stream\n", "(", "["] {
+            let repeated = String(repeating: unit, count: 3 * 1024 * 1024 / unit.utf8.count)
+            let started = Date()
+            _ = ImageDecodeEngine.decode(pagePDF(resources: "<< >>", content: Data("1 0 obj<</A\(repeated)>>stream\n".utf8)), options: ImageDecodeOptions(maxPixelSize: 64))
+            XCTAssertLessThan(Date().timeIntervalSince(started), 5, unit)
+        }
+    }
+
+    func testMeasuredInflateSizeCoversWhatCoreGraphicsDecodes() throws {
+        let original = try compressedPixels(count: 200_000) + noise(64, seed: 7)
+        for seed in 0 ..< 400 {
+            var body = original
+            if seed > 0 { body[(seed * 37) % body.count] ^= UInt8(truncatingIfNeeded: seed) }
+            if seed % 3 == 0 { body = body.prefix(body.count - seed % body.count) }
+            guard !body.isEmpty else { continue }
+            let document = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: pagePDF(resources: "<< /S 5 0 R >>", extra: [stream(body, dictionary: "/Filter /FlateDecode")]) as CFData))))
+            var resources: CGPDFDictionaryRef?, value: CGPDFStreamRef?, format = CGPDFDataFormat.raw
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(try XCTUnwrap(document.page(at: 1)?.dictionary), "Resources", &resources))
+            XCTAssertTrue(CGPDFDictionaryGetStream(try XCTUnwrap(resources), "S", &value))
+            let decoded = CGPDFStreamCopyData(try XCTUnwrap(value), &format).map(CFDataGetLength) ?? 0
+            var length = 0, consumed = 0
+            let measured = ImageDecodeFlateMeasure(Data(body) as CFData, 0, 1 << 28, &length, &consumed)
+            XCTAssertGreaterThanOrEqual(measured ? length : body.count * 1032, decoded, "\(seed)")
+            XCTAssertLessThanOrEqual(consumed, body.count)
+        }
+        var length = 0, consumed = 0
+        XCTAssertTrue(ImageDecodeFlateMeasure(try compressedPixels(count: 10_000_000) as CFData, 0, 1000, &length, &consumed))
+        XCTAssertLessThanOrEqual(length, 1000 + 32768)
+        XCTAssertFalse(ImageDecodeFlateMeasure(Data([1, 2]) as CFData, 3, 1000, &length, &consumed))
     }
 }

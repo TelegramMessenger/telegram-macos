@@ -16,17 +16,13 @@ final class InstantViewPage: NSObject, BrowserPage {
     private var window: Window? { screen.window }
 
     init?(webPage: TelegramMediaWebpage, context: any AccountContextProtocol, url: String, anchor: String?, browser: BrowserLinkManager) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let session = BrowserHooks.shared.makeInstantViewSession(context, webPage, url, anchor),
-              let screen = LoomScreens.make(session.source, environment: environment, account: context,
-                                            title: localizedString("Telegram.InstantViewInBrowser"), state: session.initialState,
-                                            media: session.media,
-                                            onResult: { [weak browser] _ in browser?.close(confirm: false) }) as? LoomScreenController else { return nil }
+        guard let session = BrowserHooks.shared.makeInstantViewSession(context, webPage, url, anchor),
+              let screen = LoomScreens.controller("instantPage.instantView", context: context, state: ["windowed": false], native: ["media": session.media],
+                  onResult: { [weak browser] _ in browser?.close(confirm: false) }) as? LoomScreenController else { return nil }
         self.session = session
         self.browser = browser
         self.screen = screen
         super.init()
-        screen.barHeight = 0
         screen.loadViewIfNeeded()
         screen.view.wantsLayer = true
         screen.view.layer?.masksToBounds = true
@@ -75,12 +71,12 @@ final class InstantViewPage: NSObject, BrowserPage {
     func didDisappear() { session.viewDidDisappear(false) }
 
     private func installKeyboard() {
-        let keys: [(KeyboardKey, NSEvent.ModifierFlags?, HandlerPriority, (NSEvent) -> String)] = [
+        let keys: [(KeyboardKey, PlatformModifierFlags?, HandlerPriority, (PlatformInputEvent) -> String)] = [
             (.Escape, nil, .medium, { _ in "escape" }),
             (.Space, nil, .low, { _ in "space" }),
             (.Space, [.shift], .medium, { _ in "shiftSpace" }),
-            (.G, [.command], .medium, { $0.modifierFlags.contains(.shift) ? "findPrevious" : "findNext" }),
-            (.Return, nil, .modal, { $0.modifierFlags.contains(.shift) ? "findShiftReturn" : "findReturn" }),
+            (.G, [.command], .medium, { $0.modifiers.contains(.shift) ? "findPrevious" : "findNext" }),
+            (.Return, nil, .modal, { $0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn" }),
         ]
         for (key, modifiers, priority, name) in keys {
             window?.set(handler: { [weak self] event in

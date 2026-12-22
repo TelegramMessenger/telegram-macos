@@ -60,6 +60,10 @@ struct CodeHighlightFailurePolicy {
         recovery.recordTransient(key: key, now: now)
     }
 
+    mutating func recordLoss(key: String, language: String, now: TimeInterval) {
+        if recovery.recordLoss(key: key, language: language, now: now) { persist(key) }
+    }
+
     mutating func succeeded(key: String) {
         recovery.succeeded(key: key)
     }

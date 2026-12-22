@@ -14,6 +14,7 @@ import FeatureNavigation
 import InputDataUI
 import ChatModeTypes
 import LoomCore
+import LoomTelegram
 
 private let stickerPackDefaultEmoji = "🫥"
 
@@ -100,7 +101,7 @@ private func uploadedStickerFile(context: any AccountContextProtocol, image: Ent
 
 func showAddedToStickerPack(context: any AccountContextProtocol, info: StickerPackCollectionInfo, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
-    let controller = LoomScreens.modal("stickers.set", context: context, native: ["references": [StickerPackPreviewSource.stickers(.id(id: info.id.id, accessHash: info.accessHash))], "analyticsContext": analyticsContext as Any])
+    let controller = stickerSetScreen(context: context, [.stickers(.id(id: info.id.id, accessHash: info.accessHash))], analyticsContext: analyticsContext)
     guard let controller else { return }
     controller.analyticsContext = analyticsContext
     let onDeinit = controller.onDeinit
@@ -249,7 +250,8 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
                         return info != nil
                     }
                 }
-                LoomScreens.present("stickers.packtitle", context: context, state: ["name": "", "renaming": false], native: ["title": title, "analytics": analyticsContext, "journey": journey, "submit": submit], onResult: { result in
+                LoomScreens.present("stickers.packtitle", context: context, state: ["name": "", "renaming": false],
+                                    native: ["title": title, "analyticsContext": analyticsContext, "prompt": StickerTitlePrompt(analyticsContext, journey, submit: submit)], onResult: { result in
                     guard result.asString != nil, let info = created else { return }
                     close()
                     showAddedToStickerPack(context: context, info: info, analyticsContext: analyticsContext)
@@ -275,7 +277,7 @@ func showExistingStickerPicker(context: any AccountContextProtocol, control: Loo
     let interactions = EntertainmentInteractions(.stickers, peerId: context.peerId)
     let chat = StickersPanelChat()
     chat.update(interactions: interactions, chatInteraction: chatInteraction)
-    guard let controller = StickersPanelController(context, mode: .intro, chat: chat) else { return }
+    guard let controller = (LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro"], native: ["chat": chat]) as? LoomScreenController) else { return }
     let presentation = analyticsContext.beginPresentation()
     controller.analyticsContext = analyticsContext
     controller.onDeinit = {
@@ -291,7 +293,11 @@ func showExistingStickerPicker(context: any AccountContextProtocol, control: Loo
     LoomPopovers.show(controller, for: control, edge: .maxY, isStatic: true)
 }
 
-public final class StickerSetMedia {
+public func stickerSetScreen(context: any AccountContextProtocol, _ sources: [StickerPackPreviewSource], peerId: PeerId? = nil, analyticsContext: AnalyticsContext? = nil, state: [String: Value] = [:], onResult: ((Value) -> Void)? = nil) -> LoomScreenModal? {
+    LoomScreens.modal("stickers.set", context: context, state: state, native: ["set": StickerSetMedia(context, peerId, sources, analyticsContext)], onResult: onResult)
+}
+
+public final class StickerSetMedia: LoomScreenLibrary {
     public typealias Upload = Signal<Bool, Void>
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -310,6 +316,13 @@ public final class StickerSetMedia {
     }
 
     deinit { uploads.dispose() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["emoji"] = .bool(emoji)
+        screen.state["linkPrefix"] = .string(context.meUrlPrefix)
+        screen.libraries = LoomTelegramLibraries.mediaPicker(peek: { [weak self] in self?.peek($0) }, commit: { [weak self] in self?.commit($0, $1, $2, $3, $4) == true })
+        screen.layers = { [weak self] in self?.layer($0) }
+    }
 
     private var chat: (any ChatInteractionProtocol)? { AppActions.perform(.entertainmentCurrentChatInteraction, context) ?? nil }
 
@@ -348,7 +361,7 @@ public final class StickerSetMedia {
             EntertainmentUIHooks.shared.appendPackEmojiObserved(chat, file: file, analyticsContext: analytics)
             chat.showEmojiUseTooltip()
         } else if let slowMode = chat.presentationSlowMode, slowMode.hasLocked {
-            if let view = call.origin as? LoomView { showSlowModeTimeoutTooltip(slowMode, for: view) }
+            if let view = call.origin as? LoomView { showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: view.bounds)) }
             return false
         } else {
             EntertainmentUIHooks.shared.sendPackStickerObserved(chat, file: file, silent: silent, scheduled: scheduled, analyticsContext: analytics)
@@ -359,7 +372,7 @@ public final class StickerSetMedia {
     private func rename(_ call: LoomCall, _ title: String, submit: @escaping (String) -> Upload) {
         let analytics = analytics(), journey = AnalyticsStickerJourney(context: analytics, entry: .packRename, source: .stickersSet)
         LoomScreens.present("stickers.packtitle", context: context, state: ["renaming": true, "name": .string(title)],
-                            native: ["title": L.stickerPack.previewModalControllerEditNameTitle, "analytics": analytics, "journey": journey],
+                            native: ["title": L.stickerPack.previewModalControllerEditNameTitle, "analyticsContext": analytics, "prompt": StickerTitlePrompt(analytics, journey)],
                             window: call.ownerScreen?.window ?? context.window, onResult: { result in
             guard let title = result.asString else { return }
             let signal = submit(title), submission = journey.beginSubmission()
@@ -387,5 +400,40 @@ public final class StickerSetMedia {
                 submit(importSticker($0, emojis: emojis))
             }
         }
+    }
+}
+
+private final class StickerTitlePrompt: LoomScreenLibrary {
+    private let journey: AnalyticsStickerJourney
+    private let submit: ((String) -> Signal<Bool, NoError>)?
+    private let presentation: AnalyticsPresentation
+    private var resolved = false
+
+    init(_ analytics: AnalyticsContext, _ journey: AnalyticsStickerJourney, submit: ((String) -> Signal<Bool, NoError>)? = nil) {
+        (self.journey, self.submit, presentation) = (journey, submit, analytics.beginPresentation())
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] command, args, call in
+            guard let self, command == "submit", let name = args.first?.asString else { return call.fail("invalid") }
+            resolved = true
+            journey.nameAccepted()
+            guard let submit else { return call.reply(.null) }
+            call.complete(submit(name) |> take(1) |> castError(Void.self) |> mapToSignal { accepted -> Signal<Void, Void> in
+                accepted ? .single(()) : .fail(())
+            })
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.onEvent = { [weak self] event, _ in
+            if event == "titleBlocked" { self?.journey.blocked(.emptyName) }
+            if event == "titleCancelled" { self?.resolved = true; self?.journey.cancelNaming() }
+        }
+    }
+
+    func close() {
+        if !resolved { journey.endInteraction() }
+        presentation.end()
     }
 }

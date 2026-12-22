@@ -103,6 +103,13 @@ test "OK goes back and disabled offers never start checkout" {
     expectCall("ui.request", args: [["accept"]], count: 0)
 }
 
+test "raw presentation inputs determine the active slide and button" {
+    set(feature: "translations", viewportWidth: 370, viewportHeight: 540, offerButton: ["kind": "ok"])
+    handle("appear")
+    expect(data.width == 370 && data.height == 540)
+    expect(slides[current()].id == "translations" && acceptHeight() == 40)
+}
+
 test "the upload slide shows the Premium file size" {
     set(accountLimits: ["free": ["uploadParts": 4000], "max": ["uploadParts": 8000]])
     set(data: ["width": 380, "height": 530, "initial": "more_upload", "text": "#000000", "dots": "#999999cc"])

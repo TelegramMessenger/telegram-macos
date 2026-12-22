@@ -19,7 +19,7 @@ public final class TelegramIconsTheme {
         case chatReadMarkOutBubble1, chatReadMarkOutBubble2, chatReadMarkOverlayBubble1, chatReadMarkOverlayBubble2, sentFailed, chatChannelViewsInBubble_incoming
         case chatChannelViewsInBubble_outgoing, chatChannelViewsOutBubble, chatChannelViewsOverlayBubble, chatPaidMessageInBubble_incoming, chatPaidMessageInBubble_outgoing, chatDiceStakeInBubble_incoming
         case chatDiceStakeInBubble_outgoing, chatDiceStakeOutBubble, chatDiceStakeOverlayBubble, chatNavigationBack, peerInfoAddMember, chatSearchUp
-        case chatSearchUpDisabled, chatSearchDown, chatScrollUp, chatScrollUpActive, chatScrollDown, chatScrollDownActive
+        case chatSearchUpDisabled, chatSearchDown, chatScrollUp, chatScrollDown, chatScrollDownActive
         case chatSendMessage, chatEntertainment, chatInlineDismiss, chatActiveReplyMarkup, chatDisabledReplyMarkup, chatSecretTimer
         case chatDeleteMessagesActive, generalNext, generalSelect, chatVoiceRecording, chatVideoRecording, chatRecord
         case deleteItem, deleteItemDisabled, chatAttachCamera, chatAttachLocation, mediaEmptyShared, mediaEmptyFiles
@@ -35,7 +35,7 @@ public final class TelegramIconsTheme {
         case callOutgoing, recentDismiss, chatSearchCancel, callSettings, chatActionInfo, dismissPinned
         case chatActionsActive, chatEntertainmentSticker, chatEmpty, stickerPackDelete, modalShare, modalClose
         case glass_close, chatListMention, chatListMentionActive, chatListMentionArchived, chatListMentionArchivedActive, chatListPollBadge
-        case chatListPollBadgeActive, chatListPollBadgeArchived, chatListPollBadgeArchivedActive, chatMention, chatMentionActive, chatInstantView
+        case chatListPollBadgeActive, chatListPollBadgeArchived, chatListPollBadgeArchivedActive, chatMention, chatInstantView
         case chatInstantViewBubble_incoming, chatInstantViewBubble_outgoing, instantViewShare, instantViewActions, instantViewActionsActive, instantViewSafari
         case instantViewBack, groupStickerNotFound, settingsAskQuestion, settingsFaq, settingsStories, settingsGeneral
         case settingsLanguage, settingsNotifications, settingsSecurity, settingsStickers, settingsStorage, settingsSessions
@@ -86,7 +86,7 @@ public final class TelegramIconsTheme {
         case empty_chat_stickers_none, empty_chat_stickers_mysets, empty_chat_stickers_allsets, empty_chat_stickers_none_active, empty_chat_stickers_mysets_active, empty_chat_stickers_allsets_active
         case widget_peers_favorite, widget_peers_recent, widget_peers_both, widget_peers_favorite_active, widget_peers_recent_active, widget_peers_both_active
         case reactions_badge, reactions_badge_active, reactions_badge_archive, reactions_badge_archive_active, reactions_show_more, chat_reactions_badge
-        case chat_reactions_badge_active, gallery_pip_close, gallery_pip_muted, gallery_pip_unmuted, gallery_pip_out, gallery_pip_pause
+        case gallery_pip_close, gallery_pip_muted, gallery_pip_unmuted, gallery_pip_out, gallery_pip_pause
         case gallery_pip_play, notification_sound_add, premium_lock, premium_lock_gray, premium_plus, premium_account
         case premium_account_active, premium_boarding_feature_next, premium_emoji_lock, account_add_account, account_set_status, account_change_status
         case extend_content_lock, chatlist_forum_closed_topic, chatlist_forum_closed_topic_active, chatlist_arrow, chatlist_arrow_active, contact_set_photo
@@ -103,7 +103,7 @@ public final class TelegramIconsTheme {
         case channel_feature_voice_to_text, channel_feature_no_ads, channel_feature_autotranslate, chat_hidden_author, chat_my_notes, premium_required_forward
         case create_new_message_general, avatar_star_badge_active, avatar_star_badge_large_gray, chatlist_apps, chat_input_send_gift, chat_input_suggest_post
         case todo_selection, todo_selected, todo_selection_other_incoming, todo_selection_other_outgoing, todo_selected_other_incoming, todo_selected_other_outgoing
-        case send_message_large, chat_poll_votes_badge, chat_poll_votes_badge_active, chat_header_close, chat_header_back, chat_header_search
+        case send_message_large, chat_poll_votes_badge, chat_header_close, chat_header_back, chat_header_search
         case chat_header_voice_call, chat_header_call, chat_header_actions, chat_header_done, chat_header_secret_lock, chat_input_ai
         case chat_header_dismiss, chat_header_pinned_list, chat_header_translate, chat_header_translate_actions, chat_header_bot_settings, chat_header_story_close
         case chat_input_attach, chat_input_star, chat_search_next, chat_search_prev, chat_search_calendar, chat_search_cancel

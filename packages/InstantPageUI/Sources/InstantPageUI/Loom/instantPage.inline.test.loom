@@ -1,3 +1,46 @@
+test "Nested details open and close from their raw path" {
+    expect(count(rows()) > 0)
+    set(page: ["rtl": false, "partial": false, "colors": page.colors, "fonts": page.fonts, "lists": [], "blocks": [
+        ["id": "a", "kind": "details", "block": "details", "after": "", "index": 0, "count": 2, "path": [], "details": 0, "expanded": true, "runs": [["text": "Outer"]]],
+        ["id": "b", "kind": "text", "style": "paragraph", "block": "paragraph", "after": "", "index": 0, "count": 1, "path": [["kind": "details", "details": 0, "expanded": true]], "runs": [["text": "Inside"]]],
+        ["id": "c", "kind": "text", "style": "paragraph", "block": "paragraph", "after": "details", "index": 1, "count": 2, "path": [], "runs": [["text": "After"]]]
+    ]])
+    expect(count(rows()) == 3)
+    handle("toggle", args: [0, true])
+    expect(count(rows()) == 2)
+    expect(rows()[1].id == "c")
+    handle("toggle", args: [0, true])
+    expect(count(rows()) == 3)
+}
+
+test "A page the preview cannot show whole renders nothing" {
+    set(page: mergeRecord(page, ["partial": true]))
+    expect(count(rows()) == 0)
+}
+
+test "A block the preview cannot draw leaves the page to the message renderer" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "media", "after": "", "index": 0, "count": 1, "path": []]]]))
+    expect(count(rows()) == 0)
+}
+
+test "Spacing follows the neighbouring blocks" {
+    expect(blockGap("", "") == 0)
+    expect(blockGap("", "paragraph") == 6)
+    expect(blockGap("paragraph", "paragraph") == 1)
+    expect(blockGap("list", "list") == 8)
+    expect(blockGap("paragraph", "divider") == 16)
+    expect(rowEnd(["kind": "text", "path": [], "index": 0, "count": 1, "block": "paragraph"]) == 0)
+}
+
+test "A link is passed to the host once" {
+    handle("link", args: ["https://telegram.org/"])
+    expectEvent("openUrl", count: 1)
+}
+
+test "A list is one row with its items inside" {
+    expect(count(where(rows(), "kind", "item")) == count(page.lists))
+}
+
 test "blockGap trailing block mirrors the leading case" {
     expect(blockGap("paragraph", "") == 6)
     expect(blockGap("anchor", "") == 0)

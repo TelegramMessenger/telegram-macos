@@ -78,7 +78,8 @@ final class LanguageSignalTests: XCTestCase {
         }
         XCTAssertNil(original)
         apply("last")
-        XCTAssertEqual(translate(key: "Test.Title", []), "last")
+        let key = "Test.Title"
+        XCTAssertEqual(translate(key: key, []), "last")
     }
 
     func testExpandedPluralTablesMatchFlatStorageAndReleaseOnReplacement() {

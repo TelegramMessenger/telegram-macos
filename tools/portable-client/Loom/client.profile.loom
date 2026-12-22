@@ -1,0 +1,91 @@
+title "Chat.Context.Info"
+meta background = "clear"
+
+import ui
+import app
+import "./peer.info.card.loom"
+
+state person = nil
+state members = []
+state viewport = ["width": 600, "height": 590]
+state pressedValue = nil
+
+let photo = 100
+
+func width() = max(280, min(560, viewport.width - 40))
+func group() = person.kind == "group" || person.kind == "supergroup"
+func filled(value) = (value ?? "") != ""
+
+func fields() {
+    let link = !filled(person.username) ? "" : person.kind == "user" ? "@" + person.username : "https://t.me/" + person.username
+    return filter([
+        ["field": "phone", "label": l10n("PeerInfo.Phone"), "value": filled(person.phone) ? app.formatPhone("+" + person.phone) : ""],
+        ["field": "username", "label": person.kind == "user" ? l10n("PeerInfo.username") : l10n("PeerInfo.sharelink"), "value": link],
+        ["field": "bio", "label": person.kind == "user" && !person.bot ? l10n("PeerInfo.bio") : l10n("PeerInfo.about"), "value": person.about ?? ""],
+        ["field": "birthday", "label": l10n("PeerInfo.birthday"), "value": person.birthday ?? ""]
+    ], field => field.value != "")
+}
+
+func infoCard() {
+    let shown = fields()
+    let right = width() - 34
+    return ["key": "info/", "separator": "separator", "icon": "", "fill": "card", "fillClear": "#ffffff00", "width": width(), "resizeDuration": 0, "plainList": false,
+        "rows": map(range(count(shown)), i => ["id": "info/" + shown[i].field, "index": i, "field": shown[i].field, "label": shown[i].label, "labelColor": "secondary",
+            "spans": [["text": shown[i].value]], "plain": shown[i].value, "border": i < count(shown) - 1, "button": "", "buttonX": right, "buttonY": 18, "buttonW": 20, "buttonH": 20,
+            "buttonLabel": "", "qr": false, "qrX": right - 24, "qrY": 18, "qrW": 20, "qrH": 20, "selectable": true, "desc": "", "card": "info/", "info": true])]
+}
+
+on open(id) { emit("member", id) }
+on rowPress(index, kind, card) { emit("copy", fields()[index].value) }
+
+component HeaderButton(id, title, icon, destructive = false) {
+    let ink = destructive ? "red" : "accent"
+    VStack(spacing: 3, alignment: .center) {
+        Icon(name: "theme:" + icon + ":" + ink).frame(width: 24, height: 24)
+        TintedLabel(text: title, font: 11, ink: ink, weight: "medium").lineLimit(1)
+    }.justify(.center).frame(width: 78, height: 54).background("card").cornerRadius(12).accessibility(title, role: "button").id(id).onTap { emit("action", id) }
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .center) {
+        if person != nil {
+            Avatar(image: person.avatar, size: photo).margin(top: 20, bottom: 12).id("photo")
+            Label(text: person.title, role: "title").textAlign(.center).lineLimit(2).padding(h: 20)
+            if person.status != "" {
+                Label(text: person.status, tone: person.online ? "accent" : "secondary").textAlign(.center).lineLimit(1).padding(top: 3)
+            }
+            HStack(spacing: 8) {
+                if !person.member {
+                    HeaderButton(id: "join", title: l10n("PeerInfo.Action.JoinChannel"), icon: "Icon_Profile_JoinChannel")
+                } else {
+                    HeaderButton(id: "message", title: person.kind == "channel" ? l10n("PeerInfo.Action.OpenChannel") : l10n("PeerInfo.Action.Message"), icon: "Icon_Profile_Message")
+                }
+                if !person.me {
+                    HeaderButton(id: "mute", title: person.muted ? l10n("PeerInfo.Action.Unmute") : l10n("PeerInfo.Action.Mute"), icon: person.muted ? "Icon_Profile_Unmute" : "Icon_Profile_Mute")
+                    if person.kind == "user" {
+                        HeaderButton(id: "block", title: person.blocked ? l10n("PeerInfo.UnblockUser") : l10n("Chat.Context.BlockUser.OK"), icon: person.blocked ? "Icon_Profile_Unblock" : "Icon_Profile_Block", destructive: !person.blocked)
+                    } else if person.member {
+                        HeaderButton(id: "leave", title: l10n("PeerInfo.Action.Leave"), icon: "Icon_Profile_Leave", destructive: true)
+                    }
+                }
+            }.padding(top: 16, bottom: 20)
+            if count(fields()) > 0 {
+                VStack(spacing: 0) {
+                    InfoCardRows(pressedValue: $pressedValue, data: infoCard(), agentIcons: [:])
+                }.frame(width: width()).background("card").cornerRadius(12).clip().id("info")
+            }
+            if group() && count(members) > 0 {
+                HStack(spacing: 0) {
+                    Label(text: upper(l10n("PeerInfo.Members")), role: "caption", tone: "secondary").lineLimit(1).fillWidth()
+                }.padding(h: 14).frame(width: width()).padding(top: 20, bottom: 6)
+                VStack(spacing: 0) {
+                    for row, i in members key row.id {
+                        PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: row.statusColor, value: row.role == "owner" ? l10n("Chat.OwnerBadge") : row.role == "admin" ? l10n("Chat.AdminBadge") : "", height: 50, photo: 36)
+                        if i < count(members) - 1 { Divider().fillWidth().margin(leading: 60) }
+                    }
+                }.frame(width: width()).background("card").cornerRadius(12).clip().id("members")
+            }
+            Spacer().frame(height: 24)
+        }
+    }.fillWidth()
+}.fillWidth().fillHeight().geometry($viewport)

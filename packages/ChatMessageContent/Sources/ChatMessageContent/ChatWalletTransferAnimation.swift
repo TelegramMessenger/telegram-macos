@@ -1,6 +1,7 @@
 import Cocoa
+import LoomAppKit
 import ChatCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import Postbox
 import TelegramTheme
@@ -9,11 +10,11 @@ import SceneEffects
 @available(macOS 10.15, *)
 public struct ChatWalletTransferFlightSource {
     public let diamond: InteractiveDiamondView
-    public let window: NSWindow
+    public let window: PlatformWindow
     public let center: NSPoint
     public let width: CGFloat
 
-    public init(diamond: InteractiveDiamondView, window: NSWindow, center: NSPoint, width: CGFloat) {
+    public init(diamond: InteractiveDiamondView, window: PlatformWindow, center: NSPoint, width: CGFloat) {
         self.diamond = diamond
         self.window = window
         self.center = center
@@ -36,7 +37,7 @@ public struct ChatWalletSendHandlers {
 
 @available(macOS 10.15, *)
 public final class ChatWalletTransferAnimation {
-    private let findTransferViews: (NSView, Bool) -> [ChatWalletTransferSurface]
+    private let findTransferViews: (PlatformHost, Bool) -> [ChatWalletTransferSurface]
     enum ArrivalState {
         case queued(rise: Bool)
         case playing(startTime: CFTimeInterval, rise: Bool)
@@ -71,19 +72,17 @@ public final class ChatWalletTransferAnimation {
         init(id: String) {
             self.id = id
             self.operationId = String(id.dropFirst("pending:".count))
-            self.createdAt = CACurrentMediaTime()
+            self.createdAt = ProcessInfo.processInfo.systemUptime
         }
 
         func launch(source: ChatWalletTransferFlightSource) {
-            guard let contentView = source.window.contentView else {
-                return
-            }
+            guard let contentView = source.window.contentHost else { return }
             self.source = source
-            self.createdAt = CACurrentMediaTime()
+            self.createdAt = ProcessInfo.processInfo.systemUptime
             let overlay = LoomPresentationHost(frame: contentView.bounds)
             overlay.autoresizingMask = [.width, .height]
             overlay.layer?.masksToBounds = false
-            contentView.addSubview(overlay)
+            contentView.attachSlot(overlay, below: nil)
             overlay.addSubview(source.diamond.slot.view)
             let center = overlay.convert(source.center, from: nil)
             source.diamond.slot.view.setFrameOrigin(NSMakePoint(center.x - source.diamond.slot.view.frame.width / 2, center.y - source.diamond.slot.view.frame.height / 2))
@@ -118,7 +117,7 @@ public final class ChatWalletTransferAnimation {
     private var scrollListener: TableScrollListener?
     private var activityObservers: [NSObjectProtocol] = []
 
-    public init(chatInteraction: ChatInteraction, tableView: ChatHistoryViewport, findTransferViews: @escaping (NSView, Bool) -> [ChatWalletTransferSurface]) {
+    public init(chatInteraction: ChatInteraction, tableView: ChatHistoryViewport, findTransferViews: @escaping (PlatformHost, Bool) -> [ChatWalletTransferSurface]) {
         self.findTransferViews = findTransferViews
         self.chatInteraction = chatInteraction
         self.tableView = tableView
@@ -130,8 +129,8 @@ public final class ChatWalletTransferAnimation {
         tableView.addScroll(listener: scrollListener)
         let center = NotificationCenter.default
         self.activityObservers = [
-            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil, using: { [weak self] notification in
-                guard let self, let window = self.tableView?.view.window, notification.object as? NSWindow === window else {
+            center.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: nil, using: { [weak self] notification in
+                guard let self, let window = self.tableView?.view.window, notification.object as? PlatformWindow === window else {
                     return
                 }
                 self.updateVisibleIncomingTransfers()
@@ -280,7 +279,7 @@ public final class ChatWalletTransferAnimation {
         guard !self.reduceMotion, id.hasPrefix("pending:"), self.flights[id]?.source == nil, !self.endedFlights.contains(id),
               let window = self.tableView?.view.window, let snapshot = self.snapshot,
               let transaction = snapshot.transactions.first(where: { $0.presentationId == id }),
-              transaction.status != .failed, let source, source.window === window, source.window.contentView != nil else {
+              transaction.status != .failed, let source, source.window === window, source.window.contentHost != nil else {
             self.cancel(id: id, animated: true)
             self.stopLinkIfIdle()
             return false
@@ -293,17 +292,16 @@ public final class ChatWalletTransferAnimation {
     }
 
     private func register(_ flight: Flight, snapshot: ChatWalletTransferSnapshot, source: ChatWalletTransferFlightSource?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let source {
-            flight.launch(source: source)
+        withoutLayerActions {
+            if let source {
+                flight.launch(source: source)
+            }
+            self.refresh(flight, snapshot: snapshot)
+            self.flights[flight.id] = flight
+            for view in self.transferViews() where flight.matches(view) {
+                view.setAwaitingTransferFlight(true)
+            }
         }
-        self.refresh(flight, snapshot: snapshot)
-        self.flights[flight.id] = flight
-        for view in self.transferViews() where flight.matches(view) {
-            view.setAwaitingTransferFlight(true)
-        }
-        CATransaction.commit()
     }
 
     public func cancelAll() {
@@ -356,64 +354,57 @@ public final class ChatWalletTransferAnimation {
             self.cancelAll()
             return
         }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let views = self.transferViews(visibleOnly: true)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer {
-            CATransaction.commit()
-        }
-        self.updateArrivals(at: now, views: views)
-        let snapshot = self.snapshot
-        for id in Array(self.flights.keys) {
-            guard let flight = self.flights[id] else {
-                continue
-            }
-            guard let snapshot else {
-                self.cancel(id: id, animated: false)
-                continue
-            }
-            self.refresh(flight, snapshot: snapshot)
-            let transaction = snapshot.transactions.first(where: { $0.presentationId == id })
-            let hasPending = snapshot.pendingTransfers.contains(where: { $0.id == flight.operationId })
-            guard !self.reduceMotion, transaction?.status != .failed, transaction != nil || hasPending else {
-                self.cancel(id: id, animated: true)
-                continue
-            }
-            guard let source = flight.source, let overlay = flight.overlay else {
-                if now - flight.createdAt >= ChatWalletTransferFlightMotion.handOverTimeout {
-                    self.cancel(id: id, animated: true)
+        withoutLayerActions {
+            self.updateArrivals(at: now, views: views)
+            let snapshot = self.snapshot
+            for id in Array(self.flights.keys) {
+                guard let flight = self.flights[id] else { continue }
+                guard let snapshot else {
+                    self.cancel(id: id, animated: false)
+                    continue
                 }
-                continue
-            }
-            let target = views.first(where: { view in
-                return flight.matches(view) && view.transferDiamondTarget(in: overlay) != nil
-            })
-            if let previous = flight.target, previous !== target, flight.matches(previous) {
-                previous.setAwaitingTransferFlight(false)
-            }
-            flight.target = target
-            guard let target, let slot = target.transferDiamondTarget(in: overlay), overlay.bounds.contains(slot.center) else {
-                if flight.startedAt != nil || now - flight.createdAt >= ChatWalletTransferFlightMotion.cardTimeout {
+                self.refresh(flight, snapshot: snapshot)
+                let transaction = snapshot.transactions.first(where: { $0.presentationId == id })
+                let hasPending = snapshot.pendingTransfers.contains(where: { $0.id == flight.operationId })
+                guard !self.reduceMotion, transaction?.status != .failed, transaction != nil || hasPending else {
                     self.cancel(id: id, animated: true)
+                    continue
                 }
-                continue
-            }
-            target.setAwaitingTransferFlight(true)
-            if flight.startedAt == nil {
-                flight.startedAt = now
-            }
-            let t = ChatWalletTransferFlightMotion.progress(now: now, start: flight.startedAt ?? now)
-            let center = ChatWalletTransferFlightMotion.center(origin: overlay.convert(source.center, from: nil), target: slot.center, t: t)
-            let diamond = source.diamond
-            diamond.slot.view.setFrameOrigin(NSMakePoint(center.x - diamond.slot.view.frame.width / 2, center.y - diamond.slot.view.frame.height / 2))
-            let width = ChatWalletTransferFlightMotion.width(sourceWidth: source.width, targetWidth: slot.width, t: t)
-            diamond.updateWalletTransfer(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), completion: false, isDark: theme.colors.isDark, appearance: ChatWalletTransferFlightMotion.usesCardAppearance(t: t) ? .cool : .blue)
-            if t >= 1.0 {
-                self.flights.removeValue(forKey: id)
-                self.endedFlights.insert(id)
-                target.acceptTransferDiamond(diamond)
-                flight.overlay?.removeFromSuperview()
+                guard let source = flight.source, let overlay = flight.overlay else {
+                    if now - flight.createdAt >= ChatWalletTransferFlightMotion.handOverTimeout {
+                        self.cancel(id: id, animated: true)
+                    }
+                    continue
+                }
+                let target = views.first { flight.matches($0) && $0.transferDiamondTarget(in: overlay) != nil }
+                if let previous = flight.target, previous !== target, flight.matches(previous) {
+                    previous.setAwaitingTransferFlight(false)
+                }
+                flight.target = target
+                guard let target, let slot = target.transferDiamondTarget(in: overlay), overlay.bounds.contains(slot.center) else {
+                    if flight.startedAt != nil || now - flight.createdAt >= ChatWalletTransferFlightMotion.cardTimeout {
+                        self.cancel(id: id, animated: true)
+                    }
+                    continue
+                }
+                target.setAwaitingTransferFlight(true)
+                if flight.startedAt == nil {
+                    flight.startedAt = now
+                }
+                let t = ChatWalletTransferFlightMotion.progress(now: now, start: flight.startedAt ?? now)
+                let center = ChatWalletTransferFlightMotion.center(origin: overlay.convert(source.center, from: nil), target: slot.center, t: t)
+                let diamond = source.diamond
+                diamond.slot.view.setFrameOrigin(NSMakePoint(center.x - diamond.slot.view.frame.width / 2, center.y - diamond.slot.view.frame.height / 2))
+                let width = ChatWalletTransferFlightMotion.width(sourceWidth: source.width, targetWidth: slot.width, t: t)
+                diamond.updateWalletTransfer(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), completion: false, isDark: theme.colors.isDark, appearance: ChatWalletTransferFlightMotion.usesCardAppearance(t: t) ? .cool : .blue)
+                if t >= 1.0 {
+                    self.flights.removeValue(forKey: id)
+                    self.endedFlights.insert(id)
+                    target.acceptTransferDiamond(diamond)
+                    flight.overlay?.removeFromSuperview()
+                }
             }
         }
         self.stopLinkIfIdle()

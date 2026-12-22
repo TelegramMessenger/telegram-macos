@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import Colors
+import Colors
 
 public protocol ProfileMemberSource: AnyObject {
     var peerId: PeerId { get }
@@ -20,7 +20,7 @@ public protocol ProfileMemberSource: AnyObject {
     func remove(_ id: PeerId, peer: Signal<EnginePeer?, NoError>, request: Signal<Void, NoError>, failed: @escaping () -> Void)
 }
 
-final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSource {
+final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSource, LoomScreenLibrary {
     private struct Member {
         var peer: Peer
         var presence: TelegramUserPresence?
@@ -55,7 +55,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
     let context: Context
     let editMode: Signal<Bool, NoError>
     let colors: Signal<PeerInfoRowTheme?, NoError>
-    var close: (() -> Void)?
+    private(set) var source: (key: String, close: () -> Void)?
     let peerId: PeerId
     let origin: AnalyticsContext
     var images: any LoomPeerAvatarSource
@@ -78,12 +78,28 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
         self.peerId = peerId
         self.origin = origin
         self.images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        source = PeerInfoUIHooks.shared.members?(context, self)
     }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["source"] = .string(source?.key ?? "")
+        screen.images = images
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] in self?.present($0, screen: screen) }
+        screen.onScroll = { [weak screen] offset, height in
+            guard let screen else { return }
+            screen.handle("viewportChanged", [.double(offset), .double(height), .double(screen.pageInsets.top)])
+        }
+    }
+
+    func close() { source?.close() }
 
     deinit {
         actions.dispose()
         storyProgress.dispose()
-        close?()
+        close()
     }
 
     func rows(_ views: Signal<PeerView, NoError>, stories: @escaping (Set<PeerId>) -> Signal<[PeerId: PeerStoryStats], NoError>, activities: Signal<[PeerId: PeerInputActivity], NoError>) -> Signal<Value, NoError> {

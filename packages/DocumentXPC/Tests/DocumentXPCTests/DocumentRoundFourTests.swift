@@ -54,7 +54,7 @@ final class DocumentRoundFourTests: XCTestCase {
 
     func testSVGWallpaperParityBinaryWireAndPoisonIdentity() throws {
         let size = CGSize(width: 40, height: 80)
-        let expected = try XCTUnwrap(drawSvgImageNano(svg, size, [])?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let expected = try XCTUnwrap(createSvgImageNano(svg, size, []))
         let result = try XCTUnwrap(DocumentParser.wallpaperSVG(.init(data: svg, size: size, pattern: nil, render: true)))
         let wire = try XCTUnwrap(DocumentWire.decode(DocumentWallpaperResult.self, data: DocumentWire.encode(result)))
         XCTAssertTrue(wire.isValid)

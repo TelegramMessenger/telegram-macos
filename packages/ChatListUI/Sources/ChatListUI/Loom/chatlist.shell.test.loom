@@ -570,9 +570,9 @@ test "auction notice respects start time ranking and the last three gifts" {
 
 test "only the narrow forum keeps a leading pane" {
     handle("navigationOptions", args: ["forum", false, false])
-    expect(state("decision").left == 70 && !state("decision").slide)
+    expect(state("decision").retainRail && state("decision").left == 70 && !state("decision").slide)
     handle("navigationOptions", args: ["forum", true, false])
-    expect(state("decision").left == 0 && state("decision").slide)
+    expect(!state("decision").retainRail && state("decision").left == 0 && state("decision").slide)
     handle("navigationOptions", args: ["archive", false, false])
     expect(state("decision").back)
 }

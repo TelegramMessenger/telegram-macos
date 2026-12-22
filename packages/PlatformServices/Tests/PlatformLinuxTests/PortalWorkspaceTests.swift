@@ -8,6 +8,7 @@ final class PortalWorkspaceTests: XCTestCase {
     private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("Отчёт #1% \(UUID()).txt")
 
+    #if !os(Windows)
     func testOpenRoutesLinksAndFilesAndReportsFailure() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
         try Data().write(to: file)
@@ -21,6 +22,7 @@ final class PortalWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.open(link))
         XCTAssertFalse(workspace.openFile(file.path))
     }
+    #endif
 
     func testInvalidInputsNeverReachTheBus() throws {
         XCTAssertFalse(workspace.openFile(""))
@@ -37,6 +39,7 @@ final class PortalWorkspaceTests: XCTestCase {
         XCTAssertEqual(bus.links, links)
     }
 
+    #if !os(Windows)
     func testRevealBatchesEncodedURIsAndFallsBackOncePerFolder() throws {
         let other = file.appendingPathExtension("bak")
         try Data().write(to: file)
@@ -50,6 +53,7 @@ final class PortalWorkspaceTests: XCTestCase {
         workspace.activateFileViewerSelecting([file, other])
         XCTAssertEqual(bus.fallback, [file.path])
     }
+    #endif
 }
 
 private final class WorkspaceBus: PortalWorkspaceBus {

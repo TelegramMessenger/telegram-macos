@@ -9,7 +9,7 @@ final class LoomMenuSliderEntryTests: XCTestCase {
             .record(["title": .string("Playback speed"), "id": .string("rate"), "slider": .record(["min": .double(0.2), "max": .double(2.5), "mid": .int(1), "value": .double(1.5), "icon": .string("menu_speed")])]),
             .record(["title": .string("1.5x"), "id": .string("label"), "iconSpace": .bool(true), "picks": .bool(false)]),
         ]))
-        let (entries, leaves) = LoomMenuDocument.entries(items, hasIcon: { _ in true }, sliderLine: "#3a3a3c")
+        let (entries, leaves) = LoomMenuDocument.entries(items, hasIcon: { _ in true })
         XCTAssertEqual(leaves.map(\.reply), [.string("rate"), .string("label")])
         XCTAssertTrue(entries[0].inert)
         XCTAssertFalse(entries[1].inert)
@@ -19,7 +19,7 @@ final class LoomMenuSliderEntryTests: XCTestCase {
         XCTAssertEqual(fields["lottieOn"], .string("menu_speed"))
         XCTAssertEqual(fields["lottieOff"], .string("menu_speed"))
         XCTAssertEqual(fields["label"], .string("Playback speed"))
-        XCTAssertEqual(fields["slider"], .record(["min": .double(0.2), "max": .double(2.5), "value": .double(1.5), "mid": .double(1), "line": .string("#3a3a3c")]))
+        XCTAssertEqual(fields["slider"], .record(["min": .double(0.2), "max": .double(2.5), "value": .double(1.5), "mid": .double(1)]))
         guard case let .record(label) = entries[1].data else { return XCTFail("label row has no record") }
         XCTAssertEqual(label["iconSpace"], .bool(true))
         XCTAssertEqual(label["pick"], .int(1))
@@ -31,7 +31,7 @@ final class LoomMenuSliderEntryTests: XCTestCase {
             .record(["title": .string("Speed"), "id": .string("rate"), "slider": .record(["min": .double(0.2), "max": .double(2.5), "value": .double(1)])]),
             .record(["title": .string("Auto"), "id": .string("auto")]),
         ]))
-        let session = LoomDocumentMenuSession(view: nil, leaves: LoomMenuDocument.entries(items, hasIcon: { _ in true }, sliderLine: "#000000").leaves, sliderLine: "#000000")
+        let session = LoomDocumentMenuSession(view: nil, leaves: LoomMenuDocument.entries(items, hasIcon: { _ in true }).leaves)
         var slides: [(Value, Double, Bool)] = []
         var picks: [Value] = []
         let pick: (LoomMenuItem) -> Void = { picks.append($0.reply) }
@@ -51,7 +51,7 @@ final class LoomMenuSliderEntryTests: XCTestCase {
     }
 
     func testRowsWithoutSliderKeepTheirOrdinaryFields() throws {
-        let (entries, _) = LoomMenuDocument.entries(LoomMenuItem.parse(.list([.record(["title": .string("Reset"), "id": .string("reset"), "icon": .string("menu_reset")])])), hasIcon: { _ in true }, sliderLine: "#000000")
+        let (entries, _) = LoomMenuDocument.entries(LoomMenuItem.parse(.list([.record(["title": .string("Reset"), "id": .string("reset"), "icon": .string("menu_reset")])])), hasIcon: { _ in true })
         guard case let .record(fields) = entries[0].data else { return XCTFail("row has no record") }
         XCTAssertNil(fields["row"])
         XCTAssertNil(fields["slider"])

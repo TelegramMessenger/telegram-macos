@@ -1,12 +1,13 @@
 title "CommunityView.Title"
 meta presentation = "modal"
 meta closeButton = true
-meta button = "CommunityView.AddChatToCommunity"
+meta button = canAddChats ? "CommunityView.AddChatToCommunity" : nil
 meta width = 360
 meta height = 500
 meta analytics = "community"
 meta ready = "community"
 meta titleState = "heading"
+requires account, communityId
 
 import chats
 import community

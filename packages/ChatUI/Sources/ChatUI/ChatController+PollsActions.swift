@@ -1,10 +1,8 @@
 import InputDataUI
-import HostedRows
-import LoomAppKit
+import LoomUI
 import TelegramCore
 import SwiftSignalKit
 import ChatHistoryModel
-import TelegramTheme
 
 extension ChatController {
     func installPollsActions() {
@@ -33,47 +31,11 @@ extension ChatController {
                 let request = context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: opaqueIdentifiers) |> deliverOnMainQueue
                 guard let signal = opaqueIdentifiers.isEmpty ? self.chatInteraction.messageWait(request, on: messageId) : request else { return }
                 
-                self.selectMessagePollOptionDisposables.set(signal.start(next: { [weak self] poll in
-                    if let poll = poll {
-                        self?.mutateState { state in
-                            state.pollAnswers.removeValue(forKey: messageId)
-                        }
-                        var once: Bool = true
-                        self?.afterNextTransaction = { [weak self] in
-                            if let tableView = self?.genericView.history, once {
-                                tableView.enumerateItems(with: { item -> Bool in
-                                    if let item = item as? ChatHistoryMessageRow, let message = item.message, message.id == messageId, let `self` = self {
-                                        
-                                        let entry = item.entry.withUpdatedMessageMedia(poll)
-                                        guard let size = self.page?.atomicSize.with({ $0 }) else { return false }
-                                        let updatedItem: HostedRowItem = ChatLoomHistoryItems.item(size, entry: entry, interaction: self.chatInteraction, presentation: theme, channelCommentButton: item.historyChannelCommentButton)
-
-                                        _ = updatedItem.makeSize(size.width, oldWidth: 0)
-
-                                        tableView.merge(with: .init(deleted: [], inserted: [], updated: [(item.index, updatedItem)], animated: true))
-                                        
-                                        delay(0.25, closure: { [weak self] in
-                                            if let location = self?._locationValue.with({$0}) {
-                                                self?.setLocation(location)
-                                            }
-                                        })
-                                        
-                                        if let message = entry.message {
-                                            ChatPollVoteFeedback.give(message, interaction: self.chatInteraction)
-                                        }
-                                        return false
-                                    }
-                                    return true
-                                })
-                                once = false
-                            }
-                        }
-                        
-                        if opaqueIdentifiers.isEmpty {
-                            self?.afterNextTransaction?()
-                        }
+                self.run(.poll(messageId), signal.start(next: { [weak self] poll in
+                    self?.mutateState { $0.pollAnswers.removeValue(forKey: messageId) }
+                    delay(0.1) { [weak self] in
+                        if let self, let poll { ChatPollVoteFeedback.give(poll, for: messageId, interaction: self.chatInteraction) }
                     }
-
                 }, error: { [weak self] error in
                     switch error {
                     case .generic, .restrictedToSubscribers:
@@ -87,28 +49,24 @@ extension ChatController {
                             }
                         })
                     }
-                    self?.mutateState { state in
-                        state.pollAnswers.removeValue(forKey: messageId)
-                    }
-
-                }), forKey: messageId)
+                    self?.mutateState { $0.pollAnswers.removeValue(forKey: messageId) }
+                }))
             }
-            
         }
 
         chatInteraction.closePoll = { [weak self] messageId in
             guard let `self` = self else {return}
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.requestClosePoll(messageId: messageId).start(), forKey: messageId)
+            self.run(.poll(messageId), context.engine.messages.requestClosePoll(messageId: messageId).start())
         }
 
         chatInteraction.addPollOption = { [weak self] messageId, pollOption in
             guard let `self` = self else { return }
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.addPollOption(messageId: messageId, text: pollOption.text, entities: pollOption.entities, mediaReference: pollOption.media.flatMap( { AnyMediaReference.standalone(media:$0) })).start(), forKey: messageId)
+            self.run(.poll(messageId), context.engine.messages.addPollOption(messageId: messageId, text: pollOption.text, entities: pollOption.entities, mediaReference: pollOption.media.flatMap( { AnyMediaReference.standalone(media:$0) })).start())
         }
 
         chatInteraction.deletePollOption = { [weak self] messageId, opaqueIdentifier in
             guard let `self` = self else { return }
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: opaqueIdentifier).start(), forKey: messageId)
+            self.run(.poll(messageId), context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: opaqueIdentifier).start())
         }
     }
 }

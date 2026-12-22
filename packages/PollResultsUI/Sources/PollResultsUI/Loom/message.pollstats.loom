@@ -1,6 +1,7 @@
 title "MessagePollStats.Title"
 meta analytics = "chat.poll_stats"
 meta priority = "medium"
+requires account
 
 import messages
 

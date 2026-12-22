@@ -59,7 +59,7 @@ let package = Package(
             path: "Sources/DeveloperSocket"),
         .target(
             name: "LoomDeveloperBridge",
-            dependencies: ["DeveloperSocket"],
+            dependencies: ["DeveloperSocket", .product(name: "ContentDigest", package: "BoundedInflate")],
             path: "Sources/LoomDeveloperBridge", resources: [.copy("Arguments.json")]),
         .target(
             name: "LoomDeveloperClient",
@@ -67,7 +67,7 @@ let package = Package(
             path: "Sources/LoomDeveloperClient", resources: [.copy("Tools.json"), .copy("Fields.json"), .copy("Commands.json")]),
         .testTarget(
             name: "LoomDeveloperBridgeTests",
-            dependencies: ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient"],
+            dependencies: ["LoomDeveloperBridge", "LoomDeveloperClient"],
             path: "Tests/LoomDeveloperBridgeTests"),
     ]
 )

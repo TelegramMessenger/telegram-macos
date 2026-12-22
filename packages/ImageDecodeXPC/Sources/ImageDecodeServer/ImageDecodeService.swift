@@ -3,14 +3,14 @@ import CoreGraphics
 import Accelerate
 import ImageIO
 import IOSurface
-import Security
 import ImageDecodeCore
 import ImageDecodeNative
-import SvgCore
+import Svg
 import ImageDecodeTransport
 import BoundedInflateNative
 import BoundedMemory
 import ImageDecodeTransportNative
+import ServiceSandbox
 
 public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
     public static let decodeWorkerCount = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
@@ -46,7 +46,7 @@ public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let key = ObjectIdentifier(connection)
-        let session = ImageDecodeSession(sandboxed: !requiresSandbox || ImageDecodeSandbox.isSandboxed, idle: idle)
+        let session = ImageDecodeSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive, idle: idle)
         connection.exportedInterface = ImageDecodeLimits.interface()
         connection.exportedObject = ImageDecodeServiceTransport(session)
         lock.lock()
@@ -581,6 +581,7 @@ public enum ImageDecodeEngine {
     }
 
     private static func pdf(_ data: Data, options: DecodeOptions, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> (IOSurface?, Data?, NSDictionary)? {
+        let resources = try ImageDecodePDFResources(data: data, workingSet: workingSet)
         guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider), document.isUnlocked,
               ImageDecodeLimits.validFrame(options.index, count: document.numberOfPages),
               let page = document.page(at: options.index + 1) else { return nil }
@@ -599,7 +600,7 @@ public enum ImageDecodeEngine {
         let rasterWidth = max(1, Int(Double(width) * ratio)), rasterHeight = max(1, Int(Double(height) * ratio))
         let rowBytes = ImageDecodeLimits.bytesPerRow(width: rasterWidth, bytesPerPixel: colorSpace.bytesPerPixel)
         try workingSet.reserve(rowBytes * rasterHeight * 2 + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: colorSpace.bytesPerPixel))
-        try ImageDecodePDFResources(data: data, workingSet: workingSet).reserve(page: page)
+        try resources.reserve(page: page)
         guard let context = CGContext(data: nil, width: rasterWidth, height: rasterHeight, bitsPerComponent: colorSpace.bitsPerComponent, bytesPerRow: rowBytes, space: colorSpace.colorSpace, bitmapInfo: colorSpace.bitmapInfo) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: rasterWidth, height: rasterHeight)
         context.clear(bounds)
@@ -790,14 +791,6 @@ public enum ImageDecodeEngine {
         return (nil, pixels, width, height, rowBytes)
     }
 
-}
-
-enum ImageDecodeSandbox {
-    static let isSandboxed: Bool = {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return false }
-        return ImageDecodeUserHomeIsUnreadable()
-    }()
 }
 
 enum ImageDecodeDisplayConversion {
