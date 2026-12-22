@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5114 | Legend | 263 | 14 | – |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2819 | Legend | 434 | 1 | 10 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 56 | 20 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -66,23 +66,23 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 140 | Contributor | 14 | 1 | – |
 | 30 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 31 | [@tazhate](https://github.com/tazhate) | 135 | Contributor | 44 | 0 | 3 |
-| 32 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
-| 33 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
-| 34 | [@starsinc1708](https://github.com/starsinc1708) | 109 | Contributor | 34 | 0 | – |
-| 35 | [@MrMeddox](https://github.com/MrMeddox) | 105 | Contributor | 6 | 0 | – |
-| 36 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 37 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
-| 38 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 39 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 40 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
-| 41 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
-| 42 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 43 | [@Vantorrr](https://github.com/Vantorrr) | 90 | Contributor | 6 | 1 | – |
-| 44 | [@akamevsworld](https://github.com/akamevsworld) | 87 | Contributor | 7 | 0 | – |
-| 45 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
-| 47 | [@viteax](https://github.com/viteax) | 79 | Contributor | 6 | 0 | 10 |
-| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 77 | Contributor | 8 | 0 | 3 |
+| 32 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
+| 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
+| 34 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
+| 35 | [@starsinc1708](https://github.com/starsinc1708) | 109 | Contributor | 34 | 0 | – |
+| 36 | [@MrMeddox](https://github.com/MrMeddox) | 105 | Contributor | 6 | 0 | – |
+| 37 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 38 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
+| 39 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 40 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
+| 41 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
+| 42 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
+| 43 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
+| 44 | [@Vantorrr](https://github.com/Vantorrr) | 90 | Contributor | 6 | 1 | – |
+| 45 | [@akamevsworld](https://github.com/akamevsworld) | 87 | Contributor | 7 | 0 | – |
+| 46 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 47 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
+| 48 | [@viteax](https://github.com/viteax) | 79 | Contributor | 6 | 0 | 10 |
 | 49 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 50 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 75 | Contributor | 2 | 1 | – |
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
