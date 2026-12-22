@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2860 | Legend | 442 | 1 | 20 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2863 | Legend | 443 | 1 | 20 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 56 | 20 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1485 | Legend | 85 | 12 | 6 |
@@ -115,15 +115,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 79 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 80 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 81 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 82 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 83 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 84 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
-| 85 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
-| 86 | [@waitmyhomie](https://github.com/waitmyhomie) | 10 | Newcomer | 1 | 0 | – |
-| 87 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
-| 88 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 89 | [@githuber632](https://github.com/githuber632) | 9 | Newcomer | 3 | 0 | – |
+| 81 | [@githuber632](https://github.com/githuber632) | 12 | Newcomer | 4 | 0 | – |
+| 82 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 83 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 84 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 85 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
+| 86 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
+| 87 | [@waitmyhomie](https://github.com/waitmyhomie) | 10 | Newcomer | 1 | 0 | – |
+| 88 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
+| 89 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
 | 90 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
 | 91 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
 | 92 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
