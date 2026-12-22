@@ -97,7 +97,8 @@ def main():
         with open(BASELINE, "w") as handle:
             json.dump(data, handle, indent=1)
             handle.write("\n")
-        print(f"{BASELINE}: total {data['total']}, {len(lowered)} units")
+        if not args.json:
+            print(f"{BASELINE}: total {data['total']}, {len(lowered)} units")
         return 0
 
     failures = []
