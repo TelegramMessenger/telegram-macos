@@ -44,7 +44,7 @@ func overlapsFilled(filled, pieces) = any(pieces, p => any(filled, f => f[0] < p
 func addSet(st, r) {
     let pieces = wrapPieces(r[0], r[1])
     let bad = st.invalid || overlapsFilled(st.filled, pieces)
-    return bad ? ["invalid": true, "filled": st.filled, "intervals": st.intervals] : ["invalid": false, "filled": st.filled + pieces, "intervals": st.intervals + [r]]
+    return count(pieces) == 0 ? st : bad ? ["invalid": true, "filled": st.filled, "intervals": st.intervals] : ["invalid": false, "filled": st.filled + pieces, "intervals": st.intervals + [r]]
 }
 func addDay(st, day, i) {
     let sets = day.open ? map(filter(day.hours ?? [], h => h.from != nil && h.to != nil && h.from <= h.to), h => [i * 1440 + h.from, i * 1440 + h.to]) : []
