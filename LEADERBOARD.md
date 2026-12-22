@@ -94,11 +94,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 57 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 6 | Newcomer | 2 | 0 | – |
 | 58 | [@niikmynick](https://github.com/niikmynick) | 6 | Newcomer | 2 | 0 | – |
 | 59 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
-| 60 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 61 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 62 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 63 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
-| 64 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
+| 60 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
+| 61 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 62 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 63 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 64 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
 | 65 | [@c4tn0ir](https://github.com/c4tn0ir) | 3 | Newcomer | 1 | 0 | – |
 | 66 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
 | 67 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
