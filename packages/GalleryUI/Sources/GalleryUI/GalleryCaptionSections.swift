@@ -1,10 +1,10 @@
 import Foundation
-import CoreText
+import LoomAppKit
 import InlineStickerLayer
 import InputTextView
 import LoomUI
 import TelegramContext
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 
 struct GalleryCaptionSectionLayout {
     let text: LoomHostTextLayout?
@@ -76,7 +76,7 @@ struct GalleryCaptionSectionLayout {
 
     private static func markerLayout(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> LoomHostTextLayout? {
         let origins = shape.lines.map { line in
-            CGPoint(x: CGFloat(CTLineGetPenOffsetForFlush(line.line, line.flush, shape.size.width)) + line.frame.minX, y: line.frame.minY)
+            CGPoint(x: line.line.penOffset(flush: line.flush, width: shape.size.width) + line.frame.minX, y: line.frame.minY)
         }
         return LoomHostTextLayout(lines: shape.lines.map(\.line), origins: origins, size: shape.size, lineHeight: shape.lineHeight,
                                   string: content.shaped.string, paletteIdentity: 0, supported: true)

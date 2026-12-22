@@ -41,7 +41,7 @@ extension AudioDeviceID {
 
 private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     Signal { subscriber in
-        let defAudioDevice = AVCaptureDevice.default(for: .audio)
+        let defAudioDevice = defaultAudioCaptureDevice()
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         let videoDevices = DALDevices()
         let audioDevices = AVCaptureDevice.devices(for: .audio)
@@ -189,16 +189,16 @@ public final class DevicesContext : NSObject {
         return devices.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
     }
     
-    private static func captureDeviceId(_ selectedId: String?, devices: [AVCaptureDevice], mediaType: AVMediaType) -> String? {
-        resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: AVCaptureDevice.default(for: mediaType)?.uniqueID)
+    private static func captureDeviceId(_ selectedId: String?, devices: [AVCaptureDevice], defaultDevice: AVCaptureDevice?) -> String? {
+        resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: defaultDevice?.uniqueID)
     }
 
     public static func updateCameraId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, mediaType: .video)
+        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: AVCaptureDevice.default(for: .video))
     }
     
     public static func updateMicroId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, mediaType: .audio)
+        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: defaultAudioCaptureDevice())
     }
     
     public static func updateOutputId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {

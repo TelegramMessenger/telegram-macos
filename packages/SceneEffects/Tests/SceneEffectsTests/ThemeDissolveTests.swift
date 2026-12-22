@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import AppKit
 import LoomUI
 import Metal
 import XCTest
@@ -14,9 +14,9 @@ func dissolveWindow(size: CGSize = CGSize(width: 16, height: 16), style: NSWindo
 
 func dissolveImage(_ width: Int, _ height: Int, title: Int = 0) throws -> CGImage {
     let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(NSColor.red.cgColor)
+    context.setFillColor(PlatformColor(0xff0000).cgColor)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    context.setFillColor(NSColor.blue.cgColor)
+    context.setFillColor(PlatformColor(0x0000ff).cgColor)
     context.fill(CGRect(x: 0, y: height - title, width: width, height: title))
     return try XCTUnwrap(context.makeImage())
 }
@@ -41,7 +41,7 @@ final class ThemeDissolveTests: XCTestCase {
         let aligned = try XCTUnwrap(ThemeDissolveRun.alignedSnapshot(image, for: window))
         XCTAssertEqual(aligned.width, image.width)
         XCTAssertEqual(CGFloat(aligned.height), view.frame.height * scale, accuracy: 2)
-        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.deviceRGB))
+        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(color.redComponent, 0.7)
         XCTAssertLessThan(color.blueComponent, 0.32)
         view.setBoundsSize(NSSize(width: view.frame.width / 1.25, height: view.frame.height / 1.25))
@@ -101,7 +101,7 @@ final class ThemeDissolveTests: XCTestCase {
         style.sweep = 0.2
         let child = LoomHostView(frame: view.bounds)
         child.wantsLayer = true
-        child.layer?.backgroundColor = NSColor.green.cgColor
+        child.layer?.backgroundColor = PlatformColor(0x00ff00).cgColor
         view.addSubview(child)
         let latest = attach(true)
         view.layoutSubtreeIfNeeded()

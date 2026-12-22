@@ -39,7 +39,6 @@ public protocol PlatformSound: AnyObject {
 public protocol PlatformSounds: AnyObject {
     var outputLatency: TimeInterval { get }
     func beep()
-    func playSystemSound(contentsOf url: URL) -> Bool
     func sound(named name: String) -> PlatformSound?
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound?
     func sound(data: Data) -> PlatformSound?

@@ -64,8 +64,8 @@ enum ChatLoomHistoryItems {
         item(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil)
     }
 
-    static func item(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?) -> HostedRowItem {
-        if let item = compact(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
+    static func item(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, surface: Surface = .preview) -> HostedRowItem {
+        if let item = compact(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton, surface: surface)
             ?? structural(size, entry: entry, interaction: interaction, presentation: presentation) {
             return item
         }
@@ -115,7 +115,7 @@ enum ChatLoomHistoryItems {
     }
 
     static func compact(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                        channelCommentButton: Bool?, surface: Surface = .preview, prepared: (Candidate) -> HostedRowItem? = { _ in nil }) -> HostedRowItem? {
+                        channelCommentButton: Bool?, surface: Surface = .preview) -> HostedRowItem? {
         guard let kind = routeKind(entry) else { return nil }
         let slot = switch surface {
         case let .history(assistant): assistant ? "assistantHistoryPlans" : "historyPlans"
@@ -136,13 +136,11 @@ enum ChatLoomHistoryItems {
             case .widget: return ChatCompactWidgetMediaItem.makeWidget(size, entry: entry, interaction: interaction, presentation: presentation)
             case .audio: return ChatCompactMediaAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
             case .sticker: return ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            case .media:
-                return prepared(.media) ?? ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            case .attachment:
-                return prepared(.attachment) ?? ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
+            case .media: return ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
+            case .attachment: return ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
             case .service:
                 guard ChatLoomHistoryServiceItem.handles(entry) else { return nil }
-                return prepared(.service) ?? ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
+                return ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
             case .gift: return ChatCompactGiftCardItem.makeGift(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
             case .action: return ChatCompactActionCardItem.makeAction(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
             case .photoUpdate: return ChatCompactPhotoUpdateItem.makePhotoUpdate(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)

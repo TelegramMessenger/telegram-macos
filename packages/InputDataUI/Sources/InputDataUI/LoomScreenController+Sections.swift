@@ -194,7 +194,7 @@ public final class ScreenSections {
         send("visible", nil, animated)
         window = pager.view.window as? Window
         window?.set(handler: { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }, with: pager.view, for: .Tab, priority: .high)
-        window?.set(mouseHandler: { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }, with: pager.view, for: .scrollWheel, priority: .modal)
+        window?.set(mouseHandler: { [weak pager] in ($0 as? NSEvent).flatMap { pager?.handleScrollEvent($0) } == true ? .invoked : .rejected }, with: pager.view, for: .scroll, priority: .modal)
     }
 
     public func leave(_ animated: Bool) {

@@ -7,6 +7,7 @@ import InputDataUI
 import WalletContext
 import PasscodeCore
 import LoomCore
+import LoomTelegram
 
 func walletWhenWindowCloses(_ window: @escaping () -> Window?, _ closed: @escaping () -> Void) -> Disposable {
     let observer = NotificationCenter.default.addObserver(forName: Window.willCloseNotification, object: nil, queue: nil) { notification in
@@ -17,7 +18,7 @@ func walletWhenWindowCloses(_ window: @escaping () -> Window?, _ closed: @escapi
 }
 
 @available(macOS 10.15, *)
-public final class WalletKeyAccess {
+public final class WalletKeyAccess: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let environment: WalletUIEnvironment
     public let walletContext: WalletContext
@@ -55,7 +56,9 @@ public final class WalletKeyAccess {
     private var disableBackupGeneration: UInt64 = 0
     private var isOpeningPreviousWalletPhrase = false
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let environment: WalletUIEnvironment = arguments.native("environment"),
+              let walletContext: WalletContext = arguments.native("wallet") else { return nil }
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
@@ -88,7 +91,13 @@ public final class WalletKeyAccess {
         walletUIWindow(context, screen)
     }
 
-    func close() {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.app])
+        installWalletAuthorizationPrompt(on: libraries)
+        screen.libraries = libraries
+    }
+
+    public func close() {
         questions.close()
     }
 
@@ -258,7 +267,7 @@ public final class WalletKeyAccess {
             self?.presentFinalDisableBackup(prepared, window, progress, dismiss)
         }
         guard let wordsController = LoomScreens.controller("wallet.words", context: context, state: ["replacement": .bool(prepared.updateSecretPhrase)],
-                                                          native: ["words": prepared.words, "verify": verify], onClose: { [weak self] in
+                                                          native: ["words": WalletSecretWords(words: prepared.words), "verify": verify], onClose: { [weak self] in
             guard let self, self.preparedBackupDisable?.id == prepared.id else { return }
             self.backupWordsClose = nil
             self.backupWordsWindow = nil
@@ -442,7 +451,7 @@ public final class WalletKeyAccess {
         LoomScreens.present("wallet.recoveryWarning", context: context, state: ["mode": "recovery"], window: targetWindow, onResult: { [weak self] _ in
             guard let self else { return }
             self.recoveryDisposable.set(performWalletAuthorizedOperation(context: context, window: targetWindow, progress: self.pending.progress("show_phrase"), operation: request, next: { words in
-                LoomScreens.present("wallet.words", context: context, native: ["words": words], window: targetWindow)
+                LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
             }, failed: { error in
                 showWalletErrorNotice("phraseFailed", error, environment: environment, for: targetWindow)
             }))
@@ -459,7 +468,7 @@ public final class WalletKeyAccess {
         previousPhraseDisposable.set((walletSpinner(request, progress: pending.progress(id), window: targetWindow)
         |> deliverOnMainQueue).start(next: { [weak self] words in
             self?.isOpeningPreviousWalletPhrase = false
-            LoomScreens.present("wallet.words", context: context, native: ["words": words], window: targetWindow)
+            LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
         }, error: { [weak self] error in
             self?.isOpeningPreviousWalletPhrase = false
             showWalletErrorNotice("phraseFailed", error, environment: environment, for: targetWindow)

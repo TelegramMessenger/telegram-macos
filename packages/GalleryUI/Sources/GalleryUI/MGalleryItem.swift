@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 
 import SwiftSignalKit
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import InputView
 import TelegramTheme
 import TelegramContext
@@ -267,7 +267,7 @@ public class MGalleryItem: NSObject, Comparable {
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
-    public var backgroundColor: NSColor { .black }
+    public var backgroundColor: CGColor { PlatformColor.black.cgColor }
     public var notFittedSize: NSSize { sizeValue }
     public var status: Signal<MediaResourceStatus, NoError> { .single(.Local) }
     public var realStatus: Signal<MediaResourceStatus, NoError> { status }
@@ -277,8 +277,8 @@ public class MGalleryItem: NSObject, Comparable {
     public func request(immediately: Bool = true) {}
     public func fetch() {}
     public func releaseResources() {}
-    public func appear(for view: NSView?) { appearSignal.set(true) }
-    public func disappear(for view: NSView?) { appearSignal.set(false) }
+    public func appear(for view: PlatformHost?) { appearSignal.set(true) }
+    public func disappear(for view: PlatformHost?) { appearSignal.set(false) }
 
     func rotatedSize(_ size: NSSize) -> NSSize {
         let swapped = NSMakeSize(size.height, size.width)
@@ -306,8 +306,8 @@ public class MGalleryItem: NSObject, Comparable {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
             let close: () -> Void = { [weak viewer] in viewer?.close() }
-            let colors = LoomCaptionSpans.Colors(text: NSColor(0xffffff), link: theme.colors.link, code: theme.colors.monospacedCode,
-                                                 quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: theme.colors.accent), space: 4, collapsable: $0) },
+            let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: theme.colors.link, code: theme.colors.monospacedCode,
+                                                 quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: theme.colors.accent.cgColor), space: 4, collapsable: $0) },
                                                  underlineLinks: false)
             let source = LoomCaptionSpans(text: text, entities: entities, fontSize: .text, colors: colors, associatedMedia: message.associatedMedia) {
                 AppActions.perform(.galleryCaptionLink, context, (message, $0, $1, close)) ?? nil
@@ -331,13 +331,12 @@ public class MGalleryItem: NSObject, Comparable {
         let image = combineLatest(self.image.get(), view.get()) |> map { [weak self] value, view in
             guard let self else { return }
             self.displayedView = view
-            CATransaction.begin()
-            if self.disableAnimations { CATransaction.setDisableActions(true) }
-            defer { CATransaction.commit() }
+            Platform.current.compositor.begin(animated: self.disableAnimations ? false : nil)
+            defer { Platform.current.compositor.commit() }
             view.layer?.contents = value.image
             if !first && !self.disableAnimations { view.layer?.animateContents() }
             self.disableAnimations = false
-            view.layer?.backgroundColor = self.backgroundColor.cgColor
+            view.layer?.backgroundColor = self.backgroundColor
             if let magnify = (view.superview?.nextResponder as? NSViewController)?.representedObject as? GMagnifyView {
                 if self is MGalleryPhotoItem {
                     if value.hasValue {

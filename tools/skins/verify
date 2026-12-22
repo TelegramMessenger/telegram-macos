@@ -166,10 +166,10 @@ def reached_screens(screens, modules, changed):
     for path in changed:
         target = (ROOT / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
         suffix = next((suffix for suffix in SCREEN_SUFFIXES if target.name.endswith(suffix)), None)
-        if suffix is None or "Loom" not in target.parts:
+        if suffix is None:
             return list(screens)
         document = target.with_name(target.name[:-len(suffix)] + ".loom")
-        if document not in modules and target.exists():
+        if document not in modules and ("Loom" not in target.parts or target.exists()):
             return list(screens)
         reached |= owners.get(document, set())
     return [file for file in screens if file in reached]

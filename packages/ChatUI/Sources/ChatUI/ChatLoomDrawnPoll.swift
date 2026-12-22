@@ -1,4 +1,3 @@
-import Cocoa
 import ChatCore
 import ChatDrawnRows
 import TelegramMedia
@@ -15,7 +14,7 @@ import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 
 struct ChatLoomPollOption {
     let identifier: Data
@@ -64,20 +63,20 @@ extension ChatLoomDrawnPoll {
     private static let addOptionLabels = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
     private static let actionLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
 
-    static func addOptionIcon(_ color: NSColor) -> CGImage {
+    static func addOptionIcon(_ color: PlatformColor) -> CGImage {
         addOptionIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.menuAdd).precomposed(color) }
     }
 
-    static func addOptionLabel(_ color: NSColor, width: CGFloat) -> TelegramTextLayout {
+    static func addOptionLabel(_ color: PlatformColor, width: CGFloat) -> TelegramTextLayout {
         let text = L.chatPoll.addOption
         return addOptionLabels.value("\(text)|\(color.argb)|\(width)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(.text), color: color), width: width, lineLimit: 1)
+            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(.text), color: color.cgColor), width: width, lineLimit: 1)
         }
     }
 
-    static func actionStyle(_ text: String, color: NSColor) -> ActionStyle {
+    static func actionStyle(_ text: String, color: PlatformColor) -> ActionStyle {
         let label = actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(.text), color: color), lineLimit: 1, alignment: .center)
+            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(.text), color: color.cgColor), lineLimit: 1, alignment: .center)
         }
         let size = NSMakeSize(label.layoutSize.width + actionPadding.width, label.layoutSize.height + actionPadding.height)
         return ActionStyle(text: label, size: size)
@@ -303,7 +302,7 @@ extension ChatLoomDrawnPoll {
             "width": .double(viewWidth), "inset": .double(optionInset), "leading": .double(ChatHistoryMetrics.current.pollAnswerLeading), "add": .bool(card.canAddOption),
             "public": .bool(poll.publicity == .public), "enabled": .bool(card.actionEnabled)
         ])]) else { return nil }
-        func tint(_ color: NSColor, _ value: Value?) -> NSColor {
+        func tint(_ color: PlatformColor, _ value: Value?) -> PlatformColor {
             value?.asDouble.map { color.withAlphaComponent($0) } ?? color
         }
         let add = prepared["addWidth"]?.asDouble.map { width in
@@ -346,7 +345,7 @@ extension ChatLoomDrawnPoll {
             let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(card.timeDifference))
             var element = ChatLoomDrawnElement.rect(resultsInID, rect, color: colors.grayText)
             element.custom = timeKind
-            element.extra = ["title": .string(reading.text), "fs": .double(Double(NSFont.normal(.small).pointSize))]
+            element.extra = ["title": .string(reading.text), "fs": .double(Double(LoomFont.normal(.small).pointSize))]
             guard chrome.element(element) else { return nil }
             if let item = chrome.rowItem {
                 let difference = card.timeDifference
@@ -393,6 +392,7 @@ extension ChatLoomDrawnPoll {
         func localized(_ key: String) -> String { translate(key: key, []) }
 
         func formatted(_ key: String, _ args: [Value]) -> String? {
+            if key == "ChatPoll.ViewVotes_other", let count = args.first?.asInt { return L.chatPoll.viewVotes(count) }
             guard let argument = args.first?.asString else { return nil }
             switch key {
             case "MessageTimer.ShortDays": return L.messageTimer.shortDays(argument)
@@ -413,6 +413,10 @@ extension ChatLoomDrawnPoll {
     static func resultsIn(until end: Int32, now: Int32) -> ChatLoomDrawnCountdown.Reading {
         let reading = footerOutput("read", [.int(Int(end)), .int(Int(now))])
         return .init(text: reading?["title"]?.asString ?? "", live: reading?["live"]?.isTruthy == true)
+    }
+
+    static func actionLabel(closed: Bool, multiple: Bool, selected: Bool, botQuiz: Bool, isPublic: Bool, count: Int32) -> String? {
+        footerEvaluator.value("label", [.record(["closed": .bool(closed), "multiple": .bool(multiple), "selected": .bool(selected), "botQuiz": .bool(botQuiz), "public": .bool(isPublic), "count": .int(Int(count))])], slot: "output")?.asString
     }
 
     static func addAttached(_ attached: Attached, frame: CGRect, account: Account?, presentation: TelegramPresentationTheme, token: String,
@@ -481,7 +485,7 @@ extension ChatLoomDrawnPoll {
 
     private static let explanationCloseIcons = ChatLoomDrawnCache<String, CGImage>(limit: 16)
 
-    static func explanationCloseIcon(_ color: NSColor) -> CGImage {
+    static func explanationCloseIcon(_ color: PlatformColor) -> CGImage {
         explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.iconBrowserCloseTab).precomposed(color) }
     }
 
@@ -613,7 +617,7 @@ extension ChatLoomDrawnPoll {
            let percentFrame = ChatScreenLoomLayout.rect(frames["percent"]),
            case let .record(geometry)? = frames["fields"],
            addText("\(id).n", name, at: namePoint, shimmer: option.nameShimmer, to: &chrome) else { return false }
-        let votedColor: NSColor
+        let votedColor: PlatformColor
         switch plan["tint"]?.asString {
         case "correct": votedColor = colors.greenUI
         case "incorrect": votedColor = colors.redUI

@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import TelegramTheme
+import PlatformServices; import TelegramTheme
 import WidgetSandbox
 import SwiftSignalKit
 import WidgetRenderXPC
@@ -197,7 +197,7 @@ public final class HTMLBubbleState: NSObject {
         didSet { wireTwidgetSelection() }
     }
 
-    public var twidgetSelectionColor: NSColor? {
+    public var twidgetSelectionColor: PlatformColor? {
         didSet { wireTwidgetSelection() }
     }
 
@@ -217,7 +217,7 @@ public final class HTMLBubbleState: NSObject {
                 self?.twidgetSelectionChanged?(selected)
             }
             if let color = self.twidgetSelectionColor {
-                renderer.textSelectionColor = color
+                renderer.textSelectionColor = color.nsColor
             }
         }
         if Thread.isMainThread {
@@ -1217,7 +1217,7 @@ public final class HTMLBubbleState: NSObject {
     func twidgetAttachedRect(in history: HTMLTwidgetHistory) -> CGRect? {
         guard let owner = twidgetHostChangedOwner as? HTMLBubbleRenderMount, owner.state === self else { return nil }
         let view = owner.widgetHostView
-        guard view.window != nil, view.window === history.twidgetWindow else { return nil }
+        guard let window = view.hostWindow, window === history.twidgetWindow else { return nil }
         return history.twidgetRect(for: view)
     }
 

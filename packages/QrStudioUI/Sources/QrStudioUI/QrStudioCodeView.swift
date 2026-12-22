@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
 import LoomCore
 import TelegramTheme
@@ -114,7 +114,7 @@ final class QrStudioCodeView {
     var planeImage: CGImage? { self.planeLayer.sticker?.frames.first }
 
     init() {
-        self.fillLogo.backgroundColor = NSColor.black.cgColor
+        self.fillLogo.backgroundColor = PlatformColor.black.cgColor
         self.fillMask.addSublayer(self.fillShapes.layer)
         self.fillMask.addSublayer(self.fillLogo)
         self.fillHost.mask = self.fillMask
@@ -238,7 +238,7 @@ final class QrStudioCodeView {
                 }
             }
             self.codeLayer.update(code: self.code, isChanged: isChanged, color: inkColor)
-            self.fillShapes.update(code: self.code, isChanged: isChanged, color: NSColor.black.cgColor)
+            self.fillShapes.update(code: self.code, isChanged: isChanged, color: PlatformColor.black.cgColor)
             self.fillHost.frame = CGRect(origin: .zero, size: size)
             self.fillMask.frame = CGRect(origin: .zero, size: size)
 
@@ -260,4 +260,11 @@ final class QrStudioCodeView {
         }
         self.planeLayer.update(pointSize: CGSize(width: planeSide, height: planeSide))
     }
+}
+
+func qrStudioClosedPath(_ points: [CGPoint]) -> CGPath {
+    let path = CGMutablePath()
+    path.addLines(between: points)
+    path.closeSubpath()
+    return path
 }

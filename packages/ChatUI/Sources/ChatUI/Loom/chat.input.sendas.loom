@@ -12,4 +12,10 @@ on update(value) {
     s = value
 }
 
+on sendAsPanel(update, now) {
+    let next = sendAsPanel(s, update, now)
+    s = next
+    if next.expire != nil { after(next.d) { s = sendAsPanel(s, ["remove": next.expire], now) } }
+}
+
 ChatInputSendAsPart(key: "", st: ["s": s])

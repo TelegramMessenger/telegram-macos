@@ -1,0 +1,9 @@
+let cardDiamondAtRest = ["card": nil, "frame": [0, 0], "leftInset": 0, "appearance": "white", "rendering": true, "interactive": true, "tilt": 0, "tint": nil, "spin": [0, 0], "push": [0, 0], "decay": 0.7, "sending": false, "completes": false]
+
+func cardDiamondState(facts) = [...cardDiamondAtRest, ...facts]
+func cardDiamondKick(kick, strength) = [strength, kick[1] + 1]
+
+component CardDiamond(state, width, height, behind) {
+    Media("wallet.card.diamond", state: state).accessibility(role: "none").frame(width: width, height: height).pixelSnap(false)
+        .onChange { emit("diamondMotion", newValue[0], newValue[1], newValue[2]) }.snapshotSource(behind, padding: 2)
+}

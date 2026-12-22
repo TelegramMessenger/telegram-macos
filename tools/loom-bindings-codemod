@@ -36,7 +36,7 @@ GUARDS = [
 
 def load_catalog():
     functions = {}
-    for library in json.loads(CATALOG.read_text()):
+    for library in json.loads(CATALOG.read_text(encoding="utf-8")):
         for function in library["functions"]:
             name = function["name"] if function["name"].startswith(library["name"] + ".") else library["name"] + "." + function["name"]
             functions[(name, function.get("kind", "pure"))] = (library["name"], function)
@@ -285,8 +285,9 @@ def follow(text):
 
 
 def write_types(types):
-    lines = CATALOG.read_text().split("\n")
-    libraries = json.loads(CATALOG.read_text())
+    raw = CATALOG.read_text(encoding="utf-8")
+    lines = raw.split("\n")
+    libraries = json.loads(raw)
     owners = {}
     for library in libraries:
         for function in library["functions"]:
@@ -313,7 +314,8 @@ def write_types(types):
         lines[number] = line[:pm.end()] + ',"parameterTypes":' + encoded + line[pm.end():]
     text = "\n".join(lines)
     json.loads(text)
-    CATALOG.write_text(text)
+    with open(CATALOG, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
 
 
 def main():
@@ -326,13 +328,14 @@ def main():
     total = 0
     for name in args.files:
         path = Path(name)
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         new, count = convert(text, catalog, types)
         new = follow(new)
         total += count
         print(f"{count:3d} {name}")
         if not args.dry_run and new != text:
-            path.write_text(new)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(new)
     if not args.dry_run and types:
         write_types(types)
     print(total, "implementations")

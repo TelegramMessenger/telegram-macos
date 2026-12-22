@@ -1,10 +1,12 @@
 import EditorButtonLayout
 import Foundation
-import LoomCore
+import PlatformServices
 import RichTextEditorCore
 
+private let plainTypeface = Platform.current.fonts.typeface(named: "Helvetica", size: 12)
+
 func richTextStringIsSingleEmoji(_ string: String) -> Bool {
-    isSingleButtonEmoji(string, glyphCount: LoomTextMeasure.glyphCount)
+    isSingleButtonEmoji(string) { plainTypeface.glyphCount(in: $0) }
 }
 
 @available(macOS 12, *)

@@ -9,6 +9,7 @@ meta assistantTitle = "ChatTheme.Theme"
 meta analytics = "chat.theme"
 meta background = "clear"
 meta ready = "ready"
+requires account
 
 state session = [:] from themes.chat()
 state catalog = [:] from themes.chatCatalog(bubbled)

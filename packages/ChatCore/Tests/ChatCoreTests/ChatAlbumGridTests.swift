@@ -2,6 +2,15 @@ import XCTest
 import ChatCore
 
 final class ChatAlbumGridTests: XCTestCase {
+    func testNarrowAlbumWidensToMinimumAndKeepsSpacing() {
+        let sizes = Array(repeating: CGSize(width: 180, height: 320), count: 4), limit = CGSize(width: 360, height: 320)
+        let natural = ChatAlbumGrid(sizes: sizes, maxSize: limit, spacing: 2, scale: 2), widened = ChatAlbumGrid(sizes: sizes, maxSize: limit, spacing: 2, minWidth: 320, scale: 2)
+        XCTAssertLessThan(natural.size.width, 250)
+        XCTAssertEqual(widened.size, CGSize(width: 320, height: natural.size.height))
+        XCTAssertEqual(widened.cells[1].layoutFrame.minX - widened.cells[0].layoutFrame.maxX, 2, accuracy: 0.5)
+        XCTAssertEqual(widened.cells[1].layoutFrame.maxX, 320, accuracy: 0.5)
+    }
+
     func testFramesAndOuterCorners() {
         let cases: [([CGFloat], Bool, CGFloat, [CGFloat], [[CGFloat]])] = [
             ([], false, 2, [0, 0], []),

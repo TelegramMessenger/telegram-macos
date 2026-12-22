@@ -4,6 +4,7 @@ meta closeButton = true
 meta width = 380
 meta height = 500
 meta ready = "library"
+requires account
 
 import shortcutLibrary
 import ui

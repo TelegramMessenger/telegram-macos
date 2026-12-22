@@ -10,7 +10,8 @@ import TelegramCore
 import TelegramMedia
 import TelegramUtils
 
-public final class PickerMediaSession {
+public final class PickerMediaSession: LoomBoundLibrary {
+    private let context: any AccountContextProtocol
     private let chat: StickersPanelChat
     private let lifecycle = EmojiesDataLifecycle()
     private var requests = DisposableDict<String>()
@@ -18,7 +19,10 @@ public final class PickerMediaSession {
     private var menu: (String, TelegramMediaFile)?
     private var drag: (String, TelegramMediaFile)?
 
-    init(chat: StickersPanelChat) { self.chat = chat }
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let chat: StickersPanelChat = arguments.native("chat") else { return nil }
+        (self.context, self.chat) = (context, chat)
+    }
 
     deinit {
         requests.dispose()
@@ -57,14 +61,15 @@ public final class PickerMediaSession {
         name.hasPrefix("gif:") ? file(String(name.dropFirst(4))) : nil
     }
 
-    func playback(context: any AccountContextProtocol) -> LoomNativeControlFactory {
-        { [weak self] element, _ in
-            self?.media(element.style.image).map { AnimationPlayback(context: context, file: $0) }
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.media = { [weak self] element, _ in
+            guard let self else { return nil }
+            return media(element.style.image).map { AnimationPlayback(context: self.context, file: $0) }
         }
     }
 
-    func attach(to screen: LoomScreenController, context: any AccountContextProtocol) {
-        _ = screen.hostObject("pickerMedia") { self }
+    public func attach(_ screen: LoomScreenController) {
+        screen._frameRect = NSMakeRect(0, 0, 350, 350)
         lifecycle.attach(release: { [weak self, weak screen] in
             self?.request("", nil)
             self?.feeds.removeAll()
@@ -90,7 +95,7 @@ public final class PickerMediaSession {
                 guard args.count == 3, let file = file(id) else { screen.handle("sent", [false]); return }
                 let cell = view.element(id: id).flatMap { view.nativeView(for: $0) }
                 if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
-                    showSlowModeTimeoutTooltip(slowMode, for: cell ?? view)
+                    showSlowModeTimeoutTooltip(slowMode, at: .init(view: cell ?? view, rect: (cell ?? view).bounds))
                     screen.handle("sent", [false])
                     return
                 }

@@ -1,4 +1,5 @@
-import AppKit
+import Colors
+import Foundation
 import ChatCore
 import ChatHistoryModel
 import HostedRows
@@ -46,7 +47,7 @@ final class ChatLoomHistoryUserInfoItem: HostedRowItem {
         guard case let .record(title)? = layout["title"] else { return nil }
         return title["text"]?.asString
     }
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
 
     func openCommonGroups() {
         if let interaction, layout.dimension("groups") > 0 { content.openCommonGroups(interaction) }

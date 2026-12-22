@@ -1,4 +1,4 @@
-import LoomAppKit
+import ChatHistoryModel
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -13,10 +13,46 @@ private struct TopicMenu: LoomEncodableRecord {
 }
 
 extension ChatController {
+    func openTopic(_ threadId: Int64?) {
+        cancel(.topic)
+        cancelMessageFocus()
+        guard chatLocation.threadId != threadId else { return scrollup() }
+        let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum, carriesComposer = carryComposerOnThreadSwitch
+        carryComposerOnThreadSwitch = false
+        if !carriesComposer { chatInteraction.saveState(true, detached: true) }
+        let composer: Signal<ChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
+            |> map { ChatInterfaceState.parse($0, peerId: peerId, threadId: threadId, context: context) }
+        let location: Signal<ChatLocation, FetchChannelReplyThreadMessageError>
+        if let threadId, !isMonoforum, threadId != Message.newTopicThreadId {
+            let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
+            location = context.engine.messages.fetchChannelReplyThreadMessage(messageId: id, atMessageId: nil) |> map { .thread($0) }
+        } else {
+            location = .single(threadId.map { .makeSaved(peerId, threadId: $0, isMonoforum: isMonoforum) } ?? .peer(peerId))
+        }
+        run(.topic, (combineLatest(location, composer |> castError(FetchChannelReplyThreadMessageError.self)) |> deliverOnMainQueue).start(next: { [weak self] location, stored in
+            guard let self else { return }
+            self.readMark = .init()
+            _ = self.chatLocationContextHolder.swap(nil)
+            self.chatInteraction.update { present in
+                let present = present.withUpdatedChatLocation(location).updatedInterfaceState { composerAfterTopicSwitch(current: $0, stored: stored, carriesComposer: carriesComposer) }
+                return carriesComposer ? present : present.withoutSelectionState()
+            }
+        }))
+    }
+
+    func followNewTopics() {
+        show(context.account.pendingMessageManager.newTopicEvents(peerId: chatLocation.peerId)) { chat, event in
+            guard case .didMove(EngineMessage.newTopicThreadId, let threadId) = event, [nil, EngineMessage.newTopicThreadId].contains(chat.chatLocation.threadId) else { return }
+            chat.carryComposerOnThreadSwitch = true
+            chat.openTopic(threadId)
+        }
+    }
+
     func installMonoforumActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
+        chatInteraction.updateChatLocationThread = { [weak self] in self?.openTopic($0) }
         chatInteraction.openMonoforum = { [weak self] peerId in
             guard let self else {
                 return
@@ -32,7 +68,7 @@ extension ChatController {
                 self.chatInteraction.saveState(scrollState: self.immediateScrollState())
                 
                 let location: ChatLocation = peer._asPeer().groupAccess.canManageDirect ? .makeSaved(peerId, peerId: context.peerId, isMonoforum: true) : .peer(peerId)
-                self.navigationController?.push(ChatController.makePage(context: context, chatLocation: location, mode: .history))
+                if let navigation = self.navigationController { LoomScreens.open("chat.screen", context: context, native: ["location": location], presentation: .push, navigation: navigation) }
 
             })
         }
@@ -48,10 +84,9 @@ extension ChatController {
             guard (self.chatInteraction.peer as? TelegramUser)?.botInfo?.flags.contains(.displayForumAsSidebar) != true else {
                 return
             }
-            self.mutateState { current in
-                current.monoforumState = current.monoforumState == .vertical ? .horizontal : .vertical
-            }
-            FastSettings.setMonoforumState(peerId, state: self.uiState.with { $0.monoforumState ?? .vertical })
+            let layout: MonoforumUIState = self.uiState.header.topicLayout == .vertical ? .horizontal : .vertical
+            FastSettings.setMonoforumState(peerId, state: layout)
+            self.mutateState { $0.header.savedTopicLayout = layout }
         }
 
         chatInteraction.monoforumMenuItems = { [weak chatInteraction] item in

@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class TextStoreTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class TextStoreTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         var theme = LoomTheme.light
         theme.images = nil

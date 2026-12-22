@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomUI
 import RangeSet
 import SwiftSignalKit
 import MediaPlayerCore

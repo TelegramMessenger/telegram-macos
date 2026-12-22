@@ -8,6 +8,7 @@ meta height = 300
 meta returnKey = "primary"
 meta closable = "canClose"
 meta analytics = "gifts.sale"
+requires account
 
 import format
 import account

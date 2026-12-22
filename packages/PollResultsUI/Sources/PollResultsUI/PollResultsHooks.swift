@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -24,14 +23,6 @@ public protocol NewPollChatInteraction: AnyObject {
     func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption)
 }
 
-public extension AppAction where Input == PeerId, Output == Void {
-    static var pollResultsOpenPeerInfo: Self { .init("pollResults.openPeerInfo") }
-}
-
-public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), Output == LoomScreenHost? {
-    static var pollResultsMakeStickersPicker: Self { .init("pollResults.makeStickersPicker") }
-}
-
 public struct PollComposerInput {
     public let peerId: PeerId
     public let preset: Value
@@ -52,7 +43,6 @@ public struct PollResultsHooks {
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
     public var agentRewrite: ((Int64, PeerId, String) -> Signal<String, NoError>?)? = nil
     public var agentGlow: ((LoomView, CGRect, CGFloat) -> () -> Void)? = nil
-    public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> LoomScreenHost?)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia

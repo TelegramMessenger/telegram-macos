@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomUI
 import SceneKit
 import SwiftSignalKit
@@ -19,9 +19,9 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     private var didSetReady = false
     private var starHidden: Bool?
 
-    public var sceneBackground: NSColor = .clear {
+    public var sceneBackground: PlatformColor = .clear {
         didSet {
-            sceneView.backgroundColor = sceneBackground
+            sceneView.backgroundColor = sceneBackground.nsColor
         }
     }
 
@@ -259,13 +259,13 @@ public final class GoldenStarSceneView: PremiumRotatingSceneView {
         gradient.bounds = CGRect(x: 0, y: 0, width: 256, height: 256)
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
-        gradient.colors = [NSColor(rgb: 0xe57d02), NSColor(rgb: 0xf09903), NSColor(rgb: 0xf9b004), NSColor(rgb: 0xfdd219)].map { $0.cgColor }
+        gradient.colors = [PlatformColor(rgb: 0xe57d02), PlatformColor(rgb: 0xf09903), PlatformColor(rgb: 0xf9b004), PlatformColor(rgb: 0xfdd219)].map { $0.cgColor }
         gradient.locations = [0, 0.25, 0.5, 0.75]
         return LoomLayerSnapshot.image(of: gradient, native: (System.backingScale, deviceColorSpace))
     }
 
     override func prepare(_ scene: SCNScene) {
-        let particleColor = NSColor(rgb: 0xf9b004)
+        let particleColor = PlatformColor(rgb: 0xf9b004)
         if let node = scene.rootNode.childNode(withName: "star", recursively: false) {
             node.geometry?.materials.first?.diffuse.contents = Self.goldTexture()
             for name in ["coins_left", "coins_right"] {
@@ -282,16 +282,16 @@ public final class GoldenStarSceneView: PremiumRotatingSceneView {
         }
     }
 
-    private static func tint(_ particleSystem: SCNParticleSystem, intensity: CGFloat, color: NSColor, variation: SCNVector4) {
+    private static func tint(_ particleSystem: SCNParticleSystem, intensity: CGFloat, color: PlatformColor, variation: SCNVector4) {
         particleSystem.particleIntensity = intensity
         particleSystem.particleIntensityVariation = 0.05
-        particleSystem.particleColor = color
+        particleSystem.particleColor = color.nsColor
         particleSystem.particleColorVariation = variation
         if let propertyControllers = particleSystem.propertyControllers, let sizeController = propertyControllers[.size], let colorController = propertyControllers[.color] {
             let animation = CAKeyframeAnimation()
             if let existing = colorController.animation as? CAKeyframeAnimation {
                 animation.keyTimes = existing.keyTimes
-                animation.values = existing.values?.compactMap { ($0 as? NSColor)?.alpha } ?? []
+                animation.values = existing.values?.compactMap { ($0 as? NSColor)?.alphaComponent } ?? []
             } else {
                 animation.values = [0.0, 1.0, 1.0, 0.0]
             }

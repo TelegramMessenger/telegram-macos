@@ -1,6 +1,6 @@
 import Foundation
 import QuartzCore
-import LoomAppKit
+import LoomUI
 
 private func qrStudioMeshWeights(_ t: Double) -> (Double, Double, Double) {
     let scaled = min(max(t, 0.0), 1.0) * 2.0

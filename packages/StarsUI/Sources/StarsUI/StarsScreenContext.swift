@@ -14,7 +14,7 @@ import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
-public final class StarsScreenContext {
+public final class StarsScreenContext: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let source: Star_ListScreenSource
     private let onPurchased: (() -> Void)?
@@ -31,15 +31,17 @@ public final class StarsScreenContext {
 
     public var active: Bool { !closed.with { $0 } }
 
-    init(context: any AccountContextProtocol, currency: CurrencyAmount.Currency, source: Star_ListScreenSource, analyticsContext: AnalyticsContext?, onPurchased: (() -> Void)?) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let source: Star_ListScreenSource = arguments.native("source") ?? .buy(suffix: arguments.state["suffix"]?.asString, amount: arguments.state["amount"]?.asInt.map { Int64($0) })
         self.context = context
-        self.currency = currency
         self.source = source
-        self.onPurchased = onPurchased
+        currency = arguments.native("currency") ?? .stars
+        onPurchased = arguments.native("onPurchased")
         #if APP_STORE || DEBUG
         _ = context.inAppPurchaseManager.canMakePayments
         #endif
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         let intent = Self.intent(source)
         self.intent = intent
         analytics = intent.1.map { origin.restricting(peerId: $0.id) } ?? origin
@@ -72,7 +74,7 @@ public final class StarsScreenContext {
         LoomScreens.present(controller, for: call.window(in: context), source: source ?? .automatic)
     }
 
-    func close() {
+    public func close() {
         guard !closed.swap(true) else { return }
         let presentation = analytics.beginPresentation()
         defer { presentation.end() }
@@ -107,30 +109,31 @@ public final class StarsScreenContext {
                 !starsSpendTopupInvoiceDisabled(context: context, source: source), store)
     }
 
-    var configuration: LoomScreenConfiguration {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
         let presentation = analytics.beginPresentation()
         defer { presentation.end() }
         let name: AnalyticsScreen = currency == .ton ? .tonBalance : source == .account ? .starsBalance : intent.0 == "gift" ? .starsGift : .starsPurchase
         let libraries = LoomLibraries([LoomTelegramLibraries.app]), diamond = StarsDiamondSlot()
         diamond.implement(libraries)
-        return LoomScreenConfiguration(libraries: libraries, media: StarsSceneView.media, layers: { [weak self] element in
+        screen.libraries = libraries
+        screen.meta["analytics"] = .string(name.rawValue)
+        screen.layers = { [weak self] element in
             guard let self else { return nil }
             if let layer = diamond.layer(element, account: self.context.account) { return layer }
             let prefix = "starsList:txPreview:", image = element.style.image
             guard image.hasPrefix(prefix), let file = self.previews[String(image.dropFirst(prefix.count))] else { return nil }
             return GiftStickerHost(account: self.context.account, file: file, playPolicy: .onceEnd)
-        }, meta: ["analytics": .string(name.rawValue)], onClose: close, configure: { [self] controller in
-            guard let modal = controller as? LoomScreenModal else { return }
-            _ = modal.screen.hostObject("ledger") { self }
-            modal.analyticsContext = analytics
-            modal.screen.analyticsContext = analytics
-            modal.onDeinit = close
-        })
+        }
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.adoptAnalytics(analytics)
+        screen.hostModal?.onDeinit = close
     }
 
     public func bindPreviews(_ files: [String: TelegramMediaFile]) { previews = files }
     public func giftStars() { action { multigift(context: self.context, type: .stars) }() }
-    public func openAffiliate() { action { if let c = Affiliate_PeerController(context: self.context, peerId: self.context.peerId, onlyDemo: false) { self.context.bindings.rootNavigation().push(c) } }() }
+    public func openAffiliate() { action { _ = LoomScreens.open("affiliate.programs", context: self.context, state: ["peerId": .string(String(self.context.peerId.toInt64()))], presentation: .push) }() }
     public func revenue(_ stats: StarsRevenueStatsContext) { action { _ = LoomScreens.open("monetization.stars", context: self.context, native: ["peerId": self.context.peerId, "revenueContext": stats], presentation: .push) }() }
     public func receipt(_ peer: EnginePeer?, _ tx: StarsContext.State.Transaction, _ updates: Signal<StarsContext.State.Transaction, NoError>?, _ row: String, _ call: LoomCall) {
         action { [self] in

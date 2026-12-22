@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import LoomCore
@@ -8,7 +8,7 @@ import TelegramUtils
 
 extension ChatServiceContent {
     mutating func botText(_ action: TelegramMediaActionType) {
-        let font = NSFont.normal(theme.fontSize)
+        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .botDomainAccessGranted(domain):
             appendBotNotice("domain", value: domain)

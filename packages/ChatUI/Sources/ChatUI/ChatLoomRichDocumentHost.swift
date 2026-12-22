@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InstantPageRendering
 import LoomCore
 import LoomUI
@@ -11,7 +11,7 @@ import TelegramContext
 import TelegramMedia
 import TelegramTheme
 import HostedRows
-import LoomAppKit; import Colors
+import Colors
 
 protocol ChatLoomRichRevealHost: ChatDrawnRichDocumentRow {
     var isStreaming: Bool { get }
@@ -48,8 +48,7 @@ extension ChatLoomDrawnRichText {
     private static func edgeTile(_ name: String, scale: CGFloat) -> Value {
         let tile = edgeTiles.value("\(name)@\(scale)") { () -> (image: CGImage, width: CGFloat)? in
             guard let asset = TelegramVectorIcons.named(name), asset.size.width > 0 else { return nil }
-            var rect = CGRect(origin: .zero, size: asset.size)
-            guard let image = asset.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else { return nil }
+            guard let image = asset.cgImage(scale: scale) else { return nil }
             return (image, asset.size.width)
         }
         guard let tile else { return .null }
@@ -275,7 +274,7 @@ extension ChatLoomDrawnRichTextReveal {
 
     static func plan(_ item: any ChatLoomRichRevealHost, pieces: [ChatLoomDrawnRichTextContent.Piece]) -> Plan? {
         let costMap = item.richCostMap ?? item.richDocumentLayout.computeRevealCostMap()
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let previous = streams[item.stableId]
         prune(now: now, keeping: item.stableId)
         let updated = observe(previous?.streams ?? [:], item: item, costMap: costMap, now: now)
@@ -376,7 +375,7 @@ extension ChatLoomDrawnRichTextReveal {
 
     static func schedule(_ item: any ChatLoomRichRevealHost, after delay: Double?) {
         guard let delay, delay > 0 else { return }
-        let fire = CACurrentMediaTime() + delay
+        let fire = ProcessInfo.processInfo.systemUptime + delay
         if let existing = scheduled[item.stableId], existing <= fire { return }
         scheduled[item.stableId] = fire
         let stableId = item.stableId

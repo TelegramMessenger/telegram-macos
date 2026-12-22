@@ -5,6 +5,7 @@ meta closeButton = true
 meta width = 360
 meta analytics = "gifts.transfer.recipient"
 meta ready = "recipients"
+requires account
 
 import app
 import contacts
@@ -17,7 +18,16 @@ state recipients = ["ready": false, "frequent": [], "contacts": []]
 state directory = nil from contacts.directory(true)
 state recent = nil from contacts.frequent()
 state calendar = nil from contacts.birthdays()
+state destinationTitle = nil
+state destinationIcon = nil
+state exportDate = nil
 state destination = nil
+
+on appear() {
+    if destinationTitle != nil {
+        destination = ["title": destinationTitle, "icon": destinationIcon, "unlockAt": exportDate]
+    }
+}
 state now = 0 from time.now(1000, unlockPending())
 state query = ""
 state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(query)

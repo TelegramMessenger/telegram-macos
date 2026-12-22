@@ -1,0 +1,3 @@
+#!/bin/sh
+here="$(cd "$(dirname "$0")" && pwd)"
+ARENA_HOME="${ARENA_HOME:-$here}" exec "$here/../../packages/Loom/tools/arena/arena" "$@"

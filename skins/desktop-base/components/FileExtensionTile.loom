@@ -1,0 +1,7 @@
+component FileExtensionTile(title, tones, spot) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 42, height: 42).fill(tones[0]).mask(path: "M1 6A5 5 0 0 1 6 1H33L35.5 8.5L43 11V38A5 5 0 0 1 38 43H6A5 5 0 0 1 1 38Z")
+        Rect().frame(width: 42, height: 42).fill(tones[1]).mask(path: "M33 1L43 11H38A5 5 0 0 1 33 6Z")
+        Text(title).font(size: 12, weight: .medium).color("#ffffff").lineLimit(1).smoothFonts().offset(x: spot.x, y: spot.y)
+    }.frame(width: 42, height: 42).cornerRadius(bottomLeading: 5, bottomTrailing: 5).clip().accessibility(role: "none")
+}

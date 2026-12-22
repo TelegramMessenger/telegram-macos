@@ -44,7 +44,7 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         XCTAssertEqual(LoomPluginUpdateSource(repository: repository, path: "plugins/terminal").feedURL?.absoluteString,
                        "https://raw.githubusercontent.com/example/plugins/HEAD/plugins/terminal/index.json")
         XCTAssertEqual(LoomPluginUpdateSource(repository: repository, path: "plugins/terminal").displayName, "github.com/example/plugins/plugins/terminal")
-        for invalid in ["http://github.com/example/plugins", "https://example.invalid/example/plugins", "https://github.com/example",
+        for invalid in ["http://github.com/example/plugins", "https://gitlab.com/example/plugins", "https://github.com/example",
                         "https://github.com/example/plugins/", "https://github.com/example/plugins.git", "https://github.com/-example/plugins",
                         "https://github.com/example/plugins?x=1", "https://github.com/example/../plugins", "https://user@github.com/example/plugins",
                         "https://github.com:8443/example/plugins", "https://github.com/exa mple/plugins"] {
@@ -75,7 +75,7 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         }
         let package = try LoomPluginPackage(files: files(version: "1.0.0"), compile: compile)
         XCTAssertEqual(package.manifest.updates, source)
-        XCTAssertThrowsError(try LoomPluginPackage(files: files(version: "1.0.0", updates: ["repository": "https://example.invalid/example/plugins"]), compile: compile))
+        XCTAssertThrowsError(try LoomPluginPackage(files: files(version: "1.0.0", updates: ["repository": "https://gitlab.com/example/plugins"]), compile: compile))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(version: "1.0.0", updates: ["repository": repository, "path": "../up"]), compile: compile))
         let plain = try LoomPluginPackage(files: files(version: "1.0.0", updates: nil), compile: compile)
         XCTAssertNotEqual(plain.manifest, package.manifest)
@@ -117,7 +117,7 @@ final class PluginUpdateTests: PluginUpdateTestCase {
             XCTAssertThrowsError(try LoomPluginUpdateIndex.entries(data, feed: github))
         }
         XCTAssertNil(LoomPluginUpdateFeed(source: nil, override: nil))
-        XCTAssertNil(LoomPluginUpdateFeed(source: LoomPluginUpdateSource(repository: "https://example.invalid/a/b", path: nil), override: nil))
+        XCTAssertNil(LoomPluginUpdateFeed(source: LoomPluginUpdateSource(repository: "https://gitlab.com/a/b", path: nil), override: nil))
         let local = try XCTUnwrap(LoomPluginUpdateFeed(source: nil, override: URL(fileURLWithPath: "/tmp/feed/index.json")))
         XCTAssertEqual(local.packageURL("updates.loomplugin")?.path, "/tmp/feed/updates.loomplugin")
         XCTAssertNil(local.packageURL("../updates.loomplugin"))

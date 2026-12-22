@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -151,7 +151,7 @@ public final class CallWindowTransition {
             "frame": local(frame),
             "content": local(window.contentRect(forFrameRect: frame)),
             "cornerRadius": .double(Double(cornerRadius)),
-            "background": .string(hex(window.backgroundColor)),
+            "background": .string(hex(PlatformColor(window.backgroundColor))),
             "snapshot": .bool(snapshot != nil)
         ]
         let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
@@ -159,10 +159,8 @@ public final class CallWindowTransition {
         return CallWindowTransition(overlay: overlay)
     }
 
-    private static func hex(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else {
-            return "#000000ff"
-        }
+    private static func hex(_ color: PlatformColor) -> String {
+        let rgb = color.sRGB
         let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int((max(0, min(1, $0)) * 255).rounded()) }
         return "#" + components.map { String(format: "%02x", $0) }.joined()
     }

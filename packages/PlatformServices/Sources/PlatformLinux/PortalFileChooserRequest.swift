@@ -69,7 +69,7 @@ public struct PortalFileChooserRequest: Equatable {
         } else {
             parent = ""
         }
-        self.title = title ?? ""
+        self.title = title?.contains("\0") == true ? "" : title ?? ""
         self.options = options
     }
 
@@ -90,7 +90,7 @@ public struct PortalFileChooserRequest: Equatable {
            folder.path.hasPrefix("/"), !folder.absoluteString.contains("%00") {
             options["current_folder"] = .path(Array(folder.path.utf8) + [0])
         }
-        if let prompt = prompt {
+        if let prompt = prompt, !prompt.contains("\0") {
             options["accept_label"] = .string(prompt.replacingOccurrences(of: "_", with: "__"))
         }
         return options
@@ -132,7 +132,7 @@ public struct PortalFileChooserRequest: Equatable {
 
     private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
-        let name = name.replacingOccurrences(of: "/", with: "_")
+        let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
         guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
         let lowercasedName = name.lowercased()
         let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }

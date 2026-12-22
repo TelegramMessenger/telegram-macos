@@ -1,0 +1,5 @@
+component MonochromeIconBitmap(width, height) {
+    Image("source").contentMode("stretch").grayscale(linear: true)
+        .frame(width: width, height: height).pixelSnap(false)
+        .accessibility(role: "none")
+}

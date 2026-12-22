@@ -9,32 +9,11 @@ import XCTest
 @testable import LockdownDialogs
 
 final class LockdownConfirmationSliderTests: XCTestCase {
-    override func tearDown() {
-        LoomScreenRegistry.unregister("alerts.lockdown_confirm")
-        LockdownConfirmationEntry.handler = nil
-        super.tearDown()
-    }
-
-    func testRegisterPopulatesLockdownConfirmationScreenAndHandler() throws {
-        LockdownDialogsLoomScreens.register(bundle: AlertsLoomScreens.loomBundle)
-        let entry = try XCTUnwrap(LoomScreenRegistry.entry("alerts.lockdown_confirm"))
-        XCTAssertEqual(entry.id, "alerts.lockdown_confirm")
-        XCTAssertEqual(entry.access, .app)
-        XCTAssertFalse(entry.requiresAccount)
-        guard case let .bundled(bundledId, bundle) = entry.source else {
-            XCTFail("alerts.lockdown_confirm must be bundled")
-            return
-        }
-        XCTAssertEqual(bundledId, "alerts.lockdown_confirm")
-        XCTAssertNotNil(bundle.url(forResource: "alerts.lockdown_confirm", withExtension: "loomb", subdirectory: "Loom"))
-        XCTAssertNotNil(LockdownConfirmationEntry.handler)
-    }
-
     func testThumbInkMatchesTheLegacyHSBBlend() throws {
         AlertsTestTheme.installIfNeeded()
         let loom = LoomTheme(colors: ["accent": theme.colors.accent.cgColor, "redUI": theme.colors.redUI.cgColor], isDark: false)
-        let start = try XCTUnwrap(theme.colors.accent.usingColorSpace(.sRGB))
-        let end = try XCTUnwrap(theme.colors.redUI.usingColorSpace(.sRGB))
+        let start = try XCTUnwrap(theme.colors.accent.nsColor.usingColorSpace(.sRGB))
+        let end = try XCTUnwrap(theme.colors.redUI.nsColor.usingColorSpace(.sRGB))
         for fraction in [0.1, 0.37, 0.5, 0.9] as [CGFloat] {
             var hue = end.hueComponent - start.hueComponent
             if hue > 0.5 { hue -= 1 }
@@ -72,10 +51,8 @@ final class LockdownConfirmationSliderTests: XCTestCase {
 
     func testDocumentFollowsTheDisplayedProgressEveryFrame() throws {
         AlertsTestTheme.installIfNeeded()
-        LockdownDialogsLoomScreens.register(bundle: AlertsLoomScreens.loomBundle)
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let screen = LockdownConfirmationLoomLibrary.make(title: "Title", information: "Information", action: "Turn On") { _ in }
-        let modal = try XCTUnwrap(LoomScreens.modal("alerts.lockdown_confirm", environment: environment, native: ["screen": screen]))
+        let modal = try XCTUnwrap(LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": "Title", "information": "Information", "action": "Turn On"], native: ["session": LockdownConfirmationSession { _ in }]))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -108,7 +85,7 @@ enum AlertsTestTheme {
             (image.copy() as? NSImage)?.setName(name)
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image },
+            image: { _ in LoomImage(image) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { setDefaultTheme(for: $0) },
             liteMode: { .standart },

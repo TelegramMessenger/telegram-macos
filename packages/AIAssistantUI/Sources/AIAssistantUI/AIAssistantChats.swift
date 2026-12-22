@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import Postbox
 import TelegramCore
@@ -815,10 +815,10 @@ public final class AIAssistantChats {
                 navigation.open("ai.agent.profile", context: self.context, native: ["agent": agent])
             }))
         } else if conversation.group != nil, let group = group(for: conversation) {
-            navigation.open("ai.group.profile", context: context, native: ["group": group])
+            navigation.open("ai.group.profile", context: context, state: ["id": .int(group.id)], native: ["group": group])
         } else {
             loadHooks()
-            navigation.open("ai.chat.profile", context: context, native: ["conversation": conversation])
+            navigation.open("ai.chat.profile", context: context, state: ["id": .int(Int(conversation.id))])
         }
     }
 
@@ -830,12 +830,12 @@ public final class AIAssistantChats {
             openGroupProfile(groupId: group, conversation: conversation.id, for: window)
         } else {
             loadHooks()
-            AIProfileNavigation.present("ai.chat.profile", context: context, native: ["conversation": conversation], in: window ?? bestWindow(context, nil))
+            AIProfileNavigation.present("ai.chat.profile", context: context, state: ["id": .int(Int(conversation.id))], in: window ?? bestWindow(context, nil))
         }
     }
 
     public func openGroupProfile(_ group: LocalAgentGroup, for window: Window? = nil) {
-        AIProfileNavigation.present("ai.group.profile", context: context, native: ["group": group], in: window ?? bestWindow(context, nil))
+        AIProfileNavigation.present("ai.group.profile", context: context, state: ["id": .int(group.id)], native: ["group": group], in: window ?? bestWindow(context, nil))
     }
 
     public func openGroupProfile(groupId: Int, conversation: Int32? = nil, for window: Window? = nil) {
@@ -844,7 +844,7 @@ public final class AIAssistantChats {
             if let group = groups.first(where: { $0.id == groupId }) {
                 chats.openGroupProfile(group, for: target)
             } else if let id = conversation, let unbound = chats.store.conversation(id), unbound.group == nil {
-                AIProfileNavigation.present("ai.chat.profile", context: chats.context, native: ["conversation": unbound], in: target)
+                AIProfileNavigation.present("ai.chat.profile", context: chats.context, state: ["id": .int(Int(unbound.id))], in: target)
             }
         }
     }
@@ -1222,7 +1222,7 @@ public final class AIAssistantChats {
                         switcher.pick(args.first ?? .null)
                     }
                 }
-                if button.window?.isKeyWindow == true {
+                if button.hostWindow?.isKeyWindow == true {
                     show()
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { show() }
@@ -1241,7 +1241,7 @@ public final class AIAssistantChats {
         ]
     }
 
-    static func chatsIcon(auto: Bool) -> CGImage? {
+    static func chatsIcon(auto: Bool) -> LoomPixelImage? {
         guard let base = AIAssistantChats.symbol("bubble.left.and.bubble.right") else { return nil }
         guard auto else { return base }
         let scale = Platform.current.screens.main?.backingScaleFactor ?? 2
@@ -1252,15 +1252,15 @@ public final class AIAssistantChats {
         return AIAgentAvatarArtwork.render(state, images: ["source": base], theme: colors, scale: scale)
     }
 
-    static func symbol(_ name: String, color: NSColor = theme.colors.text, size: CGFloat = 17) -> CGImage? {
-        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular)) else { return nil }
-        return base.precomposed(color)
+    static func symbol(_ name: String, color: PlatformColor = theme.colors.text, size: CGFloat = 17) -> LoomPixelImage? {
+        guard #available(macOS 11.0, *), let base = LoomImage(symbol: name, size: size, weight: .regular) else { return nil }
+        return base.precomposed(color.cgColor)
     }
 }
 
 final class AIAssistantSidebarSymbols {
     static let shared = AIAssistantSidebarSymbols()
-    private var cache: [String: CGImage] = [:]
+    private var cache: [String: LoomPixelImage] = [:]
 
     func record(name: String, size: CGFloat, maxWidth: CGFloat, color: String) -> Value {
         let key = "sidebar:symbol:\(size):\(maxWidth):\(color):\(name)"
@@ -1275,17 +1275,17 @@ final class AIAssistantSidebarSymbols {
         }
     }
 
-    private func image(_ key: String) -> CGImage? {
+    private func image(_ key: String) -> LoomPixelImage? {
         let parts = key.split(separator: ":", maxSplits: 5)
         guard parts.count == 6, let pointSize = Double(parts[2]), let maxWidth = Double(parts[3]) else { return nil }
         let palette = theme.colors
-        let color: NSColor
+        let color: PlatformColor
         switch parts[4] {
         case "accent": color = palette.accent
         case "text": color = palette.text
         default: color = palette.grayIcon
         }
-        let coloredKey = key + color.description
+        let coloredKey = key + color.loomSRGBHex
         if let image = cache[coloredKey] { return image }
         let name = String(parts[5])
         guard var image = AIAssistantChats.symbol(name, color: color, size: pointSize) else { return nil }

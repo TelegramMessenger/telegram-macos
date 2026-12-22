@@ -5,7 +5,6 @@ import TelegramContext
 
 public enum DateSelectorAppActions {
     public static func install() {
-        LoomScreenRegistry.registerScreen("app.date_picker", bundle: .module, requiresAccount: true, make: picker)
         AppActions.register(.featureSelectDate) { context, input in
             let (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed) = input
             let presentation = analyticsContext?.beginPresentation()
@@ -24,7 +23,6 @@ public enum DateSelectorAppActions {
             }
             LoomScreens.present(controller, for: window)
         }
-        LoomScreenRegistry.register("app.time_range_picker", bundle: .module)
     }
 }
 

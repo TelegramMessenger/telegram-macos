@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import LoomCore
 import LoomTelegramAPI
-import MtProtoKit
+import NetworkPrimitives
 import TelegramCore
 import XCTest
 @testable import TelegramCoreBackend

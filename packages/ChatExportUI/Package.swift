@@ -28,7 +28,7 @@ let chatExportUI: Target = .target(
     dependencies: [
         "ExportArchive",
         .product(name: "LoomCore", package: "Loom"),
-        .product(name: "LoomUI", package: "Loom")
+        .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")
     ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
     path: "Sources/ChatExportUI",
     exclude: ["Loom"],
@@ -43,7 +43,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(

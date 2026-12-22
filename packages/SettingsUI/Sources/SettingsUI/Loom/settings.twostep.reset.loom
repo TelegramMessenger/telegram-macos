@@ -5,6 +5,9 @@ meta analytics = "settings.privacy.two_step.reset"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+meta host = "SettingsUI.TwoStepScreens"
+requires account
 
 import ui
 import text

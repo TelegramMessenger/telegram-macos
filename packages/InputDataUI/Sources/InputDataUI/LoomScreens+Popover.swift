@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import TelegramContext
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 
 public extension LoomScreens {
     @discardableResult

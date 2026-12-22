@@ -23,7 +23,7 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
     }
 
     private func label(_ text: String) -> LoomCoreTextBackend.Label {
-        LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.text)
+        LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.text.cgColor)
     }
 
     private func source(unique: Bool, refunded: Bool = false) -> ChatServicePayloads.GiftData.Source {

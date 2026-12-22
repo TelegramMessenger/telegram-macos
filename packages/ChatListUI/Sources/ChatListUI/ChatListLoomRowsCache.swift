@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 
 extension ChatListLoomRows {
     final class DateCache {

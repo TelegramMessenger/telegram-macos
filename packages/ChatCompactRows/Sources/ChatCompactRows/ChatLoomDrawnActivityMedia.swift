@@ -1,3 +1,4 @@
+import Colors
 import Cocoa; import TelegramTheme
 import ChatDrawnRows
 import HostedRows
@@ -26,37 +27,25 @@ public enum ChatLoomDrawnActivityMedia {
     }
 }
 
-private final class ChatLoomDrawnActivitySpinner: LoomHostedLayer {
-    let layer = CALayer()
-    let playsMedia = true
-    let playbackVisibleAncestorID: String? = "activity-spinner"
-
+private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
     private let item: () -> HostedRowItem?
-    private weak var host: NSView?
     private var spinner: ChatNeuralActivitySurface?
     private var morphing: ChatNeuralActivitySurface?
     private var id: MessageId?
-    private var playable = false
 
     init(item: @escaping () -> HostedRowItem?) {
         self.item = item
+        super.init(visibleAncestor: "activity-spinner")
     }
 
     deinit {
         if let id { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
     }
 
-    func hosted(in view: NSView?) {
-        host = view
-        updatePlayback()
-    }
+    override func hostChanged() { updatePlayback() }
+    override func playbackChanged() { updatePlayback() }
 
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        updatePlayback()
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let item = item() as? ChatCompactActivityItem else { return }
         let id = item.message.id
         if let previous = self.id, previous != id {
@@ -71,7 +60,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedLayer {
             let spinner = self.spinner ?? make(id)
             let frame = CGRect(origin: .zero, size: size)
             if spinner.layer.frame != frame { spinner.layer.frame = frame }
-            spinner.update(size: size, scale: scale, color: item.presentation.colors.text, space: space)
+            spinner.update(size: size, scale: scale, color: item.presentation.colors.text.nsColor, space: colorSpace)
         } else if let spinner {
             self.spinner = nil
             finish(spinner, item: item, id: id)
@@ -89,8 +78,8 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedLayer {
     }
 
     private func updatePlayback() {
-        spinner?.setPlaying(playable, in: host?.window)
-        morphing?.setPlaying(playable, in: host?.window)
+        spinner?.setPlaying(isPlayable, in: host?.window)
+        morphing?.setPlaying(isPlayable, in: host?.window)
     }
 
     private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: MessageId) {
@@ -112,112 +101,69 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedLayer {
     }
 }
 
-private final class ChatLoomDrawnActivityBlackHole: LoomNativeControl {
+private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
     private static let document = try? LoomScreenSource.bundled(id: "chat.activity.black-hole", bundle: .module).bundledDocument()
-    private static let planner = document.map { LoomRuntime(document: $0, trust: .app) }
 
     private let currentItem: () -> HostedRowItem?
-    private let hole: ChatBlackHoleEffect
+    private let hole: LoomView
     private let clock = MetaDisposable()
+    private var parts = Set<ChatLoomDrawnActivityMotion.Part>()
     private weak var item: ChatCompactActivityItem?
     private var id: MessageId?
     private var shown: ObjectIdentifier?
     private var shownSize = CGSize.zero
-    private var mounted = false
-    private var generation = 0
-
-    var view: NSView { hole.view }
 
     init?(item: @escaping () -> HostedRowItem?, size: CGSize) {
-        guard let document = Self.document,
-              let hole = ChatBlackHoleEffect(frame: CGRect(origin: .zero, size: size), document: document) else { return nil }
-        self.currentItem = item
-        self.hole = hole
+        guard let document = Self.document else { return nil }
+        currentItem = item
+        hole = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
+        super.init(hole)
+        hole.passesThroughUnpainted = true
+        hole.onEmit = { [weak self] _, arguments in
+            guard case let .list(names)? = arguments.first else { return }
+            self?.show(Set(names.compactMap { ["blackHole": .blackHole, "bang": .bang][$0.asString ?? ""] }))
+        }
     }
 
     deinit {
         clock.dispose()
-        if let id {
-            ChatLoomDrawnActivityMotion.remove(.bang, id)
-            ChatLoomDrawnActivityMotion.remove(.blackHole, id)
-        }
+        if let id { parts.forEach { ChatLoomDrawnActivityMotion.remove($0, id) } }
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let item = currentItem() as? ChatCompactActivityItem else { return }
         let size = element.frame.size
-        let identity = ObjectIdentifier(item)
-        guard shown != identity || shownSize != size else { return }
-        shown = identity
+        guard shown != ObjectIdentifier(item) || shownSize != size else { return }
+        shown = ObjectIdentifier(item)
         shownSize = size
-
-        let id = item.message.id
-        if let previous = self.id, previous != id { removeHole(previous) }
+        if id != item.message.id { hole.handle("remove") }
         self.item = item
-        self.id = id
-        let activity = item.activity
-        let colors = item.presentation.colors
-        guard let planner = Self.planner else { return }
-        planner.handle("activity", [
-            .bool(activity.compaction != nil), .bool(activity.state == .running), .bool(activity.state == .done),
-            .bool(view.window != nil), .bool(mounted && hole.isRunning)
-        ])
-        let action = planner.value(of: "action")?.asString
-        let now = Int32(Date().timeIntervalSince1970)
-        switch action {
-        case "start", "update":
-            if action == "start" {
-                removeHole(id)
-                mounted = true
-                ChatLoomDrawnActivityMedia.mount(.blackHole, id: id, layer: view.layer, fadeIn: hole.fadeIn)
-            }
-            let metrics = ChatLoomDrawnActivityHeader(item, now: now)
-            let facts = Value.record([
-                "bleed": .double(ChatActivityMetrics.blackHoleBleed), "icon": .double(ChatActivityMetrics.iconSize),
-                "inset": .double(ChatActivityMetrics.textInset), "header": .double(metrics.header),
-                "headline": .double(metrics.headline.height), "subtitle": .double(metrics.subtitleSize.height),
-                "width": .double(item.contentSize.width), "buttons": .double(item.buttonsWidth)
-            ])
-            if view.frame.size != size { view.setFrameSize(size) }
-            hole.view.theme = LoomTheme(colors: ["text": colors.text.cgColor, "clear": NSColor.clear.cgColor], isDark: colors.isDark)
-            hole.configure(facts, headline: activity.headline, subtitle: item.subtitle(now: now),
-                           font: .medium(.text), subtitleFont: .normal(.short), color: colors.text, subtitleColor: colors.grayText)
-            hole.setRunning(true)
-            clock.set(ChatLoomDrawnActivityClock.ticks().start(next: { [weak self] now in
-                guard let self, let item = self.item else { return }
-                self.hole.updateSubtitle(item.subtitle(now: now))
-            }))
-        case "finish":
-            clock.set(nil)
-            ChatLoomDrawnActivityMotion.add(.bang, id)
-            hole.onFinished = { [weak self] in self?.finished(id) }
-            hole.finish(headline: activity.headline, subtitle: item.subtitle(now: now), font: .medium(.text), subtitleFont: .normal(.short), color: colors.text, subtitleColor: colors.grayText)
-        case "remove":
-            removeHole(id)
-        default:
-            break
-        }
+        id = item.message.id
+        let now = Int32(Date().timeIntervalSince1970), metrics = ChatLoomDrawnActivityHeader(item, now: now), colors = item.presentation.colors
+        if hole.frame.size != size { hole.setFrameSize(size) }
+        hole.theme = LoomTheme(colors: ["text": colors.text.cgColor, "secondary": colors.grayText.cgColor], isDark: colors.isDark)
+        hole.handle("activity", [.record([
+            "compaction": .bool(item.activity.compaction != nil), "running": .bool(item.activity.state == .running),
+            "done": .bool(item.activity.state == .done), "visible": .bool(hole.window != nil),
+            "headline": .string(item.activity.headline), "subtitle": .string(item.subtitle(now: now)),
+            "bleed": .double(ChatActivityMetrics.blackHoleBleed), "icon": .double(ChatActivityMetrics.iconSize),
+            "inset": .double(ChatActivityMetrics.textInset), "header": .double(metrics.header),
+            "headlineHeight": .double(metrics.headline.height), "subtitleHeight": .double(metrics.subtitleSize.height),
+            "width": .double(item.contentSize.width), "buttons": .double(item.buttonsWidth)
+        ])])
+        clock.set(item.activity.state != .running ? nil : ChatLoomDrawnActivityClock.ticks().start(next: { [weak self] now in
+            guard let self, let item = self.item else { return }
+            self.hole.handle("subtitle", [.string(item.subtitle(now: now))])
+        }))
     }
 
-    private func finished(_ id: MessageId) {
-        if let item { ChatLoomDrawnActivityMotion.concealAfterBang(item) }
-        ChatLoomDrawnActivityMotion.remove(.bang, id)
-        let generation = self.generation
-        LoomHostMotion.host.play("fade", [.double(1), .double(0), .double(hole.fadeOut)], [.hold("fade", on: view.layer)]) { [weak self] in
-            guard let self, self.generation == generation else { return }
-            self.removeHole(id)
-        }
-    }
-
-    private func removeHole(_ id: MessageId) {
-        guard mounted else { return }
-        mounted = false
-        generation += 1
-        clock.set(nil)
-        if let item { ChatLoomDrawnActivityMotion.concealAfterBang(item) }
-        hole.resetPresentation()
-        LoomHostMotion.stop(on: view.layer)
-        ChatLoomDrawnActivityMotion.remove(.bang, id)
-        ChatLoomDrawnActivityMotion.remove(.blackHole, id)
+    private func show(_ next: Set<ChatLoomDrawnActivityMotion.Part>) {
+        guard let id else { return }
+        let removed = parts.subtracting(next)
+        next.subtracting(parts).forEach { ChatLoomDrawnActivityMotion.add($0, id) }
+        if !parts.contains(.blackHole), next.contains(.blackHole), ChatLoomDrawnActivityMotion.consumeFade(.blackHole, id) { hole.handle("fadeIn") }
+        parts = next
+        if !removed.isEmpty, let item { ChatLoomDrawnActivityMotion.concealAfterBang(item) }
+        removed.forEach { ChatLoomDrawnActivityMotion.remove($0, id) }
     }
 }

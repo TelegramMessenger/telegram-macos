@@ -1,4 +1,3 @@
-import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -108,9 +107,9 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
             guard let value = self?.record(picked, demoOnly: demo && picked.reference == nil) else { return }
             call.send("picked", [.int(slot), value])
         }
-        guard let marketplace = LoomScreens.modal("stars.marketplace", context: context, native: [
+        guard let marketplace = LoomScreens.modal("stars.marketplace", context: context, state: ["craftPickerMode": demo ? "demo" : ""], native: [
             "gift": collection, "craftContext": craft, "excluded": excluded,
-            "mode": demo ? "demo" : "", "validate": validate, "select": select,
+            "validate": validate, "select": select,
         ]) else { return }
         LoomScreens.present(marketplace, for: window, source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }

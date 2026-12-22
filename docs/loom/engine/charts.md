@@ -244,7 +244,7 @@ All chrome colors derive automatically from `LoomTheme` (`text`, `secondary`, `a
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.ignoreSubmodules GIT_CONFIG_VALUE_0=all
 tools/loom/compile-screens.sh
 
-nice -n 10 swift test --package-path packages/Loom \
+nice -n 10 ../loom-ui-refactoring/tools/testcache.sh "$PWD" -- \
   -j 4 -Xswiftc -num-threads -Xswiftc 4 \
   --filter 'ChartMathTests|ChartRendererTests|StatsChartTests|LeakTests|ChannelStatsFlowTests|GroupStatsFlowTests|MessageStatsFlowTests|MessagePollStatsFlowTests|FragmentMonetizationFlowTests|FragmentStarMonetizationFlowTests|BundledScreensTests'
 

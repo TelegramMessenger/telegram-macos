@@ -6,9 +6,9 @@ import TelegramContext
 import TelegramCore
 import WalletContext
 
-public final class WalletGiftDeposit {
+public final class WalletGiftDeposit: LoomScreenLibrary {
     public let binding: (slug: String, fee: Signal<Int64?, NoError>, pending: MetaDisposable, prepare: (StarGiftDepositPayload) -> Signal<(Bool, Value), NoError>)
-    let finish: () -> Void
+    private let confirm: () -> Void
 
     @available(macOS 10.15, *)
     init(wallet: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, confirmed: @escaping (WalletContext.PreparedTransfer) -> Void) {
@@ -21,7 +21,7 @@ public final class WalletGiftDeposit {
             |> `catch` { _ in .single(nil) }
         } ?? .single(nil)
         var prepared: WalletContext.PreparedTransfer?
-        finish = {
+        confirm = {
             if let transfer = prepared {
                 prepared = nil
                 confirmed(transfer)
@@ -47,4 +47,5 @@ public final class WalletGiftDeposit {
 
     deinit { binding.pending.dispose() }
 
+    public func finish(_ result: Value) { if result == .bool(true) { confirm() } }
 }

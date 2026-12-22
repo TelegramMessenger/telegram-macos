@@ -7,7 +7,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-
 final class InstantPageGifLayer: LoomHostedLayer {
     let layer = CALayer()
     let playsMedia = true
@@ -15,7 +14,7 @@ final class InstantPageGifLayer: LoomHostedLayer {
     private let dataDisposable = MetaDisposable()
     private var data: AVGifData?
     private var playable = false
-    private weak var host: NSView?
+    private weak var host: PlatformHost?
     private lazy var windowWatch = PlatformWindowWatch([.focus]) { [weak self] _ in self?.refresh() }
 
     private(set) var playing: AVGifData? { didSet { surface.set(data: playing) } }
@@ -46,9 +45,7 @@ final class InstantPageGifLayer: LoomHostedLayer {
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
-        if surface.layer.frame != bounds {
-            surface.layer.frame = bounds
-        }
+        if surface.layer.frame != bounds { surface.layer.frame = bounds }
         observeWindow()
     }
 
@@ -58,7 +55,7 @@ final class InstantPageGifLayer: LoomHostedLayer {
     }
 
     private func observeWindow() {
-        let window = host?.window
+        let window = host?.hostWindow
         if let window, window !== windowWatch.window { surface.allowImmediateRetry() }
         windowWatch.watch(window)
     }

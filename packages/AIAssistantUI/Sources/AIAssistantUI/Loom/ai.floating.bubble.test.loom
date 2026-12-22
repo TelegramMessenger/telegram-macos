@@ -6,14 +6,15 @@ test "the chat surface fills its own slot and leaves only when the fade finishes
     handle("showChat", args: [0])
     expect(state("chatFade").opacity[0] == 0 && state("chatFade").opacity[1] == 1)
     expect(state("chatFade").duration == 0.25 && state("chatFade").delay == 0)
-    handle("chatFaded", args: [1])
+    advance(500)
     expect(element("chat").exists)
     handle("hideChat", args: [0.6, false])
     expect(state("chatFade").opacity[0] == 0.6 && state("chatFade").opacity[1] == 0)
     expect(state("chatFade").duration == 0.2 && state("chatFade").delay == 0)
-    advance(500)
+    advance(150)
     expect(element("chat").exists)
-    handle("chatFaded", args: [2])
+    advance(100)
+    expect(state("chatFade") == nil)
     expect(!element("chat").exists && !element("bubbleAX").exists && !element("unreadText").exists)
 }
 
@@ -22,13 +23,10 @@ test "a new chat reverses a hide and ignores its completion even during a second
     handle("showChat", args: [0])
     handle("hideChat", args: [1, false])
     handle("showChat", args: [0.4])
-    handle("chatFaded", args: [2])
+    advance(500)
     expect(element("chat").exists && state("chatFade").opacity[0] == 0.4 && state("chatFade").opacity[1] == 1)
     handle("hideChat", args: [1, false])
-    handle("chatFaded", args: [2])
-    expect(element("chat").exists)
-    handle("chatFaded", args: [4])
-    handle("chatFaded", args: [4])
+    advance(250)
     expect(!element("chat").exists)
 }
 
@@ -38,9 +36,19 @@ test "the panel flight starts without a fade and holds the popped membrane for t
     handle("hideChat", args: [0.7, true])
     expect(state("chatFade").opacity[0] == 1 && state("chatFade").opacity[1] == 0)
     expect(state("chatFade").delay == 0.12 && state("chatFade").duration == 0.2)
+    advance(250)
     expect(element("chat").exists)
-    handle("chatFaded", args: [1])
+    advance(100)
     expect(!element("chat").exists)
+}
+
+test "the soap bubble shows its film, avatars and core from the frame it is given" {
+    scenario("overlay")
+    expect(!element("soap.film").exists)
+    handle("showSoap", args: [["membrane": ["d": "M8 48C8 26 26 8 48 8C70 8 88 26 88 48C88 70 70 88 48 88C26 88 8 70 8 48Z", "x": 100, "y": 200, "w": 96, "h": 96, "cx": 148, "cy": 248, "rx": 40, "ry": 40, "o": 1, "thin": 0, "turn": 0], "o": 1, "avatars": [["id": "1", "image": "", "more": 3, "x": 148, "y": 248, "k": 1, "turn": 0, "o": 1]], "core": ["x": 148, "y": 248, "o": 0.5], "drops": [], "gathered": 1, "popped": false]])
+    expect(element("soap.film").exists && element("soap.rim").exists && element("soap.core").exists && element("soap.avatar.1").exists)
+    handle("showSoap", args: [["membrane": nil, "o": 1, "avatars": [], "core": nil, "drops": [[10, 10, 20, 20]], "gathered": 1, "popped": true]])
+    expect(!element("soap.film").exists && !element("soap.core").exists && element("soap.drop.0").exists)
 }
 
 test "the assistant bubble updates its indicators from the record" {

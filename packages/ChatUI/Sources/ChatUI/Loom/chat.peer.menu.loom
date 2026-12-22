@@ -1,0 +1,69 @@
+import dates from "telegram:dates"
+state items = []
+
+func clipped(name, limit) = count(name) > limit ? substring(name, 0, limit - 3) + "..." : name
+
+func title(p) = p.title ?? (p.look != nil ? l10n("Peer.SavedMessages") : clipped(p.name, p.limit ?? (p.forward != nil ? 20 : 25)))
+
+func receipt(p) = p.time == nil ? nil : dates.relativeTimestampIn(p.time, p.now, p.locale, p.zone)
+
+func avatar(id) = "peer:\(id):letters:6.5"
+
+func premium(p) = ["toast": l10n("Peer.Forward.PremiumRequired", p.shortName ?? p.name), "ok": l10n("Alert.LearnMore")]
+
+func lock(p) = p.locked == true ? ["checked": true, "checkImage": "theme:menu_lock:text"] : [:]
+
+func moderation(p) = [
+    ["title": l10n("Chat.Context.Peer.OpenInfo"), "icon": "menu_open_profile", "id": "open"],
+    ["title": l10n("DeleteGroupMessages.DeleteAllReactions"), "icon": "menu_delete", "destructive": true,
+        "id": ["title": l10n("DeleteGroupMessages.DeleteAllReactions"), "text": l10n("Chat.Reactions.DeleteAllFromPeerConfirm", p.name), "ok": l10n("Confirm.Delete")]]
+] + (p.time == nil ? [] : [["separator": true], ["title": receipt(p), "icon": "menu_reactions", "tail": false, "enabled": false]])
+
+func topicRow(p, t) {
+    let title = t.peer?.name ?? clipped(t.name, 30)
+    return [...lock(p), "title": title, "id": p.locked ? premium(p) : ["thread": t.id], "full": true,
+        "spans": [["text": title, "weight": "medium", "color": "text"]],
+        "drawable": ["avatar": t.peer != nil ? avatar(t.peer.id) : t.icon]]
+}
+
+func topicRows(p) {
+    let allowed = reverse(filter(p.forward.topics ?? [], t => t.id != nil && t.allowed))
+    return map(filter(allowed, t => t.general && t.hidden) + filter(allowed, t => !t.general || !t.hidden), t => topicRow(p, t))
+}
+
+func linkedRows(p) = map(filter(p.forward.linked ?? [], t => !t.community && t.allowed), t => ["custom": "peer", "peer": t.id, "limit": 30])
+
+func nested(p) = p.moderate == true ? moderation(p) : p.forward == nil ? [] : p.forward.community ? linkedRows(p) : topicRows(p)
+
+func peerRow(p) {
+    let rows = nested(p)
+    let opens = count(rows) > 0 || p.forward?.pending == true
+    let time = receipt(p)
+    return [...lock(p), "title": title(p), "full": true, "wrap": p.wrap, "items": rows, "pending": p.forward?.pending,
+        "id": p.moderate == true || p.forward?.community == true ? nil : p.locked == true ? premium(p) : "open",
+        "drawable": ["avatar": p.look ?? avatar(p.id)],
+        "nameMark": p.mark != nil ? ["layer": "peer.mark", "label": p.mark] : nil,
+        "accessory": p.artwork == true ? ["layer": "peer.artwork", "gap": opens ? 6 : 0] : nil, "extra": p.artwork == true ? 7 : nil,
+        "reserve": time != nil ? ["texts": [time], "weight": "medium"] : nil,
+        "hoverText": opens ? nil : time, "hoverLottie": opens || time == nil ? nil : p.reacted == true ? "menu_reactions" : "menu_seen"]
+}
+
+on menu(p) {
+    items = [peerRow(p)]
+}
+
+func authorSpans(name) {
+    let parts = split(replace(l10n("Monoforum.SentBy", "%"), "[%]()", "%"), "%")
+    return [["text": parts[0], "color": "text"], ["text": name, "weight": "bold", "color": "accentIcon"], ["text": parts[1] ?? "", "color": "text"]]
+}
+
+func authorRow(name) {
+    let spans = authorSpans(name)
+    return ["title": join(map(spans, "text"), ""), "spans": spans, "id": "open"]
+}
+
+on sender(p) {
+    items = [p.name == nil ? ["title": ""] : authorRow(p.name)]
+}
+
+Menu(items: map(items, row => [...row, "lottie": row.icon, "more": count(row.items ?? []) > 0]))

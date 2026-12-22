@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import InputDataUI
 import LoomCore
@@ -135,11 +135,9 @@ public struct BrowserInstantViewArticle {
 }
 
 public protocol BrowserInstantViewSession: AnyObject {
-    var source: LoomScreenSource { get }
-    var initialState: [String: Value] { get }
-    var media: LoomNativeControlFactory { get }
     var chromeState: Signal<BrowserInstantViewChrome, NoError> { get }
     var canGoBack: Bool { get }
+    var media: LoomNativeControlFactory { get }
     var currentArticle: BrowserInstantViewArticle? { get }
     func attach(_ screen: LoomScreenController)
     func setWindow(_ window: Window?)
@@ -192,7 +190,7 @@ public struct BrowserHooks {
     public var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
     public let makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage
     public let makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)?
-    public var importFavicon: (Data, CGSize, CGFloat, Bool) -> Signal<NSImage?, NoError> = { _, _, _, _ in .single(nil) }
+    public var importFavicon: (Data, CGSize, CGFloat, Bool) -> Signal<LoomPixelImage?, NoError> = { _, _, _, _ in .single(nil) }
     public typealias LoginRequest = (String) -> (url: String, origin: String?, reply: (MessageActionUrlAuthResult) -> Void)?
     public var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
     public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?

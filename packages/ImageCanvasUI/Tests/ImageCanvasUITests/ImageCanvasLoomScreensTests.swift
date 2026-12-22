@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import ImageDecodeServer
 import ImageDecodeXPC
@@ -11,33 +12,14 @@ import TelegramTheme
 @testable import ImageCanvasUI
 
 final class ImageCanvasLoomScreensTests: XCTestCase {
-    private let screenIds = ["imagecanvas.cutout", "avatar.editimage", "media.image_canvas", "media.video_editor", "media.video_crop", "media.video_tools"]
     override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.imageCanvasMakeStickerPicker)
         super.tearDown()
     }
 
-    func testRegisterPopulatesImageCanvasScreensWithBundledDocuments() throws {
-        ImageCanvasLoomScreens.register()
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            XCTAssertEqual(entry.requiresAccount, id == "avatar.editimage" || id == "imagecanvas.cutout", id)
-            XCTAssertNotNil(entry.makeConfiguration, id)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
-        }
-    }
-
     private func surface(_ image: CGImage, _ data: EditedImageData) throws -> ImageCanvasHost {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data, settings: .plain))
+        let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
         host.view.setFrameSize(CGSize(width: 400, height: 400))
         return host
     }
@@ -69,7 +51,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     func testCanvasRasterizesRotationAndCropWithTransparentPixels() throws {
         let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         ctx.clear(CGRect(x: 0, y: 0, width: 40, height: 20))
-        ctx.setFillColor(NSColor.red.cgColor)
+        ctx.setFillColor(PlatformColor(0xff0000).cgColor)
         ctx.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
         let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: .right)
         let page = try XCTUnwrap(edit.canvasPage(XCTUnwrap(ctx.makeImage()), crop: CGRect(x: 4, y: 5, width: 12, height: 30), overlays: true, paint: true))
@@ -596,13 +578,13 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testStandaloneEditorAsksForBlurredBackdrop() throws {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
-        func meta(alone: Bool) -> [String: Value] {
-            EditImageCanvasLoomLibrary.make(image: image, actions: [], entities: [], context: nil, updatedImage: { _, _ in }, closeHandler: {},
-                options: .init(alone: alone), initialToolSettings: (EditImageCanvasToolSettings.defaults(), .pen), persistToolSettings: false, fixedViewportSize: NSMakeSize(720, 600)).configuration.meta
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        func meta(alone: Bool) throws -> LoomRecord {
+            try XCTUnwrap(LoomScreens.modal("media.image_canvas", environment: environment, state: ["alone": .bool(alone)])).screen.meta
         }
-        XCTAssertEqual(meta(alone: true)["backdrop"]?.asString, "blur")
-        XCTAssertNil(meta(alone: false)["backdrop"])
+        XCTAssertEqual(try meta(alone: true)["backdrop"]?.asString, "blur")
+        XCTAssertNil(try meta(alone: false)["backdrop"])
+        XCTAssertTrue(LoomScreens.controller("media.image_canvas", environment: environment, state: ["alone": true, "embedded": true]) is LoomScreenController)
     }
 
     func testImageCanvasAppActionsRegisterByTypedKey() {

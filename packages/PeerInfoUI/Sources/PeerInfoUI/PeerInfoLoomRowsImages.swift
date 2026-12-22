@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import ColorEquality
+import Foundation; import CoreGraphics
+import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramTheme
@@ -23,8 +23,8 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     private var cache: [String: CGImage] = [:]
     private static let shared = Atomic<(accent: String, images: [String: CGImage])>(value: ("", [:]))
     private weak var context: (any AccountContextProtocol)?
-    private var inlineStickers: [Int64: (item: InlineStickerItem, textColor: NSColor)] = [:]
-    private var profileLabelTint: NSColor?
+    private var inlineStickers: [Int64: (item: InlineStickerItem, textColor: PlatformColor)] = [:]
+    private var profileLabelTint: PlatformColor?
     private weak var locationRow: PeerInfoLocationRowItem?
     private let mapImages = LoomMediaImages()
 
@@ -37,7 +37,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         return locationPinPrefix + PeerInfoLoomRowsItem.hex(colors.accentIcon) + ":" + PeerInfoLoomRowsItem.hex(colors.underSelectedColor)
     }
 
-    static func hoursName(revealed: Bool, tint: NSColor?) -> String {
+    static func hoursName(revealed: Bool, tint: PlatformColor?) -> String {
         let direction = revealed ? "hoursUp" : "hoursDown"
         return prefix + direction + "." + (tint.map(PeerInfoLoomRowsItem.hex) ?? "theme")
     }
@@ -46,10 +46,6 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
 
     static func agentIconName(_ provider: LoomRecord, width: CGFloat) -> String {
         agentIconPrefix + "\(provider["icon"]?.asString ?? "0"):\(Int(width)):" + PeerInfoLoomRowsItem.hex(theme.colors.accent) + ":" + (provider["title"]?.asString ?? "")
-    }
-
-    static func personalChannelStatus(_ peerId: PeerId) -> String {
-        "peerStatus:\(peerId.toInt64()):big:tint=accent"
     }
 
     static func actionName(_ id: Int) -> String {
@@ -72,7 +68,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         for item in items {
             for (index, id) in item.legacyActionIds.enumerated() {
                 guard let row = item.rows[index] as? PeerInfoActionRowItem else { continue }
-                if case let .balance(parts) = row.type { for part in parts { actionImages[part.imageName] = part.currency.icon._cgImage } }
+                if case let .balance(parts) = row.type { for part in parts { actionImages[part.imageName] = part.currency.icon.cgImage } }
                 if let icon = row.icon { actionImages[Self.actionName(id)] = icon }
             }
             if profileLabelTint == nil { profileLabelTint = item.appearance?.label }
@@ -209,7 +205,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     static func make(_ key: String) -> CGImage? {
         let parts = key.split(separator: ".").map(String.init)
         guard parts.count == 2 else { return nil }
-        let color: NSColor = parts[1] == "white" ? .white : theme.colors.accent
+        let color: PlatformColor = parts[1] == "white" ? .white : theme.colors.accent
         switch parts[0] {
         case "copy": return TelegramThemeHooks.shared.image(.iconFastCopyLink).precomposed(color)
         case "gift": return TelegramThemeHooks.shared.image(.iconGiftBirthday).precomposed(color)

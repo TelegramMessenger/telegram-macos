@@ -65,7 +65,7 @@ func installChatHistoryTestHooks(
         makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
         currentCountriesConfiguration: { _ in fatalError() },
         reactionSettings: { _ in .default },
-        wallet: nil
+        wallet: ChatHistoryWalletHooks(withWalletAvailability: { _, done in done(false) }, walletContext: { _ in nil }, showWalletTransaction: { _, _, _, _, _, _ in }, resolveTonAddress: { _, _, _ in .single(nil) })
     )
     hooks.linkValues = { text, _, _, _, _, _, _, _, _ in
         let detected = NSMutableAttributedString(string: text)

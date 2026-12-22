@@ -1,4 +1,5 @@
 title "StickerPack.Stickers"
+requires account
 meta presentation = "modal"
 meta closeButton = true
 meta headerContentInset = 56

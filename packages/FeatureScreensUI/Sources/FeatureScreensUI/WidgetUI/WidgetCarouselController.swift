@@ -1,38 +1,43 @@
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 
-final class WidgetSubscriptions {
-    let work = DisposableSet()
-    deinit { work.dispose() }
-}
+final class WidgetCarousel: LoomBoundLibrary {
+    private let cards: [String: LoomScreenHost], state: [String: Value], work = DisposableSet()
 
-func widgetCarouselController(_ context: any AccountContextProtocol, leading: [LoomScreenHost]) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let extras = leading + (WidgetPluginHooks.cards?(context) ?? [])
-    var cards = Dictionary(uniqueKeysWithValues: extras.enumerated().map { ("widgetCarousel:leading:\($0.offset)", $0.element) })
-    var ids = ["appearance", "stickers", "recentPeers"]
-    #if BETA || STABLE
-    ids.append("appIcon")
-    #endif
-    for id in ids { cards["widgetCarousel:" + id] = LoomScreens.controller("widget." + id.lowercased(), context: context) as? LoomScreenHost }
-    func load(_ name: String) -> LoomScreenHost? {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let first = arguments.state["hiddenSpace"] == true ? LoomScreens.controller("widget.hiddenspace", context: context) as? LoomScreenHost : nil
+        let extras = (first.map { [$0] } ?? []) + (WidgetPluginHooks.cards?(context) ?? [])
+        var cards = Dictionary(uniqueKeysWithValues: extras.enumerated().map { ("widgetCarousel:leading:\($0.offset)", $0.element) })
+        var ids = ["appearance", "stickers", "recentPeers"]
+        #if BETA || STABLE
+        ids.append("appIcon")
+        #endif
+        for id in ids { cards["widgetCarousel:" + id] = LoomScreens.controller("widget." + id.lowercased(), context: context) as? LoomScreenHost }
+        self.cards = cards
+        state = ["leadingCardCount": .int(extras.count), "available": .list(ids.map(Value.string))]
+    }
+    deinit { work.dispose() }
+
+    private func load(_ name: String) -> LoomScreenHost? {
         guard let card = cards[name] else { return nil }
         card.barHeight = 0
         card.loadViewIfNeeded(.init(x: 0, y: 0, width: 320, height: 320))
         return card
     }
-    let state: [String: Value] = ["leadingCardCount": .int(extras.count), "includesAppIcon": .bool(ids.contains("appIcon"))]
-    let screen = LoomScreens.make(.bundled(id: "widget.carousel", bundle: .module), environment: environment, account: context, state: state, media: { element, _ in
-        load(element.style.image).map { LoomDocumentModalView.HostedControl(view: $0.view) }
-    }) as? LoomScreenController
-    let first = WidgetSubscriptions()
-    screen?.onPublish = { [weak screen] name in
-        guard let card = load(name.text) else { return }
-        first.work.add((card.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] _ in screen?.set("firstReady", true) }))
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(state) { $1 }
+        screen.media = { [weak self] element, _ in self?.load(element.style.image).map { LoomDocumentModalView.HostedControl(view: $0.view) } }
     }
-    return screen
+
+    func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] name in
+            guard let self, let card = load(name.text) else { return }
+            work.add((card.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] _ in screen?.set("firstReady", true) }))
+        }
+    }
 }

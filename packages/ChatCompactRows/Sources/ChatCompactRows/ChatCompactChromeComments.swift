@@ -5,7 +5,6 @@ import ChatHistoryModel
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
 import InputView
 import LoomCore
 import ChatModeTypes
@@ -30,10 +29,11 @@ extension ChatCompactChrome {
     }
 
     public static func hasComments(_ message: Message, interaction: ChatInteraction, button: Bool?) -> Bool {
-        guard !interaction.isLogInteraction, !isThreadRoot(message, interaction: interaction) else { return false }
-        if let button { return button }
-        guard interaction.mode != .scheduled else { return false }
-        return ChatMessageEligibility.hasChannelCommentButton(for: message, discussionGroupId: interaction.presentation.discussionGroupId)
+        ChatHistoryStatus.shows("commentsVisible", [
+            "log": .bool(interaction.isLogInteraction), "root": .bool(isThreadRoot(message, interaction: interaction)),
+            "button": button.map(Value.bool) ?? .null, "scheduled": .bool(interaction.mode == .scheduled),
+            "eligible": .bool(ChatMessageEligibility.hasChannelCommentButton(for: message, discussionGroupId: interaction.presentation.discussionGroupId))
+        ])
     }
 
     public static func comments(_ message: Message, isLoading: Bool, presentation: TelegramPresentationTheme) -> Comments? {
@@ -100,7 +100,6 @@ extension ChatCompactChrome {
         if comments.isLoading {
             chrome.overlaySpinner = (iconFrame.offsetBy(dx: frame.minX, dy: frame.minY), look.ink)
         }
-        chrome.regions.append((.commentsOverlay, frame))
         chrome.families.insert(.comments)
         return true
     }

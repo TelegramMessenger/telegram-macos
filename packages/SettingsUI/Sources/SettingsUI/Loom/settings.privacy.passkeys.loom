@@ -8,6 +8,8 @@ meta returnKey = "primary"
 meta width = 340
 meta height = 300
 meta ready = "initial"
+meta confirmLayout = "fullHeader"
+requires account
 
 import account
 import passkeys

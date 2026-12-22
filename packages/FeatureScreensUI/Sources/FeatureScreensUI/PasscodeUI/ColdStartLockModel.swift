@@ -1,5 +1,5 @@
 import Foundation
-import QuartzCore
+import SwiftSignalKit
 
 final class ColdStartLockModel {
     enum Recovery: String {
@@ -15,7 +15,7 @@ final class ColdStartLockModel {
     }
 
     static let failedAttemptHold: CFTimeInterval = 1.0
-    let coldStart: Bool
+    let coldStart: Bool, appearance = MetaDisposable()
     private(set) var recovery: Recovery?, retry: (() -> Void)?
     private(set) var isVerifying = false
     private var verifyingSince: CFTimeInterval = 0, transition = 0
@@ -26,7 +26,7 @@ final class ColdStartLockModel {
     var onValue: (String) -> Void = { _ in }
     var onChange: (() -> Void)?, onEvent: ((Event) -> Void)?
     var isTouchIdVisible = false { didSet { publish() } }
-    init(coldStart: Bool = false, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime, schedule: @escaping (CFTimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
+    init(coldStart: Bool = false, clock: @escaping () -> CFTimeInterval = { ProcessInfo.processInfo.systemUptime }, schedule: @escaping (CFTimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
         (self.coldStart, self.clock, self.schedule) = (coldStart, clock, schedule)
     }
     var isShowingRecovery: Bool { recovery != nil }

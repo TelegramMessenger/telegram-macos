@@ -44,19 +44,20 @@ async func requestMessagesAccess() {
 
 async func runOnDemandAI(lang: string) {
     if activeMsgId == nil || !contains(grants, "messages.read") { return }
+    let id = activeMsgId
     refreshing = true
     statusNote = ""
     try {
         if mode == .translate {
             let res = await telegram.messages.translate(activeMsgId, lang, "neutral")
-            if res != nil && (res.translatedText ?? "") != "" {
+            if id == activeMsgId && res != nil && (res.translatedText ?? "") != "" {
                 liveTranslation = res.translatedText
                 liveTranslationLang = lang
                 await flashNote(l10n("RefreshDone"))
             }
         } else {
             let res = await telegram.messages.summarize(activeMsgId, lang)
-            if res != nil && (res.summaryText ?? "") != "" {
+            if id == activeMsgId && res != nil && (res.summaryText ?? "") != "" {
                 liveSummary = res.summaryText
                 await flashNote(l10n("RefreshDone"))
             }
@@ -68,6 +69,7 @@ async func runOnDemandAI(lang: string) {
 }
 
 on invoke(input) {
+    let before = activeMsgId
     if input.peerId != nil { activePeer = input.peerId }
     if input.messageId != nil {
         activeMsgId = input.messageId
@@ -77,6 +79,11 @@ on invoke(input) {
         if input.payload.targetLang != nil {
             targetLang = engine.TargetLang.from(input.payload.targetLang) ?? targetLang
         }
+    }
+    if activeMsgId != before {
+        liveTranslation = ""
+        liveTranslationLang = ""
+        liveSummary = ""
     }
 }
 

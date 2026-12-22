@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <stdbool.h>
 #include <string.h>
+#include <zlib.h>
 
 typedef void (^ImageDecodePDFEntryBody)(CFDataRef key, CGPDFObjectRef object);
 
@@ -79,6 +80,28 @@ static void ImageDecodePDFApplyEntry(const char *key, CGPDFObjectRef object, voi
 
 void ImageDecodePDFDictionaryApply(CGPDFDictionaryRef dictionary, void (^body)(CFDataRef key, CGPDFObjectRef object)) {
     CGPDFDictionaryApplyFunction(dictionary, ImageDecodePDFApplyEntry, (void *)body);
+}
+
+bool ImageDecodeFlateMeasure(CFDataRef data, size_t offset, size_t limit, size_t *length, size_t *consumed) {
+    *length = 0;
+    *consumed = 0;
+    size_t count = (size_t)CFDataGetLength(data);
+    if (offset > count || count - offset > UINT_MAX) return false;
+    uint8_t scratch[32768];
+    z_stream stream = {0};
+    if (inflateInit(&stream) != Z_OK) return false;
+    stream.next_in = (Bytef *)CFDataGetBytePtr(data) + offset;
+    stream.avail_in = (uInt)(count - offset);
+    int status = Z_OK;
+    while (status == Z_OK && *length <= limit) {
+        stream.next_out = scratch;
+        stream.avail_out = sizeof(scratch);
+        status = inflate(&stream, Z_NO_FLUSH);
+        *length += sizeof(scratch) - stream.avail_out;
+    }
+    *consumed = count - offset - stream.avail_in;
+    inflateEnd(&stream);
+    return *length > limit || status == Z_STREAM_END || (status == Z_BUF_ERROR && stream.avail_in == 0);
 }
 
 bool ImageDecodeUserHomeIsUnreadable(void) {

@@ -15,6 +15,7 @@ meta borderState = "monochrome"
 meta analytics = "app.alert"
 meta acceptsFocus = false
 
+import walletAlert
 import app
 import ui
 import "./wallet.sheet.loom"

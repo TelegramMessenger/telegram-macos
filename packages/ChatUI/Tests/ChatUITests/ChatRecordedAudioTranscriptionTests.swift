@@ -1,4 +1,8 @@
 import XCTest
+import AppAnalytics
+import InputDataUI
+import LoomAppKit
+import LoomCore
 import SwiftSignalKit
 @testable import TelegramCore
 @testable import ChatInputPanel
@@ -74,6 +78,34 @@ final class ChatRecordedAudioTranscriptionTests: XCTestCase {
         XCTAssertTrue(ChatRecordedAudioTranscriptionPolicy.showsRecorderButton(nativeAvailable: false, isPaused: true, isSecretChat: false))
         XCTAssertFalse(ChatRecordedAudioTranscriptionPolicy.showsRecorderButton(nativeAvailable: false, isPaused: true, isSecretChat: true))
         XCTAssertTrue(ChatRecordedAudioTranscriptionPolicy.showsRecorderButton(nativeAvailable: true, isPaused: false, isSecretChat: true))
+    }
+
+    func testEveryFailureShowsOneNoticeAndSuccessOrDisposalShowsNone() {
+        let provider = LoomAsk.presentProvider, window = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        var specs: [LoomRecord] = []
+        applyMacEnglishStrings()
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in if case let .record(spec) = spec { specs.append(spec) } }
+        defer { LoomAsk.presentProvider = provider; applyMacEnglishStrings([:]) }
+        func deliver(_ signal: Signal<String, ChatRecordedAudioTranscriptionError>, disposing: Bool = false) -> [String?] {
+            specs = []
+            let disposable = deliverRecordedAudioTranscription(signal, cancelled: {}).start(error: { ChatTranscriptionNotice($0).show(for: window, analyticsContext: Analytics.shared.unresolvedContext()) })
+            if disposing { disposable.dispose() }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            return specs.map { $0["text"]?.asString }
+        }
+        let failed = "Audio transcription failed. Please try again.", invalid = "This audio could not be transcribed. Use a recording between 1 second and 30 minutes.", unavailable = "Speech recognition is not available right now. Please try again later."
+        let server: [(AudioFileTranscriptionError, String)] = [(.premiumRequired, "Your free transcriptions have been used. Telegram Premium is required to transcribe more audio."),
+            (.limitExceeded(1), "Too many transcription requests. Try again in 1 second."), (.limitExceeded(60), "Too many transcription requests. Try again in 60 seconds."),
+            (.tooBig, "The audio is too large to transcribe. Trim the recording to less than 1 MB."), (.tooLong, "The audio is too long to transcribe. Trim the recording to 30 minutes or less."),
+            (.invalidAudio, invalid), (.inputFileInvalid, invalid), (.failed, failed), (.generic, failed), (.timedOut, failed)]
+        for (error, text) in server { XCTAssertEqual(deliver(.fail(.server(error))), [text], "\(error)") }
+        let native: [(ChatDictationError, String)] = [(.unavailable, unavailable), (.failed, unavailable), (.unsupportedLanguage, "Dictation is not available for your current input language.")]
+        for (error, text) in native { XCTAssertEqual(deliver(.fail(.native(error))), [text], "\(error)") }
+        for error in [ChatDictationError.microphoneDenied, .speechDenied] {
+            XCTAssertEqual(deliver(.fail(.native(error))).count, 1); XCTAssertEqual(specs.first?["third"]?.asString, "Settings")
+        }
+        XCTAssertEqual(deliver(.single("Ready")), [])
+        XCTAssertEqual(deliver(.fail(.server(.failed)) |> delay(0.01, queue: .mainQueue()), disposing: true), [])
     }
 
     func testNativeAdapterLifecycle() {

@@ -58,6 +58,13 @@ final class WindowsApplicationTests: XCTestCase {
             windowChanged = { if events.contains($0) { handler($0) } }
             return PlatformBlockObservation { [weak self] in self?.windowChanged = nil }
         }
+        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
+        func relaunchAfterExit() throws {}
+        let deviceModelName = "Windows"
+        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
+        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
+            appearance == .dark ? PlatformColor(red: 0, green: 0, blue: 0) : PlatformColor(red: 1, green: 0, blue: 0)
+        }
     }
 
     private final class Log {
@@ -278,6 +285,8 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertTrue(app.isRightToLeft)
         XCTAssertEqual(app.effectiveAppearance, .dark)
         XCTAssertEqual(app.accentColor?.green, 0.5)
+        XCTAssertEqual(app.systemColor(.red, appearance: nil), PlatformColor(red: 0, green: 0, blue: 0))
+        XCTAssertEqual(app.systemColor(.red, appearance: .light), PlatformColor(red: 1, green: 0, blue: 0))
         XCTAssertEqual(appearances, 1)
         XCTAssertNil(host.appearanceChanged)
     }

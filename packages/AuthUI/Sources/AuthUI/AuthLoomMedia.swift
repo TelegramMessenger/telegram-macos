@@ -137,12 +137,8 @@ final class AuthQrImages: LoomImageSource {
         guard handles(name), size.width > 0, size.height > 0, scale > 0 else { return nil }
         let url = String(name.dropFirst(Self.prefix.count))
         guard !url.isEmpty else { return nil }
-        let versions = qrCode(string: url, color: dayClassicPalette.text, backgroundColor: dayClassicPalette.background, icon: .custom(theme.icons[.login_qr_empty_cap]))
-        let disposable = versions.start(next: { _, generate in
-            let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 10), imageSize: size, boundingSize: size, scale: scale)
-            update(generate(arguments)?.makeImage(), true)
-        })
-        return LoomImageRequest(cancel: { disposable.dispose() })
+        update(QRCode.image(url, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: theme.icons[.login_qr_empty_cap], side: size.width, radius: 10, scale: scale), true)
+        return LoomImageRequest(cancel: {})
     }
 }
 
@@ -164,7 +160,7 @@ final class AuthSignupPhotos {
             let generation = self.generation
             call.send(event, [.string(path), .string("")])
             isolatedImage(contentsOf: URL(fileURLWithPath: path)) { [weak self] image in
-                guard self?.generation == generation, let image = image?._cgImage else { return }
+                guard self?.generation == generation, let image else { return }
                 LoomImagePipeline.background { [weak self] in
                     guard let preview = LoomImageTransform.apply(image, size: CGSize(width: 140, height: 140), scale: previewScale, options: .init()) else { return }
                     DispatchQueue.main.async { [weak self] in

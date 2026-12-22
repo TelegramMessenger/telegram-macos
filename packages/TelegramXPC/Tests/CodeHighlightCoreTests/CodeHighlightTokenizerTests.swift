@@ -63,6 +63,14 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         }
     }
 
+    func testPatternsThatBacktrackWithoutEndGiveUp() throws {
+        let code = String(repeating: "a", count: CodeHighlightLimits.maximumCodeBytes - 1) + "!"
+        for pattern in ["^(a+)+$", "^(a|aa)+$", "^(a+a+)+$", "^([a-zA-Z]+)*$"] {
+            let tokenizer = try XCTUnwrap(CodeHighlightTokenizer(grammarData: syntheticGrammar(pattern: "/\(pattern)/,,")))
+            XCTAssertNil(tokenizer.tokenize(language: "javascript", code: code), pattern)
+        }
+    }
+
     func testUnicodeSnippetKeepsItsSpans() throws {
         let code = "let 名 = \"🐻👩🏽‍💻e\u{301}\u{0}\" // Привет 🚀\nfunc run() -> Int { return 42 }\n"
         let expected: [(Int, Int, CodeHighlightTokenKind)] = [

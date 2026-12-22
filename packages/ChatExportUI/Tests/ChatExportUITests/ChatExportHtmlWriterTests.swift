@@ -286,6 +286,21 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
     }
 
+    func testAutoDetectedLinksWithoutASchemeGetOne() {
+        let page = InstantPage(
+            blocks: [.paragraph(.concat([
+                .textAutoUrl(text: .plain("example.com/x")),
+                .textAutoUrl(text: .plain("example.com:8080/x")),
+                .textAutoUrl(text: .plain("https://t.me/a")),
+            ]))],
+            media: [:], isComplete: true, rtl: false, url: "", views: nil
+        )
+        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        XCTAssertTrue(html.contains("<a href=\"http://example.com/x\">example.com/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"http://example.com:8080/x\">example.com:8080/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/a\">https://t.me/a</a>"))
+    }
+
     func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {
         let chat = PeerId(1)
         let other = PeerId(2)

@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomAppKit
 import TelegramCore
 import Postbox
@@ -12,7 +12,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 
-public final class GiftResaleAssets {
+public final class GiftResaleAssets: LoomBoundLibrary {
     public typealias OwnedGift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     public let peerId: PeerId
@@ -38,25 +38,28 @@ public final class GiftResaleAssets {
 
     deinit { purchases.dispose() }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, gift: StarGift.Gift?, craftGiftsContext: CraftGiftsContext?, excludedReferences: Set<StarGiftReference>, craftPickerMode: String, validateGift: ((OwnedGift) -> Bool)?, selectGift: ((OwnedGift) -> Void)?) {
-        (self.context, self.peerId, self.gift, self.craftGiftsContext) = (context, peerId, gift, craftGiftsContext)
-        (self.excludedReferences, self.craftPickerMode, self.validateGift, self.selectGift) = (excludedReferences, craftPickerMode, validateGift, selectGift)
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (self.context, peerId) = (context, arguments.peer("peerId") ?? context.peerId)
+        gift = arguments.native("gift")
+        craftGiftsContext = arguments.native("craftContext")
+        excludedReferences = arguments.native("excluded") ?? []
+        craftPickerMode = arguments.state["craftPickerMode"]?.asString ?? ""
+        validateGift = arguments.native("validate")
+        selectGift = arguments.native("select")
         cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
         images = MarketplaceAttributeImages(context: context)
     }
 
-    func configuration(marketLink: [String: String]) -> LoomScreenConfiguration {
-        let craft = craftGiftsContext != nil
-        return LoomScreenConfiguration(state: ["marketLink": marketLink.loomValue, "craft": .bool(craft), "craftPickerMode": .string(craftPickerMode), "backingScale": .double(Double(System.backingScale))],
-            layers: cards.layers, images: images.source(fallback: cards.images),
-            meta: craft ? ["analytics": "gifts.craft.picker", "header": true, "closeButton": true, "width": 420] : [:],
-            onResult: { [self] result in
-                guard let accepted, accepted.id == result.asString else { return }
-                self.accepted = nil
-                selectGift?(accepted.gift)
-            }, configure: { [self] controller in
-                _ = (controller as? LoomScreenModal)?.screen.hostObject("giftResale") { self }
-            })
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(["craft": .bool(craftGiftsContext != nil), "backingScale": .double(Double(System.backingScale))]) { $1 }
+        (screen.layers, screen.images) = (cards.layers, images.source(fallback: cards.images))
+    }
+
+    public func finish(_ result: Value) {
+        guard let accepted, accepted.id == result.asString else { return }
+        self.accepted = nil
+        selectGift?(accepted.gift)
     }
 
     public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
@@ -91,29 +94,20 @@ public final class GiftResaleAssets {
     public func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
         guard let view = call.origin as? LoomView, let provider = context as? LoomUIContextProviding else { return }
         let images = MarketplaceAttributeImages(context: context)
-        var swatches: [String: [CGColor]] = [:]
         let items = LoomMenuItem.parse(menu).map { item -> LoomMenuItem in
             if !item.separator, let file = self.collectionFiles[item.reply.text] {
                 return LoomMenuItem(title: item.title, reply: item.reply, checked: item.checked, image: images.register(file, id: item.reply.text))
             }
             guard !item.separator, let attribute = self.attributes[item.reply.text] else { return item }
             if let colors = MarketplaceAttributeImages.backdropColors(attribute) {
-                let source = "marketplaceSwatch:" + item.reply.text
-                swatches[source] = colors.map(\.cgColor)
                 var row = item
-                row.display["drawable"] = .record(["source": .string(source), "width": .int(18), "height": .int(18)])
+                row.display["drawable"] = .record(["gradient": .list(colors.map { .string(LoomColorHex.clampedSRGB($0)) }), "width": .int(18), "height": .int(18)])
                 return row
             }
             return LoomMenuItem(title: item.title, reply: item.reply, checked: item.checked, image: images.register(attribute, id: item.reply.text))
         }
         var options = LoomMenuOptions()
         options.images = images.source()
-        options.layers = { [swatches] element in
-            let name = element.style.image
-            let source = name.hasSuffix(":hot") ? String(name.dropLast(4)) : name
-            guard let colors = swatches[source] else { return nil }
-            return MarketplaceBackdropSwatch(colors: colors)
-        }
         view.withMenu(options) {
             _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, pick: { call.send(event, [$0.reply]) })
         }
@@ -122,26 +116,25 @@ public final class GiftResaleAssets {
         guard let provider = context as? LoomUIContextProviding else { return }
         let kind = request["kind"]?.asString ?? ""
         let images = MarketplaceAttributeImages(context: context)
-        let pickerArtwork = images.source(fallback: provider.loomImages)
-        let items = (request["items"]?.asList ?? []).map { item -> Value in
-            guard case let .record(record) = item, let id = record["id"]?.asString else { return item }
-            var fields = record.dictionary
-            if let file = self.collectionFiles[id] {
-                fields["image"] = .string(images.register(file, id: id))
-            } else if let attribute = self.attributes[id] {
+        var artwork: [String: Value] = [:], backdrops: [String: Value] = [:]
+        for item in request["items"]?.asList ?? [] {
+            guard case let .record(record) = item, let id = record["id"]?.asString else { continue }
+            if let file = collectionFiles[id] {
+                artwork[id] = .string(images.register(file, id: id))
+            } else if let attribute = attributes[id] {
                 if let colors = MarketplaceAttributeImages.backdropColors(attribute) {
-                    fields["backdrop"] = .list(colors.map { .string(LoomColorHex.clampedSRGB($0)) })
+                    backdrops[id] = .list(colors.map { .string(LoomColorHex.clampedSRGB($0)) })
                 } else {
-                    fields["image"] = .string(images.register(attribute, id: id))
+                    artwork[id] = .string(images.register(attribute, id: id))
                 }
             }
-            return .record(LoomRecord(fields))
         }
         var state = request.dictionary
-        state["items"] = .list(items)
-        guard let picker = LoomScreens.make(.bundled(id: "stars.marketplace.picker", bundle: .module), environment: provider.loomUI, account: context, state: state, images: pickerArtwork, onResult: { result in
+        state["artwork"] = .record(LoomRecord(artwork))
+        state["backdrops"] = .record(LoomRecord(backdrops))
+        guard let picker = LoomScreens.modal("stars.marketplace.picker", context: context, state: state, native: ["images": images.source(fallback: provider.loomImages)], onResult: { result in
             call.send(event, [.string(kind), result])
-        }) as? LoomScreenModal else { return }
+        }) else { return }
         LoomScreens.present(picker, for: call.window(in: context))
     }
     private func purchaseHandler(_ event: String, _ call: LoomCall) -> (OwnedGift) -> Void {

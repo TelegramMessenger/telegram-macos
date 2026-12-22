@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -86,7 +86,7 @@ public final class WalletAccountEnvironment: WalletUIEnvironment {
         hooks.webFilePhoto(context.account, photo, scale, useActualDimensions)
     }
 
-    public func ownerAvatar(_ peer: Peer, size: NSSize, font: NSFont) -> Signal<CGImage?, NoError> {
+    public func ownerAvatar(_ peer: Peer, size: NSSize, font: LoomFont) -> Signal<LoomPixelImage?, NoError> {
         peerAvatarImage(account: context.account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: size, font: font, genCap: true, synchronousLoad: false) |> map { $0.0 }
     }
 }

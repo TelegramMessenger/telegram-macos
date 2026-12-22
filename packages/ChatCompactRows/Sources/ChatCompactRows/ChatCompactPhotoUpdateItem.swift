@@ -5,7 +5,7 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit
+import LoomUI
 import ChatModeTypes
 
 public final class ChatCompactPhotoUpdateItem: ChatCompactPillCardItem {

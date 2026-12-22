@@ -1,16 +1,17 @@
-import QuartzCore
-import LoomAppKit; import FoundationUtils
+import Foundation
+import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramTheme
+import LoomCore
 import LoomUI
 
 public final class LoomMediaImages: LoomImageSource {
     public struct Item {
         public let media: Media
         public let dimensions: CGSize?
-        public let placeholder: CGImage?
+        public let placeholder: LoomPixelImage?
         public let usesSharedCache: Bool
         public let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
         public let arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)?
@@ -21,7 +22,7 @@ public final class LoomMediaImages: LoomImageSource {
             public let store: (TransformImageResult, Media, TransformImageArguments, CGFloat) -> Void
         }
 
-        public init(media: Media, dimensions: CGSize?, placeholder: CGImage? = nil, usesSharedCache: Bool = true, arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)? = nil, cache: Cache? = nil, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
+        public init(media: Media, dimensions: CGSize?, placeholder: LoomPixelImage? = nil, usesSharedCache: Bool = true, arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)? = nil, cache: Cache? = nil, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
             self.media = media
             self.dimensions = dimensions
             self.placeholder = placeholder
@@ -31,7 +32,7 @@ public final class LoomMediaImages: LoomImageSource {
             self.signal = signal
         }
 
-        public static func localPhoto(id: Int64, data: Data, dimensions: CGSize, placeholder: CGImage? = nil) -> Item {
+        public static func localPhoto(id: Int64, data: Data, dimensions: CGSize, placeholder: LoomPixelImage? = nil) -> Item {
             let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return Item(media: media, dimensions: dimensions, placeholder: placeholder, signal: { scale in
                 .single(LoomMediaImages.localTransformation(data: data, scale: scale))
@@ -65,13 +66,13 @@ public final class LoomMediaImages: LoomImageSource {
         let size: CGSize
         let scale: CGFloat
         let options: LoomImageOptions
-        let update: (CGImage?, Bool) -> Void
+        let update: (LoomPixelImage?, Bool) -> Void
         let disposable = MetaDisposable()
         var generation = 0
         var shown = false
         var full = false
 
-        init(key: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) {
+        init(key: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) {
             self.key = key
             self.size = size
             self.scale = scale
@@ -145,16 +146,16 @@ public final class LoomMediaImages: LoomImageSource {
         return fallback?.imageSize(name, scale: scale)
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(LoomMediaImages.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         return loadImage(name, size: size, scale: scale, options: LoomImageOptions(), update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(LoomMediaImages.prefix) else {
             guard let fallback = fallback else { return nil }
             return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
@@ -270,4 +271,19 @@ public final class LoomMediaImages: LoomImageSource {
         }
         return value.utf16.count > 5 ? "file" : value
     }
+}
+
+private let extensionImageCache = Atomic<[String: LoomPixelImage]>(value: [:])
+
+public func extensionImage(fileExtension: String) -> LoomPixelImage? {
+    let scale = System.backingScale
+    if let cached = extensionImageCache.with({ $0[fileExtension] }), cached.width == Int(42 * scale) { return cached }
+    let state: [String: Value] = ["title": .string(fileExtension), "pixel": .double(1 / scale)]
+    guard let image = TelegramThemeInk.fileExtension.renderIfPossible(state: state, theme: .light, { $0.renderedImage(scale: scale, colorSpace: deviceColorSpace) }) else { return nil }
+    _ = extensionImageCache.modify { cache in
+        var cache = cache[fileExtension] == nil && cache.count >= 64 ? [:] : cache
+        cache[fileExtension] = image
+        return cache
+    }
+    return image
 }

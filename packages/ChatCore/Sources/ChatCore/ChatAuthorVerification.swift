@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Foundation
 import Postbox
 import InlineStickerLayer
 import TelegramTheme
@@ -11,7 +11,7 @@ public struct ChatAuthorVerification {
         return author
     }
 
-    public static func color(incoming: Bool, bubbled: Bool, presentation: TelegramPresentationTheme) -> NSColor {
+    public static func color(incoming: Bool, bubbled: Bool, presentation: TelegramPresentationTheme) -> PlatformColor {
         return presentation.chat.bubble(incoming, bubbled).link
     }
 

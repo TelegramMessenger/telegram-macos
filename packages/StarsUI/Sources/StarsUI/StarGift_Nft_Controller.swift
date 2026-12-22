@@ -57,7 +57,7 @@ func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: Engi
     )
 }
 
-public final class GiftSaleRequest {
+public final class GiftSaleRequest: LoomScreenLibrary {
     public let listing: (gift: StarGift.UniqueGift, reference: StarGiftReference, profile: ProfileGiftsContext?, refresh: () -> Void)
     public let confirmation: ((CurrencyAmount) -> ModalAlertData)?
 
@@ -65,48 +65,40 @@ public final class GiftSaleRequest {
         listing = (gift, reference, profile, refresh)
         self.confirmation = confirmation
     }
-}
 
-extension StarsLoomScreens {
-    static func sale(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let gift: StarGift.UniqueGift = args.native("gift"), let reference: StarGiftReference = args.native("reference") else { return nil }
-        let confirmation: ((CurrencyAmount) -> ModalAlertData)? = args.native("confirmation")
-        let request = GiftSaleRequest(gift: gift, reference: reference, profile: args.native("profile"), refresh: args.native("refresh") ?? {}, confirmation: confirmation)
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let gift = listing.gift
         var sale: LoomRecord = ["title": .string(gift.title), "tonOnly": .bool(gift.resellForTonOnly), "feeBps": gift.feeBps.map { .int(Int($0)) } ?? .null]
         if case .address = gift.owner { sale["addressOwner"] = true }
         sale["prices"] = gift.resellAmounts.map { prices in
             .list(prices.map { ["currency": $0.currency == .ton ? "ton" : "stars", "amount": .int(Int($0.amount.value))] })
         } ?? .null
-        let state: [String: Value] = ["sale": .record(sale), "restrictsTrading": .bool(StarsHooks.shared.restrictGiftResaleToStars),
-                                      "confirmsListing": .bool(confirmation != nil)]
-        return LoomScreenConfiguration(state: state, configure: { _ = ($0 as? LoomScreenModal)?.screen.hostObject("giftSale") { request } })
+        screen.state.merge(["sale": .record(sale), "restrictsTrading": .bool(StarsHooks.shared.restrictGiftResaleToStars), "confirmsListing": .bool(confirmation != nil)]) { $1 }
     }
+}
 
-    static func message(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context, let gift: StarGift.UniqueGift = args.native("gift"), let send: (Updated_ChatTextInputState, Bool) -> Void = args.native("send") else { return nil }
-        let initialText: Updated_ChatTextInputState = args.native("initialText") ?? .init()
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        avatars.inlineEmoji = { [weak context] id, size, tint in
-            context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-        }
-        let images = UniqueGiftLoomImages(context: context, fallback: avatars)
-        let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
-        let model = gift.file ?? gift.attributes.compactMap { attribute -> TelegramMediaFile? in
-            if case let .model(_, file, _, _) = attribute { return file }
-            return nil
-        }.first
-        var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
-                                 "messageText": .string(initialText.string), "messageEntities": LoomInputRichText.records(initialText.attributes),
-                                 "sticker": .string(model.map(LoomStickerFiles.name) ?? ""), "backdrop": .string(backdrop ?? ""),
-                                 "ribbonGlass": .bool(System.liquidGlass), "scale": .double(Double(System.backingScale))]
-        for case let .backdrop(_, _, _, outer, _, text, _) in gift.attributes {
-            draft["ribbonOuter"] = .int(Int(UInt32(bitPattern: outer) & 0xffffff))
-            draft["titleInk"] = .int(Int(UInt32(bitPattern: text) & 0xffffff))
-        }
-        return LoomScreenConfiguration(state: ["gift": .record(draft)], stickers: [model].compactMap { $0 }, images: images, onResult: { value in
-            guard case let .record(result) = value, let text = result["text"]?.asString, case let .bool(isPublic)? = result["isPublic"] else { return }
-            let state = Updated_ChatTextInputState(string: text, attributes: LoomInputRichText.attributes(result["entities"]))
-            DispatchQueue.main.async { send(state, isPublic) }
-        })
+func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol, text initialText: Updated_ChatTextInputState = .init(), isPublic: Bool = false, send: @escaping (Updated_ChatTextInputState, Bool) -> Void) -> LoomScreenModal? {
+    let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+    avatars.inlineEmoji = { [weak context] id, size, tint in
+        context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
     }
+    let images = UniqueGiftLoomImages(context: context, fallback: avatars)
+    let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
+    let model = gift.file ?? gift.attributes.compactMap { attribute -> TelegramMediaFile? in
+        if case let .model(_, file, _, _) = attribute { return file }
+        return nil
+    }.first
+    var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
+                             "messageText": .string(initialText.string), "messageEntities": LoomInputRichText.records(initialText.attributes),
+                             "sticker": .string(model.map(LoomStickerFiles.name) ?? ""), "backdrop": .string(backdrop ?? ""),
+                             "ribbonGlass": .bool(System.liquidGlass), "scale": .double(Double(System.backingScale))]
+    for case let .backdrop(_, _, _, outer, _, text, _) in gift.attributes {
+        draft["ribbonOuter"] = .int(Int(UInt32(bitPattern: outer) & 0xffffff))
+        draft["titleInk"] = .int(Int(UInt32(bitPattern: text) & 0xffffff))
+    }
+    return LoomScreens.modal("stars.gift.add_message", context: context, state: ["gift": .record(draft), "isPublic": .bool(isPublic)], native: ["stickers": [model].compactMap { $0 }, "images": images], onResult: { value in
+        guard case let .record(result) = value, let text = result["text"]?.asString, case let .bool(isPublic)? = result["isPublic"] else { return }
+        let state = Updated_ChatTextInputState(string: text, attributes: LoomInputRichText.attributes(result["entities"]))
+        DispatchQueue.main.async { send(state, isPublic) }
+    })
 }

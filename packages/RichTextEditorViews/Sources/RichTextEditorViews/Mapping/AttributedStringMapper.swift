@@ -159,7 +159,7 @@ public struct AttributedStringMapper {
                     span.attachment = FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
                                                             color: attributes.foreground?.nsColor ?? appearance.defaultForeground)
                 } else {
-                    span.background = attributes.inlineCode ? appearance.inlineCodeBackground : attributes.highlight?.nsColor
+                    span.background = attributes.inlineCode ? appearance.inlineCodeBackground.cgColor : attributes.highlight?.nsColor.cgColor
                     span.underline = attributes.underline
                     span.strikethrough = attributes.strikethrough
                     span.link = attributes.link
@@ -179,7 +179,7 @@ public struct AttributedStringMapper {
                 spans.append(span)
             }
         }
-        let label = LoomCoreTextBackend.Label(spans: spans, color: colors.label)
+        let label = LoomCoreTextBackend.Label(spans: spans, color: colors.label.cgColor)
         let (effective, truncated) = maxWidth.map { label.fitting(width: max(0, $0 - hPad * 2.0)) } ?? (label, false)
         var ascent: CGFloat = 0
         var descent: CGFloat = 0

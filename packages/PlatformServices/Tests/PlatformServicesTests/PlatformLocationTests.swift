@@ -1,7 +1,32 @@
-import PlatformServices
 import XCTest
+@testable import PlatformServices
 
 final class PlatformLocationTests: XCTestCase {
+    func testCoordinatesOutsideTheGlobeAreRejected() {
+        XCTAssertNil(PlatformCoordinate(latitude: 91, longitude: 0))
+        XCTAssertNil(PlatformCoordinate(latitude: 0, longitude: -180.5))
+        XCTAssertNil(PlatformCoordinate(latitude: .nan, longitude: 0))
+        XCTAssertNotNil(PlatformCoordinate(latitude: -90, longitude: 180))
+    }
+
+    func testDistanceMatchesTheGreatCircle() throws {
+        let moscow = try XCTUnwrap(PlatformCoordinate(latitude: 55.7558, longitude: 37.6173))
+        let petersburg = try XCTUnwrap(PlatformCoordinate(latitude: 59.9343, longitude: 30.3351))
+        XCTAssertEqual(moscow.distance(to: petersburg), 634_000, accuracy: 3_000)
+        XCTAssertEqual(moscow.distance(to: moscow), 0, accuracy: 0.001)
+    }
+
+    func testHeadlessGeocoderAnswersNothing() {
+        let platform = Platform.headless()
+        var place: PlatformPlace? = PlatformPlace(street: nil, city: "x", country: nil, countryCode: nil, state: nil)
+        var answered = false
+        _ = platform.geocoder.place(at: PlatformCoordinate(latitude: 1, longitude: 2)!) { place = $0; answered = true }
+        XCTAssertTrue(answered)
+        XCTAssertNil(place)
+        XCTAssertFalse(platform.biometricsAvailable)
+        XCTAssertFalse(platform.distanceString(meters: 1500).isEmpty)
+    }
+
     private let date = Date(timeIntervalSince1970: 1_000)
 
     func testAPlaceMustBeOnTheGlobe() {

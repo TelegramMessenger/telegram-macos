@@ -1,4 +1,5 @@
-import QuartzCore
+import Foundation
+import PlatformServices
 import HostedRows
 import LoomUI
 import ChatModeTypes
@@ -24,7 +25,7 @@ extension ChatDrawnReactionLanding {
 
 enum ChatDrawnReactionConceal {
     static let key = "drawnReactionLanding.conceal"
-    static let safety: CFTimeInterval = 4
+    static let safety: TimeInterval = 4
 
     static func hide(_ layers: [CALayer]) {
         LoomLayerConceal.hide(layers, key: key, safety: safety)

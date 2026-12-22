@@ -15,7 +15,7 @@ import peers
 import ui
 
 state peerId = ""
-state draft = [:]
+state draft = nil
 state phone = ""
 state shownPhone = ""
 state birthday = false
@@ -38,10 +38,7 @@ on windowSize(w, h) {
 }
 on appear() {
     shownPhone = displayPhone(phone)
-    first = draft.firstName ?? ""
-    last = draft.lastName ?? ""
-    note = draft.note ?? ""
-    entities = draft.entities ?? []
+    if draft == nil { draft = ["firstName": first, "lastName": last, "note": note, "entities": entities] }
 }
 on appeared() { ui.focus(first == "" && last == "" ? "firstName" : "lastName") }
 on saved() { ui.done() }
@@ -77,7 +74,7 @@ func contactActions(name) = (paid ? [] : (
     + [["id": "suggest", "title": l10n("UserInfo.SuggestPhoto", name)], ["id": "set", "title": l10n("UserInfo.SetPhoto", name)]]
     + (resettable() ? [["id": "reset", "title": l10n("UserInfo.ResetPhoto")]] : [])))
 
-func contactName() = draft.firstName ?? draft.lastName ?? ""
+func contactName() = draft.firstName == "" ? draft.lastName : draft.firstName
 func contactLabels() = ["firstName": l10n("ContactEditor.FirstName"), "lastName": l10n("ContactEditor.LastName"), "note": l10n("ContactEditor.Note")]
 func displayPhone(number) = number == "" ? l10n("NewContact.Phone.Hidden") : (app.formatPhone(number) ?? "") == "" ? number : app.formatPhone(number)
 

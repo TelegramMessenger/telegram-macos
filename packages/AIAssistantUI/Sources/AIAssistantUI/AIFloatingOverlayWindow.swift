@@ -1,10 +1,10 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import LoomAppKit
 
 final class AIFloatingOverlayWindow: Window {
     var closeRequest: (() -> Void)?
     var passesAccessibility: ((NSPoint) -> Bool)?
-    var scrollRoute: ((NSEvent) -> Bool)?
+    var scrollRoute: ((PlatformInputEvent) -> Bool)?
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .scrollWheel, scrollRoute?(event) == true {

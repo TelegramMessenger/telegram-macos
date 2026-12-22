@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import ChatModeTypes
 import InputDataUI
 import LoomCore
@@ -12,7 +12,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
     private final class CounterLanguage: LoomEnvironment {
@@ -220,7 +220,7 @@ enum ChatLoomDrawnRowActions {
         let what = layout.whatThisLayout.layoutSize
         let whatBox = CGRect(x: 10 + title.width + 6, y: 4, width: what.width + 6, height: what.height + 2)
         if whatBox.contains(point) {
-            LoomTooltip.show(at: .init(view: root, rect: rootRect(whatBox.offsetBy(dx: frame.minX, dy: frame.minY))), text: L.factCheck.infoSecond(layout.country), alignment: .left)
+            LoomTooltip.show(at: .init(view: root, rect: rootRect(whatBox.offsetBy(dx: frame.minX, dy: frame.minY))), text: L.factCheck.infoSecond(layout.country), alignment: .leading)
             return true
         }
         guard layout.text.lineCount > 2 else { return false }
@@ -436,10 +436,10 @@ extension ChatLoomHistoryList {
         return hits.last(where: { $0.kind != .media }) ?? hits.last
     }
 
-    func drawnDateHover(_ event: NSEvent, exposed: Bool? = nil) {
+    func drawnDateHover(_ event: PlatformInputEvent, exposed: Bool? = nil) {
         guard let owner = drawnRows, let root = loomView else { return }
         var key: Int?
-        if let window = root.window, event.window === window, window.isKeyWindow,
+        if let window = root.window, event.hostWindow === window, window.isKeyWindow,
            (exposed ?? (window.contentView?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true)),
            let hit = drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)), hit.region == .datePill {
             key = hit.key

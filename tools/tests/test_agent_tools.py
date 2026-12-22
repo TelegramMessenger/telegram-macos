@@ -115,32 +115,40 @@ class PrecommitTests(unittest.TestCase):
                     if exists:
                         self.assertIn("FAILED", output)
 
-    def test_change_keeps_renamed_and_untracked_paths_literal(self):
+    def test_git_paths_survive_renames_and_untracked_files(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
             def git(*args):
                 subprocess.run(["git", "-C", root, *args], check=True)
 
-            old, new, other = "Было.swift", "Стало[1].swift", "Стало1.swift"
-            source = "let a = 1\nlet b = 2\nlet c = 3\n"
+            old, new, other = "До.swift", "Экран [1].swift", "Экран 1.swift"
+            screen = "Меню.loom" if os.name == "nt" else "Меню\tнастройки\n.loom"
+            compiled = "Экран.loomb"
             git("init", "-q")
-            git("config", "core.quotePath", "true")
-            Path(root, old).write_text(source)
-            Path(root, other).write_text("let x = 1\n")
-            git("add", ".")
-            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
+            source = b"let first = 1\nlet second = 2\n"
+            Path(root, old).write_bytes(source)
+            Path(root, other).write_bytes(b"let value = 0\n")
+            git("add", "--", old, other)
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base", "--no-gpg-sign")
             git("mv", old, new)
-            Path(root, new).write_text(source + "let d = 4\n")
-            Path(root, other).write_text("let x = 2\n")
-            git("add", ".")
-            Path(root, "Новый экран.loom").write_text('Text("Hello")')
-
-            for mode in ("staged", "worktree", "base"):
-                with self.subTest(mode=mode):
-                    change = tgprecommit.Change(mode, "HEAD", [])
-                    self.assertCountEqual(change.paths((".swift",)), [new, other])
-                    self.assertCountEqual(change.paths((".swift",), include_deleted=True), [old, new, other])
-                    self.assertEqual(change.added_lines(new), [(4, "let d = 4")])
-                    self.assertEqual(change.paths((".loom",)), [] if mode == "staged" else ["Новый экран.loom"])
+            Path(root, new).write_bytes(source + b"// added\n")
+            Path(root, other).write_bytes(b"let value = 1\n")
+            Path(root, compiled).write_bytes(b"fixture")
+            git("add", "-f", "--", new, other, compiled)
+            Path(root, screen).write_bytes(b"Text(\"test\")\n")
+            for quoting in ("true", "false"):
+                git("config", "core.quotePath", quoting)
+                for mode in ("staged", "worktree", "base"):
+                    with self.subTest(quotePath=quoting, mode=mode):
+                        change = tgprecommit.Change(mode, "HEAD", [])
+                        self.assertCountEqual(change.paths(), [new, other, compiled] + ([] if mode == "staged" else [screen]))
+                        self.assertCountEqual(change.paths((".swift",), include_deleted=True), [old, new, other])
+                        rename = next(e for e in change.entries if e["path"] == new)
+                        self.assertEqual((rename["status"], rename["old_path"]), ("R", old))
+                        self.assertEqual(change.added_lines(new), [(3, "// added")])
+                        report = SilentReport()
+                        tgprecommit.check_forbidden(change, report)
+                        self.assertTrue(report.failed)
+                        self.assertIn(compiled, report.rows[0][2][0])
 
     def test_rename_to_markdown_still_checks_the_source_package(self):
         old = "packages/Example/Sources/Example/Old.swift"
@@ -227,6 +235,23 @@ class PrecommitTests(unittest.TestCase):
         tgprecommit.check_comments(change, report)
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
+
+    def test_deletions_trigger_the_relevant_generator_checks(self):
+        l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
+        bindings = [sys.executable, "-B", "tools/loom-bindings", "--check"]
+        for path, quick, expected in [
+            ("packages/Example/Sources/Example/Strings+Example.swift", False, [l10n, bindings]),
+            ("packages/Example/Sources/Example/LoomBindings+Example.generated.swift", True, [bindings]),
+            ("packages/Example/Sources/Example/Loom/page.loom", False, [l10n]),
+            ("TelegramLibraries.json", False, [bindings]),
+            ("notes.txt", False, []),
+        ]:
+            with self.subTest(path=path, quick=quick), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = FakeChange([{"path": path, "status": "D"}])
+                report = SilentReport()
+                tgprecommit.check_l10n(change, report, quick)
+                tgprecommit.check_loom_bindings(change, report)
+                self.assertEqual([call.args[1] for call in run.call_args_list], expected)
 
     def test_a_test_only_change_skips_the_builds(self):
         change = FakeChange([{"path": "packages/FeatureScreensUI/Tests/FeatureScreensUITests/RemovedTests.swift", "status": "D", "old_mode": "100644", "new_mode": "000000"},

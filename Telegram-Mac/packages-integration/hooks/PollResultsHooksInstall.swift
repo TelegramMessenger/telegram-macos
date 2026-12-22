@@ -21,12 +21,5 @@ func installPollResultsUIHooks() {
         let glow = ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: telegramLoomUI)
         return { glow?.finish() }
     }
-    hooks.makeEmojiPicker = { context, onCustomEmoji, onEmoji in
-        AppEmojiPicker(context, ignorePremium: true, analyticsScreen: .appEmojiPicker, sendEmoji: { string, _ in
-            onEmoji(string)
-        }, sendAnimatedEmoji: { sticker, _, _, _, _ in
-            onCustomEmoji(sticker.file._parse())
-        })?.controller
-    }
     PollResultsHooks.install(hooks)
 }

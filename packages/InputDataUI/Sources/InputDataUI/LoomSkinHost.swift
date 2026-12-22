@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomCore
 import LoomNavigation
@@ -41,12 +41,12 @@ public struct LoomSkinMenuStyle: Equatable {
     public init(radius: Int?, padding: Int?, itemHeight: Int?, day: [String: String], night: [String: String]) {
         (self.radius, self.padding, self.itemHeight, self.day, self.night) = (radius, padding, itemHeight, day, night)
     }
-    public static func color(_ hex: String) -> CGColor? {
+    public static func color(_ hex: String) -> LoomColor? {
         let digits = hex.dropFirst()
         guard hex.hasPrefix("#"), digits.count == 6 || digits.count == 8, let value = UInt64(digits, radix: 16),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+              let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
         let rgba = digits.count == 6 ? value << 8 | 0xFF : value
-        return CGColor(colorSpace: space, components: [24, 16, 8, 0].map { CGFloat((rgba >> UInt64($0)) & 0xFF) / 255 })
+        return LoomColor(colorSpace: space, components: [24, 16, 8, 0].map { CGFloat((rgba >> UInt64($0)) & 0xFF) / 255 })
     }
     public func record(dark: Bool) -> Value {
         var fields = (dark ? night : day).mapValues(Value.string)
@@ -82,7 +82,7 @@ public enum LoomSkinHost {
     private static var chatTypography: LoomThemeStyle?
     private static let chatTokenStore = Atomic<Value>(value: .record(LoomRecord()))
     public static var chatTokens: Value { chatTokenStore.with { $0 } }
-    public static var titlebar: (text: String, day: CGColor?, night: CGColor?, unread: Bool)?
+    public static var titlebar: (text: String, day: LoomColor?, night: LoomColor?, unread: Bool)?
     public static var presentations = [String: Value]()
     public static var motionDuration, modalCornerRadius: Int?
     private static let tokenStore = Atomic<[String: Int]>(value: [:])
@@ -151,9 +151,8 @@ public enum LoomSkinHost {
     }
     public static func chatMetrics(for id: String) -> Value { chat.flatMap { keepsBuiltInLook(id) ? nil : $0.metrics } ?? .record(LoomRecord()) }
     public static func typography(_ context: LoomUIContext) -> LoomUIContext {
-        guard let style = chatTypography else { return context }
         var context = context
-        style.apply(to: &context.theme)
+        chatTypography?.apply(to: &context.theme)
         return context
     }
     public static func wallpaper(dark: Bool) -> LoomSkinWallpaper? { dark ? wallpaper?.night : wallpaper?.day }
@@ -253,10 +252,10 @@ public enum LoomSkinHost {
         }
         let animate = animated ?? (motionDuration != 0 && !Platform.current.accessibility.reduceMotion)
         let animation: ModalAnimationType = presentation["animation"]?.asString == "fade" ? .alpha : .bottomToCenter
-        let dim = presentation["dim"]?.asString.flatMap(LoomSkinMenuStyle.color).flatMap { NSColor(cgColor: $0) }
+        let dim = presentation["dim"]?.asString.flatMap(LoomSkinMenuStyle.color).map { PlatformColor($0) }
         let isBox = presentation["kind"]?.asString != "layer", chrome = navigation.modalOptions
         chrome.radius = modalCornerRadius.map { CGFloat($0) }; chrome.placement = .record(presentation)
-        chrome.dynamicBackground = { dim ?? NSColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+        chrome.dynamicBackground = { dim ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
         chrome.install(screenId: id, layer: !isBox)
         if stack.count > 1 {
             for page in stack.dropFirst() { page._frameRect = bounds; navigation.stackInsert(page, at: navigation.stack.count) }
@@ -270,15 +269,16 @@ public enum LoomSkinHost {
     public static func observeChrome(_ directory: URL) {
         chromeSubscription = LoomOverrideWatcher.shared(directory).observe(id: "modal.chrome", prepare: {}) { _ in LoomModals.refreshLayerChrome() }
     }
-    public static func refresh(_ resolver: LoomScreenResolver) {
+    public static func refresh(_ resolver: LoomScreenResolver, show: (() -> Void)? = nil) {
         menuResolver = official && tokens["menuIconGap"] != nil && implemented.contains("MenuRowFrame") ? resolver : nil
         generation &+= 1; resolver.userPrelude?.componentsChanged()
+        show?()
         LoomArtwork.install(resolver, isDark: { presentation.colors.isDark }) { apply($1, id: $0, document: $2, origin: $3) }
         TelegramThemeInk.refresh(resolver, contracts: implemented); chromeChanged?()
-        guard let directory = resolver.directory else { NotificationCenter.default.post(name: changed, object: nil); return }
-        let watcher = LoomOverrideWatcher.shared(directory)
-        if LoomView.isReplacingAppearance { watcher.reloadAll(); NotificationCenter.default.post(name: changed, object: nil) }
-        else { NotificationCenter.default.post(name: changed, object: nil); watcher.notify(watcher.subscribedIDs) }
+        let watcher = resolver.directory.map(LoomOverrideWatcher.shared)
+        if LoomView.isReplacingAppearance { watcher?.reloadAll() }
+        NotificationCenter.default.post(name: changed, object: nil)
+        if let watcher, !LoomView.isReplacingAppearance { watcher.notify(watcher.subscribedIDs) }
     }
     static func apply(_ context: LoomUIContext, id: String?, document: Document, origin: LoomScreenOrigin) -> LoomUIContext {
         guard let style, let id else { return context }
@@ -317,7 +317,7 @@ public final class LoomSkinBoxChrome {
     var chromeFooter: ModalInteractions?
     public var fillsWindow = false
     public var isClosable = true
-    public var dynamicBackground: (() -> NSColor)?
+    public var dynamicBackground: (() -> PlatformColor)?
     public var onEscape: (() -> KeyHandlerResult)?
     fileprivate static func options(for navigation: LoomNavigationHost) -> LoomSkinBoxChrome {
         if let chrome = options.object(forKey: navigation) { return chrome }

@@ -1,3 +1,4 @@
+import FoundationUtils
 import SwiftSignalKit
 import NaturalLanguage
 import Foundation
@@ -283,18 +284,10 @@ public struct Translate {
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.55 Safari/537.36" // 4.8%
         ]
     
-    @available(macOS 10.14, *)
-    private static let languageRecognizer = Atomic(value: NLLanguageRecognizer())
-
     public static func detectLanguage(for text: String) -> String? {
         let text = String(text.prefix(256))
         if #available(macOS 10.14, *) {
-            let hypotheses = languageRecognizer.with { recognizer -> [NLLanguage: Double] in
-                recognizer.processString(text)
-                let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
-                recognizer.reset()
-                return hypotheses
-            }
+            let hypotheses = TextLanguageDetector.hypotheses(for: text, maximum: 4)
             
             
             func normalize(_ code: String) -> String {

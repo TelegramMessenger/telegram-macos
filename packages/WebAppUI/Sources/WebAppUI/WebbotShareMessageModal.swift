@@ -10,55 +10,41 @@ import TelegramTheme
 import TelegramUtils
 import LoomAppKit
 
-extension WebAppLoomScreens {
-    static func shareMessage(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context, let bot: EnginePeer = args.native("bot"), let preparedMessage: PreparedInlineMessage = args.native("prepared"), let window: Window = args.native("window") else { return nil }
-        let analyticsContext: AnalyticsContext? = args.native("analyticsContext"), analyticsJourney: AnalyticsPreparedShareJourney? = args.native("journey")
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: bot.id).restricting(peerId: preparedMessage.botId)
-        let message = WebbotShareMessagePreviewMedia.previewMessage(context: context, bot: bot, result: preparedMessage.result)
-        let preview = WebbotShareMessagePreviewMedia(context: context, message: message, analyticsContext: origin)
-        let picker = WebbotShareMessagePicker(origin: origin, journey: analyticsJourney)
-        return LoomScreenConfiguration(state: ["preview": .record(LoomPeerRecord.name(bot))], media: preview.media, mediaMeasure: preview.measure, modal: { [weak window] screen, interactions, size in
-                screen.analyticsContext = origin
-                let modal = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-                modal.analyticsContext = origin
-                screen.onPublish = { [weak screen, weak window] value in
-                    switch value.asString {
-                    case "pick":
-                        guard let window else {
-                            analyticsJourney?.discard()
-                            _ = screen?.handle("picked", [.bool(false)])
-                            return
-                        }
-                        picker.open(context: context, preparedMessage: preparedMessage, window: window) { [weak screen] accepted in
-                            _ = screen?.handle("picked", [.bool(accepted)])
-                        }
-                    case "cancel":
-                        picker.cancel()
-                    default:
-                        break
-                    }
-                }
-                screen.onClose = { [weak screen] in _ = screen?.handle("close") }
-                return modal
-            })
-    }
-}
-
-private final class WebbotShareMessagePicker {
-    private let origin: AnalyticsContext
-    private let journey: AnalyticsPreparedShareJourney?
+final class WebbotShareMessage: LoomScreenLibrary {
+    private let context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?
+    private weak var window: Window?
     private let action = PreparedSharePreviewAction()
     private weak var child: LoomScreenModal?
 
-    init(origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?) {
-        self.origin = origin; self.journey = journey
+    init(context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, window: Window, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?) {
+        (self.context, self.bot, self.message, self.window, self.journey) = (context, bot, message, window, journey)
+        self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).restricting(peerId: bot.id).restricting(peerId: message.botId)
     }
 
-    func open(context: any AccountContextProtocol, preparedMessage: PreparedInlineMessage, window: Window, completion: @escaping (Bool) -> Void) {
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let preview = WebbotShareMessagePreviewMedia(context: context, message: WebbotShareMessagePreviewMedia.previewMessage(context: context, bot: bot, result: message.result), analyticsContext: origin)
+        screen.state["preview"] = .record(LoomPeerRecord.name(bot))
+        (screen.media, screen.mediaMeasure) = (preview.media, preview.measure)
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.analyticsContext = origin
+        let picked: (Bool) -> Void = { [weak screen] in _ = screen?.handle("picked", [.bool($0)]) }
+        screen.onPublish = { [weak self] value in
+            switch value.asString {
+            case "pick":
+                if let self, let window { open(window: window, completion: picked) } else { self?.journey?.discard(); picked(false) }
+            case "cancel": self?.cancel()
+            default: break
+            }
+        }
+        screen.onClose = { [weak screen] in _ = screen?.handle("close") }
+    }
+
+    private func open(window: Window, completion: @escaping (Bool) -> Void) {
         guard let attempt = action.begin() else { return }
         journey?.pickerOpened()
-        let source = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).restricting(peerId: preparedMessage.botId)
+        let source = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).restricting(peerId: message.botId)
         let lifetime = source.beginPresentation()
         let observed: (String) -> Void = { [weak self] value in
             defer { withExtendedLifetime(lifetime) {} }
@@ -77,7 +63,7 @@ private final class WebbotShareMessagePicker {
             self.journey?.pickerFinished(result: mapped)
             completion(result == .accepted)
         }
-        guard let picker = LoomScreens.modal("share.modal", context: context, native: ["prepared": preparedMessage, "analyticsContext": source, "preparedResult": observed]) else {
+        guard let picker = LoomScreens.modal("share.modal", context: context, native: ["prepared": message, "analyticsContext": source, "preparedResult": observed]) else {
             journey?.discard()
             if action.cancel() { completion(false) }
             return
@@ -88,7 +74,7 @@ private final class WebbotShareMessagePicker {
         LoomScreens.present(picker, for: window)
     }
 
-    func cancel() {
+    private func cancel() {
         if action.cancel() { journey?.cancelPreview() }
         child?.close(); child = nil
     }

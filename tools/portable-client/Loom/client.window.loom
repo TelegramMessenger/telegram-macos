@@ -1,0 +1,223 @@
+title "Telegram"
+meta background = "card"
+
+import text
+
+state stage = "loading"
+state chat = nil
+state draft = ""
+state notice = ""
+state dialog = nil
+state menu = nil
+state menuAt = ["x": 0, "y": 0]
+state quote = nil
+state forwarding = ""
+state searching = false
+state search = ""
+state settings = false
+state page = nil
+state modal = nil
+state viewport = ["width": 900, "height": 640]
+
+func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
+func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
+func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
+func forwards() = quote != nil && quote.forward == true
+func canSend() = trim(draft) != "" || forwards()
+
+func muteTitle() = chat.muted ? l10n("Chat.Input.Unmute") : l10n("Chat.Input.Mute")
+
+func submit() {
+    if canSend() {
+        emit("send", trim(draft))
+        draft = ""
+    }
+}
+
+func leaveSearch() {
+    searching = false
+    search = ""
+    emit("searchClosed")
+}
+
+component QuoteLine(title, text, icon) {
+    HStack(spacing: 10, alignment: .center) {
+        Icon(name: icon).frame(width: 20, height: 20)
+        Rect().background("accent").frame(width: 2, height: 30).cornerRadius(1)
+        VStack(spacing: 1, alignment: .leading) {
+            TintedLabel(text: title, font: 13, ink: "accent", weight: "medium").lineLimit(1)
+            Label(text: text, tone: "secondary").lineLimit(1)
+        }.fillWidth()
+        content
+    }.padding(h: 16).frame(height: 44).fillWidth()
+}
+
+component DialogButton(title, primary = false, destructive = false) {
+    ZStack {
+        TintedLabel(text: title, font: 13, ink: primary ? "accentText" : "text", weight: "medium").lineLimit(1)
+    }.frame(height: 36).fillWidth().cornerRadius(18).background(primary ? (destructive ? "red" : "accent") : "surface")
+        .accessibility(title, role: "button")
+}
+
+ZStack(alignment: .topLeading) {
+    if stage == "auth" {
+        Media("screen:auth").fillWidth().fillHeight().id("auth")
+    } else if stage == "main" {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                if forwarding != "" {
+                    QuoteLine(title: l10n("Message.Context.Forward"), text: forwarding, icon: "theme:Icon_MessageActionPanelForward:accent") {
+                        IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).accessibility(l10n("Alert.Cancel"), role: "button").id("forward-close")
+                            .onTap { emit("forwardClosed") }
+                    }.id("forwarding")
+                    Divider().fillWidth()
+                }
+                if settings {
+                    ZStack(alignment: .topLeading) {
+                        Media("screen:settings").fillWidth().fillHeight().id("settings")
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
+                            .onTap { emit("settingsClosed") }
+                    }.fillWidth().fillHeight()
+                } else {
+                HStack(spacing: 8, alignment: .center) {
+                    if searching {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("search-close")
+                            .onTap { leaveSearch() }
+                    }
+                    SearchInput(text: $search).fillWidth().id("search")
+                        .onFocus {
+                            if focused {
+                                searching = true
+                                emit("search", search)
+                            }
+                        }
+                        .onChange { emit("search", search) }
+                    if !searching {
+                        ZStack {
+                            Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
+                        }.frame(width: 32, height: 32).accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
+                            .onTap { emit("settings") }
+                    }
+                }.padding(h: 10).frame(height: 50).fillWidth().id("top")
+                if searching {
+                    Media("screen:search").fillWidth().fillHeight().id("found")
+                } else {
+                    Media("screen:chats").fillWidth().fillHeight().id("chats")
+                }
+                }
+            }.frame(width: 300).fillHeight()
+            Divider().frame(width: 1).fillHeight()
+            if page != nil {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8, alignment: .center) {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("page-close")
+                            .onTap { emit("pageClosed") }
+                        Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
+                        Rect().fill(.clear).frame(width: 32, height: 32)
+                    }.padding(h: 10).frame(height: 50).fillWidth().id("page-top")
+                    Divider().fillWidth()
+                    Media("screen:page").fillWidth().fillHeight().id("page")
+                }.fillWidth().fillHeight().background("listBackground")
+            } else if chat == nil {
+                ZStack {
+                    Label(text: l10n("EmptyPeer.Description"), tone: "secondary").textAlign(.center)
+                }.fillWidth().fillHeight().background(.background)
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8, alignment: .center) {
+                        VStack(spacing: 2, alignment: .leading) {
+                            Label(text: chat.title, role: "headline").lineLimit(1)
+                            if chat.typing != "" {
+                                TintedLabel(text: chat.typing, font: 11, ink: "accent", weight: "regular").lineLimit(1)
+                            } else if chat.status != "" {
+                                Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
+                            }
+                        }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
+                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
+                            .onTap { emit("chatMenu") }
+                    }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
+                    Divider().fillWidth()
+                    Media("screen:history").fillWidth().fillHeight().id("history")
+                    Divider().fillWidth()
+                    if quote != nil {
+                        QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
+                            IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).accessibility(l10n("Alert.Cancel"), role: "button").id("quote-close")
+                                .onTap { emit("quoteClosed") }
+                        }.id("quote")
+                    }
+                    if chat.writable == false {
+                        ZStack {
+                            TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
+                        }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
+                    } else {
+                    HStack(spacing: 10, alignment: .center) {
+                        PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage")).frame(height: 32).fillWidth().cornerRadius(16)
+                            .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
+                            .onChange { emit("typing", draft) }.onTap { submit() }
+                        IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).accessibility(l10n("Modal.Send"), role: "button").id("send")
+                            .onTap { submit() }
+                    }.padding(h: 14).frame(height: 52).fillWidth().id("composer")
+                    }
+                }.fillWidth().fillHeight()
+            }
+        }.fillWidth().fillHeight()
+    } else {
+        ZStack {
+            VStack(spacing: 16) {
+                if notice == "" {
+                    BusyIndicator()
+                } else {
+                    Label(text: notice, tone: "secondary").textAlign(.center).frame(maxWidth: 420)
+                }
+            }
+        }.fillWidth().fillHeight()
+    }
+    if modal != nil {
+        ZStack {
+            Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
+            VStack(spacing: 0) {
+                HStack(spacing: 8, alignment: .center) {
+                    IconAction(image: "icon.modalClose", size: 32).accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
+                        .onTap { emit("modalClosed") }
+                    Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
+                    Rect().fill(.clear).frame(width: 32, height: 32)
+                }.padding(h: 10).frame(height: 50).fillWidth()
+                Media("screen:modal").fillWidth().fillHeight().id("modal-page")
+                if modal.button != "" {
+                    DialogButton(title: modal.button, primary: true, destructive: modal.destructive).busy(modal.loading).margin(16).id("modal-primary").onTap { emit("modalPrimary") }
+                }
+            }.frame(width: 440, height: min(560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
+        }.fillWidth().fillHeight()
+    }
+    if menu != nil {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(.clear).fillWidth().fillHeight().id("menu-outside").onTap { emit("menuClosed") }
+            ScrollView {
+                Menu(items: menu).padding(top: 6, bottom: 6)
+            }.frame(width: 240, height: menuHeight()).background(.elevatedBackground).cornerRadius(12).clip().border(.separator, 1)
+                .margin(leading: menuLeft(), top: menuTop()).id("menu")
+        }.fillWidth().fillHeight()
+    }
+    if dialog != nil {
+        ZStack {
+            Rect().fill("#00000055").fillWidth().fillHeight().onTap {}
+            VStack(spacing: 0) {
+                if dialog.title != "" {
+                    Label(text: dialog.title, role: "headline").textAlign(.center).padding(bottom: 8)
+                }
+                Label(text: dialog.text).textAlign(.center).lineLimit(12)
+                VStack(spacing: 8) {
+                    if dialog.third != "" {
+                        DialogButton(title: dialog.third).onTap { emit("answered", "third") }
+                    }
+                    HStack(spacing: 10) {
+                        if dialog.cancel != "" {
+                            DialogButton(title: dialog.cancel).id("dialog-cancel").onTap { emit("answered", "cancel") }
+                        }
+                        DialogButton(title: dialog.ok, primary: true, destructive: dialog.destructive).id("dialog-ok").onTap { emit("answered", "ok") }
+                    }.fillWidth()
+                }.padding(top: 20).fillWidth()
+            }.padding(20).frame(width: 320).background(.elevatedBackground).cornerRadius(20).id("dialog")
+        }.fillWidth().fillHeight()
+    }
+}.fillWidth().fillHeight().geometry($viewport)

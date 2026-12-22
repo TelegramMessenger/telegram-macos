@@ -16,7 +16,7 @@ final class ChatPresentationTests: XCTestCase {
         var requests: [TelegramThemeImage] = []
         TelegramThemeHooks.install(TelegramThemeHooks(image: {
             requests.append($0)
-            return asset
+            return LoomImage(asset)
         },
             icons: generateIcons(from:bubbled:),
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))

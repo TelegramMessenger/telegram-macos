@@ -12,14 +12,14 @@ func marketInteger(value, separator) {
 
 func trimMarketFraction(digits) = endsWith(digits, "0") ? trimMarketFraction(substring(digits, 0, count(digits) - 1)) : digits
 
-func marketGramAmount(nanotons, groupingSeparator, decimalSeparator) {
+func marketGramAmount(nanotons, groupingSeparator, decimalSeparator, precision) {
     let amount = str(nanotons)
     let negative = startsWith(amount, "-")
     let digits = negative ? substring(amount, 1) : amount
     let split = max(0, count(digits) - 9)
     let whole = split == 0 ? "0" : substring(digits, 0, split)
     let fullFraction = padStart(substring(digits, split), 9, "0")
-    let shortFraction = trimMarketFraction(substring(fullFraction, 0, 2))
+    let shortFraction = trimMarketFraction(substring(fullFraction, 0, precision))
     let fraction = whole == "0" && shortFraction == "" ? trimMarketFraction(fullFraction) : shortFraction
     return (negative ? "-" : "") + groupMarketDigits(whole, groupingSeparator) + (fraction == "" ? "" : decimalSeparator + fraction)
 }

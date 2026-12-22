@@ -1,8 +1,11 @@
 import LoomCore
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 
 extension LoomCall {
+    public var hostWindow: PlatformWindow? { (origin as? PlatformHost)?.hostWindow }
+
     public var ownerScreen: LoomScreenController? {
         (origin as? LoomView).flatMap { LoomScreenController.owner(of: $0) }
     }

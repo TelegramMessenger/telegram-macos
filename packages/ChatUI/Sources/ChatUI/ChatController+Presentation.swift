@@ -1,4 +1,5 @@
-import TelegramCore
+import TelegramCore; import InputDataUI
+import TelegramMedia
 import Postbox
 import SwiftSignalKit
 import InAppSettings
@@ -49,16 +50,16 @@ extension ChatController {
             applySelectionStateChange(value)
         }
 
-        if oldValue.recordingState == nil, value.recordingState != nil, let pause = ChatMediaUIHooks.shared.getAudioPlayer(context)?.pause() {
+        if oldValue.recordingState == nil, value.recordingState != nil, let pause = APController.current(context)?.pause() {
             isPausedGlobalPlayer = pause
         } else if value.recordingState == nil, oldValue.recordingState != nil, isPausedGlobalPlayer {
-            _ = ChatMediaUIHooks.shared.getAudioPlayer(context)?.play()
+            _ = APController.current(context)?.play()
         }
 
         applySlowModeChange(value.slowMode)
 
         if value.inputQueryResult != oldValue.inputQueryResult || value.state != oldValue.state {
-            genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView.view, relativeView: genericView.inputView.textFieldContainer, animated: true, composerView: genericView.composerInputView)
+            genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView.view, relativeView: genericView.inputView.textFieldContainer, animated: true, composerView: genericView.inputView.view)
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
@@ -67,11 +68,11 @@ extension ChatController {
 
         if let filter = selection?["historyFilter"]?.asString {
             let content: ChatHistoryLocation = .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
-            setLocation(.init(content: content, chatLocation: chatLocation, tag: filter == "tag" ? value.searchMode.tag : nil, id: takeNextHistoryLocationId()))
+            showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
 
         if value.interfaceState.forwardMessageIds != oldValue.interfaceState.forwardMessageIds {
-            forwardMessagesDisposable.set((context.engine.chatMessages(value.interfaceState.forwardMessageIds) |> deliverOnMainQueue).start(next: { [weak self] messages in
+            run(.forwards, (context.engine.chatMessages(value.interfaceState.forwardMessageIds) |> deliverOnMainQueue).start(next: { [weak self] messages in
                 self?.chatInteraction.update(animated: animated) { $0.updatedInterfaceState { $0.withUpdatedForwardMessages(messages) } }
             }))
         }
@@ -84,7 +85,7 @@ extension ChatController {
             applyInputQueries(value, previous: oldValue, animated: animated)
         }
 
-        if value.pinnedMessageId != oldValue.pinnedMessageId {
+        if appliedInitialHistory, value.pinnedMessageId != oldValue.pinnedMessageId || value.translateState != oldValue.translateState {
             genericView.history.notifyScrollHandlers()
         }
 
@@ -104,11 +105,10 @@ extension ChatController {
         }
 
         if value.chatLocation != oldValue.chatLocation {
-            setLocation(.Initial(count: requestCount, scrollPosition: .down(true)), chatLocation: value.chatLocation)
+            if loader?.machine.request?.chatLocation != value.chatLocation {
+                showHistory(.Initial(count: requestCount, scrollPosition: .down(true)), chatLocation: value.chatLocation, tag: loader?.tag)
+            }
             updateAnalyticsScreen(chatLocation: value.chatLocation)
-        }
-        if chrome?["watchTopics"]?.isTruthy ?? (value.chatLocation.threadId == nil) {
-            subscribeForNewTopicEvents(peerId: value.chatLocation.peerId)
         }
         if chrome?["reportSearch"]?.isTruthy == true {
             genericView.updateHistorySearch(value, animated: animated)
@@ -126,7 +126,7 @@ extension ChatController {
         if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil,
            let updatedGroup = value.peer as? TelegramGroup, let upgradedToPeerId = updatedGroup.migrationReference?.peerId,
            navigationController?.controller === self.page {
-            let controller = ChatController.makePage(context: context, chatLocation: .peer(upgradedToPeerId))
+            let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(upgradedToPeerId.toInt64()))]) as! LoomScreenController
             navigationController?.removeAll()
             navigationController?.push(controller, false, style: .none)
         }
@@ -153,15 +153,13 @@ extension ChatController {
 
     private func applyEditMessageChange(_ messageId: MessageId?) {
         editingSessionId += 1
-        editCurrentMessagePhotoDisposable.set(nil)
-        updateMediaDisposable.set(nil)
+        cancel(.editedPhoto)
+        cancel(.editedMedia)
         chatInteraction.editDisposable.set(nil)
-        editedMessageRemovalDisposable.set(nil)
+        cancel(.editedMessage)
         guard let messageId, messageId.namespace == Namespaces.Message.Cloud || messageId.namespace == Namespaces.Message.ScheduledCloud else { return }
         let removed = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0 == nil } |> take(1) |> deliverOnMainQueue
-        let observation = MetaDisposable()
-        editedMessageRemovalDisposable.set(observation)
-        observation.set(removed.start(next: { [weak self] _ in
+        run(.editedMessage, removed.start(next: { [weak self] _ in
             guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
             self.chatInteraction.cancelEditing(true)
         }))
@@ -169,11 +167,11 @@ extension ChatController {
 
     private func applySelectionStateChange(_ value: ChatPresentationInterfaceState) {
         let mode = chatInteraction.mode
-        loadSelectionMessagesDisposable.set(nil)
+        cancel(.selection)
         if let selectionState = value.selectionState {
             let messages = chatInteraction.selectionMessages(selectionState.selectedIds)
             let context = self.context
-            loadSelectionMessagesDisposable.set((messages |> deliverOnMainQueue).start(next: { [weak self] messages, sendNow in
+            run(.selection, (messages |> deliverOnMainQueue).start(next: { [weak self] messages, sendNow in
                 guard let self, self.chatInteraction.presentation.selectionState == selectionState else { return }
                 let allowed = !messages.isEmpty && !context.isFrozen
                 let canDelete = allowed && messages.allSatisfy { canDeleteMessage($0, account: context.account, chatLocation: value.chatLocation, mode: mode) }
@@ -193,18 +191,18 @@ extension ChatController {
     private func applySlowModeChange(_ slowMode: SlowMode?) {
         if let until = slowMode?.validUntil, until > context.timestamp {
             let signal = Signal<Void, NoError>.single(()) |> then(.single(()) |> delay(0.2, queue: .mainQueue()) |> restart)
-            slowModeDisposable.set(signal.start(next: { [weak self] in
+            run(.slowMode, signal.start(next: { [weak self] in
                 guard let self else { return }
                 let timestamp = self.context.timestamp
                 let timeout: Int32? = until <= timestamp ? nil : until - timestamp
                 guard let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
-                self.chatInteraction.update { $0.updateSlowMode { $0?.withUpdatedTimeout(timeout) } }
+                self.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(timeout) } }
             }))
         } else {
-            slowModeDisposable.set(nil)
+            cancel(.slowMode)
             if slowMode?.timeout != nil {
                 DispatchQueue.main.async { [weak self] in
-                    self?.chatInteraction.update { $0.updateSlowMode { $0?.withUpdatedTimeout(nil) } }
+                    self?.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(nil) } }
                 }
             }
         }
@@ -235,12 +233,12 @@ extension ChatController {
         if let (stringRange, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji),
            case let range = NSRange(string: input.inputText, range: stringRange), !input.isAnimatedEmoji(at: range) {
             let signal = InputSwapSuggestionsPanelItems(String(input.inputText[stringRange]), peerId: chatInteraction.peerId, context: chatInteraction.interactionContext) |> deliverOnMainQueue
-            inputSwapDisposable.set(signal.start(next: { [weak self] files in
+            run(.suggestions, signal.start(next: { [weak self] files in
                 self?.genericView.updateTextInputSuggestions(files, range: range, animated: animated)
             }))
         } else {
             genericView.updateTextInputSuggestions([], range: NSMakeRange(0, 0), animated: animated)
-            inputSwapDisposable.set(nil)
+            cancel(.suggestions)
         }
 
         guard let (updatedContextQueryState, updatedContextQuerySignal) = contextQueryResultStateForChatInterfacePresentationState(value, context: context, currentQuery: contextQueryState?.0) else { return }
@@ -259,7 +257,7 @@ extension ChatController {
         let updateUrl = urlPreviewStateForChatInterfacePresentationState(chatInteraction.presentation, context: context, currentQuery: urlPreviewQueryState?.0, disableEditingPreview: disableEditingPreview)
             |> delay(input.inputText.isEmpty ? 0.0 : 0.1, queue: .mainQueue())
             |> deliverOnMainQueue
-        updateUrlDisposable.set(updateUrl.start(next: { [weak self] result in
+        run(.linkPreview, updateUrl.start(next: { [weak self] result in
             guard let self, let (updatedUrlPreviewUrl, updatedUrlPreviewSignal) = result else { return }
             self.bindMainQueryState(\.urlPreviewQueryState, key: updatedUrlPreviewUrl, signal: updatedUrlPreviewSignal) { controller, resolve in
                 controller.chatInteraction.update(animated: true) { state in
@@ -314,19 +312,18 @@ extension ChatController {
 
     private func applyRecordingActivityChange(from oldState: ChatRecordingState?, to newState: ChatRecordingState?, threadId: Int64?) {
         let mode = chatInteraction.mode
-        if let state = newState {
-            let activity: PeerInputActivity = state is ChatRecordingAudioState ? .recordingVoice : .recordingInstantVideo
+        let activity: PeerInputActivity = (newState ?? oldState) is ChatRecordingAudioState ? .recordingVoice : .recordingInstantVideo
+        if newState != nil {
             let recursive = (Signal<Void, NoError>.single(()) |> then(.single(()) |> suspendAwareDelay(4, queue: .mainQueue()))) |> restart
-            recordActivityDisposable.set(recursive.start(next: { [weak self] in
+            run(.recording, recursive.start(next: { [weak self] in
                 guard let self, self.chatInteraction.peerIsAccountPeer else { return }
                 self.context.account.updateLocalInputActivity(peerId: .init(peerId: self.chatLocation.peerId, category: mode.activityCategory(threadId)), activity: activity, isPresent: true)
             }))
         } else if let state = oldState {
-            let activity: PeerInputActivity = state is ChatRecordingAudioState ? .recordingVoice : .recordingInstantVideo
             if chatInteraction.peerIsAccountPeer {
                 context.account.updateLocalInputActivity(peerId: .init(peerId: chatLocation.peerId, category: mode.activityCategory(threadId)), activity: activity, isPresent: false)
             }
-            recordActivityDisposable.set(nil)
+            cancel(.recording)
             if let state = state as? ChatRecordingVideoState, !state.isCancelled, let view = videoRecorderModal?.screen.loomView,
                let element = view.element(id: "preview"), let previewView = view.nativeView(for: element), let window = previewView.window {
                 let snapshot = state.pipeline.thumbnail.flatMap { thumbnail -> CGImage? in
@@ -350,7 +347,7 @@ extension ChatController {
                 return importersContext
             }()
             tempImportersContext = current
-            tempImportersContextDisposable.set((current.state |> filter { !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self] state in
+            run(.joinRequests, (current.state |> filter { !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self] state in
                 let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
                 if check || state.importers.isEmpty {
                     self?.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(state.importers) }
@@ -358,7 +355,7 @@ extension ChatController {
             }))
         } else if value.inviteRequestsPending == nil || value.inviteRequestsPending == 0 {
             tempImportersContext = nil
-            tempImportersContextDisposable.set(nil)
+            cancel(.joinRequests)
         }
     }
 }

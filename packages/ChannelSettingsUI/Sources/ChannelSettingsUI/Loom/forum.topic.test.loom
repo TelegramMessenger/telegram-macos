@@ -8,7 +8,7 @@ test "a new topic starts from the letter icon and the create title" {
 }
 
 test "an edited topic seeds its icon from the original emoji, letter colour or general mark" {
-    set(purpose: "edit", peer: "1", threadId: "5", name: "Chess", originalName: "Chess", originalIcon: "77", originalColor: 3)
+    set(peer: "1", threadId: "5", name: "Chess", originalIcon: "77", originalColor: 3)
     handle("appear")
     expect(state("titleKey") == "ForumTopic.Title.Edit")
     expect(state("icon").kind == "emoji" && state("icon").fileId == "77")
@@ -18,7 +18,7 @@ test "an edited topic seeds its icon from the original emoji, letter colour or g
     handle("appear")
     expect(state("icon").kind == "letter" && state("icon").color == 3 && state("icon").title == "Chess")
     expect(iconSpec() == "letter:3:Chess")
-    set(titleKey: "", general: true, threadId: "1")
+    set(titleKey: "", threadId: "1")
     handle("appear")
     expect(iconSpec() == "general")
 }

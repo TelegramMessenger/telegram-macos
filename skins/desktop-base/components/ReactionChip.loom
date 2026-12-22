@@ -18,7 +18,7 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
                     Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)
                         .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
                 }
-                Media("chat-reaction-stars-effect").frame(width: chip.w + 10, height: chip.h + 10).offset(x: -5, y: -5)
+                StarSparkles(width: chip.w + 10, height: chip.h + 10).offset(x: -5, y: -5)
                     .id("reaction-stars-effect-" + chip.id)
             } else {
                 Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)

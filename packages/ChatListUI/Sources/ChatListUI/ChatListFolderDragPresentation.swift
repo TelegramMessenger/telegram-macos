@@ -1,4 +1,4 @@
-import Cocoa
+import LoomAppKit; import Foundation
 import InputDataUI
 import LoomCore
 import TelegramTheme
@@ -54,7 +54,7 @@ struct ChatListFolderDragMotion {
     let alpha: CGFloat
     let transform: CATransform3D
 
-    init(frame: NSRect, alpha: CGFloat, transform: CATransform3D = CATransform3DIdentity) {
+    init(frame: NSRect, alpha: CGFloat, transform: CATransform3D = .identity) {
         self.frame = frame
         self.alpha = alpha
         self.transform = transform
@@ -104,7 +104,7 @@ struct ChatListFolderDragMotion {
     private func decode(_ value: Value) -> ChatListFolderDragMotion {
         guard case let .record(sample) = value, let alpha = sample["alpha"]?.asDouble,
               let matrix = sample["transform"]?.asList, matrix.count == 4 else { return self }
-        var layerTransform = CATransform3DIdentity
+        var layerTransform = CATransform3D.identity
         if sample["keepsNativeTransform"]?.isTruthy == true {
             layerTransform = transform
         } else {
@@ -117,7 +117,7 @@ struct ChatListFolderDragMotion {
     }
 }
 
-final class ChatListFolderDragPresentation: NSObject {
+final class ChatListFolderDragPresentation {
     private struct Playback {
         let phase: ChatListFolderDragMotion.Phase
         let from: ChatListFolderDragMotion
@@ -138,26 +138,25 @@ final class ChatListFolderDragPresentation: NSObject {
             self.reducedMotion = reducedMotion
             settling = remaining != nil
             duration = from.duration(to: target, phase: phase, reduced: reducedMotion, remaining: remaining)
-            started = CACurrentMediaTime()
+            started = PlatformClock.now
         }
     }
 
     private let origin: ChatListFolderLoomSurface
     private var destination: (() -> CGRect?)?
     private var hiddenSurfaces: [ChatListFolderLoomSurface]
-    let draggingImage: NSImage
+    let image: CGImage
+    let imageSize: NSSize
     private let size: NSSize
     var dragFrame: NSRect = .zero
     private var screenPoint: NSPoint = .zero
     private var state = ChatListFolderDragCompletion()
-    private var panel: NSPanel?
-    private var previewLayer: CALayer?
+    private var preview: FloatingPreview?
     private var timeout: Foundation.Timer?
     private var animationTimer: Foundation.Timer?
     private var playback: Playback?
     private var animationId = 0
     private var destinationUnavailable = false
-    private let animationKey = "chatFolderDragMotion"
     private var invalidated = false
     var isPresenting: Bool { !invalidated }
     private var completed: ((Bool) -> Void)?
@@ -169,12 +168,12 @@ final class ChatListFolderDragPresentation: NSObject {
         let scale = CGFloat(image.width) / frame.width
         guard let preview = LoomArtwork.image("chatlist.folder-drag-motion", bundle: .module,
             state: ["previewSize": [.double(frame.width), .double(frame.height)]], colors: ["dragInk": ink],
-            images: images, scale: scale, space: CGColorSpaceCreateDeviceRGB()) else { return nil }
-        draggingImage = NSImage(cgImage: preview, size: NSSize(width: CGFloat(preview.width) / scale, height: CGFloat(preview.height) / scale))
+            images: images, scale: scale, space: .device) else { return nil }
+        self.image = preview
+        imageSize = NSSize(width: CGFloat(preview.width) / scale, height: CGFloat(preview.height) / scale)
         self.origin = origin
         self.size = frame.size
         self.hiddenSurfaces = [origin] + decorations
-        super.init()
     }
 
     func lift() {
@@ -235,34 +234,13 @@ final class ChatListFolderDragPresentation: NSObject {
         animationTimer = nil
         animationId += 1
         playback = nil
-        previewLayer?.removeAllAnimations()
-        previewLayer = nil
-        panel?.close()
-        panel = nil
+        preview = nil
         restore()
     }
 
     private func showPreview() {
-        let previewImage = draggingImage
-        let fallback = NSRect(x: screenPoint.x - previewImage.size.width / 2, y: screenPoint.y - previewImage.size.height / 2, width: previewImage.size.width, height: previewImage.size.height)
-        let panel = NSPanel(contentRect: dragFrame.isEmpty ? fallback : dragFrame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.level = .floating
-        let contentView = NSView(frame: NSRect(origin: .zero, size: panel.frame.size))
-        contentView.wantsLayer = true
-        let layer = CALayer()
-        layer.contents = previewImage.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        layer.contentsGravity = .resize
-        layer.frame = contentView.bounds
-        contentView.layer?.addSublayer(layer)
-        panel.contentView = contentView
-        self.previewLayer = layer
-        self.panel = panel
-        panel.orderFront(nil)
+        if dragFrame.isEmpty { dragFrame = NSRect(x: screenPoint.x - imageSize.width / 2, y: screenPoint.y - imageSize.height / 2, width: imageSize.width, height: imageSize.height) }
+        preview = FloatingPreview(image, frame: dragFrame)
     }
 
     private func targetFrame(added: Bool) -> NSRect? {
@@ -271,19 +249,13 @@ final class ChatListFolderDragPresentation: NSObject {
     }
 
     private func visibleMotion() -> ChatListFolderDragMotion? {
-        guard let panel, let layer = previewLayer else { return nil }
-        if let presentation = layer.presentation() {
-            let frame = NSRect(x: presentation.position.x - presentation.bounds.width / 2 + panel.frame.minX, y: presentation.position.y - presentation.bounds.height / 2 + panel.frame.minY, width: presentation.bounds.width, height: presentation.bounds.height)
-            return ChatListFolderDragMotion(frame: frame, alpha: CGFloat(presentation.opacity), transform: presentation.transform)
-        }
-        if let playback {
-            return playback.value(at: CGFloat((CACurrentMediaTime() - playback.started) / playback.duration))
-        }
-        return ChatListFolderDragMotion(frame: layer.frame.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY), alpha: CGFloat(layer.opacity))
+        guard let preview else { return nil }
+        if let pose = preview.pose { return ChatListFolderDragMotion(frame: pose.frame, alpha: pose.alpha, transform: pose.transform) }
+        return playback.map { $0.value(at: CGFloat((PlatformClock.now - $0.started) / $0.duration)) } ?? ChatListFolderDragMotion(frame: dragFrame, alpha: 1)
     }
 
     private func animate(_ playback: Playback) {
-        guard let panel, let layer = previewLayer else { return }
+        guard let preview else { return }
         guard let (final, frame, motion) = playback.from.animation(to: playback.target, phase: playback.phase, reducedMotion: playback.reducedMotion, settling: playback.settling, duration: playback.duration) else {
             invalidate()
             return
@@ -292,19 +264,9 @@ final class ChatListFolderDragPresentation: NSObject {
         let id = animationId
         self.playback = playback
         animationTimer?.invalidate()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.removeAllAnimations()
-        panel.setFrame(frame, display: false)
-        panel.contentView?.frame = NSRect(origin: .zero, size: frame.size)
-        layer.bounds = NSRect(origin: .zero, size: final.frame.size)
-        layer.position = NSPoint(x: final.frame.midX - frame.minX, y: final.frame.midY - frame.minY)
-        layer.opacity = Float(final.alpha)
-        layer.transform = final.transform
-        let played = LoomHostedKeyframes.run(motion, on: layer, key: animationKey) { [weak self] in
+        let played = preview.play(motion, key: "chatFolderDragMotion", in: frame, to: (final.frame, final.alpha, final.transform)) { [weak self] in
             self?.animationFinished(id)
         }
-        CATransaction.commit()
         guard played else {
             animationFinished(id)
             return
@@ -338,7 +300,7 @@ final class ChatListFolderDragPresentation: NSObject {
         if fade && playback.phase == .returning {
             restore()
         }
-        let remaining = playback.duration - (CACurrentMediaTime() - playback.started)
+        let remaining = playback.duration - (PlatformClock.now - playback.started)
         animate(Playback(phase: playback.phase, from: current, target: target ?? current.frame, reducedMotion: fade, remaining: remaining))
     }
 
@@ -395,8 +357,6 @@ final class ChatListFolderDragPresentation: NSObject {
     deinit {
         timeout?.invalidate()
         animationTimer?.invalidate()
-        previewLayer?.removeAllAnimations()
-        panel?.close()
         restore()
     }
 }

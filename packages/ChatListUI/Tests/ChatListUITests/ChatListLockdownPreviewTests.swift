@@ -107,7 +107,7 @@ final class ChatListLockdownPreviewTests: XCTestCase {
         XCTAssertTrue(ChatListLockdownPreview.text(preview, message: message(incoming: true), restricts: { _ in false }) == preview)
 
         let bundled = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 5), partialReference: nil, resource: LocalBundleResource(name: "Icon_Star", ext: "", color: nil), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
-        let topic = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 6), partialReference: nil, resource: ForumTopicIconResource(title: "T", bgColors: [.red], strokeColors: [.blue], iconColor: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
+        let topic = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 6), partialReference: nil, resource: ForumTopicIconResource(title: "T", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
         var icons = ChatListPreviewText("a")
         for (id, orig, file) in [(Int64(5), "*", bundled), (6, "~~6~~", topic), (7, "~~7~~", nil)] as [(Int64, String, TelegramMediaFile?)] {
             icons.append(ChatListPreviewText(clown, style: .emoji(fileId: id, text: orig, file: file)))

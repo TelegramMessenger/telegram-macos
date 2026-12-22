@@ -1,13 +1,15 @@
+import Foundation
 import AppAnalytics
 import ChatCore
 import ChatInputPanel
-import Cocoa
+import LoomAppKit
 import InlineStickerLayer
 import InAppSettings
 import InputDataUI
 import InputView
 import Localization
 import LoomCore
+import PlatformServices
 import LoomAppKit
 import LoomUI
 import Postbox
@@ -32,12 +34,12 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
 
-    var editorResponder: NSResponder? { editor.inputResponder }
+    var editorResponder: PlatformResponder? { editor.inputResponder }
     var isInlineEditing: Bool { true }
     var richDraftVInset: CGFloat { CGFloat(screen.view.runtime.value(of: "verticalInset")?.asDouble ?? 0) }
 
     init?() {
-        let control = ChatInputHostedView(editor.view)
+        let control = LoomHostedControl(editor.view)
         let environment = InputDataUIHooks.shared.loomEnvironment(theme) ?? LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
         }
@@ -69,7 +71,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
            size.count == 2, let width = size[0].asDouble, let height = size[1].asDouble {
             editor.setFrameSize(NSSize(width: width, height: height))
         }
-        let focused = (screen.view.window?.firstResponder as? NSView).map { $0 === editor.view || $0.isDescendant(of: editor.view) } ?? false
+        let focused = screen.view.window?.hasFocus(in: editor.view) == true
         if runtime.handle("receiveDraft", [.bool(focused)]), let seed = runtime.value(of: "seed")?.asString, seed != "keep" {
             let (blocks, media) = richTextOutgoing(from: instantPage)
             mediaCache = media
@@ -104,7 +106,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             paste()
         }
         editor.onReturnKey = { [weak self] in
-            guard let self, let event = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(for: event) else { return false }
+            guard let self, let event = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: event) else { return false }
             self.onSend?()
             return true
         }

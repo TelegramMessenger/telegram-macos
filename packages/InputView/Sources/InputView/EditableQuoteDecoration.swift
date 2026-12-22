@@ -84,7 +84,7 @@ final class EditableQuoteDecoration {
     private func appearance(_ theme: InputViewTheme.Quote, scale: CGFloat) -> LoomTheme {
         let foreground = theme.foreground
         let icons = ["quote": theme.icon, "expand": theme.expand, "collapse": theme.collapse]
-        let images = icons.mapValues { $0.precomposed(foreground.main, scale: scale) }
+        let images = icons.mapValues { LoomImage($0.nsImage).precomposed(foreground.main.cgColor, scale: scale) }
         iconSizes = .record(LoomRecord(images.mapValues { image in
             let size = image.backingSize
             return .record(["w": .double(Double(size.width)), "h": .double(Double(size.height))])
@@ -94,7 +94,7 @@ final class EditableQuoteDecoration {
             "quoteOpaque": foreground.main.withAlphaComponent(1).cgColor,
             "quoteSecondary": foreground.secondary?.cgColor ?? foreground.main.cgColor,
             "quoteTertiary": foreground.tertiary?.cgColor ?? foreground.main.cgColor,
-            "clear": NSColor.clear.cgColor
+            "clear": PlatformColor.clear.cgColor
         ], isDark: false, images: { images[$0] })
         look.imageScale = scale
         return look

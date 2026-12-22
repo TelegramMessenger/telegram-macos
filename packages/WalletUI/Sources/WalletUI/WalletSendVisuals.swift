@@ -1,7 +1,6 @@
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit
 
 @available(macOS 10.15, *)
 final class WalletSendVisuals {

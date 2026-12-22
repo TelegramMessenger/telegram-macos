@@ -6,7 +6,7 @@ package struct HighlightRecovery {
     private var poisoned = Set<String>()
     private var poisonOrder: [String] = []
     private var storedRecords = 0
-    private var transient: [String: (attempts: Int, until: TimeInterval, accessed: TimeInterval)] = [:]
+    private var transient: [String: (attempts: Int, until: TimeInterval, accessed: TimeInterval, lost: Bool)] = [:]
     private var languages: [String: (failures: [TimeInterval], until: TimeInterval)] = [:]
 
     package init() {}
@@ -46,10 +46,19 @@ package struct HighlightRecovery {
     package mutating func recordTransient(key: String, now: TimeInterval) {
         transient = transient.filter { now - $0.value.accessed < 300 }
         let attempts = min((transient[key]?.attempts ?? 0) + 1, 8)
-        transient[key] = (attempts, now + min(30, 0.25 * pow(2, Double(attempts - 1))), now)
+        transient[key] = (attempts, now + min(30, 0.25 * pow(2, Double(attempts - 1))), now, transient[key]?.lost ?? false)
         if transient.count > Self.maximumFailures, let oldest = transient.min(by: { $0.value.accessed < $1.value.accessed })?.key {
             transient.removeValue(forKey: oldest)
         }
+    }
+
+    package mutating func recordLoss(key: String, language: String, now: TimeInterval) -> Bool {
+        if let last = transient[key], last.lost, now - last.accessed < 300 {
+            return record(key: key, language: language, now: now)
+        }
+        recordTransient(key: key, now: now)
+        transient[key]?.lost = true
+        return false
     }
 
     package mutating func succeeded(key: String) {

@@ -1,6 +1,7 @@
 import AppKit
 import ChatHistoryModel
 import FoundationUtils
+import InAppSettings
 import Postbox
 import TelegramCore
 import TelegramMedia

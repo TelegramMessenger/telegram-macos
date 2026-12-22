@@ -230,6 +230,8 @@ final class RasterSpaceTests: XCTestCase {
             Text("Summarize unread messages and include sources, then keep going for a second line").color(.red).padding(h: 14, v: 12).fillWidth()
         } }
         """)
+        view.renderer.scale = 2
+        view.forceFullRender()
         let texts = all(view) { $0.kind == .text }.compactMap { $0.renderObject as? TextLayer }
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)
@@ -252,8 +254,7 @@ final class RasterSpaceTests: XCTestCase {
             t.addSublayer(full)
             references.append(full)
             live.isHidden = true
-            full.setNeedsDisplay()
-            full.displayIfNeeded()
+            full.prepareContents(space: t.rasterSpace)
         }
         XCTAssertEqual(before, snapshot(view))
         references.forEach { $0.isHidden = true }

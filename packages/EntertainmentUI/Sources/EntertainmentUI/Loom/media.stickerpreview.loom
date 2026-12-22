@@ -1,6 +1,7 @@
 import motion
 import ui
 
+requires account, preview
 meta background = "clear"
 meta acceptsFocus = false
 meta size = "fixed"

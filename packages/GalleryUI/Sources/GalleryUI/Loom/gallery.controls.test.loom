@@ -1,10 +1,10 @@
 test "restores image controls for instant media after an ad" {
-    set(data: ["phase": "in", "entry": ["kind": "message", "ad": true]])
+    set(data: ["entry": ["kind": "message", "ad": true]])
     handle("controlsChanged", args: [data])
     expect(!element("zoomIn").exists)
     expect(!element("rotate").exists)
     expect(!element("fastSave").exists)
-    set(data: ["phase": "in", "entry": ["kind": "instantMedia", "media": ["kind": "image"]]])
+    set(data: ["entry": ["kind": "instantMedia", "media": ["kind": "image"]]])
     handle("controlsChanged", args: [data])
     expect(element("zoomIn").exists)
     expect(element("rotate").exists)
@@ -123,12 +123,12 @@ test "gallery formats the adjusted timestamp and leaves missing dates blank" {
 }
 
 test "the bar stays visible by default and only hides after uninterrupted inactivity" {
-    set(data: ["phase": "in", "chrome": ["idle": 0, "fade": 0.2]])
-    handle("controlsChanged", args: [data])
+    set(phase: "hidden", data: ["chrome": ["idle": 0, "fade": 0.2]])
+    handle("show")
     handle("pointerMoved", args: [false])
     advance(4000)
     expect(!idle && barDuration() == 0.2)
-    set(data: ["phase": "in", "chrome": ["idle": 1.1, "hide": 0.6, "show": 0.2]])
+    handle("controlsChanged", args: [["chrome": ["idle": 1.1, "hide": 0.6, "show": 0.2]]])
     handle("pointerMoved", args: [false])
     advance(1000)
     handle("pointerMoved", args: [false])
@@ -141,6 +141,59 @@ test "the bar stays visible by default and only hides after uninterrupted inacti
     expect(!idle && barDuration() == 0.2)
     set(reduceMotion: true)
     expect(barDuration() == 0)
+}
+
+test "the bar passes through entering and exiting and settles when its fade ends" {
+    set(phase: "hidden", data: ["chrome": ["fade": 0.2]])
+    expect(!onScreen())
+    handle("show")
+    expect(phase == "entering" && onScreen())
+    advance(199)
+    expect(phase == "entering")
+    advance(1)
+    expect(phase == "visible")
+    handle("hide")
+    expect(phase == "exiting" && !onScreen())
+    advance(200)
+    expect(phase == "hidden")
+}
+
+test "reopening during the fade drops the pending hide" {
+    set(phase: "visible", data: ["chrome": ["fade": 0.2, "idle": 1, "hide": 0.6, "show": 0.3]])
+    handle("pointerMoved", args: [false])
+    advance(900)
+    handle("hide")
+    advance(150)
+    expect(phase == "exiting" && !idle)
+    handle("show")
+    advance(100)
+    expect(phase == "entering" && !idle)
+    advance(200)
+    expect(phase == "visible" && !idle)
+    advance(699)
+    expect(!idle)
+    advance(1)
+    expect(idle)
+}
+
+test "reduced motion settles both transitions at once and keeps the idle deadline" {
+    set(phase: "hidden", reduceMotion: true, data: ["chrome": ["fade": 0.2, "idle": 1]])
+    handle("show")
+    expect(phase == "visible")
+    advance(1000)
+    expect(idle)
+    handle("hide")
+    expect(phase == "hidden" && !idle)
+    advance(5000)
+    expect(phase == "hidden" && !idle)
+}
+
+test "a partial update keeps the facts it does not name" {
+    set(data: ["entryCanShare": true, "galleryCanShare": true, "chrome": ["height": 160]])
+    handle("controlsChanged", args: [["zoom": ["value": 4, "min": 1, "max": 4]]])
+    expect(barHeight() == 160 && canShare() && !canZoomIn() && canZoomOut())
+    handle("controlsChanged", args: [["entryCanShare": nil, "zoom": nil]])
+    expect(!canShare() && canZoomIn())
 }
 
 test "the viewer heading counts the entire gallery and preserves file names" {

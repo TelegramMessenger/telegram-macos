@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 import SwiftSignalKit
@@ -25,7 +25,7 @@ final class PeerMediaBlockRowItem: PeerInfoRowItem {
     init(_ initialSize: NSSize, stableId: AnyHashable, controller: any PeerMediaProfileBlock, isVisible: Bool, viewType: PeerInfoViewType) {
         self.controller = controller
         self.isMediaVisible = isVisible
-        super.init(initialSize, height: initialSize.height, stableId: stableId, viewType: viewType, inset: NSEdgeInsets())
+        super.init(initialSize, height: initialSize.height, stableId: stableId, viewType: viewType, inset: PlatformEdgeInsets())
     }
 
     override var instantlyResize: Bool {

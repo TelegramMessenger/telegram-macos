@@ -179,8 +179,8 @@ public final class SpeechRecognizer: @unchecked Sendable {
         guard let file = file else { return false }
         defer { tinyasr_file_free(file) }
         let decoder = JSONDecoder()
-        while let json = tinyasr_file_next(file).flatMap({ pointer in
-            String(validatingUTF8: pointer).map { Data($0.utf8) }
+        while let json = tinyasr_file_next(file).map({ pointer in
+            Data((String(validatingUTF8: pointer) ?? "").utf8)
         }) {
             guard let words = try? decoder.decode([SpeechWord].self, from: json),
                   onWords(words, tinyasr_file_progress(file)) else {

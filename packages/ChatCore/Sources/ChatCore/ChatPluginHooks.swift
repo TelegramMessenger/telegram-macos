@@ -2,7 +2,6 @@ import InputDataUI
 import LoomUI
 import Postbox
 import TelegramContext
-import LoomAppKit
 
 public enum ChatPluginHooks {
     public typealias InputAccessory = (slot: LoomViewSlot, updatePrefix: (String) -> Void, isActive: () -> Bool, close: () -> Void)

@@ -1,0 +1,118 @@
+{
+ "schema": 1,
+ "rules": {"base": 50, "growth": 1.25, "cap": 300, "bonus": 1.5, "bonusGain": 0.15, "pullRequestCap": 450, "gain": 0.03, "loudest": 0.5},
+ "machines": {"macos-ca": {"commit": "67362d8f1a", "date": "2026-12-22", "model": "Apple M5 Ultra", "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O"}, "macos-gpui": {"commit": "67362d8f1a", "date": "2026-12-22", "model": "Apple M5 Ultra", "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O"}},
+ "benches": {
+  "chat-list-400": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 3, "p95": 3, "noise": 0},
+    "energy": {"round": 1, "median": 193.692, "p95": 198.98, "noise": 0.0208},
+    "instructions": {"round": 1, "median": 380.831, "p95": 385.611, "noise": 0.0061},
+    "time": {"round": 1, "median": 33.8995, "p95": 7.1715, "noise": 0.2647}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 445.717, "p95": 462.496, "noise": 0.0543},
+    "instructions": {"round": 1, "median": 1133.7895, "p95": 1136.907, "noise": 0.0039},
+    "memory": {"round": 1, "median": 1.8905, "p95": 7.656, "noise": 0.4628},
+    "time": {"round": 1, "median": 70.0945, "p95": 7.846, "noise": 0.054}
+   }
+  },
+  "chat-open-history": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 3, "p95": 3, "noise": 0},
+    "energy": {"round": 1, "median": 91.0035, "p95": 125.285, "noise": 0.05},
+    "instructions": {"round": 1, "median": 170.404, "p95": 173.461, "noise": 0.0074},
+    "time": {"round": 1, "median": 14.752, "p95": 3.807, "noise": 0.2362}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 182.0495, "p95": 188.154, "noise": 0.0191},
+    "instructions": {"round": 1, "median": 430.683, "p95": 433.412, "noise": 0.0049},
+    "time": {"round": 1, "median": 28.0405, "p95": 4.115, "noise": 0.0549}
+   }
+  },
+  "emoji-panel-100-packs": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 6, "p95": 6, "noise": 0},
+    "energy": {"round": 1, "median": 376.221, "p95": 389.792, "noise": 0.04},
+    "instructions": {"round": 1, "median": 896.369, "p95": 898.315, "noise": 0.003},
+    "time": {"round": 1, "median": 50.987, "p95": 10.423, "noise": 0.0833}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 783.241, "p95": 873.97, "noise": 0.0592},
+    "instructions": {"round": 1, "median": 2024.044, "p95": 2060.297, "noise": 0.0085},
+    "memory": {"round": 1, "median": 2.2965, "p95": 7.5, "noise": 0.4354},
+    "time": {"round": 1, "median": 110.454, "p95": 11.555, "noise": 0.1094}
+   }
+  },
+  "every-screen": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 3, "p95": 3, "noise": 0},
+    "energy": {"round": 1, "median": 8404.906, "p95": 10111.764, "noise": 0.2834},
+    "instructions": {"round": 1, "median": 10010.837, "p95": 10419.729, "noise": 0.0045},
+    "memory": {"round": 1, "median": 47.8985, "p95": 49.641, "noise": 0.0309},
+    "time": {"round": 1, "median": 1029.2865, "p95": 5.1855, "noise": 0.2147}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 15025.6905, "p95": 15783.593, "noise": 0.0356},
+    "footprint": {"round": 1, "median": 4.72, "p95": 4.72, "noise": 0},
+    "instructions": {"round": 1, "median": 34108.116, "p95": 34288.708, "noise": 0.0033},
+    "memory": {"round": 1, "median": 226.203, "p95": 236.625, "noise": 0.0417},
+    "time": {"round": 1, "median": 2111.0515, "p95": 5.857, "noise": 0.0363}
+   }
+  },
+  "media-viewer": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 0, "p95": 0, "noise": 0},
+    "energy": {"round": 1, "median": 58.96, "p95": 136.292, "noise": 0.0233},
+    "instructions": {"round": 1, "median": 55.986, "p95": 56.075, "noise": 0.0019},
+    "memory": {"round": 1, "median": 0.211, "p95": 0.703, "noise": 0.4608},
+    "time": {"round": 1, "median": 7.4905, "p95": 2.073, "noise": 0.0441}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 92.2925, "p95": 96.863, "noise": 0.0685},
+    "instructions": {"round": 1, "median": 167.1185, "p95": 170.701, "noise": 0.0201},
+    "time": {"round": 1, "median": 12.498, "p95": 2.2565, "noise": 0.1457}
+   }
+  },
+  "peer-info-open": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 2, "p95": 2, "noise": 0},
+    "energy": {"round": 1, "median": 56.0295, "p95": 59.266, "noise": 0.0318},
+    "instructions": {"round": 1, "median": 112.73, "p95": 117.981, "noise": 0.008},
+    "time": {"round": 1, "median": 9.2405, "p95": 4.3925, "noise": 0.141}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 203.3475, "p95": 209.457, "noise": 0.0318},
+    "instructions": {"round": 1, "median": 534.737, "p95": 539.684, "noise": 0.0145},
+    "time": {"round": 1, "median": 29.0535, "p95": 4.8575, "noise": 0.0291}
+   }
+  },
+  "settings-open": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 1, "p95": 1, "noise": 0},
+    "energy": {"round": 1, "median": 42.468, "p95": 63.07, "noise": 0.0372},
+    "instructions": {"round": 1, "median": 67.51, "p95": 69.723, "noise": 0.0155},
+    "time": {"round": 1, "median": 5.7, "p95": 5.0755, "noise": 0.0365}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 74.0115, "p95": 91.803, "noise": 0.0709},
+    "instructions": {"round": 1, "median": 242.535, "p95": 243.125, "noise": 0.009},
+    "time": {"round": 1, "median": 13.2265, "p95": 5.6185, "noise": 0.0215}
+   }
+  },
+  "sticker-panel-100-packs": {
+   "macos-ca": {
+    "commits": {"round": 1, "median": 3, "p95": 3, "noise": 0},
+    "energy": {"round": 1, "median": 62.446, "p95": 73.777, "noise": 0.4087},
+    "instructions": {"round": 1, "median": 159.1345, "p95": 161.313, "noise": 0.0055},
+    "time": {"round": 1, "median": 10.356, "p95": 3.7715, "noise": 0.0261}
+   },
+   "macos-gpui": {
+    "energy": {"round": 1, "median": 123.4145, "p95": 307.985, "noise": 0.1443},
+    "instructions": {"round": 1, "median": 338.303, "p95": 949.857, "noise": 0.0011},
+    "memory": {"round": 1, "median": 1.7345, "p95": 4.188, "noise": 0.3708},
+    "time": {"round": 1, "median": 18.7635, "p95": 3.9795, "noise": 0.0956}
+   }
+  }
+ }
+}

@@ -1,24 +1,24 @@
 import XCTest
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 
 final class ContentFilterTests: XCTestCase {
-    private func components(_ color: NSColor) -> [Double] {
-        let rgb = color.usingColorSpace(.sRGB)!
-        return [Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent), Double(rgb.alphaComponent)]
+    private func components(_ color: PlatformColor) -> [Double] {
+        return [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent)]
     }
 
     func testIdentityLeavesColorsAndPixelsAlone() {
-        let color = NSColor(srgbRed: 0.2, green: 0.4, blue: 0.9, alpha: 0.5)
+        let color = PlatformColor(red: 0.2, green: 0.4, blue: 0.9, alpha: 0.5)
         XCTAssertTrue(ContentFilter.none.isIdentity)
-        XCTAssertTrue(ContentFilter.none.apply(color) === color)
+        XCTAssertTrue(ContentFilter.none.apply(color) == color)
         var pixels: [UInt8] = [10, 20, 30, 255]
         ContentFilter.none.applyBGRA(&pixels, width: 1, height: 1, bytesPerRow: 4)
         XCTAssertEqual(pixels, [10, 20, 30, 255])
     }
 
     func testMonochromeTurnsColorsIntoTheirLuma() {
-        let red = components(ContentFilter.monochrome.apply(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.7)))
+        let red = components(ContentFilter.monochrome.apply(PlatformColor(red: 1, green: 0, blue: 0, alpha: 0.7)))
         XCTAssertEqual(red[0], 0.299, accuracy: 0.002)
         XCTAssertEqual(red[1], 0.299, accuracy: 0.002)
         XCTAssertEqual(red[2], 0.299, accuracy: 0.002)
@@ -93,12 +93,12 @@ final class ContentFilterTests: XCTestCase {
 
     func testPartialSaturationAndTintBuildTheExpectedMatrix() {
         let half = ContentFilter(saturation: 0.5)
-        let red = components(half.apply(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)))
+        let red = components(half.apply(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1)))
         XCTAssertEqual(red[0], 0.5 + 0.5 * 0.299, accuracy: 0.002)
         XCTAssertEqual(red[1], 0.5 * 0.299, accuracy: 0.002)
         let sepia = ContentFilter(saturation: 0, tint: 0xFF8000)
         XCTAssertFalse(sepia.isIdentity)
-        let white = components(sepia.apply(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)))
+        let white = components(sepia.apply(PlatformColor(red: 1, green: 1, blue: 1, alpha: 1)))
         XCTAssertEqual(white[0], 1, accuracy: 0.002)
         XCTAssertEqual(white[1], 128.0 / 255.0, accuracy: 0.002)
         XCTAssertEqual(white[2], 0, accuracy: 0.002)
@@ -119,7 +119,7 @@ final class ContentFilterTests: XCTestCase {
     func testImagesKeepTheirSizeAndColorSpace() {
         let space = CGColorSpace(name: CGColorSpace.displayP3)!
         let context = CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        context.setFillColor(NSColor.systemRed.cgColor)
+        context.setFillColor(Platform.current.application.systemColor(.red, appearance: nil).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
         let image = context.makeImage()!
         let filtered = ContentFilter.monochrome.apply(to: image)

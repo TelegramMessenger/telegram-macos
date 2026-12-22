@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomAppKit
 import LoomCore
 import InputDataUI
 
@@ -300,20 +300,14 @@ struct StoryMorphTimeline {
 }
 
 enum StoryMorphImageShape {
-    static func cornerRadius(of image: CGImage, displaySize: CGSize) -> CGFloat? {
+    static func cornerRadius(of image: PlatformImage, displaySize: CGSize) -> CGFloat? {
         let side = 128
-        guard displaySize.width > 0, displaySize.height > 0, let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        guard displaySize.width > 0, displaySize.height > 0, let sampled = image.pixels(width: side, height: side) else {
             return nil
         }
-        context.clear(CGRect(x: 0, y: 0, width: side, height: side))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-        guard let drawn = context.makeImage(), let data = drawn.dataProvider?.data as Data?, data.count >= drawn.bytesPerRow * side else {
-            return nil
-        }
-        let pixels = [UInt8](data)
-        let row = drawn.bytesPerRow
+        let pixels = [UInt8](sampled.premultipliedRGBA)
         func alpha(_ x: Int, _ y: Int) -> UInt8 {
-            return pixels[y * row + x * 4 + 3]
+            return pixels[(y * side + x) * 4 + 3]
         }
         let center = side / 2
         if alpha(center, center) < 128 {

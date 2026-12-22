@@ -3,6 +3,10 @@
 # setup_build_env.sh — Prepare a fresh macOS machine to build the core
 # frameworks via scripts/configure_frameworks.sh.
 #
+# It installs every dependency, sets up Rosetta, initialises the required git
+# submodules, applies the source patch needed for recent Xcode/clang, and (with
+# --build) runs the framework build with the correct environment.
+#
 # Usage:
 #   sh scripts/setup_build_env.sh            # install/prepare everything
 #   sh scripts/setup_build_env.sh --build    # ...then also build the frameworks
@@ -55,7 +59,7 @@ BREW_PACKAGES=(
   meson        # dav1d
   nasm         # OpenH264 (x86_64 assembly)
   yasm         # ffmpeg / libvpx assembly
-  openssl@3
+  openssl@1.1  # used by several configure steps
   zlib
   autoconf
   libtool
@@ -64,6 +68,21 @@ BREW_PACKAGES=(
 )
 log "Installing build dependencies: ${BREW_PACKAGES[*]}"
 brew install "${BREW_PACKAGES[@]}"
+
+# ---------------------------------------------------------------------------
+# 3. Rosetta 2 (Apple Silicon only)
+#    The tde2e/td build compiles a code-generation tool (tl-parser) for the
+#    x86_64 slice and RUNS it during the build. On Apple Silicon that requires
+#    Rosetta, otherwise it fails with "Bad CPU type in executable".
+# ---------------------------------------------------------------------------
+if [ "$ARCH" = "arm64" ]; then
+  if arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
+    log "Rosetta 2 already available"
+  else
+    log "Installing Rosetta 2 (needed to run the x86_64 codegen tool during the build)"
+    softwareupdate --install-rosetta --agree-to-license
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # 4. Xcode (full IDE, with command line tools selected)
@@ -87,10 +106,17 @@ fi
 
 # ---------------------------------------------------------------------------
 # 5. Git submodules
+#    The framework projects build from submodule sources (tg_owt, telegram-ios
+#    third-party: td/dav1d/mozjpeg/ffmpeg, etc.). Requires SSH access to
+#    github.com/gitlab.com, or HTTPS rewrites configured for those hosts.
+# ---------------------------------------------------------------------------
 log "Initialising git submodules (recursive)"
-git -C "$REPO_DIR" submodule update --init
-git -C "$REPO_DIR/submodules/telegram-ios" config submodule.submodules/TgVoipWebrtc/tgcalls.update none
-git -C "$REPO_DIR" submodule update --init --recursive
+if ! git -C "$REPO_DIR" submodule update --init --recursive; then
+  warn "Submodule init failed. If you have no SSH keys for github/gitlab, enable HTTPS rewrites:"
+  warn '    git config --global url."https://github.com/".insteadOf "git@github.com:"'
+  warn '    git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"'
+  warn "then re-run this script."
+fi
 
 # ---------------------------------------------------------------------------
 # Done / optional build

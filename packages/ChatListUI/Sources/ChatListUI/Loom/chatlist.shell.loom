@@ -277,5 +277,5 @@ on unreadBadge(count, markedUnread, mention, transfer) {
 on navigationOptions(mode, full, contacts, tokens) {
     let sidebar = mode == "forum" && !full
     decision = ["back": contacts || mode == "folder" || mode == "archive" || mode == "filter",
-                "slide": !sidebar && mode != "saved", "retainRail": sidebar && tokens.forumRailWidth != nil, "left": sidebar ? (tokens.forumRailWidth ?? 70) : 0, "focus": !contacts]
+                "slide": !sidebar && mode != "saved", "retainRail": sidebar, "left": sidebar ? (tokens.forumRailWidth ?? 70) : 0, "focus": !contacts]
 }

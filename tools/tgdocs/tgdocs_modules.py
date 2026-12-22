@@ -17,7 +17,6 @@ PRODUCT_REF = re.compile(r'\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^
 TYPE_DECL = re.compile(r"^([ \t]*)((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)((?:(?:public|open|internal|fileprivate|private|final|indirect|nonisolated)[ \t]+)*)(class|struct|enum|protocol|actor)[ \t]+([A-Z][A-Za-z0-9_]*)", re.M)
 PUBLIC_FUNC = re.compile(r"^(?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)[ \t]+func[ \t]+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 APP_ACTION = re.compile(r'static var (\w+): Self \{ \.init\("([^"]+)"\) \}')
-REGISTER = re.compile(r'LoomScreenRegistry\.register\(\s*"([^"]+)"')
 MAKE_BUNDLED = re.compile(r'\.bundled\(id:\s*"([^"]+)"')
 IMPLEMENT = re.compile(r'\.implement(?:Source|Action|Async|Stream|Value)?\(\s*"([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)"')
 LIB_REF = re.compile(r"LoomTelegramLibraries\.([a-zA-Z0-9_]+)")
@@ -170,7 +169,6 @@ def scan_sources(root, top):
     funcs = []
     hooks = []
     actions = []
-    registered = []
     made = []
     implemented = {}
     library_refs = set()
@@ -238,9 +236,6 @@ def scan_sources(root, top):
         if ".init(\"" in text:
             for match in APP_ACTION.finditer(text):
                 actions.append([match.group(1), match.group(2), path, line_of(match.start())])
-        if "LoomScreenRegistry.register" in text:
-            for match in REGISTER.finditer(text):
-                registered.append([match.group(1), path, line_of(match.start())])
         if ".bundled(id:" in text:
             for match in MAKE_BUNDLED.finditer(text):
                 made.append([match.group(1), path, line_of(match.start())])
@@ -252,7 +247,7 @@ def scan_sources(root, top):
         if "LoomTelegramLibraries." in text:
             library_refs.update(symbol for symbol in LIB_REF.findall(text) if symbol != "library")
             library_refs.update(LIB_LOOKUP.findall(text))
-    return {"types": types, "funcs": funcs, "hooks": hooks, "actions": actions, "registered": registered, "made": made,
+    return {"types": types, "funcs": funcs, "hooks": hooks, "actions": actions, "made": made,
             "implemented": {k: sorted(v) for k, v in implemented.items()}, "library_refs": sorted(library_refs),
             "library_files": sorted(set(library_files)), "tests": tests, "doc_comments": doc_comments,
             "count": count, "stamp": stamp, "loom": loom}
@@ -646,9 +641,7 @@ def module_card(root, data, resolved, live=True):
     screens = []
     for screen_id in sorted(module.get("loom", {})):
         info = module["loom"][screen_id]
-        registered = [r for r in module.get("registered", []) if r[0] == screen_id]
         screens.append({"id": screen_id, "path": info["path"], "imports": info["imports"],
-                        "registered": "%s:%d" % (registered[0][1], registered[0][2]) if registered else "",
                         "flow_tests": data.get("flow_tests", {}).get(screen_id, [])})
     card["screens"] = screens
     implemented = module.get("implemented", {})
@@ -786,8 +779,6 @@ def render_card(card):
             extra = []
             if screen["imports"]:
                 extra.append("imports " + ", ".join(screen["imports"][:6]))
-            if screen["registered"]:
-                extra.append("registered " + screen["registered"])
             if screen["flow_tests"]:
                 extra.append("flow test " + os.path.basename(screen["flow_tests"][0]))
             lines.append("  %s  %s%s" % (screen["id"], screen["path"], ("  (" + "; ".join(extra) + ")") if extra else ""))

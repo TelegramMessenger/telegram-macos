@@ -4,6 +4,8 @@ meta button = "LogoutOptions.LogOut"
 meta buttonStyle = "destructive"
 meta closeButton = true
 meta headerContentInset = 56
+meta confirmLayout = "fullHeader"
+requires account
 
 import account
 import navigate

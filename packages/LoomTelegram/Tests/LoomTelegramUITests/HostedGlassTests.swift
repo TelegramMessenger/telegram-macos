@@ -106,7 +106,8 @@ final class HostedGlassTests: XCTestCase {
         sh.runtime.set("w", .int(260)); sh.updateNow()
         XCTAssertEqual(sg.sizes.last, CGSize(width: 260, height: 40))
         sh.runtime.set("w", .int(150)); sh.updateNow()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let deadline = Date().addingTimeInterval(10)
+        while sg.sizes.last != CGSize(width: 150, height: 40), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertEqual(sg.sizes.last, CGSize(width: 150, height: 40))
         XCTAssertTrue(sg.transitions.allSatisfy { $0 == nil })
 

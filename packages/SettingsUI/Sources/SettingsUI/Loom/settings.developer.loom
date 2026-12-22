@@ -1,6 +1,7 @@
 title "Developer.Settings.Title"
 meta ready = "settings"
 meta priority = "medium"
+requires account
 
 import diagnostics from "./settings.developer.diagnostics.loom"
 import developer
@@ -15,14 +16,12 @@ let sampleUpdates = [
     ["v": "13.6.0 (283800)", "n": "New:\n- Dictator's dictation can learn your own words: add terms and heard-to-written replacements on the Dictation page\n- Copy Last Dictation in the Dock menu and the menu bar recovers a dictation whose paste missed its field\n- Pick the local Whisper model, from tiny to large-v3-turbo\n- Whisper can detect the dictation language itself\nImproved:\n- 2D scenes, text reveal animations, long data lists and chip fields run faster\n- Dictator does less background work while idle and in long chats\n- Chat history scrolls and resizes with less work\n- Floating avatars and date headers animate without extra allocations\n- Leaner app: about 116,000 lines of code removed, with no features removed\nFixed:\n- Text in the update message can be selected and copied\n- Go Back on the security alert closes the chat\n- The video source picker no longer shows a white bar in the light theme"],
 ]
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 
 component DevSwitch(title, on, id) {
     PressRow { HStack(spacing: 0) { Label(text: title, role: .row).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: rowInset).frame(height: listRowHeight).fillWidth() }.fillWidth().onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth() }.fillWidth().onTap { emit("toggle", id) }.id(id)
 }
-
-func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")
 
 func loomUpdatesText(status) {
     let build = "\(status.flavour) \(status.appBuild)"
@@ -57,8 +56,7 @@ func resetApp(kind) {
     }
 }
 on select(id) {
-    if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
-    else if id == "addAccount" {
+    if id == "addAccount" {
         let testing = await ui.confirmOption("", l10n("Developer.Settings.AddAccount.Add"), l10n("Developer.Settings.AddAccount.TestEnvironment"), l10n("Developer.Settings.AddAccount"), false)
         if testing != nil { developer.addAccount(testing) }
     }
@@ -86,15 +84,6 @@ on select(id) {
     else if id == "clearDatabase" { resetApp("database") }
     else if id == "clearDatabaseAndCache" { resetApp("databaseAndCache") }
 }
-on menu(id) { if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) } }
-on enginePicked(engine) {
-    let outcome = await developer.setEngine(engine)
-    if outcome == "disabled" { notice("Network Engine", "The server disabled the Rust engine (mtproto_engine_rust_disabled).") } //TODOLANG
-    else if outcome == "restart" {
-        let restart = await ui.confirm("Network Engine", "Restart Telegram to switch the network engine.", l10n("Common.Restart")) //TODOLANG
-        if restart { developer.restart() }
-    }
-}
 on resetLoomConfirmed() { developer.resetLoomOverrides() }
 on resetLoomPermissionsConfirmed() { developer.resetLoomPermissions() }
 
@@ -111,10 +100,6 @@ SettingsPage(ready: settings.ready, sections: [
     ]],
     ["header": l10n("Developer.Settings.Animations"), "rows": [["kind": "dev", "id": "animateInputEmoji", "title": l10n("Developer.Settings.AnimateInputEmoji")]]],
     ["header": l10n("Developer.Settings.Network"), "rows": [
-        ["kind": "dev", "id": "network", "title": l10n("Developer.Settings.ExperimentalNetwork")],
-        ["kind": "selector", "id": "engine", "title": l10n("Developer.Settings.NetworkEngine"), "value": settings.engine == settings.activeEngine ? engineTitle(settings.engine) : l10n("Developer.Settings.EngineActive", engineTitle(settings.engine), engineTitle(settings.activeEngine))],
-        ["kind": "dev", "id": "simulateSIMFreeze", "title": l10n("Developer.Settings.SimulateSIMFreeze"), "hidden": !settings.debug],
-        ["kind": "dev", "id": "simulateSIMLimit", "title": l10n("Developer.Settings.SimulateSIMLimit"), "hidden": !settings.debug],
         ["kind": "dev", "id": "simulateSpeedLimit", "title": l10n("Developer.Settings.SimulateSpeedLimit"), "hidden": !settings.debug],
         ["kind": "dev", "id": "downloads", "title": l10n("Developer.Settings.ExperimentalDownloads")]
     ]],

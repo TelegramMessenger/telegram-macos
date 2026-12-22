@@ -49,6 +49,13 @@ final class LinuxApplicationTests: XCTestCase {
             windowChanged = { if events.contains($0) { handler($0) } }
             return PlatformBlockObservation { [weak self] in self?.windowChanged = nil }
         }
+        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
+        func relaunchAfterExit() throws { quits += 1 }
+        let deviceModelName = "Linux"
+        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
+        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
+            PlatformColor(red: appearance == .dark ? 0 : 1, green: 0, blue: 0)
+        }
     }
 
     private final class Log {
@@ -147,5 +154,7 @@ final class LinuxApplicationTests: XCTestCase {
         app.dockBadgeLabel = "5"
         app.dockBadgeLabel = nil
         XCTAssertEqual(host.writes, 2)
+        XCTAssertEqual(app.systemColor(.red, appearance: nil), PlatformColor(red: 0, green: 0, blue: 0))
+        XCTAssertEqual(app.systemColor(.red, appearance: .light), PlatformColor(red: 1, green: 0, blue: 0))
     }
 }

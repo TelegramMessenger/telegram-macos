@@ -1,6 +1,8 @@
 import Cocoa
+import LoomAppKit
+import PlatformServices
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import Metal
 import MetalEngine
@@ -128,19 +130,18 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     }
 
     private func position() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let frame = diamondFrame
-        if diamond.slot.view.frame != frame {
-            diamond.slot.view.frame = frame
-        }
-        if let layer = container?.diamondContainer {
-            let local = cutout.offsetBy(dx: 0, dy: lift)
-            if layer.frame != local {
-                layer.frame = local
+        withoutLayerActions {
+            let frame = diamondFrame
+            if diamond.slot.view.frame != frame {
+                diamond.slot.view.frame = frame
+            }
+            if let layer = container?.diamondContainer {
+                let local = cutout.offsetBy(dx: 0, dy: lift)
+                if layer.frame != local {
+                    layer.frame = local
+                }
             }
         }
-        CATransaction.commit()
     }
 
     private func endIntro() {
@@ -157,7 +158,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
             return
         }
         if refractionTexture == nil {
-            refractionTexture = walletDiamondRefractionTexture(image)
+            refractionTexture = walletDiamondRefractionTexture(PlatformImage(image))
         }
         guard let texture = refractionTexture else {
             diamond.updateRefractionSource(nil)

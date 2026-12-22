@@ -10,6 +10,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "viewWidth"
 meta heightState = "viewHeight"
+meta keepsTimers = true
 
 state viewWidth = 640
 state viewHeight = 360
@@ -19,13 +20,12 @@ state data = [
     "streamable": false,
     "timestamp": 0,
     "duration": 0,
+    "generationTimestamp": 0,
     "seekId": 0,
     "baseRate": 1,
     "volume": 0.8,
     "volumeIconWidth": 22,
     "bufferingRanges": [],
-    "playback": nil,
-    "controlsHidden": false,
     "captionFrame": nil,
     "captionInset": 0,
     "captionDownloading": false,
@@ -37,7 +37,6 @@ state data = [
     "preferredQuality": nil,
     "previewFrame": nil,
     "previewFraction": 0,
-    "previewDuration": 0,
     "ad": nil,
     "adDeadline": 0,
     "adPausedAt": nil,
@@ -49,7 +48,97 @@ state data = [
 state menuOptions = ["rate": 1, "quality": nil]
 state menuAd = nil
 
-on playbackChanged(value) { data = value }
+state controlsHidden = true
+state idleTimer = nil
+state optionsMenuOpened = false
+state adMenuOpened = false
+
+func pointerHidesControls(pointer) {
+    let outside = !pointer.insideVideo && !pointer.insideControls && !pointer.rootHidden
+    let fullscreenClick = data.isFullscreen && pointer.click == true && !pointer.insideControls
+    return pointer.rootHidden != nil && !pointer.menu && ((pointer.leftDown ? data.isPip : outside) || fullscreenClick)
+}
+func idleHidesControls(pointer) = !optionsMenuOpened && !adMenuOpened && !pointer.insideControls && !pointer.menu
+
+func setControlsHidden(hidden) {
+    if hidden && !controlsHidden { ui.publish(["hidePreview"]) }
+    controlsHidden = hidden
+}
+func restartIdle() {
+    idleTimer.cancel()
+    idleTimer = after(1) { ui.publish(["controlsIdle"]) }
+}
+
+on controlsAttached(pointerOnMedia) {
+    setControlsHidden(!pointerOnMedia)
+    restartIdle()
+}
+on controlsPointer(pointer) {
+    if pointer != nil { setControlsHidden(pointerHidesControls(pointer)) }
+    restartIdle()
+}
+on controlsReveal() {
+    setControlsHidden(false)
+    restartIdle()
+}
+on controlsIdle(pointer) {
+    setControlsHidden(idleHidesControls(pointer))
+    if controlsHidden { ui.publish(["hideCursor"]) }
+}
+on controlsSuspended() { idleTimer.cancel() }
+
+on playbackChanged(value) { data = [...data, ...value] }
+
+state clock = nil
+state seekTarget = nil
+state seekOrigin = 0
+state seekTimer = nil
+state waitingForBuffer = false
+state bufferVisible = false
+
+func fraction(value) = max(0, min(1, value))
+func position() = seekTarget ?? data.timestamp
+func clockTime(clock, now) = max(0, min(clock.duration, clock.offset + (now - clock.begin) * clock.speed))
+func continues(clock, sample) = clock.seek == sample.seekId && clock.speed == sample.baseRate && clock.duration == sample.duration
+    && abs(clockTime(clock, sample.generationTimestamp) - sample.timestamp) < 0.2
+func nextClock(sample) = sample.status != "playing" || sample.duration <= 0 || sample.generationTimestamp <= 0 ? nil
+    : clock != nil && continues(clock, sample) ? clock
+    : ["begin": sample.generationTimestamp, "duration": sample.duration, "offset": sample.timestamp, "seek": sample.seekId, "speed": sample.baseRate]
+func answersSeek() = data.seekId != seekOrigin && abs(data.timestamp - seekTarget) <= 1
+
+func settleSeek() {
+    seekTimer.cancel()
+    seekTarget = nil
+    clock = nextClock(data)
+}
+func seekTo(seconds) {
+    seekTimer.cancel()
+    seekOrigin = data.seekId
+    seekTarget = max(0, min(data.duration, seconds))
+    clock = nil
+    seekTimer = after(1) {
+        seekTarget = nil
+        clock = nextClock(data)
+    }
+    ui.publish(["seek", seekTarget])
+}
+func trackBuffering() {
+    let waiting = data.streamable && data.status == "buffering"
+    if waiting != waitingForBuffer {
+        waitingForBuffer = waiting
+        if waiting {
+            debounce("buffer", 0.2) { bufferVisible = waitingForBuffer }
+        } else {
+            bufferVisible = false
+        }
+    }
+}
+
+on playerSample(sample, options) {
+    data = [...data, ...sample, ...options]
+    trackBuffering()
+    if seekTarget == nil || answersSeek() { settleSeek() }
+}
 
 on reportOption(request, message, option) {
     try {
@@ -99,15 +188,11 @@ on caption_unsupported() { ui.toast(l10n("Story.Editor.Captions.UnsupportedLangu
 on caption_failed() { ui.toast(l10n("UnknownError")) }
 
 on rewindBackward() {
-    if data.duration > 0 {
-        ui.publish(["seek", max(0, data.timestamp - 15)])
-    }
+    if data.duration > 0 { seekTo(position() - 15) }
 }
 
 on rewindForward() {
-    if data.duration > 0 {
-        ui.publish(["seek", min(data.duration, data.timestamp + 15)])
-    }
+    if data.duration > 0 { seekTo(position() + 15) }
 }
 
 on adMenu() {
@@ -115,18 +200,24 @@ on adMenu() {
     ui.menu("adMenuPick", adMenuItems(), "", ["open": "adMenuOpen", "close": "adMenuClose"])
 }
 
-on adMenuOpen() { ui.publish(["adMenuShown", true]) }
+on adMenuOpen() {
+    adMenuOpened = true
+    ui.publish(["adMenuShown", true])
+}
 
-on adMenuClose() { ui.publish(["adMenuShown", false]) }
+on adMenuClose() {
+    adMenuOpened = false
+    ui.publish(["adMenuShown", false])
+}
 
 on optionsMenu(options) {
     if options != nil { menuOptions = options }
     ui.menu("optionPicked", videoOptionsItems(menuOptions), "", ["open": "optionsMenuOpen", "close": "optionsMenuClose", "slide": "rateSlid"])
 }
 
-on optionsMenuOpen() { ui.publish(["optionsMenuShown", true]) }
+on optionsMenuOpen() { optionsMenuOpened = true }
 
-on optionsMenuClose() { ui.publish(["optionsMenuShown", false]) }
+on optionsMenuClose() { optionsMenuOpened = false }
 
 on rateSlid(id, value, final) {
     ui.publish(["setRate", value])
@@ -181,29 +272,12 @@ func isCompact() = viewWidth < 300
 func controlsWidth() = galleryControlsWidth(viewWidth)
 func controlsHeight() = data.isControlsLimited ? 46 : 94
 func hideRewind() = viewWidth < 400 || controlsWidth() < 450 || data.isControlsLimited
-state waitingForBuffer = false
-state bufferVisible = false
-
-on change(slot) {
-    if slot == "data" {
-        let waiting = data.streamable && data.status == "buffering"
-        if waiting != waitingForBuffer {
-            waitingForBuffer = waiting
-            if waiting {
-                debounce("buffer", 0.2) { bufferVisible = waitingForBuffer }
-            } else {
-                bufferVisible = false
-            }
-        }
-    }
-}
-
-func showsBuffering() = data.streamable && (data.status == nil || bufferVisible)
+func showsBuffering() = bufferVisible
 func playActive() = data.status == "playing" || (data.status == "buffering" && data.bufferingWhilePlaying)
 func canPlay() = data.duration > 0
 func rewindEnabled() = data.duration > 30
-func progressFraction() = data.duration > 0 ? min(1, max(0, data.timestamp / data.duration)) : 0
-func currentTimeText() = data.timestamp == 0 && data.duration == 0 ? "--:--" : formatTime(data.timestamp)
+func progressFraction() = data.duration > 0 ? min(1, max(0, position() / data.duration)) : 0
+func currentTimeText() = position() == 0 && data.duration == 0 ? "--:--" : formatTime(position())
 func durationText() = data.duration == 0 ? "--:--" : formatTime(data.duration)
 func measuredClock(label) = ["width": floor(text.measure([["text": label]], ["size": 11, "weight": "medium"])[0] ?? 33), "spans": [["text": label]]]
 func progressY() = controlsHeight() - 29
@@ -230,7 +304,7 @@ func previewSize(frame) {
 func previewX(trackX, trackWidth, width) = max(10, min(viewWidth - width - 10, panelX() + trackX + trackWidth * data.previewFraction - width / 2))
 func captionBottom() {
     let bottom = viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0)
-    let controls = data.controlsHidden ? bottom : min(bottom, (data.previewFrame != nil ? previewY(previewSize(data.previewFrame).h) : panelY()) - 2)
+    let controls = controlsHidden ? bottom : min(bottom, (data.previewFrame != nil ? previewY(previewSize(data.previewFrame).h) : panelY()) - 2)
     return min(controls, viewHeight - (data.captionInset ?? 0) - 2)
 }
 func previewY(height) = max(0, panelY() - height - 10)
@@ -317,7 +391,7 @@ on sliderChange(id, value) {
     if id == "volumeSlider" || id == "pipVolumeSlider" {
         ui.publish(["setVolume", value])
     } else {
-        ui.publish(["seek", min(data.duration, data.duration * value)])
+        seekTo(data.duration * value)
     }
 }
 
@@ -328,7 +402,7 @@ on sliderScrub(id, phase, value) {
             ui.publish(["scrubStart"])
         } else if phase == "move" {
             if value != nil {
-                ui.publish(["scrub", value, true])
+                ui.publish(["scrub", data.duration * fraction(value), true])
             }
         } else if phase == "end" {
             scrubbing = false
@@ -336,7 +410,8 @@ on sliderScrub(id, phase, value) {
         } else if phase == "hover" {
             if !scrubbing {
                 if value != nil {
-                    ui.publish(["scrub", value, false])
+                    data = [...data, "previewFraction": fraction(value)]
+                    ui.publish(["scrub", data.duration * fraction(value), false])
                 } else {
                     ui.publish(["scrubEnd", false])
                 }
@@ -449,13 +524,13 @@ ZStack(alignment: .topLeading) {
     }
 
     let preview = data.previewFrame == nil ? nil : previewSize(data.previewFrame)
-    if !data.isPipMode && !data.controlsHidden && preview != nil && preview.w > 0 && preview.h > 0 {
-        SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.previewDuration * data.previewFraction)), width: preview.w, height: preview.h)
+    if !data.isPipMode && !controlsHidden && preview != nil && preview.w > 0 && preview.h > 0 {
+        SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.duration * data.previewFraction)), width: preview.w, height: preview.h)
         .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
         .id("previewCard")
     }
 
-    if !data.isPipMode && !data.controlsHidden {
+    if !data.isPipMode && !controlsHidden {
         MediaPlayerBar {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
@@ -477,7 +552,7 @@ ZStack(alignment: .topLeading) {
                     if !hideRewind() {
                         ImageButton(image: "icon.videoPlayerRewind15Backward", scale: 1.03, enabled: rewindEnabled(), animated: false)
                             .opacity(rewindEnabled() ? 1 : 0.3)
-                            .onTap { ui.publish(["seek", max(0, data.timestamp - 15)]) }
+                            .onTap { seekTo(position() - 15) }
                             .accessibility(l10n("VoiceOver.Media.Rewind15"), role: "button")
                             .id("rewindBackward")
                     }
@@ -488,7 +563,7 @@ ZStack(alignment: .topLeading) {
                     if !hideRewind() {
                         ImageButton(image: "icon.videoPlayerRewind15Forward", scale: 1.03, enabled: rewindEnabled(), animated: false)
                             .opacity(rewindEnabled() ? 1 : 0.3)
-                            .onTap { ui.publish(["seek", min(data.duration, data.timestamp + 15)]) }
+                            .onTap { seekTo(position() + 15) }
                             .accessibility(l10n("VoiceOver.Media.Forward15"), role: "button")
                             .id("rewindForward")
                     }
@@ -546,7 +621,7 @@ ZStack(alignment: .topLeading) {
                     .margin(leading: 16, top: progressY())
                     .id("currentTime")
 
-                SeekBar(id: "progress", position: progressFraction(), kind: "seek", ranges: data.bufferingRanges, playback: data.playback)
+                SeekBar(id: "progress", position: progressFraction(), kind: "seek", ranges: data.bufferingRanges, playback: clock)
                     .padding(h: 4.5)
                     .frame(width: progressWidth, height: 12)
                     .disabled(!canPlay())
@@ -571,11 +646,11 @@ ZStack(alignment: .topLeading) {
         .frame(width: controlsWidth(), height: controlsHeight())
         .onDrag { emit("dragControls", dx, dy, ended) }
         .margin(leading: panelX(), top: panelY())
-        .transition("fade/0.2/linear|fade/0.2/linear")
+        .transition(reduceMotion ? "none" : "fade/0.2/linear|fade/0.2/linear")
         .id("controlsPanel")
     }
 
-    if data.isPipMode && !data.controlsHidden {
+    if data.isPipMode && !controlsHidden {
         MediaPlate(kind: "strong") {
             Spacer().fillWidth().fillHeight()
                 .onDrag { ui.publish(["movePipWindow", dx, dy, ended]) }
@@ -629,7 +704,7 @@ ZStack(alignment: .topLeading) {
                         .id("pipDuration")
                 }
                 .fillWidth()
-                SeekBar(id: "pipProgress", position: progressFraction(), kind: "compactSeek", ranges: data.bufferingRanges, playback: data.playback)
+                SeekBar(id: "pipProgress", position: progressFraction(), kind: "compactSeek", ranges: data.bufferingRanges, playback: clock)
                     .layoutDirection(.leftToRight)
                     .fillWidth()
                     .frame(height: 5)
@@ -640,7 +715,7 @@ ZStack(alignment: .topLeading) {
             .fillWidth().fillHeight()
         }
         .fillWidth().fillHeight()
-        .transition(.fade).animation(duration: 0.2, curve: "linear")
+        .transition(reduceMotion ? "none" : "fade").animation(duration: 0.2, curve: "linear")
         .id("pipOverlay")
     }
 }

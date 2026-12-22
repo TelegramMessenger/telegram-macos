@@ -1,3 +1,4 @@
+import Colors
 import Cocoa
 import XCTest
 import CodeHighlightXPC
@@ -7,22 +8,22 @@ final class CodeSyntaxTests: XCTestCase {
     func testChatPaletteKeepsItsTokenAliases() {
         let font = NSFont.systemFont(ofSize: 13)
         let theme = SyntaxterTheme(
-            dark: false, textColor: .labelColor, textFont: font, italicFont: font, mediumFont: font,
-            themeKeys: ["function-definition": .red, "string": .green, "keyword": .orange]
+            dark: false, textColor: PlatformColor(.labelColor), textFont: font, italicFont: font, mediumFont: font,
+            themeKeys: ["function-definition": PlatformColor(0xff0000), "string": PlatformColor(0x00ff00), "keyword": PlatformColor(0xff8000)]
         )
-        XCTAssertEqual(theme.color(for: .function), .red)
-        XCTAssertEqual(theme.color(for: .regex), .green)
-        XCTAssertEqual(theme.color(for: .variable), .green)
-        XCTAssertEqual(theme.color(for: .important), .orange)
+        XCTAssertEqual(theme.color(for: .function), PlatformColor(0xff0000))
+        XCTAssertEqual(theme.color(for: .regex), PlatformColor(0x00ff00))
+        XCTAssertEqual(theme.color(for: .variable), PlatformColor(0x00ff00))
+        XCTAssertEqual(theme.color(for: .important), PlatformColor(0xff8000))
     }
 
     func testHighlightAppliesOnlyColorAndRequiresMatchingSource() {
         let font = NSFont.systemFont(ofSize: 13)
         let text = InstantPageText(InstantPageSpan(face: .init("let ok", font: font)))
-        let color = [(range: NSRange(0..<3), color: NSColor.red)]
+        let color = [(range: NSRange(0..<3), color: PlatformColor(0xff0000))]
         XCTAssertNil(text.highlighting(("var ok", color)))
         let result = text.highlighting(("let ok", color))
-        XCTAssertEqual(result?.span(at: 0)?.color, .red)
+        XCTAssertEqual(result?.span(at: 0)?.color, PlatformColor(0xff0000))
         XCTAssertEqual(result?.span(at: 0)?.font, font)
         XCTAssertNil(result?.span(at: 3)?.color)
         XCTAssertEqual(result?.string, "let ok")
@@ -43,7 +44,7 @@ final class CodeSyntaxTests: XCTestCase {
         ])
         let font = NSFont.systemFont(ofSize: 13)
         let theme = SyntaxterTheme(dark: false, textColor: .black, textFont: font, italicFont: font, mediumFont: font,
-                                   themeKeys: ["keyword": .blue, "string": .green, "comment": .gray])
+                                   themeKeys: ["keyword": PlatformColor(0x0000ff), "string": PlatformColor(0x00ff00), "comment": PlatformColor(white: 0.5, alpha: 1)])
         let highlighted = CodeSyntax.highlight(code: code, spans: spans, theme: theme)
         XCTAssertEqual(highlighted.spans.count, tokens.count)
         for (token, (range, color)) in zip(tokens, highlighted.spans) {

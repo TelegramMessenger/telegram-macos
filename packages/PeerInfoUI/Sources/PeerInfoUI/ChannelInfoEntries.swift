@@ -3,7 +3,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import HostedRows
-import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 import InAppSettings
 import FeatureNavigation
@@ -23,9 +23,9 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
 
     func visibilitySetup() {
         manageStep?(.changeType)
-        guard let setup = AppActions.perform(.peerInfoMakeChannelVisibilityController, context, (peerId, true, nil)) ?? nil else { return }
-        visibilitySetupDisposable.set((setup.onComplete |> deliverOnMainQueue).start(next: { [weak page = setup.controller] _ in page?.navigationController?.back() }))
-        pushViewController(setup.controller)
+        guard let page = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": true]) as? LoomScreenController else { return }
+        page.onResult = { [weak page] _ in page?.navigationController?.back() }
+        pushViewController(page)
     }
 
     func openPostSuggestions() { pushLoomScreen("channel.suggestpost", state: ["peerId": .int(Int(peerId.toInt64()))]) }
@@ -102,12 +102,12 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         if let modal = pullNavigation()?.modal {
             modal.close()
             let root = context.bindings.rootNavigation()
-            if !PeerInfoUIHooks.shared.isChatControllerForPeer(root.controller, peerId, true), let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) { LoomScreens.open(chat, in: root) }
+            if !PeerInfoUIHooks.shared.isChatControllerForPeer(root.controller, peerId, true), let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { LoomScreens.open(chat, in: root) }
         } else { open_chat(peerId) }
     }
 
     func open_chat(_ peerId: PeerId) {
-        if let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) { pushViewController(chat) }
+        if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { pushViewController(chat) }
     }
 
     deinit {

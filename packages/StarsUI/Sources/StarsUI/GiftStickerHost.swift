@@ -1,6 +1,7 @@
 import InputDataUI
+import LoomAppKit
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -25,6 +26,14 @@ public final class GiftCardsLoom {
     private weak var context: (any AccountContextProtocol)?
     private var cards: [String: Card] = [:]
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
+    public static func profileCard(images: LoomImageSource?, context: any AccountContextProtocol) -> ((String, ProfileGiftsContext.State.StarGift) -> Value)? {
+        guard let cards = (images as? GiftLoomImages<GiftCardsLoom>)?.owner else { return nil }
+        return { [weak cards, weak context] key, gift in
+            guard let cards, let context else { return .null }
+            cards.profileGifts[key] = gift
+            return cards.record(.initialize(gift, context: context, selected: false), key: key)
+        }
+    }
     private let records = GiftRecordCache()
     private let senders: (any LoomPeerAvatarSource)?
     private let backdrops: UniqueGiftLoomImages
@@ -105,7 +114,7 @@ public final class GiftCardsLoom {
             }.first
             if let backdrop = UniqueGiftBackgroundContent(gift: gift) {
                 fields.backdropKey = backdrops.register(backdrop)
-                fields.glassTint = LoomColorHex.clampedSRGB(backdrop.colors.cardGlassTint)
+                fields.glassTint = LoomColorHex.clampedSRGB(PlatformColor(rgb: backdrop.colors.center).blended(withFraction: 0.35, of: PlatformColor(rgb: backdrop.colors.edge)).withAlphaComponent(0.85))
             }
             let listed = option.nativeProfileGift != nil || option.nativeStarUniqueGift != nil
             fields.tonOnly = listed && unique.resellForTonOnly
@@ -179,7 +188,7 @@ public final class GiftCardsLoom {
 
     static func hexColor(_ hex: Substring) -> CGColor? {
         guard let rgba = UInt32(hex, radix: 16) else { return nil }
-        return NSColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255).cgColor
+        let channel: (UInt32) -> CGFloat = { CGFloat((rgba >> $0) & 0xff) / 255 }; return CGColorSpace(name: CGColorSpace.sRGB).flatMap { CGColor(colorSpace: $0, components: [channel(24), channel(16), channel(8), channel(0)]) }
     }
 }
 
@@ -251,16 +260,13 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
     private let playPolicy: LottiePlayPolicy
     private var sticker: InlineStickerItemLayer?
     private var placeholder: StickerShimmer?
-    private weak var view: NSView?
+    private weak var view: PlatformHost? { didSet { sticker?.superview = view } }
     private var didReportReady = false
     private var model: (() -> TelegramMediaFile?)?
     private var reportsLoaded = false
     public var onPlaybackEvent: ((Value) -> Void)?
 
-    public func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
-    }
+    public func hosted(in view: NSView?) { self.view = view }
 
     public init(account: Account, file: TelegramMediaFile?, playPolicy: LottiePlayPolicy) {
         self.account = account
@@ -308,7 +314,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         if cached?.image == nil && current.playerState != .playing {
             showPlaceholder(file: file, size: size)
             current.contentDidUpdate = { [weak self, weak current] image in
-                guard let self, self.placeholder != nil, GiftStickerAlphaProbe.drawsSomething(image) else { return }
+                guard let self, self.placeholder != nil, GiftStickerAlphaProbe.drawsSomething(PlatformImage(image)) else { return }
                 self.removePlaceholder()
                 current?.contentDidUpdate = nil
                 if let current, self.sticker === current { self.reportReady() }
@@ -332,11 +338,10 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         let current = placeholder ?? StickerShimmer()
         current.update(backgroundColor: nil, data: file.immediateThumbnailData, size: size, imageSize: CGSize(width: 512, height: 512), gift: true)
         if let shimmer = current.layer {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            if shimmer.superlayer !== layer { layer.insertSublayer(shimmer, at: 0) }
-            shimmer.position = .zero
-            CATransaction.commit()
+            withoutLayerActions {
+                if shimmer.superlayer !== layer { layer.insertSublayer(shimmer, at: 0) }
+                shimmer.position = .zero
+            }
         }
         placeholder = current
     }

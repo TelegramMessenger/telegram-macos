@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -47,10 +47,6 @@ final class AuthFieldLoomControl: NSObject, LoomSecretInput, NSTextFieldDelegate
             input.focusRingType = .none
             input.usesSingleLineMode = true
             input.delegate = self
-            if #available(macOS 11.0, *) {
-                if id == "password" { input.contentType = .password }
-                if id == "email" { input.contentType = .username }
-            }
         }
     }
 
@@ -68,11 +64,12 @@ final class AuthFieldLoomControl: NSObject, LoomSecretInput, NSTextFieldDelegate
         locked = style.disabled
         let secret = !style.secretField.isEmpty
         next.setAccessibilitySubrole(secret ? .secureTextField : nil)
+        LoomTextContentType.apply(style.contentType, to: next)
         if !secret { value = style.text }
 
-        next.font = .normal(theme.font(element.effectiveFont).pointSize)
-        next.textColor = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
-        LoomCoreTextBackend.Label(style.placeholder, font: .normal(.text), color: NSColor(cgColor: theme.color(nil, default: "secondary")) ?? .gray)
+        next.font = LoomFont.normal(theme.font(element.effectiveFont).pointSize)
+        next.textColor = PlatformColor(theme.color(element.effectiveForeground, default: "text")).nsColor
+        LoomCoreTextBackend.Label(style.placeholder, font: .normal(.text), color: PlatformColor(theme.color(nil, default: "secondary")).cgColor)
             .applyPlaceholder(to: next)
         next.cell?.setAccessibilityLabel(style.accessibilityLabel)
         (next.currentEditor() as? NSTextView)?.isEditable = !locked

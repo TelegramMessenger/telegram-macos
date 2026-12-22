@@ -17,11 +17,11 @@ final class ChatRichTextFormulaTests: XCTestCase {
             guard latex != "bad" else { return nil }
             let size = CGSize(width: 30, height: 18)
             let image = NSImage(size: size, flipped: false) { rect in
-                textColor.setFill()
+                textColor.nsColor.setFill()
                 rect.fill()
                 return true
             }
-            return InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: 14, descent: 4)
+            return InstantPageMathRenderResult(image: LoomImage(image), size: size, width: size.width, ascent: 14, descent: 4)
         }))
     }
 

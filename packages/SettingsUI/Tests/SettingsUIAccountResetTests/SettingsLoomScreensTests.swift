@@ -6,53 +6,7 @@ import LoomAppKit; import FoundationUtils; import Colors
 @testable import SettingsUI
 
 final class SettingsLoomScreensTests: XCTestCase {
-    private let screenIds = [
-        "settings.privacy",
-        "settings.blocked",
-        "settings.developer",
-        "settings.general",
-        "settings.appearance",
-        "settings.accent_color",
-        "hiddenchats.phrase",
-        "settings.shortcuts",
-        "settings.language",
-        "settings.litemode",
-        "settings.lockdown",
-        "settings.logout",
-        "settings.notifications",
-        "settings.notificationsound",
-        "settings.personalchannel",
-        "settings.reactionnotifications",
-        "settings.username",
-        "settings.archive",
-        "settings.privacy.selective",
-        "settings.privacy.exceptions",
-        "settings.privacy.messages",
-        "settings.privacy.messages.price",
-        "settings.newtheme",
-        "settings.language.suggestion",
-        "settings.themepreview",
-        "settings.cancelreset",
-        "settings.languagepreview",
-        "settings.twostep",
-        "settings.twostep.entry",
-        "settings.twostep.reset",
-        "settings.notificationcategory",
-        "settings.notificationexception",
-        "settings.chatautodelete",
-        "settings.editAccountInfo",
-        "settings.autonight",
-        "settings.about",
-        "settings.appupdate",
-    ]
-
-    override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
-        super.tearDown()
-    }
-
     func testSoundPickerWaitsForTheActualToneBeforeCheckingARow() throws {
-        SettingsLoomScreens.register()
         let id = "settings.notificationsound"
         let entry = try XCTUnwrap(LoomScreenRegistry.entry(id))
         guard case let .bundled(_, bundle) = entry.source else { return XCTFail() }
@@ -87,11 +41,6 @@ final class SettingsLoomScreensTests: XCTestCase {
         XCTAssertEqual(checkedRows(), ["default"])
     }
 
-    func testRegisterPopulatesAllSettingsScreensWithBundledDocuments() throws {
-        SettingsLoomScreens.register()
-        for id in screenIds { _ = try bundledSettingsEntry(id) }
-    }
-
     func testTwoStepResetsOnlyBeforePushingANewRoot() {
         UITestBootstrap.install()
         let navigation = LoomNavigationHost(LoomScreenHost(), nil)
@@ -102,18 +51,4 @@ final class SettingsLoomScreensTests: XCTestCase {
         present(LoomScreenHost(), true, true)
         XCTAssertEqual(events, ["push", "reset", "push"])
     }
-}
-
-func bundledSettingsEntry(_ id: String) throws -> LoomScreenEntry {
-    let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-    XCTAssertEqual(entry.id, id)
-    XCTAssertEqual(entry.access, .app)
-    XCTAssertNotNil(entry.source.bundledSource, id)
-    guard case let .bundled(bundledId, bundle) = entry.source else {
-        XCTFail("\(id) must be bundled")
-        return entry
-    }
-    XCTAssertEqual(bundledId, id)
-    XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
-    return entry
 }

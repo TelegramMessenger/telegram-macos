@@ -1,13 +1,13 @@
 import AppAnalytics
 import TelegramMedia
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
 import ChatModeTypes
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages
@@ -351,8 +351,8 @@ final class PeerMediaListPresentation {
         return .init(media: marker, dimensions: nil, placeholder: image, signal: { _ in .complete() })
     }
 
-    static func hex(_ color: NSColor) -> Value {
-        .string(color.loomSRGBHex(uppercase: false, fallback: "clear"))
+    static func hex(_ color: PlatformColor) -> Value {
+        .string(color.loomSRGBHex(uppercase: false))
     }
 }
 
@@ -419,8 +419,8 @@ struct PeerMediaListChromeCache {
         }
         let hex = PeerMediaListPresentation.hex
 
-        let emptyImage = profile.map { LoomImageTransform.tinted(icon, color: $0.grayTextColor, space: deviceColorSpace) } ?? icon
-        let searchImage = profile.map { LoomImageTransform.tinted(searching, color: $0.grayTextColor, space: deviceColorSpace) } ?? searching
+        let emptyImage = profile.map { LoomImageTransform.tinted(icon, color: $0.grayTextColor.cgColor, space: deviceColorSpace) } ?? icon
+        let searchImage = profile.map { LoomImageTransform.tinted(searching, color: $0.grayTextColor.cgColor, space: deviceColorSpace) } ?? searching
         let selectedImage = profile?.selectedImage ?? theme.icons[.chatToggleSelected]
         let unselectedImage = profile?.unselectedImage ?? theme.icons[.chatToggleUnselected]
 
@@ -454,7 +454,7 @@ struct PeerMediaListChromeCache {
         ]
         if kind == "music", let profile {
             let note = TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder)
-            if let image = note._cgImage {
+            if let image = note.cgImage {
                 baseRecord["note"] = .string(storeIcon("note", image))
                 baseRecord["noteWidth"] = .double(note.size.width)
                 baseRecord["noteHeight"] = .double(note.size.height)

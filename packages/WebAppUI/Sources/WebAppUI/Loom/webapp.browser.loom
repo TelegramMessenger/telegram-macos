@@ -2,6 +2,7 @@ title "WebApp.Title"
 meta background = "clear"
 meta widthState = "width"
 meta acceptsFocus = false
+requires account
 
 import ui
 import motion

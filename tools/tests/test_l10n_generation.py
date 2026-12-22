@@ -179,6 +179,17 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertFalse((alpha / "Strings+Alpha.swift").exists())
         self.assertTrue(ordinary.exists())
 
+    def test_handwritten_strings_prefixed_source_keeps_accessor(self):
+        self.catalog('"Demo.Title" = "Title";\n')
+        source = self.target("Demo")
+        (source / "Strings+Display.swift").write_text("let title = L.demo.title\n", encoding="utf-8")
+        self.run_tool("gen")
+        output = source / "Strings+Demo.swift"
+        self.assertTrue(output.is_file())
+        self.run_tool("gen", "--check")
+        self.run_tool("gen")
+        self.assertTrue(output.is_file())
+
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(
             '"Both.Header" = "Header";\n'
@@ -348,6 +359,28 @@ class LocalizationGeneratorTests(unittest.TestCase):
         localized.write_text('"ShareExtension.Label" = "%d";\n', encoding="utf-16")
         result = self.run_tool("gen", "--check", "--check-translations", expected=1)
         self.assertIn("TelegramShare/de.lproj/Localizable.strings:1: ShareExtension.Label: placeholder types", result.stderr)
+
+    def test_grandfathered_placeholder_layouts_apply_to_translations(self):
+        self.catalog(
+            '"Premium.Boarding.FileSize.Info" = "%2$@ per each document";\n'
+            '"TranslateModal.StyleByAuthor" = "Style by [@%1$@](https://t.me/%1$@)";\n'
+        )
+        localized = self.root / "Telegram-Mac/de.lproj/Localizable.strings"
+        localized.parent.mkdir(parents=True)
+        localized.write_text(
+            '"Premium.Boarding.FileSize.Info" = "%2$@ pro Dokument";\n'
+            '"TranslateModal.StyleByAuthor" = "Stil von [@%1$@](https://t.me/%1$@)";\n',
+            encoding="utf-16",
+        )
+        self.run_tool("gen", "--check", "--check-translations")
+        self.catalog('"Plugins.Example" = "%1$@";\n')
+        localized.write_text('"Plugins.Example" = "%2$@";\n', encoding="utf-16")
+        result = self.run_tool("gen", "--check", "--check-translations", expected=1)
+        self.assertIn("placeholder indices must start at 1 and be consecutive", result.stderr)
+        self.catalog('"Premium.Boarding.FileSize.Info" = "%2$@";\n')
+        localized.write_text('"Premium.Boarding.FileSize.Info" = "%2$d";\n', encoding="utf-16")
+        result = self.run_tool("gen", "--check", "--check-translations", expected=1)
+        self.assertIn("placeholder types are ('Int',), expected ('String',)", result.stderr)
 
 
 if __name__ == "__main__":

@@ -43,10 +43,11 @@ test "unread selected lays the tabs out from the measured titles" {
     expectEvent("monoforumSelect", args: [2])
 }
 
-test "the host resize keeps the published row offsets" {
-    scenario("after-resize")
-    expect(element("mfv.three").frame.width == 101)
-    expect(abs(element("mfv.icon.three").frame.x * 2 + element("mfv.icon.three").frame.width - 77) <= 1 && abs(element("mfv.title.three").frame.x * 2 + element("mfv.title.three").frame.width - 77) <= 1)
+test "the host resize keeps the rows and centers them in the new width" {
+    scenario("unread-selected")
+    handle("layout", args: [101, 380])
+    expect(count(m.rows) == 4 && element("mfv.three").frame.width == 101)
+    expect(abs(element("mfv.icon.three").frame.x * 2 + element("mfv.icon.three").frame.width - 101) <= 1 && abs(element("mfv.title.three").frame.x * 2 + element("mfv.title.three").frame.width - 101) <= 1)
 }
 
 test "the badge follows pin and lock changes and a localized count takes priority" {

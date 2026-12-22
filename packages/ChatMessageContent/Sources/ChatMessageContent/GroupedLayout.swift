@@ -1,7 +1,8 @@
+import PlatformServices
 import ChatCore
-import QuartzCore
+import Foundation
 import TelegramCore
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramMedia
 
@@ -14,7 +15,7 @@ public class GroupedLayout {
 
     private struct CellLayout {
         let frame: NSRect
-        let position: CACornerMask
+        let position: PlatformCorners
     }
 
     public internal(set) var dimensions: NSSize = .zero
@@ -75,11 +76,11 @@ public class GroupedLayout {
         return frame(for: messages[index].id)
     }
 
-    public func position(for messageId: MessageId) -> CACornerMask {
+    public func position(for messageId: MessageId) -> PlatformCorners {
         return layouts[messageId]?.position ?? []
     }
 
-    public func position(at index: Int) -> CACornerMask {
+    public func position(at index: Int) -> PlatformCorners {
         return position(for: messages[index].id)
     }
     

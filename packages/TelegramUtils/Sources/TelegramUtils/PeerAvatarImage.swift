@@ -1,5 +1,5 @@
-import Cocoa
-import LoomUI
+import Foundation
+import LoomCore; import LoomUI
 import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
@@ -7,7 +7,7 @@ import TelegramCore
 #if !SHARE
 import TelegramMediaResources
 #endif
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 #if SHARE
 import TelegramThemeShare
 #else
@@ -30,9 +30,9 @@ private struct AvatarPlaceholderKey: Hashable {
     let scaleBits: UInt64
 }
 
-private let capHolder: Atomic<[AvatarPlaceholderKey: CGImage]> = Atomic(value: [:])
+private let capHolder: Atomic<[AvatarPlaceholderKey: LoomPixelImage]> = Atomic(value: [:])
 
-internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor: NSColor, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> CGImage {
+internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor: PlatformColor, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> LoomPixelImage {
     let size = NSMakeSize(max(15, displayDimensions.width), max(15, displayDimensions.height))
     let factor = max(1, scale)
     let key = AvatarPlaceholderKey(
@@ -65,13 +65,13 @@ private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
 }
 #endif
 
-private func emptyAvatarCacheKey(letters: [String], font: NSFont, cornerRadius: CGFloat?, bottomColor: NSColor) -> String {
+private func emptyAvatarCacheKey(letters: [String], font: LoomFont, cornerRadius: CGFloat?, bottomColor: PlatformColor) -> String {
     let prefix = letters.prefix(2).joined()
     let radius = cornerRadius.map { String(format: "%.2f", Double($0)) } ?? "c"
     return "\(prefix)|\(font.fontName)|\(font.pointSize)|\(radius)|\(bottomColor.hashValue)"
 }
 
-private func avatarColors(_ peerId: PeerId) -> (top: NSColor, bottom: NSColor) {
+private func avatarColors(_ peerId: PeerId) -> (top: PlatformColor, bottom: PlatformColor) {
     theme.colors.peerColors(Int(abs(peerId.id._internalGetInt64Value() % 7)))
 }
 
@@ -97,23 +97,23 @@ private func avatarResourceReference(peer: Peer, message: Message?, resource: Me
     return .standalone(resource: resource)
 }
 
-private func clippedAvatarContext(size: CGSize, scale: CGFloat, bubble: Bool, cornerRadius: CGFloat) -> CGContext {
-    let context = CGContext.bitmap(size: size, scale: scale, clear: true)
-    let bounds = context.size.bounds
-    if bubble { context.withFlippedContext(vertical: true) { addAvatarBubblePath(context: $0, rect: bounds) } }
-    else { context.addPath(LoomImageOptions(radius: min(cornerRadius, min(bounds.width, bounds.height) / 2)).cornerPath(in: bounds)) }
-    context.clip()
-    return context
+private func clippedAvatarImage(_ photo: LoomPixelImage?, fill: LoomColor = .clear, size: CGSize, scale: CGFloat, bubble: Bool, cornerRadius: CGFloat) -> LoomPixelImage? {
+    let scale = scale.isZero ? System.backingScale : scale
+    let bounds = CGRect(x: 0, y: 0, width: floor(max(1, size.width) * scale) / scale, height: floor(max(1, size.height) * scale) / scale)
+    return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
+        if bubble { context.withFlippedContext(vertical: true) { addAvatarBubblePath(context: $0, rect: bounds) } }
+        else { context.addPath(LoomImageOptions(radius: min(cornerRadius, min(bounds.width, bounds.height) / 2)).cornerPath(in: bounds)) }
+        context.clip()
+        if let photo { context.draw(photo, in: bounds) } else { context.setFillColor(fill); context.fill(bounds) }
+    }
 }
 
-internal func renderClippedAvatarPhoto(_ source: CGImage, size: CGSize, scale: CGFloat, corner: CGFloat, bubble: Bool, blur: CGFloat) -> CGImage? {
-    guard let avatar = LoomImageTransform.apply(source, size: size, scale: scale, options: LoomImageOptions(radius: 0, blur: blur)) else { return nil }
-    let context = clippedAvatarContext(size: size, scale: scale, bubble: bubble, cornerRadius: bubble ? 0 : corner)
-    context.draw(avatar, in: context.size.bounds)
-    return context.makeImage()
+internal func renderClippedAvatarPhoto(_ source: LoomPixelImage, size: CGSize, scale: CGFloat, corner: CGFloat, bubble: Bool, blur: CGFloat) -> LoomPixelImage? {
+    LoomImageTransform.apply(source, size: size, scale: scale, options: LoomImageOptions(radius: 0, blur: blur))
+        .flatMap { clippedAvatarImage($0, size: size, scale: scale, bubble: bubble, cornerRadius: bubble ? 0 : corner) }
 }
 
-public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: NSFont, disableForum: Bool = false, forceForum: Bool = false) -> CGImage? {
+public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: LoomFont, disableForum: Bool = false, forceForum: Bool = false) -> LoomPixelImage? {
     let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
     let isMonoforum = peer.isMonoForum
     if let representation {
@@ -125,7 +125,7 @@ public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImage
     return cachedEmptyPeerPhotoImage(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
 }
 
-public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimensions: CGSize = CGSize(width: 60.0, height: 60.0), scale: CGFloat = 1.0, font: NSFont = .medium(17), genCap: Bool = true, synchronousLoad: Bool = false, disableForum: Bool = false, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
+public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimensions: CGSize = CGSize(width: 60.0, height: 60.0), scale: CGFloat = 1.0, font: LoomFont = .medium(17), genCap: Bool = true, synchronousLoad: Bool = false, disableForum: Bool = false, forceForum: Bool = false) -> Signal<(LoomPixelImage?, Bool), NoError> {
     switch photo {
     case let .peer(peer, representation, _, displayLetters, message, cornerRadius):
         let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
@@ -137,7 +137,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
             return cachedEmptyPeerPhoto(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached in
                 if let cached { return .single((cached, false)) }
-                let emptyPhoto = Signal<CGImage?, NoError> { s in s.putNext(renderEmptyPhoto(displayDimensions, type: .peer(colors: color, letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
+                let emptyPhoto = Signal<LoomPixelImage?, NoError> { s in s.putNext(renderEmptyPhoto(displayDimensions, type: .peer(colors: (color.top.cgColor, color.bottom.cgColor), letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
                 return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image in
                     guard let image else { return .single((nil, false)) }
                     return cacheEmptyPeerPhoto(image: image, peerId: peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, false) }
@@ -177,7 +177,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                         }
                     }
 
-                let decoded = imageData |> mapToSignal { data, animated, tiny -> Signal<(CGImage?, Bool, Bool), NoError> in
+                let decoded = imageData |> mapToSignal { data, animated, tiny -> Signal<(LoomPixelImage?, Bool, Bool), NoError> in
                     let maximum = max(displayDimensions.width, displayDimensions.height) * scale
                     guard let data, maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) else { return .single((nil, animated, tiny)) }
                     return Signal { subscriber in
@@ -189,7 +189,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                     }
                 } |> deliverOn(graphicsThreadPool)
 
-                let img = decoded |> mapToSignal { source, animated, tiny -> Signal<(CGImage?, Bool), NoError> in
+                let img = decoded |> mapToSignal { source, animated, tiny -> Signal<(LoomPixelImage?, Bool), NoError> in
                     guard let source else { return .single((nil, animated)) }
                     let corner = useForumRadius ? displayDimensions.width / 4 : (radius ?? displayDimensions.height / 2)
                     var image = renderClippedAvatarPhoto(source, size: displayDimensions, scale: scale, corner: corner, bubble: isMonoforum, blur: tiny ? 3 / scale : 0)
@@ -202,7 +202,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                     return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }
                 }
                 guard genCap else { return img }
-                let placeholder = deferred { () -> Signal<(CGImage?, Bool), NoError> in
+                let placeholder = deferred { () -> Signal<(LoomPixelImage?, Bool), NoError> in
                     let placeholderRadius = useForumRadius ? floor(max(15, displayDimensions.height) / 4) : (radius ?? -1)
                     return .single((cachedAvatarPlaceholder(displayDimensions: displayDimensions, foregroundColor: theme.colors.grayBackground, cornerRadius: placeholderRadius, bubble: isMonoforum, scale: scale), false))
                 } |> deliverOnMainQueue
@@ -217,7 +217,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
 
         return file |> mapToSignal { file in
             let reference = FileMediaReference.standalone(media: file)
-            let emptyColor: TransformImageEmptyColor? = isDefaultStatusesPack(file.emojiReference) ? .fill(theme.colors.accent) : nil
+            let emptyColor: TransformImageEmptyColor? = isDefaultStatusesPack(file.emojiReference) ? .fill(theme.colors.accent.cgColor) : nil
             let aspectSize = file.dimensions?.size.aspectFilled(displayDimensions) ?? displayDimensions
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: displayDimensions, emptyColor: emptyColor)
             let signal: Signal<ImageDataTransformation, NoError>
@@ -225,7 +225,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             case "image/webp":
                 signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, fetched: true)
             case "bundle/topic":
-                signal = (file.resource as? ForumTopicIconResource).map { TelegramUtilsHooks.shared.topicImage!($0.title, $0.bgColors, $0.strokeColors) } ?? .complete()
+                signal = (file.resource as? ForumTopicIconResource).map { TelegramUtilsHooks.shared.topicImage!($0.title, $0.iconColor) } ?? .complete()
             case "bundle/jpeg":
                 signal = (file.resource as? LocalBundleResource).map { TelegramUtilsHooks.shared.generalTopicImage!($0, System.backingScale) } ?? .complete()
             default:
@@ -242,13 +242,11 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
     }
 }
 
-public func generateEmptyRoundAvatar(_ displayDimensions: NSSize, peer: Peer) -> Signal<CGImage?, NoError> {
+public func generateEmptyRoundAvatar(_ displayDimensions: NSSize, peer: Peer) -> Signal<LoomPixelImage?, NoError> {
     .single(avatarBackdropImage(size: displayDimensions, letters: peerDisplayLetters(peer), colors: avatarColors(peer.id), scale: System.backingScale))
 }
 
-private func generateAvatarPlaceholderImage(foregroundColor: NSColor, size: NSSize, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> CGImage {
+private func generateAvatarPlaceholderImage(foregroundColor: PlatformColor, size: NSSize, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> LoomPixelImage {
     let radius = cornerRadius == -1 ? size.width / 2 : min(cornerRadius, size.width / 2)
-    let context = clippedAvatarContext(size: size, scale: scale, bubble: bubble, cornerRadius: radius)
-    context.withContext { ctx in ctx.setFillColor(foregroundColor.cgColor); ctx.fill(ctx.size.bounds) }
-    return context.makeImage()!
+    return clippedAvatarImage(nil, fill: foregroundColor.cgColor, size: size, scale: scale, bubble: bubble, cornerRadius: radius)!
 }

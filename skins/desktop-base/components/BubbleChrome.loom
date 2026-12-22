@@ -14,32 +14,23 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
         }
         if c.cmf {
             CommentsBar(f: c.cmf, m: upd)
+            ZStack {}.frame(width: c.cmf.w - c.cmf.l - c.cmf.tr, height: c.cmf.h).offset(x: c.cmf.x + c.cmf.l, y: c.cmf.y).hitThrough().id("comments-\(c.k)")
         }
         for p, i in c.parts key i {
-            if p.ps {
-                Text(spans: p.s).pressScale(p.ps).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph").id(p.id)
-            } else {
-                Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
-            }
+            MessageText(s: p.s, x: p.x, y: p.y, f: p.r ? ["id": "\(p.r)-\(c.k)"] : nil, m: upd)
         }
         for m, i in c.marks key i {
             Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
         }
-        if c.dots || c.spins || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media || c.side {
-            for d, pos in c.dots key pos {
-                Rect().background(d.c).frame(width: d.w, height: d.h).cornerRadius(d.h / 2).offset(x: d.x, y: d.y)
-            }
-            for d, pos in c.spins key pos {
-                Spinner().color(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
-            }
+        if c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media {
             if c.clock {
                 BubbleChromeClock(c: c.clock, ins: ins)
             }
             if hovered && c.share {
-                BubbleChromeShareGlass(s: c.share)
+                BubbleChromeShareGlass(s: c.share, id: "share-\(c.k)")
             }
             if c.overlay {
-                BubbleChromeButton(s: c.overlay, op: c.op)
+                BubbleChromeButton(s: c.overlay, op: c.op, id: "commentsOverlay-\(c.k)")
             }
             if c.ospin {
                 Spinner().color(c.ospin.c).frame(width: c.ospin.w, height: c.ospin.h).offset(x: c.ospin.x, y: c.ospin.y)
@@ -62,9 +53,6 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
             for m in c.media key m.s {
                 Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
             }
-            if c.side {
-                BubbleChromeSide(s: c.side)
-            }
         }
-    }.offset(x: c.sx)
+    }
 }

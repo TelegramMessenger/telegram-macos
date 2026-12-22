@@ -63,13 +63,13 @@ extension ChatController {
         let messages = directive["list"]?.text == "removed" ? removed : inserted
         guard let index = directive["index"]?.asInt, messages.indices.contains(index) else { return }
         let message = messages[index]
-        let source: ChatScreenOverlays.VideoSource = directive["tooltip"]?.text == "published" ? .published(message) : .proccessing(message)
+        let published = directive["tooltip"]?.text == "published"
         if directive["back"]?.isTruthy == true {
             navigationController?.back()
             let controller = ChatController<Context>.binding(navigationController?.controller)
-            controller?.genericView.showVideoProccessingTooltip(context: context, source: source)
+            controller?.genericView.showVideoProccessingTooltip(context: context, message: message, published: published)
         } else {
-            genericView.showVideoProccessingTooltip(context: context, source: source)
+            genericView.showVideoProccessingTooltip(context: context, message: message, published: published)
         }
     }
 
@@ -101,7 +101,7 @@ extension ChatController {
             case "thread": mode = fallback.mode
             default: mode = .history
             }
-            navigationController?.push(ChatController.makePage(context: context, chatLocation: .peer(fallback.peerId), mode: mode, initialAction: action))
+            if let navigation = navigationController { LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(fallback.peerId.toInt64()))], native: ["mode": mode, "action": action as Any], presentation: .push, navigation: navigation) }
         }
     }
 
@@ -122,7 +122,6 @@ extension ChatController {
         guard mode == .scheduled else { return }
         let controller = ChatController<Context>.binding(navigationController?.controller)
         let current = chatInteraction.presentation.interfaceState
-        let count = genericView.history.count
-        controller?.chatInteraction.update(animated: false, { $0.withUpdatedHasScheduled(count > 1).updatedInterfaceState { _ in return current } })
+        controller?.chatInteraction.update(animated: false) { $0.updatedInterfaceState { _ in current } }
     }
 }

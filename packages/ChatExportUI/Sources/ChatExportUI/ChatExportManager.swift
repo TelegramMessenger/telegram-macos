@@ -1,7 +1,6 @@
-import Foundation
+import Colors; import Foundation
 import Postbox
 import TelegramCore
-import MtProtoKit
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -59,18 +58,18 @@ enum ChatExportUpdate: Equatable {
 }
 
 func currentExportThemeColors() -> ExportThemeColors {
-    func hex(_ argb: UInt32) -> String {
-        return String(format: "#%06x", argb & 0xffffff)
+    func hex(_ color: PlatformColor) -> String {
+        return String(format: "#%06x", color.argb & 0xffffff)
     }
     let p = theme.colors
     return ExportThemeColors(
-        background: hex(p.background.argb),
-        text: hex(p.text.argb),
-        secondaryText: hex(p.grayText.argb),
-        accent: hex(p.accent.argb),
-        link: hex(p.link.argb),
-        surface: hex(p.grayBackground.argb),
-        border: hex(p.border.argb)
+        background: hex(p.background),
+        text: hex(p.text),
+        secondaryText: hex(p.grayText),
+        accent: hex(p.accent),
+        link: hex(p.link),
+        surface: hex(p.grayBackground),
+        border: hex(p.border)
     )
 }
 

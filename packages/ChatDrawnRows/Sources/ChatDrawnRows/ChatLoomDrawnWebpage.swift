@@ -1,4 +1,3 @@
-import Cocoa
 import ChatCore
 import InlineStickerLayer
 import InputTextView
@@ -10,7 +9,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 
 public enum ChatLoomDrawnWebpage {
     public static let imagePrefix = "chatwebpage:"
@@ -38,7 +37,7 @@ public enum ChatLoomDrawnWebpage {
         init(_ source: LoomCoreTextBackend.Label, width: CGFloat, duration: Bool) {
             self.duration = duration
             self.source = source
-            text = TelegramTextLayout(source, width: width, lineLimit: 1, alignment: duration ? .center : .left, truncation: duration ? .end : .middle)
+            text = TelegramTextLayout(source, width: width, lineLimit: 1, alignment: duration ? .center : .leading, truncation: duration ? .end : .middle)
         }
     }
 
@@ -124,13 +123,13 @@ public enum ChatLoomDrawnWebpage {
         id.map { "\($0.namespace)_\($0.id)" }
     }
 
-    public static func actionLayout(_ text: String, color: NSColor, maxWidth: CGFloat = .greatestFiniteMagnitude) -> TelegramTextLayout {
+    public static func actionLayout(_ text: String, color: PlatformColor, maxWidth: CGFloat = .greatestFiniteMagnitude) -> TelegramTextLayout {
         actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)|\(maxWidth)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.title), color: color), width: maxWidth, lineLimit: 1, alignment: .center)
+            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.title), color: color.cgColor), width: maxWidth, lineLimit: 1, alignment: .center)
         }
     }
 
-    public static func ivIcon(_ color: NSColor) -> CGImage? {
+    public static func ivIcon(_ color: PlatformColor) -> CGImage? {
         ivIcons.value("\(color.argb)|\(System.backingScale)") { TelegramVectorIcons.named("Icon_ChatIV")?.precomposed(color) }
     }
 
@@ -238,39 +237,31 @@ extension ChatLoomDrawnWebpage {
     }
 }
 
-final class ChatLoomDrawnWebpageEmojiLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
-    var playsMedia: Bool { true }
-
+final class ChatLoomDrawnWebpageEmojiLayer: LoomHostedArtwork {
     private let fileId: Int64
     private weak var context: (any AccountContextProtocol)?
-    private weak var view: NSView?
     private var sticker: InlineStickerItemLayer?
-    private var playable = false
 
     init(fileId: Int64, context: any AccountContextProtocol) {
         self.fileId = fileId
         self.context = context
+        super.init()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, sticker?.size != size, let context else { return }
         sticker?.removeFromSuperlayer()
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                              emoji: .init(fileId: fileId, file: nil, emoji: "⭐️"), size: size, playPolicy: .loop)
-        sticker.superview = view
+        sticker.superview = host
         layer.addSublayer(sticker)
         self.sticker = sticker
-        sticker.isPlayable = playable
+        sticker.isPlayable = isPlayable
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
-    }
+    override func hostChanged() { sticker?.superview = host }
 
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable
+    override func playbackChanged() {
+        sticker?.isPlayable = isPlayable
     }
 }

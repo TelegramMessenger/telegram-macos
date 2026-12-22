@@ -19,7 +19,7 @@ public struct ExternalLinkTarget {
             }
         } else if !normalized.hasPrefix("http:") && !normalized.hasPrefix("https:") && !normalized.hasPrefix("ftp:") {
             if let range = normalized.range(of: "://") {
-                if normalized.utf16.count > 10, range.lowerBound > normalized.index(normalized.startIndex, offsetBy: 10) {
+                if normalized.utf16.count > 10, range.lowerBound > normalized.index(normalized.startIndex, offsetBy: 10), normalized[..<range.lowerBound].range(of: "^[A-Za-z][A-Za-z0-9+-]*$", options: .regularExpression) == nil {
                     normalized = "http://" + normalized
                 }
             } else if !normalized.hasPrefix("mailto:") {

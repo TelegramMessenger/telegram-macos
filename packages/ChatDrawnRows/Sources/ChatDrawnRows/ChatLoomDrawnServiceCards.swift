@@ -1,8 +1,8 @@
-import Cocoa
+import Colors
 import InlineStickerLayer
 import InputTextView
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 
 extension ChatLoomBubbleFamilies {
@@ -33,19 +33,19 @@ public struct ChatLoomDrawnCard {
     }
 
     public enum Layer {
-        case fill(CGRect, NSColor, radius: CGFloat)
-        case path(String, CGRect, fill: NSColor)
-        case blur(CGRect, tint: NSColor, radius: CGFloat, opacity: CGFloat, mask: CGImage?)
-        case storyRing(CGRect, seen: NSColor?)
-        case picture(CGImage, CGRect, flipped: Bool)
+        case fill(CGRect, PlatformColor, radius: CGFloat)
+        case path(String, CGRect, fill: PlatformColor)
+        case blur(CGRect, tint: PlatformColor, radius: CGFloat, opacity: CGFloat, mask: CGImage?)
+        case storyRing(CGRect, seen: PlatformColor?)
+        case picture(CGImage, CGRect, flipped: Bool, caps: PlatformEdgeInsets? = nil)
         case imageSource(String, CGRect)
-        case giftRibbon(text: String, colors: [NSColor], glass: Bool)
+        case giftRibbon(text: String, colors: [PlatformColor], glass: Bool)
         case text(ChatDrawnSelectableText, CGPoint)
         case media(String, CGRect)
-        case shimmer(CGRect, background: NSColor, radius: CGFloat)
-        case radial(CGRect, progress: Double, background: NSColor, foreground: NSColor)
-        case glass(CGRect, tint: NSColor, radius: CGFloat, chrome: Bool = false)
-        case hover(CGRect, color: NSColor, radius: CGFloat, tooltip: String?)
+        case shimmer(CGRect, background: PlatformColor, radius: CGFloat)
+        case radial(CGRect, progress: Double, background: PlatformColor, foreground: PlatformColor)
+        case glass(CGRect, tint: PlatformColor, radius: CGFloat, chrome: Bool = false)
+        case hover(CGRect, color: PlatformColor, radius: CGFloat, tooltip: String?)
         case tap(CGRect, String)
         indirect case animated(Layer, Value)
     }
@@ -246,8 +246,8 @@ extension ChatLoomDrawnCard {
             return (.text(layout, .zero), CGRect(origin: origin, size: layout.layoutSize))
         case let .fill(rect, color, radius):
             return (.fill(CGRect(origin: .zero, size: rect.size), color, radius: radius), rect)
-        case let .picture(image, rect, flipped):
-            return flipped ? nil : (.picture(image, CGRect(origin: .zero, size: rect.size), flipped: false), rect)
+        case let .picture(image, rect, flipped, caps):
+            return flipped ? nil : (.picture(image, CGRect(origin: .zero, size: rect.size), flipped: false, caps: caps), rect)
         case let .media(token, rect):
             return (.media(token, CGRect(origin: .zero, size: rect.size)), rect)
         default:
@@ -298,9 +298,9 @@ extension ChatLoomDrawnCard {
                     return layer("blur", rect, color: .string(ChatLoomTextBubble.color(tint)), radius: radius, opacity: opacity)
                 case let .storyRing(rect, seen):
                     return layer("storyRing", rect, color: ChatLoomDrawnRecord.color(seen))
-                case let .picture(image, rect, flipped):
+                case let .picture(image, rect, flipped, caps):
                     guard let name = owner.images.artwork(image) else { return nil }
-                    return layer(flipped ? "flip" : "img", rect, source: .string(name))
+                    return layer(flipped ? "flip" : "img", rect, source: .string(name), mask: caps.map { .string("slice \($0.top) \($0.left) \($0.bottom) \($0.right)") } ?? .null)
                 case let .imageSource(name, rect):
                     return layer("img", rect, source: .string(name))
                 case let .giftRibbon(text, colors, glass):

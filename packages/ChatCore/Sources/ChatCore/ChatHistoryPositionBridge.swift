@@ -1,7 +1,6 @@
 import Foundation
-import QuartzCore
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
@@ -104,18 +103,13 @@ public final class ChatHistoryPositionBridge {
         return intent(for: .center(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: true), inset: 0), opening: true)
     }
 
-    deinit {
-        for timer in timers.values {
-            timer.work.cancel()
-        }
-    }
+    deinit { timers.values.forEach { $0.work.cancel() } }
 
     var isApplying: Bool { depth > 0 }
 
     public var summary: ModeSummary { engine.summary }
 
     public var isPinned: Bool { engine.summary.kind == .pinned }
-
 
     public var scale: PixelScale {
         let factor = model.container.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
@@ -136,21 +130,23 @@ public final class ChatHistoryPositionBridge {
         return Lines(viewportPx: scale.px(height), topPx: scale.px(top), bottomPx: scale.px(max(top, bottom)), restGapPx: 0, topClearancePx: 0, scale: scale)
     }
 
+    private func centered(_ key: RowKey) -> JumpPlacement {
+        guard bottomSpacer == nil, let row = item(key) as? ChatHistoryMessageRow else { return .center }
+        let covered = model.contentInsets.top + model.contentInsets.bottom + row.chatInteraction.bottomInset.with { $0 }
+        return .top(gapPx: scale.px(Double(max(0, model.frame.height - covered - ChatLoomHistoryModel.rowHeight(row)) / 2)))
+    }
+
     @discardableResult
     func applySlack(_ decision: Decision) -> Bool {
         guard let spacer = bottomSpacer else { return false }
         let changed = spacer.setReadingSpace(CGFloat(engine.lines.scale.points(decision.bottomSlackPx)))
-        if changed {
-            model.invalidateGeometry()
-        }
+        if changed { model.invalidateGeometry() }
         return changed
     }
 
     public func key(_ item: HostedRowItem) -> RowKey {
         let id = item.stableId
-        if let key = keyOf[id] {
-            return key
-        }
+        if let key = keyOf[id] { return key }
         nextKey += 1
         let key = RowKey(nextKey)
         keyOf[id] = key
@@ -159,9 +155,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func existingKey(_ stableId: AnyHashable) -> RowKey? {
-        if let key = keyOf[stableId] {
-            return key
-        }
+        if let key = keyOf[stableId] { return key }
         guard let resolved = model.resolvedStableId(stableId), let item = model.item(stableId: resolved) else { return nil }
         return key(item)
     }
@@ -184,12 +178,8 @@ public final class ChatHistoryPositionBridge {
     #endif
 
     public static func location(_ anchor: HostedRowResizeAnchor, oldHeight: CGFloat, scale: PixelScale) -> ChangeLocation {
-        if anchor.from <= 0, anchor.to <= 0 {
-            return .end
-        }
-        if anchor.from >= oldHeight - 0.5 {
-            return .start
-        }
+        if anchor.from <= 0, anchor.to <= 0 { return .end }
+        if anchor.from >= oldHeight - 0.5 { return .start }
         return .at(scale.px(Double(anchor.from)))
     }
 
@@ -506,18 +496,14 @@ public final class ChatHistoryPositionBridge {
             }
         }
         let input: InputPhase = tracking.map { .tracking($0) } ?? .idle
-        return Snapshot(time: PositionTime(seconds: CACurrentMediaTime()), frame: frameNumber, modelOffsetPx: modelOffset,
+        return Snapshot(time: PositionTime(seconds: PlatformClock.now), frame: frameNumber, modelOffsetPx: modelOffset,
                         presentedOffsetPx: presented, top: top, input: input, overscrollPx: 0, isVisible: model.container.window != nil)
     }
 
     func makeIntent(_ kind: IntentKind, focus: Focus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {
         let intent = Intent(id: engine.mintIntentId(), kind: kind)
-        if let focus {
-            focuses[intent.id] = focus
-        }
-        if let completion {
-            completions[intent.id] = completion
-        }
+        focuses[intent.id] = focus
+        completions[intent.id] = completion
         return intent
     }
 
@@ -544,7 +530,7 @@ public final class ChatHistoryPositionBridge {
         switch state {
         case let .center(id, innerId, animated, value, _):
             guard let key = existingKey(id) else { return nil }
-            return opening ? open(.focus(key, nil), value, innerId: innerId) : jump(to: key, .center, animated: animated, value, innerId: innerId)
+            return opening ? open(.focus(key, nil), value, innerId: innerId) : jump(to: key, centered(key), animated: animated, value, innerId: innerId)
         case let .top(id, innerId, animated, value, inset):
             guard let key = existingKey(id) else { return nil }
             let gap = engine.lines.scale.px(Double(max(0, inset - model.contentInsets.top)))
@@ -702,7 +688,7 @@ public final class ChatHistoryPositionBridge {
 
     public func hold(for decision: Decision) -> (item: HostedRowItem, rowTop: CGFloat)? {
         if decision.mode.tracking == .trackpad,
-           let view = model.surface?.surfaceView as? LoomView,
+           let view = model.surface?.surfaceView,
            let scroll = view.firstScroll(),
            view.overscroll(of: scroll) != 0 {
             return nil
@@ -750,7 +736,7 @@ public final class ChatHistoryPositionBridge {
         case let .start(start):
             startGlide(id: start.id, target: start.targetOffsetPx, duration: start.curve.duration, timing: .spring)
         case let .retarget(retarget):
-            let remaining = glide.map { max(0, $0.duration - (CACurrentMediaTime() - $0.startedAt)) } ?? 0
+            let remaining = glide.map { max(0, $0.duration - (PlatformClock.now - $0.startedAt)) } ?? 0
             startGlide(id: retarget.id, target: retarget.targetOffsetPx, duration: max(retarget.minimumRemaining, remaining), timing: .easeOut)
         case let .cancel(id):
             if glide?.id == id {
@@ -796,13 +782,8 @@ public final class ChatHistoryPositionBridge {
                 #if DEBUG
                 ChatHistoryPositionBridge.highlightStarts += 1
                 #endif
+                ChatHistoryTrace.log("engine.highlight start key=\(start.key.raw) id=\(start.id)")
                 let focus = focuses[start.id]
-                #if DEBUG
-                if ChatHistoryPositionBridge.traces {
-                    ChatHistoryTrace.log("engine.highlight start key=\(start.key.raw) id=\(start.id)")
-                    model.surface?.surfaceTraceRow(item, seconds: 2.0)
-                }
-                #endif
                 model.playEngineFocus(item, innerId: focus?.innerId, text: focus?.text, range: focus?.range, action: focus?.action)
             case let .clear(_, id):
                 focuses.removeValue(forKey: id)
@@ -847,10 +828,10 @@ public final class ChatHistoryPositionBridge {
         model.engineGlideStopped()
     }
 
-    private func startGlide(id: IntentId?, target: Px, duration: Double, timing: CAMediaTimingFunctionName) {
+    private func startGlide(id: IntentId?, target: Px, duration: Double, timing: PlatformCurve) {
         glideToken += 1
         let token = glideToken
-        glide = Glide(id: id, startedAt: CACurrentMediaTime(), duration: duration)
+        glide = Glide(id: id, startedAt: PlatformClock.now, duration: duration)
         var starting = true
         model.startEngineGlide(to: loomDistance(for: target), duration: duration, timing: timing) { [weak self] landed in
             let finish = { [weak self] in
@@ -902,12 +883,12 @@ public final class ChatHistoryPositionBridge {
             self?.timerDue(kind, token: token)
         }
         timers[kind] = PendingTimer(request: request, work: work, firesAt: request.at.seconds, token: token)
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, request.at.seconds - CACurrentMediaTime()), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, request.at.seconds - PlatformClock.now), execute: work)
     }
 
     private func timerDue(_ kind: TimerKind, token: UInt64) {
         guard let pending = timers[kind], pending.token == token else { return }
-        if pending.request.at.seconds > CACurrentMediaTime() {
+        if pending.request.at.seconds > PlatformClock.now {
             arm(pending.request)
             return
         }

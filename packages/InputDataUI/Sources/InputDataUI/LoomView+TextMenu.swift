@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomAppKit; import Colors
 import InputView

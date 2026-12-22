@@ -1,8 +1,8 @@
 import ImageDecodeXPC
-import Cocoa
+import CoreServices; import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import LoomUI
 import Accelerate
 import RangeSet
 import ImageIO
@@ -15,7 +15,7 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
         |> take(1)
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data -> [Int: Data] in
-            guard data.complete, let image = data.read().flatMap { NSImage(isolatedData: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            guard data.complete, let image = data.read().flatMap({ isolatedCGImage(data: $0) }) else {
                 return [:]
             }
             
@@ -147,7 +147,7 @@ func boxBlurPass(_ pixels: [UInt8], width: Int, height: Int, rowBytes: Int, boxS
     return output
 }
 
-public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<[URL], NoError> {
+public func prepareTextAttachments(_ attachments: [FileWrapper]) -> Signal<[URL], NoError> {
     return Signal { subscriber in
         
         let cancelled = Atomic<Bool>(value: false)
@@ -155,7 +155,7 @@ public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<
         resourcesQueue.async {
             var urls:[URL] = []
 
-            for attachment in attachments {
+            for fileWrapper in attachments {
                 if cancelled.with({ $0 }) {
                     for url in urls {
                         try? FileManager.default.removeItem(at: url)
@@ -163,7 +163,7 @@ public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<
                     subscriber.putCompletion()
                     return
                 }
-                if let fileWrapper = attachment.fileWrapper, fileWrapper.isRegularFile {
+                if fileWrapper.isRegularFile {
                     if let data = fileWrapper.regularFileContents {
                         if let fileName = fileWrapper.filename {
                             let path = NSTemporaryDirectory() + fileName

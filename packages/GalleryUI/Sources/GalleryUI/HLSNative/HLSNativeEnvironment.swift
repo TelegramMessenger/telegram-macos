@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import SwiftSignalKit
 import TelegramCore
 import RangeSet
@@ -105,7 +104,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
     }
 
     var now: Double {
-        return CACurrentMediaTime()
+        return ProcessInfo.processInfo.systemUptime
     }
 
     func schedule(after delay: Double, _ action: @escaping () -> Void) -> HLSCancellable {

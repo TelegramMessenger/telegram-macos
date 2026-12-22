@@ -17,14 +17,14 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
     }
 
     private func text(_ string: String, width: CGFloat = 300, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
-        var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white]
+        var attributes: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white]
         attributes.merge(extra) { _, added in added }
         return TelegramTextLayout(NSAttributedString(string: string, attributes: attributes), width: width, alignment: .center)
     }
 
     func testServiceLayersArtworkTopicLineAndClippedInteractiveTexts() throws {
         XCTAssertFalse(ChatLoomDrawnService.handles(HostedRowItem(NSMakeSize(400, 30))))
-        let assets: [ChatLoomDrawnService.Asset] = [.photo, .topicAvatar, .topicIcon, .logAvatar]
+        let assets: [ChatLoomDrawnService.Asset] = [.topicAvatar, .topicIcon]
         let owner = ChatLoomDrawnRows(textOffset: 0)
         let token = NSObject()
         let body = text("Alice joined"), inner = text("Gift")
@@ -79,7 +79,7 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
         DispatchQueue.global().async {
             defer { finished.fulfill() }
             for label in ["Unread Messages", "Nicht gelesene Nachrichten", "رسائل غير مقروءة"] {
-                let string = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white])
+                let string = NSAttributedString(string: label, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white])
                 let expected = ChatLoomDrawnService.hostLayout(TelegramTextLayout(string, width: 400, lineLimit: 1, alignment: .center), paletteIdentity: 0, links: [])
                 let prepared = TextSystem.prepareSingleLine(string, maxWidth: 400)
                 XCTAssertEqual(prepared?.size, expected?.size)

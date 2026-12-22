@@ -152,11 +152,11 @@ public final class InAppPurchaseManager: NSObject {
                 
         let accountPeerId = self.environment.accountPeerId
         
-        Logger.shared.log("InAppPurchaseManager", "Buying: account \(accountPeerId), product \(product.skProduct.productIdentifier), price \(product.price)")
+        Logger.shared.log("InAppPurchaseManager", "Buying: account \(accountPeerId), product \(product.id), price \(product.price)")
         
         let purpose = PendingInAppPurchaseState.Purpose(appStorePurpose: purpose)
         
-        let payment = SKMutablePayment(product: product.skProduct)
+        let payment = SKMutablePayment(product: product.storeProduct as! SKProduct)
         payment.applicationUsername = accountPeerId
         payment.quantity = Int(quantity)
         self.environment.paymentQueue.add(payment)
@@ -222,7 +222,7 @@ extension InAppPurchaseManager: SKProductsRequestDelegate {
             
             let products = response.products.map { Product(skProduct: $0) }
              
-            Logger.shared.log("InAppPurchaseManager", "Received products \(products.map({ $0.skProduct.productIdentifier }).joined(separator: ", "))")
+            Logger.shared.log("InAppPurchaseManager", "Received products \(products.map({ $0.id }).joined(separator: ", "))")
             self.products = products
             self.productsPromise.set(.single(products))
         }
@@ -757,3 +757,18 @@ struct InAppPurchaseEnvironment {
 }
 
 extension InAppPurchaseManager: InAppPurchaseManagerProtocol {}
+
+extension InAppPurchaseProduct {
+    public convenience init(skProduct: SKProduct) {
+        let isSubscription: Bool
+        if #available(macOS 10.14, *) {
+            isSubscription = skProduct.subscriptionGroupIdentifier != nil
+        } else if #available(macOS 10.13.2, *) {
+            isSubscription = skProduct.subscriptionPeriod != nil
+        } else {
+            let id = skProduct.productIdentifier
+            isSubscription = id.hasSuffix(".monthly") || id.hasSuffix(".annual") || id.hasSuffix(".semiannual")
+        }
+        self.init(id: skProduct.productIdentifier, isSubscription: isSubscription, price: skProduct.price, priceLocale: skProduct.priceLocale, storeProduct: skProduct)
+    }
+}

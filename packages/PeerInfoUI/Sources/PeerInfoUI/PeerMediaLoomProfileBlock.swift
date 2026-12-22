@@ -1,8 +1,8 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
+import LoomUI; import PlatformServices
 
 final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMediaProfileBlock {
     private let screen: LoomScreenController

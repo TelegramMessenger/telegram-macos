@@ -2,8 +2,11 @@ import Darwin
 @testable import LoomAppsBridge
 import LoomAppsCore
 import LoomCompilerServer
+import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
+import PlatformServices
 import XCTest
 
 final class LoomAppsSmokeTests: XCTestCase {
@@ -30,25 +33,20 @@ final class LoomAppsSmokeTests: XCTestCase {
         return Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("loom-app-host")
     }
 
-    static func compile(_ source: String, _ sourceID: String) -> Result<Data, LoomAppCompileFailure> {
-        var outcome: Result<Data, LoomAppCompileFailure> = .failure(LoomAppCompileFailure(message: "compile did not finish"))
-        let done = DispatchSemaphore(value: 0)
-        let worker = Thread {
-            outcome = compileOnThisThread(source, sourceID)
-            done.signal()
-        }
-        worker.stackSize = 64 << 20
-        worker.start()
-        done.wait()
-        return outcome
-    }
+    static let compiler: LoomCompilerClient = {
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
+        return LoomCompilerClient { service }
+    }()
 
-    private static func compileOnThisThread(_ source: String, _ sourceID: String) -> Result<Data, LoomAppCompileFailure> {
-        let result = LoomCompileSession.run(Data(source.utf8), prelude: nil, trust: Int32(LoomTrust.user.rawValue), modules: { path, _ in
-            throw NSError(domain: "LoomAppsSmoke", code: 1, userInfo: [NSLocalizedDescriptionKey: "no modules: \(path)"])
-        }, sourceID: sourceID, plugin: true)
-        if let bytes = result.bytes { return .success(bytes) }
-        return .failure(LoomAppCompileFailure(message: result.message ?? "failed", line: Int(result.line), column: Int(result.column)))
+    static func compile(_ source: String, _ sourceID: String) -> Result<Data, LoomAppCompileFailure> {
+        do {
+            return .success(try compiler.compilePlugin(source, sourceID: sourceID) { path, _ in
+                throw LoomCompilation.Failure(message: "no modules: \(path)")
+            }.encoded())
+        } catch {
+            let failure = error as? LoomCompilation.Failure
+            return .failure(LoomAppCompileFailure(message: failure?.message ?? "failed", line: failure?.line ?? 0, column: failure?.column ?? 0))
+        }
     }
 
     private func makeManager(_ recorder: Recorder, consent: Bool = true, engine: TelegramMockEngine? = nil,
@@ -164,7 +162,7 @@ final class LoomAppsSmokeTests: XCTestCase {
         let recorder = Recorder()
         let manager = makeManager(recorder)
         let created = tool(manager, "loom_create_app", ["app": "glance", "title": "Glance", "permissions": "chats.read",
-                                                        "icon": try XCTUnwrap(LoomAppsDemo.icon(side: 64)).base64EncodedString()])
+                                                        "icon": try XCTUnwrap(LoomAppsDemo.icon()).base64EncodedString()])
         XCTAssertEqual(created["created"] as? Bool, true, "\(created)")
         XCTAssertNotNil(manager.store.icon("glance"))
         XCTAssertEqual(tool(manager, "loom_create_app", ["app": "Bad ID", "title": "x"])["ok"] as? Bool, false)

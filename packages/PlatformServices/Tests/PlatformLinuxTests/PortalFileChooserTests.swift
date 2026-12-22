@@ -123,6 +123,14 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(save(PlatformSavePanelRequest(directoryURL: local), "t").options["current_folder"], .path(Array("/tmp/a#b%00".utf8) + [0]))
     }
 
+    func testEmbeddedNulDoesNotReachPortalStrings() {
+        let request = open(PlatformOpenPanelRequest(message: "Pick\0file", prompt: "Use\0_it"), "open")
+        XCTAssertEqual(request.title, "")
+        XCTAssertNil(request.options["accept_label"])
+        let suggested = save(PlatformSavePanelRequest(nameFieldStringValue: "été\0a/b.TXT", allowedFileExtensions: ["txt"]), "save")
+        XCTAssertEqual(suggested.options["current_name"], .string("été_a_b.TXT"))
+    }
+
     func testLabelsAndSuggestedNames() {
         let labelled = open(PlatformOpenPanelRequest(directoryURL: URL(string: "https://example.com/a"), message: "Pick", prompt: "Use_it"), "t")
         XCTAssertEqual(labelled.title, "Pick")

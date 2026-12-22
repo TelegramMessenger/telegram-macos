@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import LoomUI
 
 public enum ChatListIndexRequest: Equatable {
     case Initial(Int, TableScrollState?)

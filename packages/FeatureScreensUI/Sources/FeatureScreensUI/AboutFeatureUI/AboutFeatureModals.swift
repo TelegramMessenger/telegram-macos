@@ -6,20 +6,17 @@ import TelegramContext
 
 public extension AppAction where Input == (String, AnalyticsContext), Output == Bool { static var aboutFeatureOpenLink: Self { .init("aboutFeature.openLink") } }
 
-extension FeatureLoomScreens {
-    static func aboutFeature(_: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context, let origin: AnalyticsContext = args.native("analyticsContext") else { return nil }
-        return LoomScreenConfiguration(state: ["premium": .bool(context.isPremium)], modal: origin.makeFeatureModal, configure: {
-            guard let screen = ($0 as? LoomScreenModal)?.screen else { return }
-            screen.onPublish = { [weak screen] in if let url = $0.asString, AppActions.perform(.aboutFeatureOpenLink, context, (url, origin)) == true { _ = screen?.handle("linked") } }
-        })
-    }
+func aboutFeature(_ kind: String, environment: LoomUIEnvironment?, context: any AccountContextProtocol, analytics origin: AnalyticsContext, onResult: @escaping (Value) -> Void) -> LoomScreenModal? {
+    guard let environment else { return nil }
+    let modal = LoomScreens.modal("about.feature", environment: environment, account: context, state: ["kind": .string(kind), "premium": .bool(context.isPremium)], native: ["analyticsContext": origin], onResult: onResult)
+    modal?.screen.onPublish = { [weak screen = modal?.screen] in if let url = $0.asString, AppActions.perform(.aboutFeatureOpenLink, context, (url, origin)) == true { _ = screen?.handle("linked") } }
+    return modal
 }
 
 private func presentFeature(_ kind: String, context: any AccountContextProtocol, window: Window, analytics: AnalyticsContext? = nil, confirmed: @escaping () -> Void = {}) {
     let origin = TranslateAnalytics.capture(context, inherited: analytics)
     origin.withPresentation {
-        LoomScreens.present("about.feature", context: context, state: ["kind": .string(kind)], native: ["analyticsContext": origin], window: window, onResult: { if $0 == .bool(true) { confirmed() } })
+        aboutFeature(kind, environment: (context as? LoomUIContextProviding)?.loomUI, context: context, analytics: origin) { if $0 == .bool(true) { confirmed() } }.map { LoomScreens.present($0, for: window) }
     }
 }
 

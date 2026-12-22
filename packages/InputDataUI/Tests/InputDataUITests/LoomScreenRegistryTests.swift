@@ -23,10 +23,20 @@ final class LoomScreenRegistryTests: XCTestCase {
         return try LoomTestFixtures.bundle(at: bundleURL, id: id, binary: document.encoded())
     }
 
-    private func register(_ id: String, _ source: String, access: LoomAccess = .app) throws {
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        LoomScreenRegistry.register(id, source: .binary(document.encoded()), access: access)
-        addTeardownBlock { LoomScreenRegistry.unregister(id) }
+    private func register(_ id: String, _ source: String, access: LoomAccess = .app, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws {
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .bundled(id: id, bundle: try makeBundle(id: id, document: document)), header: LoomScreenHeader(id: id, meta: document.meta), access: access)
+        addTeardownBlock { LoomScreenIndex.added[id] = nil }
+    }
+
+    private final class Session: LoomScreenLibrary {
+        let screen: (inout LoomScreenConfiguration) -> Void, attached: (LoomScreenController) -> Void
+        private(set) var events: [String] = []
+        init(screen: @escaping (inout LoomScreenConfiguration) -> Void = { _ in }, attached: @escaping (LoomScreenController) -> Void = { _ in }) { (self.screen, self.attached) = (screen, attached) }
+        func bind(_ screen: inout LoomScreenConfiguration) { self.screen(&screen) }
+        func attach(_ screen: LoomScreenController) { events.append("attach"); attached(screen) }
+        func finish(_ result: Value) { events.append("finish:\(result.asInt ?? -1)") }
+        func close() { events.append("close") }
     }
 
     func testControllerOpensRegisteredScreenWithState() throws {
@@ -53,6 +63,13 @@ final class LoomScreenRegistryTests: XCTestCase {
             XCTAssertEqual(pushed.count, modal ? 0 : 1)
             XCTAssertTrue(modal ? shown.first === page : pushed.first === page)
         }
+    }
+
+    func testADocumentNamesItsSectionPagesAndTheirArguments() throws {
+        try register("test.registry.section", "requires peerId\nstate peerId = \"\"\nScrollView { Text(peerId) }")
+        try register("test.registry.sections", "meta sections = \"tabs\"\nmeta sectionScreens = filter([[\"screen\": \"test.registry.section\", \"peerId\": peerId, \"shown\": true], [\"screen\": \"test.registry.section\", \"peerId\": \"hidden\", \"shown\": false]], page => page.shown)\nstate peerId = \"\"\nstate tabs = [\"titles\": [\"One\"], \"selected\": 0]\nScrollView { Text(peerId) }")
+        let screen = try XCTUnwrap(LoomScreens.controller("test.registry.sections", environment: environment, state: ["peerId": "7"]) as? LoomScreenController)
+        XCTAssertEqual(screen.sectionControllers.compactMap { ($0 as? LoomScreenController)?.slotValue("peerId") }, ["7"])
     }
 
     func testPluginTrustCannotOpenAppOnlyScreens() throws {
@@ -84,151 +101,85 @@ final class LoomScreenRegistryTests: XCTestCase {
         XCTAssertFalse(AppActions.isRegistered(open))
     }
 
-    func testInputDataLoomScreensRegistersBundledDocuments() throws {
-        InputDataLoomScreens.register()
-        let ids = ["input.urlformatter", "input.text", "input.values", "input.number", "input.options", "input.password"]
-        addTeardownBlock { ids.forEach(LoomScreenRegistry.unregister) }
-        for id in ids {
+    func testEveryPackagedDocumentIsAScreenWithoutRegistration() throws {
+        for id in ["input.urlformatter", "input.text", "input.values", "input.number", "input.options"] {
             let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
+            XCTAssertEqual(entry.header.id, id)
             XCTAssertEqual(entry.access, .app)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
+            guard case let .bundled(bundledId, bundle) = entry.source else { return XCTFail("\(id) must be bundled") }
             XCTAssertEqual(bundledId, id)
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
+        XCTAssertNil(LoomScreenRegistry.entry("input.missing"))
     }
 
-    func testAccountlessScreenConfigurationSupportsModalTitleStateAndCallbacks() throws {
-        let source = """
+    func testTheOpenerSuppliesStateMetaAndTheSessionOfAModal() throws {
+        let id = "test.registry.opened"
+        try register(id, """
             meta presentation = "modal"
+            meta title = l10n(label) + "!"
+            meta width = wide ? 500 : 300
+            requires label
             import app
             state label = ""
+            state peerId = ""
+            state wide = false
             state update = ["status": "unavailable"] from app.update()
             ScrollView {
-                Text(label + ":" + update.status).id("summary").onTap { app.installUpdateWithNotes() }
+                Text(label + ":" + peerId + ":" + update.status).id("summary").onTap { app.installUpdateWithNotes() }
             }
-            """
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-        let id = "test.registry.accountless.modal"
-        var configured = false
+            """)
+        XCTAssertNil(LoomScreens.modal(id, environment: environment))
         var installed = 0
-        let bundle = try makeBundle(id: id, document: document)
-        LoomScreenRegistry.registerScreen(id, bundle: bundle) { _, arguments in
-            guard let prefix = arguments.native("prefix", as: String.self) else { return nil }
+        let session = Session { screen in
             let libraries = LoomLibraries([LoomTelegramLibraries.app])
             libraries.implementSource("app.update") { _, _, update in
                 update(.record(["status": .string("critical")]))
                 return {}
             }
             libraries.implementAction("app.installUpdateWithNotes") { _, _ in installed += 1 }
-            return LoomScreenConfiguration(title: "Accountless Modal", state: ["label": .string(prefix)],
-                                           libraries: libraries, configure: { _ in configured = true })
+            screen.libraries = libraries
         }
-        addTeardownBlock { LoomScreenRegistry.unregister(id) }
-
-        XCTAssertNil(LoomScreens.modal(id, environment: environment))
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let closed = expectation(description: "Document closed once")
-        let modal = try XCTUnwrap(LoomScreens.present(id, environment: environment, for: window, native: ["prefix": "v1"], style: .sheet.animated(false), onClose: { closed.fulfill() }) as? LoomScreenModal)
-        XCTAssertTrue(configured)
-        XCTAssertEqual(modal.screen.titleText, "Accountless Modal")
+        let modal = try XCTUnwrap(LoomScreens.present(id, environment: environment, for: window, state: ["peerId": .int(7)], native: ["label": "v1", "wide": true, "session": session], style: .sheet.animated(false), onClose: { closed.fulfill() }) as? LoomScreenModal)
+        XCTAssertEqual(modal.screen.titleText, "v1!")
+        XCTAssertEqual(modal.screen.meta["width"], 500)
+        XCTAssertTrue(modal.screen.host() === session)
         let element = try XCTUnwrap(modal.screen.loomView?.element(id: "summary"))
-        XCTAssertEqual(element.style.text, "v1:critical")
+        XCTAssertEqual(element.style.text, "v1:7:critical")
         modal.screen.loomView?.runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
         XCTAssertEqual(installed, 1)
         modal.modal?.dismiss(.noneDelayed(duration: 0))
         wait(for: [closed], timeout: 1)
         XCTAssertNil(modal.screen.onClose)
+        XCTAssertEqual(session.events, ["attach", "close"])
     }
 
-    func testAccountRequiredMakeLibrariesDoesNotRunWithoutAccount() throws {
-        let source = """
-            import app
-            state update = ["status": "initial"] from app.update()
-            ScrollView { Text(update.status).id("phase") }
-            """
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-        let id = "test.registry.accountrequired"
-        var invoked = false
-        LoomScreenRegistry.register(id, source: .binary(document.encoded())) { _, _ in
-            invoked = true
-            return nil
-        }
-        addTeardownBlock { LoomScreenRegistry.unregister(id) }
-
-        let entry = try XCTUnwrap(LoomScreenRegistry.entry(id))
-        XCTAssertTrue(entry.requiresAccount)
-        let controller = try XCTUnwrap(LoomScreens.controller(id, environment: environment, account: nil) as? LoomScreenController)
-        _ = controller.view
-        XCTAssertFalse(invoked)
-        XCTAssertEqual(controller.loomView?.element(id: "phase")?.style.text, "initial")
+    func testAccountScreensDoNotOpenWithoutAnAccount() throws {
+        try register("test.registry.account", "requires account\nScrollView { Text(\"Account\") }")
+        XCTAssertEqual(LoomScreenRegistry.entry("test.registry.account")?.header.requiresAccount, true)
+        XCTAssertNil(LoomScreens.controller("test.registry.account", environment: environment, account: nil))
     }
 
-    func testRegisterScreenRequiresAccountReturnsNilWithoutAccount() throws {
-        let document = try LoomCompiler.compile("ScrollView { Text(\"Account\") }", prelude: LoomPrelude.telegram)
-        let id = "test.registry.screen.requiresAccount"
-        var invoked = false
-        LoomScreenRegistry.registerScreen(id, source: .binary(document.encoded()), requiresAccount: true) { _, _ in
-            invoked = true
-            return LoomScreenConfiguration()
-        }
-        addTeardownBlock { LoomScreenRegistry.unregister(id) }
-
-        let entry = try XCTUnwrap(LoomScreenRegistry.entry(id))
-        XCTAssertTrue(entry.requiresAccount)
-        XCTAssertNil(LoomScreens.controller(id, environment: environment, account: nil))
-        XCTAssertFalse(invoked)
-    }
-
-    func testRegisterScreenConfigureMutatesControllerAndMergesOnResult() throws {
-        let document = try LoomCompiler.compile("state tag = \"\"\nScrollView { Text(tag).id(\"tag\") }", prelude: LoomPrelude.telegram)
-        let id = "test.registry.screen.configure"
-        final class AccountToken {}
-        let token = AccountToken()
-        let child = LoomScreenHost()
-        var results: [String] = []
-        var deinited = false
-
-        let bundle = try makeBundle(id: id, document: document)
-        LoomScreenRegistry.registerScreen(id, bundle: bundle) { _, arguments in
-            let account = arguments.native("fallbackAccount", as: AccountToken.self)
-            return LoomScreenConfiguration(
-                account: account,
-                state: ["tag": .string("from-config")],
-                onResult: { value in results.append("config:\(value.asInt ?? -1)") },
-                configure: { controller in
-                    guard let screen = controller as? LoomScreenController else { return }
-                    screen.isEmbeddedPage = true
-                    screen.sectionControllers = [child]
-                    let previous = screen.onDeinit
-                    screen.onDeinit = {
-                        previous?()
-                        deinited = true
-                    }
-                }
-            )
-        }
-        addTeardownBlock { LoomScreenRegistry.unregister(id) }
-
+    func testSessionHearsTheResultBeforeTheOpenerAndGoesWithTheScreen() throws {
+        try register("test.registry.session", "state tag = \"\"\nScrollView { Text(tag).id(\"tag\") }")
+        weak var released: Session?
         try autoreleasepool {
-            let controller = try XCTUnwrap(LoomScreens.controller(id, environment: environment, native: ["fallbackAccount": token], onResult: {
-                results.append("caller:\($0.asInt ?? -1)")
+            var results: [String] = []
+            let session = Session(screen: { $0.state["tag"] = "from-session" }, attached: { $0.isEmbeddedPage = true })
+            released = session
+            let controller = try XCTUnwrap(LoomScreens.controller("test.registry.session", environment: environment, native: ["session": session], onResult: { [unowned session] in
+                results = session.events + ["caller:\($0.asInt ?? -1)"]
             }) as? LoomScreenController)
-            XCTAssertTrue(controller.account === token)
             XCTAssertTrue(controller.isEmbeddedPage)
-            XCTAssertEqual(controller.sectionControllers.count, 1)
-            XCTAssertTrue(controller.sectionControllers.first === child)
             _ = controller.view
-            XCTAssertEqual(controller.loomView?.element(id: "tag")?.style.text, "from-config")
+            XCTAssertEqual(controller.loomView?.element(id: "tag")?.style.text, "from-session")
             controller.finish(.int(7))
-            XCTAssertEqual(results, ["config:7", "caller:7"])
+            XCTAssertEqual(results, ["attach", "finish:7", "caller:7"])
         }
-        XCTAssertTrue(deinited)
+        XCTAssertNil(released)
     }
 }
-

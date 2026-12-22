@@ -13,6 +13,7 @@ meta height = 300
 meta analytics = "group_call.display_as"
 meta ready = "data"
 meta autoFocus = false
+requires account
 
 import "./calls.clock.loom"
 import app

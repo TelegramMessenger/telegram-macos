@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
 
 final class LoomInteractionContent: InteractionContentViewProtocol {

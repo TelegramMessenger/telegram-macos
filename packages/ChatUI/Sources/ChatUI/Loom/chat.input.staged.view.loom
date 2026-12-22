@@ -2,7 +2,7 @@ import ui
 import format
 
 func stagedCaption(f) {
-    let details = filter([f.duration > 0 ? format.duration(round(f.duration)) : "", f.sizeText ?? ""], field => field != "")
+    let details = filter([f.duration > 0 ? format.duration(round(f.duration)) : "", f.size > 0 ? format.bytes(f.size) : ""], field => field != "")
     let ext = upper(f.extension ?? "")
     return f.coordinates != nil ? (f.address != "" ? f.address : fixed(f.coordinates[0], 5) + ", " + fixed(f.coordinates[1], 5))
         : f.itemCount != nil ? l10nPlural("Chat.InputStagedFilesView.ItemCount", f.itemCount)

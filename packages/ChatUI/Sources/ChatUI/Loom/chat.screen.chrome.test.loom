@@ -1,173 +1,136 @@
-test "navigation badges preserve button order and tap arguments" {
-    set(nav: [
-        ["id": "scroller", "x": 300, "y": 200, "icon": "bottom", "active": "bottomActive", "iw": 24, "ih": 24, "count": 0, "scale": 2, "label": "Scroll to bottom", "value": "", "d": 0, "c": "easeOut", "fade": false, "exits": true],
-        ["id": "mentions", "x": 300, "y": 136, "icon": "mentions", "active": "mentionsActive", "iw": 24, "ih": 24, "count": 1901, "scale": 2, "label": "Unread mentions", "value": "1901", "d": 0, "c": "easeOut", "fade": false, "exits": true]
-    ])
+test "floating buttons show their badges, take taps and reset when the counters clear" {
+    handle("screen", args: [["nav": [["id": "scroller", "x": 300, "y": 200, "count": 0, "scrollerFadesIn": false], ["id": "mentions", "x": 300, "y": 136, "count": 1901, "scrollerFadesIn": false], ["id": "reactions", "x": 300, "y": 80, "count": 2, "scrollerFadesIn": false]], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
     expect(element("nav.scroller").visible && element("nav.scroller").text == "")
-    expect(element("nav.mentions").visible && element("nav.mentions").text == "1.9K")
-    expect(element("nav.mentions").frame.y < element("nav.scroller").frame.y)
+    expect(element("nav.mentions").text == "1.9K" && navSpokenCount(nav[1]) == "1.9K")
     expect(element("nav.mentions").frame.width == 64 && element("nav.mentions").frame.height == 64)
     expect(element("glass.mentions").frame.x == 312 && element("glass.mentions").frame.y == 148)
-    expect(element("glass.mentions").text == "1.9K")
     tap("nav.mentions")
     expectEvent("tap", args: ["mentions"], count: 1)
-    tap("nav.scroller")
-    expectEvent("tap", args: ["scroller"], count: 1)
+    handle("screen", args: [["nav": [["id": "scroller", "x": 300, "y": 200, "count": 0, "scrollerFadesIn": false], ["id": "mentions", "x": 300, "y": 136, "count": 0, "scrollerFadesIn": false]], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.2, "easeOut"])
+    expect(element("nav.mentions").text == "" && !element("nav.reactions").exists)
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    expect(!element("nav.scroller").exists && !element("nav.mentions").exists)
+    expectEvent("pointerRegions", args: [[], []])
 }
 
-test "toast-motion-1 uses the Swift layout" {
-    scenario("toast-motion-1")
-    expect(element("toast").frame.x == 245)
-    expect(element("toast").frame.y == 18)
-    expect(element("toast").frame.width == 133)
-    expect(element("toast").frame.height == 36)
-    expect(element("toast.text").text == "A copy was saved")
-    expect(element("toast.text").frame.x == 263)
-    expect(element("toast.text").frame.y == 28)
+test "the scroller fades in only when it returns and the other buttons shrink away" {
+    expect(navTransition(["id": "scroller", "scrollerFadesIn": false]) == "|fade/0.2/easeOut")
+    expect(navTransition(["id": "scroller", "scrollerFadesIn": true]) == "fade|fade/0.2/easeOut")
+    expect(navTransition(["id": "mentions"]) == "fade|shrink@0.01/0.2/easeOut")
 }
 
-test "toast-motion-2 uses the Swift layout" {
-    scenario("toast-motion-2")
-    expect(element("toast").frame.x == 245)
-    expect(element("toast").frame.y == 30)
-    expect(element("toast").frame.width == 133)
-    expect(element("toast").frame.height == 36)
-    expect(element("toast.text").text == "A copy was saved")
-    expect(element("toast.text").frame.x == 263)
-    expect(element("toast.text").frame.y == 40)
-}
-
-test "toast-resized uses the Swift layout" {
-    scenario("toast-resized")
-    expect(element("toast").frame.x == 23)
-    expect(element("toast").frame.y == 24)
-    expect(element("toast").frame.width == 133)
-    expect(element("toast").frame.height == 36)
-    expect(element("toast.text").text == "A copy was saved")
-    expect(element("toast.text").frame.x == 41)
-    expect(element("toast.text").frame.y == 34)
-}
-
-test "toast-motion-4 uses the Swift layout" {
-    scenario("toast-motion-4")
-    expect(element("toast").frame.x == 23)
-    expect(element("toast").frame.y == 12)
-    expect(element("toast").frame.width == 133)
-    expect(element("toast").frame.height == 36)
-    expect(element("toast.text").text == "A copy was saved")
-    expect(element("toast.text").frame.x == 41)
-    expect(element("toast.text").frame.y == 22)
-}
-
-test "stars-first uses the Swift layout" {
-    scenario("stars-first")
-    expect(element("star").frame.x == 145)
-    expect(element("star").frame.y == 21)
-    expect(element("star").frame.width == 323)
-    expect(element("star").frame.height == 44)
-    expect(element("star.title").text == "Stars Sent!")
-    expect(element("star.title").frame.x == 195)
-    expect(element("star.title").frame.y == 26)
-    expect(element("star.info").text == "You have reacted with 2 stars.")
-    expect(element("star.info").frame.x == 195)
-    expect(element("star.info").frame.y == 44)
-    expect(element("star.undo").text == "Undo")
-    expect(element("star.undo").frame.x == 387)
-    expect(element("star.undo").frame.y == 35)
-}
-
-test "stars-increment uses the Swift layout" {
-    scenario("stars-increment")
-    expect(element("star").frame.x == 152)
-    expect(element("star").frame.y == 22)
-    expect(element("star").frame.width == 332)
-    expect(element("star").frame.height == 44)
-    expect(element("star.title").text == "Stars Sent!")
-    expect(element("star.title").frame.x == 202)
-    expect(element("star.title").frame.y == 27)
-    expect(element("star.info").text == "You have reacted with 33 stars.")
-    expect(element("star.info").frame.x == 202)
-    expect(element("star.info").frame.y == 45)
-    expect(element("star.undo").text == "Undo")
-    expect(element("star.undo").frame.x == 403)
-    expect(element("star.undo").frame.y == 36)
-}
-
-test "video-processing uses the Swift layout" {
-    scenario("video-processing")
-    expect(element("video").frame.x == 129)
-    expect(element("video").frame.y == 16)
-    expect(element("video").frame.width == 342)
-    expect(element("video").frame.height == 65)
-    expect(element("video.title").text == "Improving Video...")
-    expect(element("video.title").frame.x == 179)
-    expect(element("video.title").frame.y == 23)
-    expect(element("video.info").text == "The video will be published after it's optimized for the best viewing experience.")
-    expect(element("video.info").frame.x == 179)
-    expect(element("video.info").frame.y == 42)
-}
-
-test "video-published uses the Swift layout" {
-    scenario("video-published")
-    expect(element("video").frame.x == 156)
-    expect(element("video").frame.y == 18)
-    expect(element("video").frame.width == 300)
-    expect(element("video").frame.height == 44)
-    expect(element("video.title").text == "Video published.")
-    expect(element("video.title").frame.x == 206)
-    expect(element("video.title").frame.y == 32)
-    expect(element("video.action.text").text == "View")
-    expect(element("video.action.text").frame.x == 413)
-    expect(element("video.action.text").frame.y == 32)
-    tap("video.action")
-    expectEvent("tapOverlay", args: ["videoAction"])
-}
-
-test "Navigation stages only retiring controls and keeps the legacy order" {
-    handle("showNavigation", args: [[
-        ["id": "pollVotes", "x": 200, "y": 20],
-        ["id": "mentions", "x": 200, "y": 80, "count": 1200],
-        ["id": "scroller", "x": 200, "y": 140, "scrollerFadesIn": false]
-    ], ["on": true, "x": 100, "y": 60], 0.2, "easeOut"])
-    expect(nav[0].id == "scroller" && nav[1].id == "mentions" && nav[2].id == "pollVotes")
-    expect(!nav[0].fade && nav[1].fade && p.d == 0)
-    expect(navSpokenCount(nav[1]) == "1.2K")
-    handle("prepareNavigation", args: [["scroller", "mentions", "pollVotes"], true, false])
-    expect(nav[0].d == 0.2 && nav[0].exits)
-    handle("prepareNavigation", args: [["mentions"], false, false])
-    expect(!nav[0].exits && nav[1].exits && nav[0].d == 0 && p.tr == "")
-    handle("showNavigation", args: [[["id": "mentions", "x": 180, "y": 80]], ["on": false], 0, "easeOut"])
-    expect(!element("nav.scroller").exists && element("nav.mentions").exists && !element("progress").exists)
-}
-
-test "Navigation-only chrome presents and clears the history loading indicator" {
-    set(navigationOnly: true, g: ["w": 620, "h": 500])
-    handle("showNavigation", args: [[], ["on": true, "x": 335, "y": 175, "blur": false, "fill": "#445566", "color": "#ffffff"], 0, "easeOut"])
-    expect(element("progress").visible && element("progress").frame.x == 335 && element("progress").frame.y == 175)
-    expect(element("progress").frame.width == 30 && element("progress").frame.height == 30)
-    handle("showNavigation", args: [[], ["on": true, "x": 295, "y": 185, "blur": true, "tint": "#334455", "color": "#000000"], 0, "easeOut"])
-    expect(element("progress").frame.x == 295 && element("progress").frame.y == 185 && p.blur && p.color == "#000000")
-    handle("prepareNavigation", args: [[], false, false])
-    handle("showNavigation", args: [[], ["on": false], 0, "easeOut"])
+test "history loading shows and clears its indicator in place" {
+    handle("screen", args: [["nav": [], "progress": ["x": 335, "y": 175, "blur": false], "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    expect(element("progress").frame.x == 335 && element("progress").frame.y == 175 && element("progress").frame.width == 30)
+    handle("screen", args: [["nav": [], "progress": ["x": 295, "y": 185, "blur": true], "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    expect(element("progress").frame.x == 295 && element("progress").frame.y == 185)
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.2, "easeOut"])
     expect(!element("progress").exists)
 }
 
-test "An animated progress departure primes the old pill and gives the new state the duration" {
-    handle("showNavigation", args: [[], ["on": true, "x": 100, "y": 60], 0.2, "easeOut"])
-    handle("prepareNavigation", args: [[], false, true])
-    expect(p.on && p.tr == "|fade" && p.d == 0)
-    handle("showNavigation", args: [[], ["on": false], 0.28, "easeOut"])
-    expect(!p.on && p.d == 0.28 && !progressLeaves)
+test "a toast sits under the header, follows a resize and leaves on its own deadline" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    handle("toast", args: ["A copy was saved"])
+    expect(element("toast").frame.y == 70 && element("toast").frame.height == 36)
+    expect(element("toast.text").text == "A copy was saved")
+    expect(element("toast").frame.x == round((700 - element("toast").frame.width) / 2))
+    advance(2000)
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 400, "top": 106, "overflow": 0]], 0, "easeOut"])
+    expect(element("toast").frame.y == 114 && element("toast").frame.x == round((400 - element("toast").frame.width) / 2))
+    advance(999)
+    expect(element("toast").exists)
+    advance(1)
+    expect(!element("toast").exists)
+}
+
+test "a second toast replaces the first and restarts the deadline" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    handle("toast", args: ["One"])
+    advance(2000)
+    handle("toast", args: ["Two"])
+    advance(2999)
+    expect(element("toast.text").text == "Two")
+    advance(1)
+    expect(toast == nil)
+    handle("toast", args: ["Three"])
+    handle("hideToast")
+    expect(toast == nil)
+}
+
+test "toast text wraps inside a narrow chat" {
+    expect(toastPanel(["id": 1, "text": "A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line before it ends"], ["w": 280, "top": 62, "overflow": 0]).w <= 256)
+    expect(toastPanel(["id": 1, "text": "A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line before it ends"], ["w": 280, "top": 62, "overflow": 0]).h > 36)
+    expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
+}
+
+test "stars add up for one message, start again for another and undo once" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    handle("star", args: ["a", 2, "#3E88F7FF"])
+    expect(star.count == 2 && motion.d == 0 && element("star").frame.y == 72 && element("star").frame.height == 44)
+    advance(3000)
+    handle("star", args: ["a", 5, "#3E88F7FF"])
+    expect(star.count == 7 && motion.d == 0.2)
+    advance(4999)
+    expect(star != nil)
+    handle("star", args: ["b", 1, "#3E88F7FF"])
+    expect(star.count == 1)
+    tap("star")
+    expect(star == nil && !element("star").exists)
+    expectEvent("tap", args: ["undoStars"], count: 1)
+    handle("star", args: ["b", 1, "#3E88F7FF"])
+    expect(star.count == 1)
+    advance(5000)
+    expect(star == nil)
+    expectEvent("tap", args: ["undoStars"], count: 1)
+}
+
+test "a published video replaces the processing notice in place and opens from View only" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 12]], 0, "easeOut"])
+    handle("video", args: [false, false])
+    expect(element("video").frame.y == 84 && element("video.info").exists && !element("video.action").exists)
+    expect(video.id == 1)
+    advance(3000)
+    handle("video", args: [true, false])
+    expect(video.id == 1 && motion.d == 0.2 && !element("video.info").exists)
+    tap("video.action")
+    expectEvent("tap", args: ["viewVideo"], count: 1)
+    expect(video != nil)
+    advance(4999)
+    expect(video != nil)
+    tap("video")
+    expect(video == nil && !element("video").exists)
+}
+
+test "waking the Mac clears every transient notice" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    handle("toast", args: ["One"])
+    handle("star", args: ["a", 1, "#3E88F7FF"])
+    handle("video", args: [false, true])
+    handle("wake")
+    expect(toast == nil && star == nil && video == nil)
+    advance(60000)
+    expectEvent("tap", count: 0)
+}
+
+test "only visible buttons and notices track the pointer" {
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [], "selecting": false, "area": ["w": 400, "top": 40, "overflow": 0]], 0, "easeOut"])
+    handle("screen", args: [["nav": [["id": "scroller", "x": 300, "y": 80, "count": 0, "scrollerFadesIn": false]], "progress": nil, "edges": [], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0, "easeOut"])
+    expectEvent("pointerRegions", args: [[[300, 80, 64, 64]], []])
+    handle("toast", args: ["One"])
+    handle("video", args: [true, false])
+    expect(count(hoverRegions(nav, videos())) == 2 && pressRegions(videos())[0] == region(videos()[0]) + [1.03])
+    handle("hideVideo")
+    expect(count(hoverRegions(nav, videos())) == 1)
 }
 
 test "Edge gradients match the previous sampled stops and clip to the available height" {
-    handle("paintEdgeFacts", args: [[
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [
         ["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60,
          "frame": ["x": -10, "y": -100, "w": 820, "h": 40],
          "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0],
         ["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60,
          "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075]
-    ], false, 0.3, "easeInOut"])
+    ], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.3, "easeInOut"])
     expect(edges[0].solid == "#FFFFFF99" && count(edges[0].colors) == 33 && edges[0].stops[32] == 1)
     expect(edges[0].colors[16] == "#FFFFFF4D" && edges[0].colors[32] == "#FFFFFF00")
     expect(edges[0].fh == 40 && edges[0].bx == 0 && edges[0].by == 0 && edges[0].br == 1)
@@ -175,103 +138,30 @@ test "Edge gradients match the previous sampled stops and clip to the available 
     expect(count(edges[1].hcolors) == 27 && edges[1].hstops[13] == 0.925)
     expect(edges[1].hcolors[0] == "#FFFFFF00" && edges[1].hcolors[12] == "#FFFFFFFF" && edges[1].hcolors[26] == "#FFFFFF00")
     expect(edges[0].d == 0 && edges[1].d == 0)
-    handle("paintEdgeFacts", args: [[["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60,
-        "frame": ["x": 0, "y": 450, "w": 800, "h": 100], "horizontalFade": 0.075]], false, 0.3, "easeInOut"])
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60,
+        "frame": ["x": 0, "y": 450, "w": 800, "h": 100], "horizontalFade": 0.075]], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.3, "easeInOut"])
     expect(edges[0].d == 0.3 && edges[0].c == "easeInOut" && edges[0].colors[32] == "#30405000")
-    handle("paintEdgeFacts", args: [[["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60,
-        "frame": ["x": 0, "y": 400, "w": 800, "h": 100], "horizontalFade": 0.075]], true, 0.3, "easeInOut"])
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60,
+        "frame": ["x": 0, "y": 400, "w": 800, "h": 100], "horizontalFade": 0.075]], "selecting": true, "area": ["w": 700, "top": 62, "overflow": 0]], 0.3, "easeInOut"])
     expect(edges[0].d == 0 && edges[0].c == "easeOut")
 }
 
-test "chrome tracks navigation and overlays and presses parent media only inside star and video" {
-    handle("overlays", args: [[["id": 1, "x": 20, "y": 10, "w": 160, "h": 36]], [["x": 10, "y": 50, "w": 240, "h": 44]], [["id": 2, "x": 30, "y": 100, "w": 220, "h": 42]]])
-    expectEvent("pointerRegions", args: [[[20, 10, 160, 36], [10, 50, 240, 44], [30, 100, 220, 42]], [[10, 50, 240, 44, 1.03], [30, 100, 220, 42, 1.03]]])
-    handle("showNavigation", args: [[["id": "scroller", "x": 210, "y": 80]], ["on": false], 0, "easeOut"])
-    expectEvent("pointerRegions", args: [[[210, 80, 64, 64], [20, 10, 160, 36], [10, 50, 240, 44], [30, 100, 220, 42]], [[10, 50, 240, 44, 1.03], [30, 100, 220, 42, 1.03]]])
-    handle("overlays", args: [[], [], []])
-    expectEvent("pointerRegions", args: [[[210, 80, 64, 64]], []])
-}
-
-test "Fallback navigation retains the centered glass and animated badge" {
-    set(navigationOnly: true)
-    handle("showNavigation", args: [[
-        ["id": "scroller", "x": 300, "y": 236, "icon": "bottom", "active": "bottomActive", "iw": 24, "ih": 24, "count": 0, "scrollerFadesIn": true],
-        ["id": "mentions", "x": 300, "y": 186, "icon": "mentions", "active": "mentionsActive", "iw": 24, "ih": 24, "count": 0],
-        ["id": "reactions", "x": 300, "y": 136, "icon": "reactions", "active": "reactionsActive", "iw": 24, "ih": 24, "count": 0],
-        ["id": "pollVotes", "x": 300, "y": 86, "icon": "pollVotes", "active": "pollVotesActive", "iw": 24, "ih": 24, "count": 1901, "scale": 2]
-    ], ["on": false], 0.2, "easeOut"])
-    expect(element("nav.scroller").frame.x == 300 && element("nav.scroller").frame.y == 236)
-    expect(element("glass.scroller").frame.x == 312 && element("glass.scroller").frame.y == 248)
-    expect(element("glass.scroller").frame.width == 40 && element("glass.scroller").frame.height == 40)
-    expect(element("glass.pollVotes").text == "")
-    expect(element("badge").frame.x == 316 && element("badge").frame.y == 86 && element("badge").text == "1.9K")
-    expect(navSpokenCount(nav[3]) == "1.9K")
-    tap("nav.scroller")
-    expectEvent("tap", args: ["scroller"], count: 1)
-    tap("nav.mentions")
-    expectEvent("tap", args: ["mentions"], count: 1)
-    tap("nav.reactions")
-    expectEvent("tap", args: ["reactions"], count: 1)
-    tap("nav.pollVotes")
-    expectEvent("tap", args: ["pollVotes"], count: 1)
-    handle("prepareNavigation", args: [["pollVotes"], false, false])
-    handle("showNavigation", args: [[["id": "pollVotes", "x": 150, "y": 40]], ["on": false], 0, "easeOut"])
-    expect(!element("nav.scroller").exists && !element("nav.mentions").exists && !element("badge").exists)
-    expect(element("glass.pollVotes").frame.x == 162 && element("glass.pollVotes").frame.y == 52)
-}
-
-test "Fallback edge overflow remains outside the viewport and tracks composer changes" {
-    set(navigationOnly: true, g: ["w": 310, "h": 280])
-    handle("paintEdgeFacts", args: [[
-        ["id": "top", "rgb": "#F9D3AB", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": -100, "w": 430, "h": 199]],
-        ["id": "bottom", "rgb": "#F9D3AB", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": 206, "w": 430, "h": 544], "horizontalFade": 0.1395348837]
-    ], false, 0.3, "easeOut"])
-    expect(edges[0].d == 0 && edges[1].d == 0)
-    expect(element("edge.top").frame.x == -65 && element("edge.top").frame.y == -100)
-    expect(element("edge.top").frame.width == 430 && element("edge.bottom").frame.height == 544)
-    handle("paintEdgeFacts", args: [[
-        ["id": "top", "rgb": "#F9D3AB", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": -100, "w": 430, "h": 229]],
-        ["id": "bottom", "rgb": "#F9D3AB", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": 154, "w": 430, "h": 544], "horizontalFade": 0.1395348837]
-    ], false, 0.3, "easeOut"])
-    expect(edges[0].d == 0.3 && edges[1].d == 0.3)
-    expect(edges[0].c == "easeOut" && edges[1].c == "easeOut")
-    expect(element("edge.top").frame.height == 229 && element("edge.bottom").frame.y == 154)
-    handle("paintEdgeFacts", args: [[
-        ["id": "top", "rgb": "#F9D3AB", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": -100, "w": 430, "h": 229]]
-    ], false, 0, "easeOut"])
-    expect(element("edge.top").exists && !element("edge.bottom").exists)
-}
-
 test "Primary chat still pins the top edge during an animated header resize" {
-    handle("paintEdgeFacts", args: [[
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [
         ["id": "top", "rgb": "#10191F", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": -100, "w": 430, "h": 199]]
-    ], false, 0.3, "easeOut"])
-    handle("paintEdgeFacts", args: [[
+    ], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.3, "easeOut"])
+    handle("screen", args: [["nav": [], "progress": nil, "edges": [
         ["id": "top", "rgb": "#10191F", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -65, "y": -100, "w": 430, "h": 229]]
-    ], false, 0.3, "easeOut"])
+    ], "selecting": false, "area": ["w": 700, "top": 62, "overflow": 0]], 0.3, "easeOut"])
     expect(edges[0].d == 0 && element("edge.top").frame.height == 229)
 }
 
-test "Fallback shadow gradient occupies the full frame and retains the native solid stops" {
-    expect(fallbackEdgeStops(["h": 240, "fh": 60, "stops": [0, 0.5, 1]]) == [0, 0.75, 0.75, 0.875, 1.0])
-    expect(fallbackEdgeStops(["h": 40, "fh": 40, "stops": [0, 0.5, 1]])[2] == 0)
-    expect(fallbackEdgeStops(["h": 40, "fh": 40, "stops": [0, 0.5, 1]])[4] == 1)
-    expect(fallbackEdgeStops(["h": 0.5, "fh": 0.25, "stops": [0, 0.5, 1]]) == [0, 0.5, 0.5, 0.75, 1.0])
+test "the processing notice keeps its details beside the icon" {
+    scenario("video-processing")
+    expect(element("video.title").text == "Improving Video..." && element("video.info").frame.x == element("video").frame.x + 50)
 }
 
-test "raw counts drive badge measurements and accessibility" {
-    expect(navigationBadge(0) == nil)
-    expect(navigationBadge(12).text == "12")
-    expect(navigationBadge(12).textH == 13)
-    expect(navigationBadge(1901).text == navSpokenCount(["count": 1901, "id": "mentions"]))
-}
-
-test "the floating column binds theme images and drops hidden buttons" {
-    handle("prepareColumn", args: [[["id": "mentions", "x": 24, "y": 48, "count": 4]], true, false])
-    handle("showColumn", args: [[["id": "mentions", "x": 24, "y": 48, "count": 4]], ["mentions": ["icon": "glyph", "active": "pressed", "iw": 20, "ih": 20]], 2, ["on": true, "blur": true, "tint": "#334455", "x": 12, "y": 23], 0, "easeOut"])
-    expect(nav[0].icon == "glyph" && nav[0].scale == 2 && nav[0].count == 4)
-    expect(p.fill == "#00000000" && p.tint == "#334455")
-    handle("prepareColumn", args: [[], false, true])
-    handle("showColumn", args: [[], [:], 2, ["on": false], 0.2, "easeOut"])
-    expect(count(nav) == 0 && !p.on)
+test "repeated stars count up in one notice" {
+    scenario("stars-increment")
+    expect(element("star.info").text == "You have reacted with 33 stars." && element("star.undo").text == "Undo")
 }

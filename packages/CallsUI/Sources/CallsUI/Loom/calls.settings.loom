@@ -7,10 +7,13 @@ meta priority = "medium"
 meta headerContentInset = 56
 meta closeButton = true
 meta modalListBackground = "clear"
+meta layers = "callCamera"
+meta presentation = modal ? "modal" : "push"
 
 import calls
 import ui
 
+state modal = false
 state devices = nil from calls.devices()
 state visible = true
 state captions = nil

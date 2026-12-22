@@ -6,27 +6,12 @@ import Postbox
 import TelegramMedia
 import TelegramMediaResources
 import InputDataUI
-import SceneEffects
 import TelegramContext
 import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import LoomCore
 import LoomUI
-
-private final class ReactionsMediaControl: LoomNativeControl {
-    let view: NSView
-
-    init(view: NSView) {
-        self.view = view
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
-    var followsAncestorOpacity: Bool { true }
-    var followsAncestorMotion: Bool { true }
-    var followsAncestorTransforms: Bool { true }
-}
 
 public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     private final class PreviewInk {
@@ -58,8 +43,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
     }
 
-    private final class ReactionInk: LoomHostedLayer {
-        let layer: CALayer = SimpleLayer()
+    fileprivate final class ReactionInk: LoomHostedArtwork {
         private let preview: PreviewInk
         private let player: LottieLayerPlayer?
         private let context: any AccountContextProtocol
@@ -84,17 +68,11 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             self.context = context
             self.reaction = reaction
             self.event = event
+            super.init(playsMedia: false)
 
             layer.anchorPoint = .zero
             layer.masksToBounds = false
             layer.cornerRadius = style["radius"]?.asDouble ?? 0
-            if case let .record(descriptor)? = style["effect"],
-               let configuration = ChatLoomDrawnStarsReactionEffect.configuration(recipe: descriptor["recipe"]) {
-                let effect = StarsButtonEffectLayer(configuration: configuration)
-                effect.frame = ContextAddReactionsListView.rect(descriptor["frame"])
-                effect.update(size: effect.frame.size)
-                layer.addSublayer(effect.layer)
-            }
             preview.layer.zPosition = 1
             layer.addSublayer(preview.layer)
             if let player {
@@ -204,7 +182,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
         func mount(in panel: LoomView?) { preview.sticker.superview = panel }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
             player?.updateBackingScale(Int(scale))
         }
 
@@ -216,7 +194,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
     }
 
-    private final class Cells: LoomRuntimeDelegate {
+    fileprivate final class Cells: LoomRuntimeDelegate {
         let runtime: LoomRuntime
         var styles: [Value] = []
         var values: [Int: ReactionInk] = [:]
@@ -457,7 +435,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let factory: LoomNativeControlFactory = { element, _ in
             let name = element.style.image
             if name == "reactions:above", let aboveText {
-                return ReactionsMediaControl(view: aboveText)
+                return LoomHostedControl(aboveText, opacity: true, motion: true, transforms: true)
             }
             return nil
         }
@@ -528,14 +506,14 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         cells.appearVisible(in: view)
     }
 
-    private static func palette(_ presentation: TelegramPresentationTheme) -> [String: Value] {
-        let frost = presentation.colors.vibrant.blended(withFraction: 0.1, of: NSColor(0x000000)) ?? presentation.colors.vibrant
-        let glow: [Value] = [NSColor(0xFFAC04).withAlphaComponent(0.28), NSColor(0xFFCA35).withAlphaComponent(0.14), NSColor(0xFFCA35).withAlphaComponent(0)].map {
+    fileprivate static func palette(_ presentation: TelegramPresentationTheme) -> [String: Value] {
+        let frost = presentation.colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000))
+        let glow: [Value] = [PlatformColor(0xFFAC04).withAlphaComponent(0.28), PlatformColor(0xFFCA35).withAlphaComponent(0.14), PlatformColor(0xFFCA35).withAlphaComponent(0)].map {
             .string(LoomContextMenuRecords.hex(presentation.contentFilter.apply($0)))
         }
         return [
             "starsGlow": .list(glow),
-            "glassTint": .string(presentation.colors.glassTintColor.map(LoomContextMenuRecords.hex) ?? ""),
+            "glassTint": .string(presentation.colors.glassTintColor.map { LoomContextMenuRecords.hex(PlatformColor($0)) } ?? ""),
             "frostColor": .string(LoomContextMenuRecords.hex(frost)),
         ]
     }
@@ -593,7 +571,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     public static func premiumHint(_ markdown: String, width: CGFloat, compact: Bool = false, presentation: TelegramPresentationTheme = theme, openPremium: @escaping () -> Void) -> LoomAttributedText {
         let color = compact ? presentation.colors.grayText : presentation.colors.darkGrayText.withAlphaComponent(0.8)
         let link = presentation.colors.link.withAlphaComponent(0.8)
-        let attributed = LoomCoreTextBackend.Label.markdown(markdown, font: .normal(compact ? .small : .text), boldFont: .medium(compact ? .small : .text), color: color, linkColor: link)
+        let attributed = LoomCoreTextBackend.Label.markdown(markdown, font: .normal(compact ? .small : .text), boldFont: .medium(compact ? .small : .text), color: color.cgColor, linkColor: link.cgColor)
         let hint = LoomAttributedText(frame: .zero, alignment: .center, usesNativeFontSmoothing: true)
         hint.update(attributed, width: width - (compact ? 55 : 24), lineLimit: compact ? 4 : 2)
         hint.onLink = { _ in openPremium() }
@@ -623,100 +601,90 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 }
 
-extension ContextAddReactionsListView {
-    public static let hostedStripId = "chat.reactions.strip.hosted"
+final class HostedReactionStrip: LoomBoundLibrary {
+    private let cells: ContextAddReactionsListView.Cells
+    private let report: (String, [Value]) -> Void
+    private let reveal: ((StickerFrameSource) -> Void)?
+    private weak var view: LoomView?
 
-    public static func registerHostedStrip() {
-        LoomScreenRegistry.registerScreen(hostedStripId, source: .bundled(id: "chat.reactions.bar", bundle: .module), requiresAccount: true) { _, arguments in
-            let stride: [String: Value] = ["cellStride": .double(Double(ContextAddReactionsListView.width(for: 1, maxCount: 1, allowToAll: false)))]
-            guard let context = arguments.context, let list = arguments.native("reactions", as: [ContextReaction].self) else {
-                return LoomScreenConfiguration(meta: stride)
-            }
-            let strip = HostedStrip(context: context, list: list,
-                                    report: arguments.native("onEvent", as: ((String, [Value]) -> Void).self) ?? { _, _ in },
-                                    reveal: arguments.native("revealSource", as: ((StickerFrameSource) -> Void).self))
-            return LoomScreenConfiguration(account: context, state: strip.cells.state, layers: strip.cells.layers, meta: stride, configureView: { strip.attach($0) })
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let list: [ContextReaction] = arguments.native("reactions") else { return nil }
+        cells = ContextAddReactionsListView.Cells(context: context, list: list)
+        report = arguments.native("onEvent") ?? { _, _ in }
+        reveal = arguments.native("revealSource")
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(cells.state) { current, _ in current }
+        screen.layers = cells.layers
+        screen.configureView = attach
+    }
+
+    private func attach(_ view: LoomView) {
+        self.view = view
+        cells.panel = view
+        for ink in cells.values.values { ink.mount(in: view) }
+        let presentation = view.runtime.value(of: "dark")?.isTruthy == true ? TelegramThemeHooks.shared.darkAppearance() : theme
+        for (key, value) in ContextAddReactionsListView.palette(presentation) { view.runtime.set(key, value) }
+        cells.configure(view)
+        view.runtime.set("behindWindow", view.runtime.value(of: "bubble") ?? .bool(false))
+        view.acceptsFocus = false
+        view.structuralAnimation = 0
+        view.shouldScroll = { [weak view] event in
+            guard let view else { return true }
+            view.handle("wheel", [.double(Double(event.deltaX)), .double(Double(event.deltaY))])
+            return view.runtime.value(of: "wheelConsumed")?.isTruthy != true
+        }
+        view.onEmit = { [weak self] name, arguments in self?.event(name, arguments) }
+        view.handle("appear")
+        cells.appearVisible(in: view)
+    }
+
+    private func windowRect(_ key: String) -> Value {
+        guard let view, view.window != nil, let element = view.element(id: "reaction-" + key) else { return .null }
+        let rect = view.convert(view.rect(of: element), to: nil)
+        return .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
+    }
+
+    private func raw(_ value: MessageReaction.Reaction) -> Value {
+        switch value {
+        case let .builtin(emoji): return .record(["emoji": .string(emoji)])
+        case let .custom(fileId): return .record(["fileId": .string(String(fileId))])
+        case .stars: return .record(["stars": .bool(true)])
         }
     }
 
-    private final class HostedStrip {
-        let cells: Cells
-        let report: (String, [Value]) -> Void
-        let reveal: ((StickerFrameSource) -> Void)?
-        weak var view: LoomView?
-
-        init(context: any AccountContextProtocol, list: [ContextReaction], report: @escaping (String, [Value]) -> Void, reveal: ((StickerFrameSource) -> Void)?) {
-            cells = Cells(context: context, list: list)
-            self.report = report
-            self.reveal = reveal
+    private func event(_ name: String, _ arguments: [Value]) {
+        let key = arguments.first?.asString ?? ""
+        switch name {
+        case "add":
+            if let index = cells.keys.firstIndex(of: key) { report("add", [raw(cells.list[index].value), windowRect(key)]) }
+        case "hover", "play", "quick":
+            cells.handle(name, key: key)
+        case "expand":
+            if let view, let source = stickerFrameSource(view) { reveal?(source) }
+            report("expand", [])
+        default:
+            break
         }
+    }
 
-        func attach(_ view: LoomView) {
-            self.view = view
-            cells.panel = view
-            for ink in cells.values.values { ink.mount(in: view) }
-            let presentation = view.runtime.value(of: "dark")?.isTruthy == true ? TelegramThemeHooks.shared.darkAppearance() : theme
-            for (key, value) in ContextAddReactionsListView.palette(presentation) { view.runtime.set(key, value) }
-            cells.configure(view)
-            view.runtime.set("behindWindow", view.runtime.value(of: "bubble") ?? .bool(false))
-            view.acceptsFocus = false
-            view.structuralAnimation = 0
-            view.shouldScroll = { [weak view] event in
-                guard let view else { return true }
-                view.handle("wheel", [.double(Double(event.deltaX)), .double(Double(event.deltaY))])
-                return view.runtime.value(of: "wheelConsumed")?.isTruthy != true
-            }
-            view.onEmit = { [weak self] name, arguments in self?.event(name, arguments) }
-            view.handle("appear")
-            cells.appearVisible(in: view)
-        }
+    private func stickerFrameSource(_ view: LoomView) -> StickerFrameSource? {
+        let rowY = view.element(id: "showMore").map { view.rect(of: $0).minY }
+        return StickerFrameSource(view: view, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
+                                  revealDidStart: { [weak self] in self?.revealDidStart() })
+    }
 
-        private func windowRect(_ key: String) -> Value {
-            guard let view, view.window != nil, let element = view.element(id: "reaction-" + key) else { return .null }
-            let rect = view.convert(view.rect(of: element), to: nil)
-            return .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
+    private func revealDidStart() {
+        guard let view else { return }
+        view.handle("retire")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak view] in
+            view?.isHidden = true
         }
+    }
 
-        private func raw(_ value: MessageReaction.Reaction) -> Value {
-            switch value {
-            case let .builtin(emoji): return .record(["emoji": .string(emoji)])
-            case let .custom(fileId): return .record(["fileId": .string(String(fileId))])
-            case .stars: return .record(["stars": .bool(true)])
-            }
-        }
-
-        private func event(_ name: String, _ arguments: [Value]) {
-            let key = arguments.first?.asString ?? ""
-            switch name {
-            case "add":
-                if let index = cells.keys.firstIndex(of: key) { report("add", [raw(cells.list[index].value), windowRect(key)]) }
-            case "hover", "play", "quick":
-                cells.handle(name, key: key)
-            case "expand":
-                if let view, let source = stickerFrameSource(view) { reveal?(source) }
-                report("expand", [])
-            default:
-                break
-            }
-        }
-
-        private func stickerFrameSource(_ view: LoomView) -> StickerFrameSource? {
-            let rowY = view.element(id: "showMore").map { view.rect(of: $0).minY }
-            return StickerFrameSource(view: view, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
-                                      revealDidStart: { [weak self] in self?.revealDidStart() })
-        }
-
-        private func revealDidStart() {
-            guard let view else { return }
-            view.handle("retire")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak view] in
-                view?.isHidden = true
-            }
-        }
-
-        private func collect() -> [StickerFrame] {
-            guard let view else { return [] }
-            return cells.collect(in: view)
-        }
+    private func collect() -> [StickerFrame] {
+        guard let view else { return [] }
+        return cells.collect(in: view)
     }
 }

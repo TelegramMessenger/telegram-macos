@@ -1,4 +1,5 @@
-import Cocoa
+import Colors; import Foundation; import LoomAppKit
+import PlatformServices
 import LoomUI
 import LottiePlayer
 
@@ -16,7 +17,7 @@ final class ChatListLoomRevealIcon {
               let url = Bundle.main.url(forResource: name, withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
         let size = CGSize(width: side, height: side)
-        let tint = NSColor(cgColor: color)?.usingColorSpace(.deviceRGB) ?? .black
+        let tint = PlatformColor(color).sRGB
         let key = spec.text("tint")
         let colors = key.isEmpty ? [] : [LottieColor(keyPath: key, color: tint)]
         let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size, backingScale: Int(displayScale)), cachePurpose: .none,

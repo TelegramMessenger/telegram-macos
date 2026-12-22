@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit
@@ -9,7 +9,6 @@ import TelegramTheme
 
 
 final class StoryRecorderOverlayWindowController: NSObject {
-    private var fixed = false
     private let overlay: LoomEmbeddedScreen?
     private var previousTime = Date()
     private let window: Window
@@ -68,7 +67,15 @@ final class StoryRecorderOverlayWindowController: NSObject {
         lock = screen(lockFrame)
         super.init()
         lock?.onEvent = { [weak self] name, _ in
-            if name == "hold", self?.fixed == false { self?.hold() }
+            if name == "hold" { self?.hold() }
+        }
+        overlay?.onEvent = { [weak self] name, _ in
+            switch name {
+            case "send": self?.stopAndSend()
+            case "cancel": self?.cancel()
+            case "confirmCancel": self?.confirmCancel()
+            default: break
+            }
         }
         publishLock(distance: 0)
         if let view = lock?.view {
@@ -90,12 +97,12 @@ final class StoryRecorderOverlayWindowController: NSObject {
                 self?.publish(duration: .double(duration), held: .bool(hold))
             }
         }))
-        windowChanged(bar.window)
+        setAttached(bar.window is Window)
         resize(bar.activeRect ?? bar.bounds)
     }
 
     private func publishOverlay(peak: Value = .null) {
-        overlay?.handle("microphone", [.bool(fixed), .bool(window.contentView?._mouseInside() == true), .bool(!visible),
+        overlay?.handle("microphone", [.bool(window.contentView?._mouseInside() == true), .bool(!visible),
                                         .double(window.frame.width), .double(window.frame.height), peak])
     }
 
@@ -117,30 +124,27 @@ final class StoryRecorderOverlayWindowController: NSObject {
         arguments.interaction.resetRecording()
     }
 
-    private func stopAndCancel() {
-        let proccess = { [weak self] in
-            guard let `self` = self else {return}
-            if let recorder = self.arguments.interaction.presentation.inputRecording?.session {
-                recorder.analyticsRecordingJourney?.cancel()
-                recorder.stop()
-                recorder.dispose()
-                StoriesHooks.shared.closeStoryVideoRecorder()
-            }
-            self.arguments.interaction.resetRecording()
+    private func cancel() {
+        if let recorder = arguments.interaction.presentation.inputRecording?.session {
+            recorder.analyticsRecordingJourney?.cancel()
+            recorder.stop()
+            recorder.dispose()
+            StoriesHooks.shared.closeStoryVideoRecorder()
         }
-        if fixed {
-            arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.openConfirmation)
-            let presentation = (arguments.interaction.presentation.inputRecording?.session.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
-            LoomAppUI.ask(L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, for: parent) { [weak self] answer in
-                defer { presentation.end() }
-                if answer.ok {
-                    proccess()
-                } else {
-                    self?.arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.cancelConfirmation)
-                }
+        arguments.interaction.resetRecording()
+    }
+
+    private func confirmCancel() {
+        let recorder = arguments.interaction.presentation.inputRecording?.session
+        recorder?.analyticsRecordingJourney?.step(.openConfirmation)
+        let presentation = (recorder?.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
+        LoomAppUI.ask(L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, for: parent) { [weak self] answer in
+            defer { presentation.end() }
+            if answer.ok {
+                self?.cancel()
+            } else {
+                self?.arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.cancelConfirmation)
             }
-        } else {
-            proccess()
         }
     }
     
@@ -171,19 +175,24 @@ final class StoryRecorderOverlayWindowController: NSObject {
         
         let defaultY = restingOrigin.y
         
-        fixed = true
+        overlay?.handle("hold")
         publishOverlay()
         window.animator().setFrame(window.frame.offsetBy(dx: 0, dy: -(window.frame.minY - defaultY)), display: true)
         
-        parent.remove(object: self, for: .leftMouseDown)
-        parent.remove(object: self, for: .leftMouseUp)
-        window.remove(object: self, for: .leftMouseUp)
+        parent.remove(object: self, for: .mouseDown)
+        parent.remove(object: self, for: .mouseUp)
+        parent.remove(object: self, for: .mouseDragged)
+        window.remove(object: self, for: .mouseUp)
         
+        parent.set(mouseHandler: { [weak self] _ in
+            self?.publishOverlay()
+            return .invoked
+        }, with: self, for: .mouseDragged, priority: .modal)
         for target in [parent, window] {
             target.set(mouseHandler: { [weak self] _ in
                 guard LoomModals.find(LoomScreenModal.self) == nil else { return .rejected }
                 return self?.finishRecording() ?? .rejected
-            }, with: self, for: .leftMouseDown, priority: .modal)
+            }, with: self, for: .mouseDown, priority: .modal)
         }
 
         parent.removeChildWindow(lockWindow)
@@ -192,11 +201,7 @@ final class StoryRecorderOverlayWindowController: NSObject {
     }
 
     private func finishRecording() -> KeyHandlerResult {
-        if window.contentView?._mouseInside() == true {
-            self.stopAndSend()
-        } else {
-            self.stopAndCancel()
-        }
+        overlay?.handle("finish", [.bool(window.contentView?._mouseInside() == true)])
         return .invoked
     }
     
@@ -224,22 +229,20 @@ final class StoryRecorderOverlayWindowController: NSObject {
             }, with: self, for: .mouseMoved, priority: .modal)
             target.set(mouseHandler: { [weak self] _ in
                 self?.finishRecording() ?? .rejected
-            }, with: self, for: .leftMouseUp, priority: .modal)
+            }, with: self, for: .mouseUp, priority: .modal)
         }
 
         parent.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
             guard let `self` = self else {return .rejected}
             self.publishOverlay()
-            if !self.fixed {
-                self.moveWindow()
-            }
+            self.moveWindow()
             return .invoked
-        }, with: self, for: .leftMouseDragged, priority: .modal)
+        }, with: self, for: .mouseDragged, priority: .modal)
         
-        parent.set(mouseHandler: { _ in .invoked }, with: self, for: .leftMouseDown, priority: .modal)
+        parent.set(mouseHandler: { _ in .invoked }, with: self, for: .mouseDown, priority: .modal)
 
         if recorder.autohold {
-            hold()
+            lock?.handle("hold")
         }
         self.startMouseLocation = window.mouseLocationOutsideOfEventStream
 
@@ -261,8 +264,8 @@ final class StoryRecorderOverlayWindowController: NSObject {
         window.removeAllHandlers(for: self)
     }
 
-    func windowChanged(_ window: NSWindow?) {
-        let attached = window is Window && !removing
+    func setAttached(_ inWindow: Bool) {
+        let attached = inWindow && !removing
         guard visible != attached else { return }
         visible = attached
         if attached {
@@ -277,7 +280,7 @@ final class StoryRecorderOverlayWindowController: NSObject {
         removing = true
         let finish = { [self] in
             statusDisposable.dispose()
-            windowChanged(nil)
+            setAttached(false)
             completion()
         }
         guard animated, let view = hud?.view, view.layer != nil else {

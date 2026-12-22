@@ -1,4 +1,6 @@
 title "SendAudio.Title"
+requires account
+meta host = "PeerMediaUI.SendAudioPicker"
 meta presentation = "modal"
 meta closeButton = true
 meta fixedHeight = 500

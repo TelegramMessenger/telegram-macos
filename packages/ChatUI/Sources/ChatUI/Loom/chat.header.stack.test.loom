@@ -595,6 +595,7 @@ test "typing indicators fit the full name, compact name or verb in the remaining
     expect(headerActivity(panel, 150).text == "Alice and Bob")
     expect(headerActivity(panel, activityPreferredWidth(panel)).text == panel.text)
     expect(headerActivity(panel, 500).color == "accent" && headerActivity(panel, 500).h > 0)
+    expect(headerActivity(panel, 500).base == "clear")
     expect(activityIndicatorWidth(4) == 24 && activityIndicatorWidth(2) == 26)
     set(panel: ["text": "أحمد 🔥", "fallback": "🔥", "kind": 4])
     expect(headerActivity(panel, 300).kind == 4 && headerActivity(panel, 300).text == panel.text)

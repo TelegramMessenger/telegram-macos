@@ -291,7 +291,8 @@ def _words(tokens: list[Token], start: int, *expected: str) -> bool:
 
 
 def _target_sources(
-    swift_dir: Path, swift_paths: list[Path], loom_paths: list[Path], excluded: list[Path]
+    swift_dir: Path, swift_paths: list[Path], loom_paths: list[Path], excluded: list[Path],
+    generated_output: Path | None = None,
 ) -> tuple[Path, ...]:
     found = set()
     for paths, suffix in [(swift_paths, ".swift"), (loom_paths, ".loom")]:
@@ -302,7 +303,7 @@ def _target_sources(
                     candidate.suffix != suffix
                     or not candidate.is_file()
                     or candidate.name == "Package.swift"
-                    or candidate.name.startswith("Strings+")
+                    or (generated_output is not None and candidate.resolve() == generated_output.resolve())
                     or candidate.name.endswith((".mock.loom", ".test.loom"))
                     or any(part.startswith(".") for part in candidate.relative_to(swift_dir).parts)
                     or any(candidate == path or path in candidate.parents for path in excluded)
@@ -358,7 +359,7 @@ def _manifest_targets(manifest: Path) -> list[Target]:
         if any(item.kind == "string" and item.text == "LoomScreensPlugin" for item in fields.get("plugins", [])):
             loom_paths.append(swift_dir / "Loom")
             excluded = [path for path in excluded if path != swift_dir / "Loom"]
-        sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded)
+        sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded, swift_dir / f"Strings+{name}.swift")
         if sources:
             targets.append(Target(name, swift_dir, sources, package_dir, manifest, explicit_sources))
     return targets
@@ -412,6 +413,7 @@ def _xcode_sources(root: Path) -> dict[str, list[Path]]:
         name = _pbx_field(body, "name")
         if name not in ("Telegram", "TelegramShare"):
             continue
+        generated = root / ("Telegram-Mac" if name == "Telegram" else "TelegramShare") / f"Strings+{name}.swift"
         sources[name] = []
         for phase in _pbx_list(body, "buildPhases"):
             if _pbx_field(objects[phase], "isa") != "PBXSourcesBuildPhase":
@@ -419,7 +421,7 @@ def _xcode_sources(root: Path) -> dict[str, list[Path]]:
             for build_file in _pbx_list(objects[phase], "files"):
                 if file_ref := _pbx_field(objects[build_file], "fileRef"):
                     path = file_path(file_ref)
-                    if path is not None and path.suffix == ".swift" and path.is_file() and not path.name.startswith("Strings+"):
+                    if path is not None and path.suffix == ".swift" and path.is_file() and path.resolve() != generated.resolve():
                         sources[name].append(path)
     return sources
 
@@ -437,7 +439,7 @@ def find_targets(root: Path) -> list[Target]:
             loom_sources = _target_sources(directory, [], [directory], [])
             sources = tuple(sorted(set(project_sources[name]) | set(loom_sources)))
         else:
-            sources = _target_sources(directory, [directory], [directory], [])
+            sources = _target_sources(directory, [directory], [directory], [], directory / f"Strings+{name}.swift")
         if sources:
             targets.append(Target(name, directory, sources, directory))
     return sorted(targets, key=lambda target: (target.package_dir, target.name))

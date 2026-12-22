@@ -1,9 +1,12 @@
-import AppKit
+import Foundation
 import HostedRows
+import LoomCore
+import LoomUI
+import PlatformServices
 @testable import ChatUI
 
 class ChatHistoryTestSurface: ChatLoomHistorySurface {
-    let surfaceView = NSView(frame: NSMakeRect(0, 0, 400, 400))
+    let surfaceView = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { nil }
     weak var model: ChatLoomHistoryModel?
     var distance: CGFloat = 0
@@ -27,14 +30,14 @@ class ChatHistoryTestSurface: ChatLoomHistorySurface {
         self.distance = min(max(0, distance), maxDistance)
     }
 
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: CAMediaTimingFunctionName, completion: @escaping (Bool) -> Void) {
+    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         self.distance = min(max(0, distance), maxDistance)
         completion(true)
     }
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) { self.removing.append(removing) }
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) { motions.append(motion) }
-    func surfaceLayout(frame: NSRect, insets: NSEdgeInsets) {}
+    func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {}
     func surfaceRowView(for item: HostedRowItem) -> HostedRowView? { nil }
     func surfaceReload(_ item: HostedRowItem) {}
     func surfaceDidChange() {}

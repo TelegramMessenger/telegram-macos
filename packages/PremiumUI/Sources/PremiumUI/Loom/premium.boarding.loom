@@ -8,7 +8,9 @@ meta analytics = "premium.promo"
 meta ready = "data"
 meta scrollState = "offset"
 meta scrollEndDistance = 1
+requires account
 
+import premiumOffer
 import account
 import boosts
 import messages

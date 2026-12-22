@@ -1,4 +1,4 @@
-#import "SvgCore.h"
+#import "Svg.h"
 #import "nanosvg.h"
 
 extern void SvgSetNativeAllocationLimit(size_t bytes);

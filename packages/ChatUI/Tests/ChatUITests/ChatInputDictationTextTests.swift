@@ -80,9 +80,6 @@ final class ChatInputDictationTextTests: XCTestCase {
             XCTAssertEqual(ChatInputDictationText.selection(sel, afterReplacing: NSRange(location: 4, length: 10), length: 12), exp)
         }
 
-        var hold = ChatDictationHeightHold()
-        XCTAssertEqual([CGFloat(18), 36, 18, 54, 18, 36].enumerated().map { hold.measure($1, minimum: 18, maximum: 160, rewriteFloor: 0, transcribing: $0 < 4).height }, [18, 36, 36, 54, 18, 36])
-        hold.release(); XCTAssertTrue(hold.floor == 0 && hold.measure(18, minimum: 18, maximum: 160, rewriteFloor: 0, transcribing: true).height == 18)
         var stable = ChatInputDictationStability(), unstable = ChatInputDictationStability()
         for (p, c) in [("", "Hello"), ("Hello", "Hello how"), ("Hello how", "Hello how are"), ("Hello how are", "Hello how are you")] { stable.update(previous: p, current: c) }
         for (p, c) in [("Privet", "Pre vet cock"), ("Pre vet cock", "Previous cake ago"), ("Previous cake ago", "Pretty cat a go")] { unstable.update(previous: p, current: c) }

@@ -1,8 +1,8 @@
-import CoreGraphics
+import Foundation
+import LoomCore
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
-import LoomAppKit
 
 final class AIChatAvatars: LoomImageSource {
     private static let prefix = "aichat:"
@@ -30,11 +30,11 @@ final class AIChatAvatars: LoomImageSource {
         peer(name) != nil || fallback?.handles(name) == true
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let peer = peer(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         let fallback = self.fallback
         var placeholder: LoomImageRequest?

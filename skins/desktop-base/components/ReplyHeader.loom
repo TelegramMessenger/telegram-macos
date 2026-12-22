@@ -5,7 +5,6 @@ component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
     let thumbY = reply.metrics.thumbY ?? 4
     let excerptY = titleY + reply.th
     let excerptX = reply.li + (reply.poll ? reply.poll.w + 4 : 0)
-    let spots = [[176, 13, 38], [349, 36, 58], [132, 64, 46], [241, 64, 54], [68, 121, 44], [178, 122, 47], [315, 122, 47], [51, 45, 58]]
     let fill = reply.modern ? reply.main + "@=0.10196" : reply.plate
     let outer = reply.side ? reply.plate : "clear"
     let radius = reply.modern || reply.side ? 5 : 0
@@ -28,11 +27,7 @@ component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
                            color: reply.main, scale: 0.1, scaleRange: 0.08, alphaSpeed: -0.25)
         }
         if reply.pattern {
-            for spot in slice(spots, 0, reply.pg ? 7 : 8) key spot[0] {
-                let size = spot[2] / 3
-                Image(reply.pattern).tint(reply.main).frame(width: size, height: size)
-                    .offset(x: reply.w - spot[0] / 3 - size / 2, y: spot[1] / 3 - size / 2).opacity(0.3 * (1 - spot[0] / 400))
-            }
+            NamePattern(image: reply.pattern, color: reply.main, x: reply.w, count: reply.pg ? 7 : 8)
         }
         if reply.quote {
             let quote = reply.quote

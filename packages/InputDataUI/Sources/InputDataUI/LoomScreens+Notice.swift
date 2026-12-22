@@ -1,4 +1,3 @@
-import Cocoa
 import LoomCore
 import LoomUI
 import LoomAppKit; import Colors
@@ -14,9 +13,9 @@ public extension LoomScreens {
         screen.onClose = onClose
         screen.barHeight = 0
         screen._frameRect = .zero
-        var closing: NSObjectProtocol?
+        var closing: PlatformObservation?
         screen.popFromStack = { [weak screen] in
-            if let closing { NotificationCenter.default.removeObserver(closing) }
+            closing?.cancel()
             closing = nil
             guard let screen else { return }
             withExtendedLifetime(screen) {
@@ -27,7 +26,7 @@ public extension LoomScreens {
             }
         }
         screen.noticeLifetime = screen
-        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak screen] _ in screen?.popFromStack?() }
+        closing = Platform.current.application.observeWindow(window, [.close]) { [weak screen] _ in screen?.popFromStack?() }
         screen.view.setAccessibilityElement(false)
         content.addSubview(screen.view)
         screen.handle(event, arguments)

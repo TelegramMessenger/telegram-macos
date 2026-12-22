@@ -222,8 +222,8 @@ final class LottieRenderFailureTests: XCTestCase {
 
         let slow = try XCTUnwrap(pool.makeRenderer(json: "slow")), queued = try XCTUnwrap(pool.makeRenderer(json: "queued"))
         service.update {
-            $0.renderModes[slow.id] = .answer(duration: LottieRenderPool.slowFrame * 2, delay: 0)
-            $0.renderModes[queued.id] = .answer(duration: 0.01, delay: LottieRenderPool.slowFrame * 1.5)
+            $0.renderModes[slow.id] = .answer(duration: LottieRenderXPCInterface.slowFrame * 2, delay: 0)
+            $0.renderModes[queued.id] = .answer(duration: 0.01, delay: LottieRenderXPCInterface.slowFrame * 1.5)
         }
         XCTAssertTrue(render(slow, frame: 0) && render(queued, frame: 0))
         XCTAssertEqual(pool.failureCount(slow.key), 1); XCTAssertEqual(pool.failureCount(queued.key), 0)

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import LoomAppKit
 import Postbox
@@ -89,11 +89,11 @@ public struct StarsGiftPeerSelectionBlock {
 
 public struct StarsGiftPeerSelectionTopItem {
     public let title: String
-    public let color: NSColor
+    public let color: PlatformColor
     public let icon: CGImage
     public let callback: () -> Void
 
-    public init(title: String, color: NSColor, icon: CGImage, callback: @escaping () -> Void) {
+    public init(title: String, color: PlatformColor, icon: CGImage, callback: @escaping () -> Void) {
         self.title = title
         self.color = color
         self.icon = icon
@@ -103,9 +103,8 @@ public struct StarsGiftPeerSelectionTopItem {
 
 public struct StarsHooks {
     public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var selectGiftPeers: (Window, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> NSView?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
+    public var selectGiftPeers: (Window, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> PlatformHost?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
     public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, Window) -> Void = { _, _, _ in }
-    public var makePremiumBoardingFeaturesController: (any AccountContextProtocol, PremiumValue, PremiumPromoConfiguration, NSRect, @escaping () -> Void) -> LoomScreenHost? = { _, _, _, _, _ in nil }
     public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false
 

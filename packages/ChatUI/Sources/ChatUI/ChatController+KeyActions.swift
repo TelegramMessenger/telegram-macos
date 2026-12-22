@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramUtils
 import LoomCore
 import InputDataUI
@@ -48,7 +48,6 @@ extension ChatController {
         return false
     }
 
-
     func chatEscapeKeyAction() -> KeyHandlerResult {
         if genericView.inputView.textView.hasMarkedText {
             return .invokeNext
@@ -81,11 +80,7 @@ extension ChatController {
         case "transcription": chatInteraction.voiceTranscription?.perform(.edit)
         case "theme": themeSelector?.handle("cancel")
         case "botMenu":
-            chatInteraction.update { $0.updateBotMenu { menu in
-                var menu = menu
-                menu?.revealed = false
-                return menu
-            } }
+            chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
         case "selection": toggleSelection()
         case "edit": chatInteraction.cancelEditing(userInitiated: true)
         case "clearInput": chatInteraction.clearInput()

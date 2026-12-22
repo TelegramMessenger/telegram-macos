@@ -1,5 +1,6 @@
 import app
 import motion
+import time
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.service.loom"
 import "./chat.history.drawn.visual.loom"
@@ -9,6 +10,7 @@ import "./chat.history.drawn.rich.loom"
 import "./chat.history.drawn.bubble.loom"
 import "./chat.history.drawn.reply.loom"
 import "./chat.history.drawn.reactions.loom"
+import "./chat.history.drawn.webpage.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0.2
@@ -25,6 +27,12 @@ state pend = [:]
 state flights = [:]
 state fly = [:]
 state focusKeyframes = focusKeyframeDefaults
+state auctions = []
+state now = 0 from time.now(1000, auctionRuns(auctions, now))
+
+on auctionShown(id, end) {
+    auctions = filter(auctions, auction => auction.id != id) + (end == nil ? [] : [["id": id, "end": end]])
+}
 
 func historyRowHeight(row) = row.h ?? floor(row / 4294967296)
 
@@ -132,7 +140,7 @@ ScrollView(anchor: .bottom) {
                                 DrawnSticker(b: b, x: x, ins: row.ins, hovered: chromeHover == row.k).frame(height: row.h).fillWidth()
                             }
                         } else {
-                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil)
+                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now)
                         }
                         if b.shimmer || b.reactions || b.reply {
                             if b.shimmer {

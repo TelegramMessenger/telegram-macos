@@ -1,5 +1,6 @@
-import QuartzCore
-import LoomAppKit
+import Foundation
+import PlatformServices
+import LoomUI
 
 private struct GroupedLayoutAttempt {
     let lineCounts:[Int]
@@ -10,7 +11,7 @@ public struct ChatAlbumGrid {
     public struct Cell {
         public let aspectRatio: CGFloat
         public var layoutFrame: CGRect = .zero
-        public var positionFlags: CACornerMask = []
+        public var positionFlags: PlatformCorners = []
 
         public init(size: CGSize, preview: Bool) {
             aspectRatio = preview ? 1 : size.width / size.height
@@ -24,14 +25,14 @@ public struct ChatAlbumGrid {
     public let cells: [Cell]
     public let size: CGSize
 
-    public init(sizes: [CGSize], maxSize: CGSize, spacing: CGFloat, preview: Bool = false, scale: CGFloat) {
+    public init(sizes: [CGSize], maxSize: CGSize, spacing: CGFloat, minWidth minimumWidth: CGFloat = 0, preview: Bool = false, scale: CGFloat) {
         if sizes.isEmpty {
             cells = []
             size = .zero
             return
         }
         var photos = sizes.map { Cell(size: $0, preview: preview) }
-        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: CACornerMask) {
+        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: PlatformCorners) {
             photos[index].layoutFrame = CGRect(x: x, y: y, width: width, height: height)
             photos[index].positionFlags = corners
         }
@@ -60,52 +61,50 @@ public struct ChatAlbumGrid {
                         let width: CGFloat = maxSize.width
                         let height:CGFloat = min(width / photos[0].aspectRatio, min(width / photos[1].aspectRatio, (maxSize.height - spacing) / 2.0))
 
-                        place(0, width: width, height: height, corners: [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+                        place(0, width: width, height: height, corners: .top)
 
-                        place(1, y: height + spacing, width: width, height: height, corners: [.layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+                        place(1, y: height + spacing, width: width, height: height, corners: .bottom)
                     } else if bothWide || bothSquare {
                         let width = (maxSize.width - spacing) / 2
                         let height = min(width / firstRatio, min(width / secondRatio, maxSize.height))
-                        place(0, width: width, height: height, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])
-                        place(1, x: width + spacing, width: width, height: height, corners: [.layerMaxXMinYCorner, .layerMaxXMaxYCorner])
+                        place(0, width: width, height: height, corners: [.topLeft, .bottomLeft])
+                        place(1, x: width + spacing, width: width, height: height, corners: [.topRight, .bottomRight])
                     } else {
                         let firstWidth = (maxSize.width - spacing) / secondRatio / (1 / firstRatio + 1 / secondRatio)
                         let secondWidth = maxSize.width - firstWidth - spacing
                         let height = min(maxSize.height, min(firstWidth / firstRatio, secondWidth / secondRatio))
-                        place(0, width: firstWidth, height: height, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])
-                        place(1, x: firstWidth + spacing, width: secondWidth, height: height, corners: [.layerMaxXMinYCorner, .layerMaxXMaxYCorner])
+                        place(0, width: firstWidth, height: height, corners: [.topLeft, .bottomLeft])
+                        place(1, x: firstWidth + spacing, width: secondWidth, height: height, corners: [.topRight, .bottomRight])
                     }
                 } else if photos.count == 3 {
                     if firstRatio < 0.8 {
-                        let firstHeight = maxSize.height
-
                         let thirdHeight = min((maxSize.height - spacing) * 0.5, round(photos[1].aspectRatio * (maxSize.width - spacing) / (photos[2].aspectRatio + photos[1].aspectRatio)))
                         let secondHeight = maxSize.height - thirdHeight - spacing
                         let rightWidth = max(minWidth, min((maxSize.width - spacing) * 0.5, round(min(thirdHeight * photos[2].aspectRatio, secondHeight * photos[1].aspectRatio))))
 
-                        let leftWidth = round(min(firstHeight * photos[0].aspectRatio, (maxSize.width - spacing - rightWidth)))
-                        place(0, width: leftWidth, height: firstHeight, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])
+                        let leftWidth = round(min(maxSize.height * photos[0].aspectRatio, (maxSize.width - spacing - rightWidth)))
+                        place(0, width: leftWidth, height: maxSize.height, corners: [.topLeft, .bottomLeft])
 
-                        place(1, x: leftWidth + spacing, width: rightWidth, height: secondHeight, corners: [.layerMaxXMinYCorner])
+                        place(1, x: leftWidth + spacing, width: rightWidth, height: secondHeight, corners: [.topRight])
 
-                        place(2, x: leftWidth + spacing, y: secondHeight + spacing, width: rightWidth, height: thirdHeight, corners: [.layerMaxXMaxYCorner])
+                        place(2, x: leftWidth + spacing, y: secondHeight + spacing, width: rightWidth, height: thirdHeight, corners: [.bottomRight])
                     } else {
                         var width = maxSize.width
                         let firstHeight = floor(min(width / photos[0].aspectRatio, (maxSize.height - spacing) * 0.66))
-                        place(0, width: width, height: firstHeight, corners: [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+                        place(0, width: width, height: firstHeight, corners: .top)
 
                         width = (maxSize.width - spacing) / 2.0
                         let secondHeight = min(maxSize.height - firstHeight - spacing, round(min(width / photos[1].aspectRatio, width / photos[2].aspectRatio)))
-                        place(1, y: firstHeight + spacing, width: width, height: secondHeight, corners: [.layerMinXMaxYCorner])
+                        place(1, y: firstHeight + spacing, width: width, height: secondHeight, corners: [.bottomLeft])
 
-                        place(2, x: width + spacing, y: firstHeight + spacing, width: width, height: secondHeight, corners: [.layerMaxXMaxYCorner])
+                        place(2, x: width + spacing, y: firstHeight + spacing, width: width, height: secondHeight, corners: [.bottomRight])
                     }
 
                 } else if photos.count == 4 {
                     if firstRatio > 1.2 {
                         let w: CGFloat = maxSize.width
                         let h0: CGFloat = min(w / photos[0].aspectRatio, (maxSize.height - spacing) * 0.66)
-                        place(0, width: w, height: h0, corners: [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+                        place(0, width: w, height: h0, corners: .top)
 
                         var h: CGFloat = (maxSize.width - 2 * spacing) / (photos[1].aspectRatio + photos[2].aspectRatio + photos[3].aspectRatio)
                         let w0: CGFloat = max((maxSize.width - 2 * spacing) * 0.33, h * photos[1].aspectRatio)
@@ -118,26 +117,26 @@ public struct ChatAlbumGrid {
                         }
 
                         h = min(maxSize.height - h0 - spacing, h)
-                        place(1, y: h0 + spacing, width: w0, height: h, corners: [.layerMinXMaxYCorner])
+                        place(1, y: h0 + spacing, width: w0, height: h, corners: [.bottomLeft])
 
                         place(2, x: w0 + spacing, y: h0 + spacing, width: w1, height: h, corners: [])
 
-                        place(3, x: w0 + w1 + 2 * spacing, y: h0 + spacing, width: w2, height: h, corners: [.layerMaxXMaxYCorner])
+                        place(3, x: w0 + w1 + 2 * spacing, y: h0 + spacing, width: w2, height: h, corners: [.bottomRight])
                     } else {
                         let h: CGFloat = maxSize.height
                         let w0: CGFloat = min(h * photos[0].aspectRatio, (maxSize.width - spacing) * 0.6)
-                        place(0, width: w0, height: h, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])
+                        place(0, width: w0, height: h, corners: [.topLeft, .bottomLeft])
 
                         var w: CGFloat  = (maxSize.height - 2 * spacing) / (1.0 / photos[1].aspectRatio + 1.0 /  photos[2].aspectRatio + 1.0 / photos[3].aspectRatio)
                         let h0: CGFloat = w / photos[1].aspectRatio
                         let h1: CGFloat = w / photos[2].aspectRatio
                         let h2: CGFloat = w / photos[3].aspectRatio
                         w = min(maxSize.width - w0 - spacing, w)
-                        place(1, x: w0 + spacing, width: w, height: h0, corners: [.layerMaxXMinYCorner])
+                        place(1, x: w0 + spacing, width: w, height: h0, corners: [.topRight])
 
                         place(2, x: w0 + spacing, y: h0 + spacing, width: w, height: h1, corners: [])
 
-                        place(3, x: w0 + spacing, y: h0 + h1 + 2 * spacing, width: w, height: h2, corners: [.layerMaxXMaxYCorner])
+                        place(3, x: w0 + spacing, y: h0 + h1 + 2 * spacing, width: w, height: h2, corners: [.bottomRight])
                     }
                 }
             }
@@ -152,23 +151,21 @@ public struct ChatAlbumGrid {
 
                 var index: Int = 0
                 var y: CGFloat = 0.0
-                for i in 0 ..< optimal.lineCounts.count {
-                    let count: Int = optimal.lineCounts[i]
+                for (i, count) in optimal.lineCounts.enumerated() {
                     let lineHeight: CGFloat = optimal.heights[i]
                     var x: CGFloat = 0.0
 
                     for k in 0 ..< count {
-                        var corners: CACornerMask = []
+                        var corners: PlatformCorners = []
                         if i == 0 {
-                            if k == 0 { corners.insert(.layerMinXMinYCorner) }
-                            if k == count - 1 { corners.insert(.layerMaxXMinYCorner) }
+                            if k == 0 { corners.insert(.topLeft) }
+                            if k == count - 1 { corners.insert(.topRight) }
                         }
                         if i == optimal.lineCounts.count - 1 {
-                            if k == 0 { corners.insert(.layerMinXMaxYCorner) }
-                            if k == count - 1 { corners.insert(.layerMaxXMaxYCorner) }
+                            if k == 0 { corners.insert(.bottomLeft) }
+                            if k == count - 1 { corners.insert(.bottomRight) }
                         }
-                        let ratio: CGFloat = croppedRatios[index]
-                        let width: CGFloat = ratio * lineHeight
+                        let width: CGFloat = croppedRatios[index] * lineHeight
                         place(index, x: x, y: y, width: width, height: lineHeight, corners: corners)
 
                         x += width + spacing
@@ -180,7 +177,12 @@ public struct ChatAlbumGrid {
             }
         }
 
-        let width = photos.map { $0.layoutFrame.maxX }.max() ?? 0
+        let naturalWidth = photos.map { $0.layoutFrame.maxX }.max() ?? 0
+        let width = photos.count > 1 ? max(naturalWidth, minimumWidth) : naturalWidth
+        for index in photos.indices where width > naturalWidth {
+            let frame = photos[index].layoutFrame, stretch = (width + spacing) / (naturalWidth + spacing)
+            photos[index].layoutFrame = CGRect(x: frame.minX * stretch, y: frame.minY, width: (frame.width + spacing) * stretch - spacing, height: frame.height)
+        }
         let height = photos.map { $0.layoutFrame.maxY }.max() ?? 0
         size = CGSize(width: floorToScreenPixels(scale, width), height: floorToScreenPixels(scale, height))
         cells = photos.map { photo in
@@ -194,30 +196,15 @@ public struct ChatAlbumGrid {
 
     private static func bestLayout(ratios: [CGFloat], middleRowLimit: Int, maxSize: CGSize, spacing: CGFloat, minHeight: CGFloat) -> GroupedLayoutAttempt {
         let targetHeight = maxSize.height / 3 * 4
-        var counts: [Int] = []
-        var heights: [CGFloat] = []
-        counts.reserveCapacity(4)
-        heights.reserveCapacity(4)
+        var counts: [Int] = [], heights: [CGFloat] = []
         let firstHeight = (maxSize.width - CGFloat(ratios.count - 1) * spacing) / ratios.reduce(0, +)
         var best = GroupedLayoutAttempt(lineCounts: [ratios.count], heights: [firstHeight])
-        var bestDifference = abs(firstHeight - targetHeight)
-        if firstHeight < minHeight {
-            bestDifference *= 1.5
-        }
+        var bestDifference = abs(firstHeight - targetHeight) * (firstHeight < minHeight ? 1.5 : 1)
 
         func enumerate(_ limits: [Int], row: Int, start: Int, decreases: Bool) {
             guard row < limits.count else {
-                var totalHeight = spacing * CGFloat(heights.count - 1)
-                for height in heights {
-                    totalHeight += height
-                }
-                var difference = abs(totalHeight - targetHeight)
-                if decreases {
-                    difference *= 1.5
-                }
-                if heights.contains(where: { $0 < minHeight }) {
-                    difference *= 1.5
-                }
+                let totalHeight = heights.reduce(spacing * CGFloat(heights.count - 1), +)
+                let difference = abs(totalHeight - targetHeight) * (decreases ? 1.5 : 1) * (heights.contains { $0 < minHeight } ? 1.5 : 1)
                 if difference < bestDifference {
                     best = GroupedLayoutAttempt(lineCounts: counts, heights: heights)
                     bestDifference = difference

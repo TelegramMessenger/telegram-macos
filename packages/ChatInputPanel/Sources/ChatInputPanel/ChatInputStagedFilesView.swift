@@ -1,9 +1,9 @@
-import InstantPageRendering
+import InstantPageRendering; import LoomAppKit
 import ImageDecodeXPC
 import DocumentXPC
 import ImageIO
 import QuickLookThumbnailing
-import PlatformServices
+import PlatformMac
 import TelegramTheme
 import ChatModeTypes
 import TelegramCore
@@ -32,18 +32,18 @@ enum ChatInputStagedFilesView {
             return nil
         }
         if let symbol = ChatInputStagedFilesView.symbol(file) {
-            completion(ChatInputChipsView.symbol(symbol, color: theme.colors.accent, size: 22, weight: .medium))
+            completion(symbolImage(symbol, color: theme.colors.accent, size: 22))
             return nil
         }
         let fallback = {
             let workspace = Platform.current.workspace
             let iconSize = CGSize(width: 32, height: 32)
             if file.isLocal {
-                completion(workspace.iconImage(forFile: file.url.path, pixelSize: iconSize))
+                completion(workspace.iconImage(forFile: file.url.path, pixelSize: iconSize)?.cgImage)
             } else if #available(macOS 11.0, *) {
-                completion(workspace.iconImage(forFileExtension: (file.name as NSString).pathExtension, pixelSize: iconSize))
+                completion(workspace.iconImage(forFileExtension: (file.name as NSString).pathExtension, pixelSize: iconSize)?.cgImage)
             } else {
-                completion(workspace.iconImage(forFile: "", pixelSize: iconSize))
+                completion(workspace.iconImage(forFile: "", pixelSize: iconSize)?.cgImage)
             }
         }
         if #available(macOS 10.15, *), file.isLocal {

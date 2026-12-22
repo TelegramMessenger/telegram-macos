@@ -1,25 +1,25 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomUI
 
 extension QrStudioColor {
-    var nsColor: NSColor { NSColor(srgbRed: self.r, green: self.g, blue: self.b, alpha: 1.0) }
+    var platformColor: PlatformColor { PlatformColor(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
-func qrStudioUsernameFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+func qrStudioUsernameFont(size: CGFloat, weight: LoomFontWeight) -> LoomFont {
     if #available(macOS 10.15, *) {
-        let base = NSFont.systemFont(ofSize: size, weight: weight)
-        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+        let base = LoomFont.systemFont(ofSize: size, weight: weight)
+        return base.designed("rounded", size: size)
     }
-    return NSFont(name: weight == .heavy ? ".SFCompactRounded-Heavy" : ".SFCompactRounded-Bold", size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
+    return LoomFont.named(weight == .heavy ? ".SFCompactRounded-Heavy" : ".SFCompactRounded-Bold", size: size) ?? LoomFont.systemFont(ofSize: size, weight: weight)
 }
 
 private let qrStudioUsernamePlacement = LoomMotionPlan("qr.username", bundle: .module)
 
-private func qrStudioUsernameText(_ username: String, size: CGFloat, color: NSColor) -> LoomCoreTextBackend.Label {
-    var sign = LoomCoreTextBackend.Label.Span("@", font: qrStudioUsernameFont(size: size, weight: .heavy), color: color)
+private func qrStudioUsernameText(_ username: String, size: CGFloat, color: PlatformColor) -> LoomCoreTextBackend.Label {
+    var sign = LoomCoreTextBackend.Label.Span("@", font: qrStudioUsernameFont(size: size, weight: .heavy), color: color.cgColor)
     sign.kern = -0.24
     return LoomCoreTextBackend.Label(spans: [sign, sign.replacingText(username.uppercased(), font: qrStudioUsernameFont(size: size, weight: .bold))])
 }
@@ -28,7 +28,7 @@ struct QrStudioUsernameHostText {
     struct Identity: Hashable {
         let username: String
         let fontSize: CGFloat
-        let color: NSColor
+        let color: PlatformColor
     }
     let text: LoomCoreTextBackend.Label
     let layout: LoomHostTextLayout?
@@ -51,7 +51,7 @@ struct QrStudioUsernameLabel {
         return QrStudioUsernameLabel(username: username, frame: frame, fontSize: value("size"), origin: CGPoint(x: value("x"), y: value("origin")), placement: plan)
     }
 
-    func hostText(color: NSColor) -> QrStudioUsernameHostText {
+    func hostText(color: PlatformColor) -> QrStudioUsernameHostText {
         let text = qrStudioUsernameText(self.username, size: self.fontSize, color: color)
         let layout = text.layout(width: self.frame.width, lineLimit: 1, alignment: .natural)
         let scale = System.backingScale

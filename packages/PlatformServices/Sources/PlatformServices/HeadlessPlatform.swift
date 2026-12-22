@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 final class HeadlessPlatform: PlatformServicing {
     let workspace: PlatformWorkspace = HeadlessWorkspace()
@@ -14,13 +13,18 @@ final class HeadlessPlatform: PlatformServicing {
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
     let location: PlatformLocation = HeadlessLocation()
+    let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
     let input: PlatformInput
     let glass: PlatformGlassFactory = HeadlessGlass()
+    let compositor: PlatformCompositor = HeadlessCompositor()
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
+    private let isolatedHelpers: IsolatedBackend
+    private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows()) {
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers()) {
+        self.isolatedHelpers = isolatedHelpers
         let application = HeadlessApplication(windows: windows)
         self.application = application
         self.input = application
@@ -34,6 +38,22 @@ final class HeadlessPlatform: PlatformServicing {
             return board
         }
     }
+
+    func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
+        lock.withLock {
+            if let service = isolatedServices[helper.name] { return service }
+            let service = IsolatedTransport(helper: helper, backend: isolatedHelpers)
+            isolatedServices[helper.name] = service
+            return service
+        }
+    }
+}
+
+private final class HeadlessCompositor: PlatformCompositor {
+    func begin(animated: Bool?) {}
+    func commit() {}
+    func flush() {}
+    func openImplicit() {}
 }
 
 private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility {
@@ -46,8 +66,8 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
     func urlForApplication(toOpen url: URL) -> URL? { return nil }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { return nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? { return nil }
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { return nil }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], CocoaError(.featureUnsupported)) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
@@ -138,7 +158,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
         return !urls.isEmpty
     }
 
-    public func write(fileURLs: [URL], images: [CGImage]) -> Bool { writeFileURLs(fileURLs) }
+    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { writeFileURLs(fileURLs) }
 }
 
 private final class HeadlessScreens: PlatformScreens {
@@ -155,7 +175,6 @@ private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformS
     func unhide() {}
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {}
     func beep() {}
-    func playSystemSound(contentsOf url: URL) -> Bool { return false }
     func sound(named name: String) -> PlatformSound? { return nil }
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { return nil }
     func sound(data: Data) -> PlatformSound? { return nil }
@@ -314,6 +333,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     var isRunning: Bool { false }
     var isRightToLeft: Bool { false }
     weak var delegate: AnyObject?
+    func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
     func runModal(for window: AnyObject) -> Int { -1 }
     func stopModal(code: Int?) {}
     func abortModal() {}
@@ -332,13 +352,20 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func activateCooperatively() {}
     func hide() {}
     func terminate() {}
+    func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
+    let deviceModelName = ""
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { return .light }
     var accentColor: PlatformDeviceRGBA?
+    func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
     func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
+    let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
+    let keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
     var currentEvent: PlatformInputEvent? { nil }
+    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { nil }
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
@@ -348,10 +375,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
 
 private final class HeadlessGlass: PlatformGlassFactory {
     let available = false
-    var enabled: Bool {
-        get { false }
-        set {}
-    }
+    var enabled: Bool { get { false } set {} }
     var blurEnabled = false
     func makeSurface(_ style: PlatformGlassStyle) -> PlatformGlassSurface? { nil }
     func makeGroup(flipped: Bool, spacing: CGFloat) -> PlatformGlassGroup? { nil }

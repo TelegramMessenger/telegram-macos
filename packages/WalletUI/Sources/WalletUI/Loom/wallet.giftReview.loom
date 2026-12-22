@@ -12,7 +12,7 @@ meta modalBackgroundState = "sheetFill"
 meta borderState = "monochrome"
 meta analytics = "app.alert"
 meta widthState = "width"
-meta button = "Modal.OK"
+meta button = compact ? nil : "Modal.OK"
 meta buttonState = "confirm"
 meta titleState = "headerTitle"
 meta modalWidthState = "sheetWidth"
@@ -20,6 +20,7 @@ meta headerState = "compact"
 meta closeButtonState = "compact"
 meta headerContentInset = 56
 meta acceptsFocus = false
+requires account, review, header
 
 import app
 import giftcard from "telegram:giftcard"
@@ -28,6 +29,7 @@ import "./wallet.sheet.loom"
 import "./wallet.giftReview.rows.loom"
 import "./wallet.giftReview.text.loom"
 
+state header = nil
 state appearance = ["dark": false, "monochrome": false] from app.theme()
 state monochrome = false
 state sheetFill = "background"

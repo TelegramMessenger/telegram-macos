@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import XCTest
 @testable import AIAssistantUI
 
@@ -8,37 +9,39 @@ final class AIDuckBubbleRendererTests: XCTestCase {
 
     func testRendererIsCalmOnlyWithoutMorphOrFlights() {
         let renderer = AIDuckChatBubbleRenderer()
+        var frame: LoomRecord = [:]
+        renderer.onChange = { if case let .record(value) = $0 { frame = value } }
         XCTAssertFalse(renderer.isCalm)
         renderer.configure(members: [1, 2], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
-        for _ in 0 ..< 240 { renderer.advance(1.0 / 120) }
+        for _ in 0 ..< 240 {
+            renderer.advance(1.0 / 120)
+        }
         XCTAssertTrue(renderer.isCalm)
         renderer.morphMembrane(opening: true, capsule: { CGRect(x: 600, y: 600, width: 80, height: 30) }, fallback: CGRect(x: 600, y: 600, width: 80, height: 30), duration: 0.4, now: 0)
         XCTAssertFalse(renderer.isCalm)
-        let restingLayers = renderer.front.sublayers?.count ?? 0
+        XCTAssertTrue(frame["membrane"] != .null && frame["avatars"]?.asList?.count == 2)
         renderer.popMembrane()
-        XCTAssertEqual(renderer.front.sublayers?.suffix(9).map { $0.bounds.width }, [3, 2, 2, 3, 2, 2, 3, 2, 2])
-        XCTAssertEqual(renderer.front.sublayers?.count, restingLayers + 9)
+        XCTAssertTrue(frame["membrane"] == .null && frame["drops"]?.asList?.count == 9 && frame["popped"] == .bool(true))
         renderer.clearFlights()
-        XCTAssertEqual(renderer.front.sublayers?.count, restingLayers)
+        XCTAssertTrue(frame["drops"]?.asList?.isEmpty == true && frame["popped"] == .bool(false))
         XCTAssertTrue(renderer.isCalm)
         renderer.fly(1, from: CGRect(x: 0, y: 0, width: 26, height: 26), to: { CGRect(x: 10, y: 10, width: 26, height: 26) }, fallback: .zero, duration: 0.3, delay: 0, holds: true, now: 0, completion: nil)
         XCTAssertFalse(renderer.isCalm)
     }
 
-    func testAvatarSyncSkipsTransactionWhenNothingChanges() {
+    func testPositionsComeAndGoInTheHostsFlippedSpace() throws {
         let renderer = AIDuckChatBubbleRenderer()
-        renderer.configure(members: [1, 2, 3], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
-        XCTAssertEqual(renderer.avatarTransactions, 1)
+        var frame: LoomRecord = [:]
+        renderer.onChange = { if case let .record(value) = $0 { frame = value } }
+        renderer.configure(members: [1, 2], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
         for _ in 0 ..< 240 { renderer.advance(1.0 / 120) }
-        XCTAssertEqual(renderer.avatarTransactions, 1)
-        renderer.configure(members: [3, 1, 2], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
-        XCTAssertEqual(renderer.avatarTransactions, 2)
-        renderer.configure(members: [3, 1, 2, 4], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
-        XCTAssertEqual(renderer.avatarTransactions, 3)
-        renderer.configure(members: [3, 4], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
-        XCTAssertEqual(renderer.avatarTransactions, 4)
+        let physics = try XCTUnwrap(renderer.physics), center = try XCTUnwrap(renderer.avatarFrames()[1])
+        guard case let .record(avatar)? = frame["avatars"]?.asList?.first else { return XCTFail() }
+        XCTAssertEqual(center.midY, bounds.height - physics.avatarScreenPositions[0].y, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(avatar["y"]?.asDouble), center.midY, accuracy: 0.001)
+        XCTAssertTrue(renderer.contains(CGPoint(x: physics.projected.x, y: bounds.height - physics.projected.y)))
+        renderer.configure(members: [2, 4], duckCenter: middle, duckRadius: 26, bounds: bounds, busy: false)
         for _ in 0 ..< 240 { renderer.advance(1.0 / 120) }
-        XCTAssertEqual(renderer.avatarTransactions, 5)
-        XCTAssertEqual(renderer.members, [3, 4])
+        XCTAssertEqual(frame["avatars"]?.asList?.compactMap { if case let .record(avatar) = $0 { avatar["id"]?.asString } else { nil } }, ["2", "4"])
     }
 }

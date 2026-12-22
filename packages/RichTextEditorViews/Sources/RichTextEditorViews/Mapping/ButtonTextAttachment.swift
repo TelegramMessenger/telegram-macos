@@ -31,7 +31,7 @@ final class ButtonTextAttachment: NSTextAttachment {
         self.image = ThemeInk.editorButton.renderIfPossible(state: [
             "w": .double(pillSize.width), "h": .double(pillSize.height), "inset": .double(horizontalPadding),
             "labelWidth": .double(bounds.width), "labelHeight": .double(bounds.height)
-        ], theme: theme, labels: ["editor.button.label": label], size: pillSize) { $0.attachmentImage() }
+        ], theme: theme, labels: ["editor.button.label": label], size: pillSize) { $0.attachmentImage()?.nsImage }
     }
 
     required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }

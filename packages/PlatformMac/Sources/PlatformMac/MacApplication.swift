@@ -1,17 +1,18 @@
 import AppKit
+import PlatformMacSystem
 import PlatformServices
 
 extension NSImage: PlatformApplicationIcon {
-    public func bitmap(pixelSize: CGSize) -> CGImage? {
+    public func bitmap(pixelSize: CGSize) -> PlatformImage? {
         var rect = CGRect(origin: .zero, size: pixelSize)
-        return cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        return cgImage(forProposedRect: &rect, context: nil, hints: nil).map { PlatformImage($0) }
     }
 }
 
 public extension PlatformApplicationIcon {
     var nativeImage: NSImage? {
         if let image = self as? NSImage { return image }
-        return bitmap(pixelSize: size).map { NSImage(cgImage: $0, size: size) }
+        return bitmap(pixelSize: size)?.cgImage.map { NSImage(cgImage: $0, size: size) }
     }
 }
 
@@ -43,13 +44,6 @@ public extension PlatformApplication {
         get { (self as? MacApplication)?.application?.servicesMenu }
         set { (self as? MacApplication)?.application?.servicesMenu = newValue }
     }
-
-    var nativeAppearance: NSAppearance {
-        if #available(macOS 10.14, *), let appearance = (self as? MacApplication)?.application?.effectiveAppearance {
-            return appearance
-        }
-        return NSAppearance.current
-    }
 }
 
 final class MacApplication: PlatformApplication, PlatformInput {
@@ -61,6 +55,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
     var delegate: AnyObject? {
         get { application?.delegate }
         set { NSApplication.shared.delegate = newValue as? NSApplicationDelegate }
+    }
+
+    func competingWindow(excluding window: AnyObject?) -> PlatformWindow? {
+        application?.windows.first { $0 !== window && $0.isVisible && $0.level == .screenSaver && $0.canBecomeKey }
     }
 
     func runModal(for window: AnyObject) -> Int {
@@ -133,6 +131,16 @@ final class MacApplication: PlatformApplication, PlatformInput {
         application?.terminate(nil)
     }
 
+    func relaunchAfterExit() throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open -n \"$2\"",
+                             "telegram-relaunch", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path]
+        try process.run()
+    }
+
+    var deviceModelName: String { MacSystem.deviceModelName() }
+
     var dockBadgeLabel: String? {
         get { return application?.dockTile.badgeLabel }
         set { application?.dockTile.badgeLabel = newValue }
@@ -163,6 +171,15 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
     }
 
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        color.resolved(for: appearance)
+    }
+
+    func keepDisplayAwake(reason: String) -> PlatformObservation? {
+        let activity = ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: reason)
+        return PlatformBlockObservation { ProcessInfo.processInfo.endActivity(activity) }
+    }
+
     var signingCertificateDigest: String? { MacCodeSignature.certificateDigest(of: Bundle.main.bundleURL) }
 
     func hasWindow(named name: String) -> Bool {
@@ -180,6 +197,20 @@ final class MacApplication: PlatformApplication, PlatformInput {
         case .didChangeScreenParameters: return NSApplication.didChangeScreenParametersNotification
         case .didChangeOcclusionState: return NSApplication.didChangeOcclusionStateNotification
         case .didFinishLaunching: return NSApplication.didFinishLaunchingNotification
+        case .didChangeSystemColors: return NSColor.systemColorsDidChangeNotification
+        case .windowDidBecomeKey: return NSWindow.didBecomeKeyNotification
+        case .windowDidResignKey: return NSWindow.didResignKeyNotification
+        case .windowDidBecomeMain: return NSWindow.didBecomeMainNotification
+        case .windowDidResize: return NSWindow.didResizeNotification
+        case .windowDidMove: return NSWindow.didMoveNotification
+        case .windowWillClose: return NSWindow.willCloseNotification
+        case .windowDidMiniaturize: return NSWindow.didMiniaturizeNotification
+        case .windowDidDeminiaturize: return NSWindow.didDeminiaturizeNotification
+        case .windowDidChangeScreen: return NSWindow.didChangeScreenNotification
+        case .windowDidChangeBacking: return NSWindow.didChangeBackingPropertiesNotification
+        case .windowDidChangeOcclusion: return NSWindow.didChangeOcclusionStateNotification
+        case .windowWillEnterFullScreen: return NSWindow.willEnterFullScreenNotification
+        case .windowDidExitFullScreen: return NSWindow.didExitFullScreenNotification
         }
     }
 
@@ -214,6 +245,7 @@ final class MacApplication: PlatformApplication, PlatformInput {
         case .focus: return [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
         case .occlusion: return [NSWindow.didChangeOcclusionStateNotification]
         case .minimization: return [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification]
+        case .scale: return [NSWindow.didChangeBackingPropertiesNotification]
         case .close: return [NSWindow.willCloseNotification]
         }
     }

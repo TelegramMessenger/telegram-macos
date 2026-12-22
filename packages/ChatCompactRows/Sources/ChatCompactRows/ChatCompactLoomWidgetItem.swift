@@ -13,7 +13,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomAppKit; import FoundationUtils
 import PlatformServices
 
 public final class ChatCompactLoomWidgetItem: HostedRowItem {
@@ -224,7 +224,7 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
         LoomView.self
     }
 
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
 
     public override func isEqual(_ object: Any?) -> Bool {
         guard let object = object as? ChatCompactLoomWidgetItem else { return false }
@@ -255,7 +255,7 @@ public final class ChatCompactLoomWidgetMount {
     private weak var observedModel: ChatLoomHistoryModel?
     private var installInk: Value = .null
     private var publishedRow: Value = .null
-    private var installTitle: (text: String, color: NSColor)?
+    private var installTitle: (text: String, color: PlatformColor)?
     private var palette: Int?
     private let menuRequest = MetaDisposable()
     private lazy var scrollListener = TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
@@ -345,7 +345,7 @@ public final class ChatCompactLoomWidgetMount {
         guard installTitle?.text != text || installTitle?.color != color || palette != identity else { return }
         installTitle = (text, color)
         palette = identity
-        if let layout = LoomCoreTextBackend.Label(text, font: .medium(.short), color: color).layout(width: .greatestFiniteMagnitude, lineLimit: 1, alignment: .center) {
+        if let layout = LoomCoreTextBackend.Label(text, font: .medium(.short), color: color.cgColor).layout(width: .greatestFiniteMagnitude, lineLimit: 1, alignment: .center) {
             let generation = registry.register("install", layout.withPaletteIdentity(identity))
             installInk = .record([
                 "width": .double(layout.size.width), "height": .double(layout.size.height),

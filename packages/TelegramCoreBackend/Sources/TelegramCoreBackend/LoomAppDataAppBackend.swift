@@ -1,7 +1,7 @@
 import Foundation
 import InAppSettings
 import InputDataUI
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices

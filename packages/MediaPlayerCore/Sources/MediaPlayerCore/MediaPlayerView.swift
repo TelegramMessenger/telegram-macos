@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomAppKit; import PlatformServices; import FoundationUtils; import Colors
 import SwiftSignalKit
 import AVFoundation
 import TelegramMediaPlayer
@@ -107,7 +107,7 @@ public final class MediaPlayerSurface {
 
     public var cornerRadius: CGFloat = .cornerRadius
 
-    public var positionFlags: CACornerMask? {
+    public var positionFlags: PlatformCorners? {
         didSet {
             if oldValue != positionFlags {
                 self.updateCorners()
@@ -154,7 +154,7 @@ public final class MediaPlayerSurface {
             if corners == LoomImageOptions(radius: radius) {
                 self.layer.mask = nil
                 self.layer.cornerRadius = radius
-                self.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner, .layerMinXMaxYCorner]
+                self.layer.maskedCorners = CACornerMask(rawValue: PlatformCorners.all.rawValue)
                 self.layer.masksToBounds = radius > 0
             } else {
                 self.layer.cornerRadius = 0.0
@@ -172,15 +172,15 @@ public final class MediaPlayerSurface {
             self.layer.cornerRadius = 0.0
             return
         }
-        let smallCorners = CACornerMask([.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner, .layerMinXMaxYCorner]).subtracting(positionFlags)
+        let smallCorners = PlatformCorners.all.subtracting(positionFlags)
 
         container.mask = nil
         container.cornerRadius = .cornerRadius * 3 + 2
-        container.maskedCorners = positionFlags
+        container.maskedCorners = CACornerMask(rawValue: positionFlags.rawValue)
         container.masksToBounds = !positionFlags.isEmpty
 
         self.layer.cornerRadius = self.cornerRadius
-        self.layer.maskedCorners = smallCorners
+        self.layer.maskedCorners = CACornerMask(rawValue: smallCorners.rawValue)
         self.layer.masksToBounds = !smallCorners.isEmpty
     }
 

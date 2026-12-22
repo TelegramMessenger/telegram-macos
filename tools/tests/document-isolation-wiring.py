@@ -1,21 +1,21 @@
-import json
 import pathlib
 import plistlib
-import subprocess
+import sys
 import unittest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+TOOLS = pathlib.Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+
+from xcode_project import load as load_xcode_project
 
 
 class DocumentIsolationWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        project = subprocess.run(
-            ["plutil", "-convert", "json", "-o", "-", str(ROOT / "Telegram.xcodeproj/project.pbxproj")],
-            check=True, capture_output=True, text=True,
-        )
-        cls.objects = json.loads(project.stdout)["objects"]
+        cls.objects = load_xcode_project(ROOT / "Telegram.xcodeproj/project.pbxproj")["objects"]
 
     def target(self, name):
         matches = [(key, value) for key, value in self.objects.items()

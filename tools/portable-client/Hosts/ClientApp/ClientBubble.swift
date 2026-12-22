@@ -1,0 +1,280 @@
+import Foundation
+import LoomCore
+import Postbox
+import TelegramCore
+
+struct ClientRegion {
+    enum Action {
+        case message(MessageId)
+        case peer(PeerId)
+        case play(ClientItem)
+    }
+
+    let frame: CGRect
+    let action: Action
+}
+
+struct ClientRow {
+    let key: Int
+    let data: Value
+    let height: CGFloat
+    var regions: [ClientRegion] = []
+}
+
+struct ClientBubble {
+    static let gap: CGFloat = 5
+    private static let names = ["Red", "Orange", "Violet", "Green", "Cyan", "LightBlue", "Blue"]
+
+    let screen: Screen
+    let labels: ClientLabels
+    let account: PeerId
+    let width: CGFloat
+    let media: ClientMedia
+    let avatars: ClientAvatars
+
+    static func color(_ peer: Peer?) -> String {
+        var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
+        if case let .preset(color)? = peer?.nameColor { index = Int(color.rawValue) }
+        return "palette.groupPeerName" + names[index % names.count]
+    }
+
+    private func number(_ value: CGFloat) -> Value { .double(Double(value)) }
+
+    private func placed(_ frame: CGRect, _ fields: [String: Value]) -> Value {
+        .record(LoomRecord(fields.merging(["x": number(frame.minX), "y": number(frame.minY), "w": number(frame.width), "h": number(frame.height)]) { $1 }))
+    }
+
+    private func size(_ run: ClientRun, _ limit: CGFloat = .infinity) -> CGSize { screen.text([run.span(screen)], width: Double(limit)).size }
+
+    func service(_ text: String, key: Int, kind: String) -> ClientRow {
+        let paragraph = ClientParagraph(runs: [ClientRun(text: text, size: 12, weight: "medium", color: "#ffffff")]), block = paragraph.measure(screen, max(80, width - 60))
+        let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)
+        return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(text), "layers": [
+            placed(plate, ["k": "fill.0", "t": "fill", "c": "#00000033", "r": number(min(11, plate.height / 2))]),
+            ["k": "text.0", "t": "text", "x": number(plate.minX + 9), "y": number(plate.minY + 3), "s": paragraph.spans(block)],
+        ]], height: plate.maxY + 4)
+    }
+
+    func unread(key: Int) -> ClientRow {
+        let text = ClientRun(text: labels.text("Messages.UnreadMark"), color: "grayText"), plate = CGRect(x: 0, y: 4, width: width, height: 24), size = size(text)
+        return ClientRow(key: key, data: ["svc": true, "kind": "unread", "label": .string(text.text), "layers": [
+            placed(plate, ["k": "fill.0", "t": "fill", "c": "background@0.85", "r": 0]),
+            ["k": "label", "t": "label", "font": 13, "c": "grayText", "x": number(((width - size.width) / 2).rounded()), "y": number(plate.minY + ((24 - size.height) / 2).rounded())],
+        ]], height: 32)
+    }
+
+    func joins(_ message: Message, _ other: Message?) -> Bool {
+        guard let other, labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
+        return Calendar.current.isDate(Date(timeIntervalSince1970: Double(other.timestamp)), inSameDayAs: Date(timeIntervalSince1970: Double(message.timestamp)))
+    }
+
+    func row(_ entry: MessageHistoryEntry, previous: Message?, next: Message?) -> ClientRow {
+        let message = entry.message, incoming = message.effectivelyIncoming(account), side = incoming ? "incoming" : "outgoing"
+        let grouped = incoming && labels.isGroup(message.peers[message.id.peerId]), joined = joins(message, next)
+        let left: CGFloat = grouped ? 48 : 10, limit = max(120, min(width - left - 90, 480))
+        var regions: [ClientRegion] = [], parts: [(run: ClientRun, y: CGFloat)] = [], top: CGFloat = 9, wide: CGFloat = 0
+
+        func headline(_ run: ClientRun) {
+            parts.append((run, top))
+            wide = max(wide, min(ceil(size(run).width), limit))
+            top += 18
+        }
+        if grouped, !joins(message, previous) { headline(ClientRun(text: labels.person(message.author), weight: "medium", color: Self.color(message.author))) }
+        if let forward = message.forwardInfo {
+            let name = forward.source.map(labels.person) ?? forward.author.map(labels.person) ?? forward.authorSignature ?? labels.text("Peer.DeletedUser")
+            headline(ClientRun(text: labels.text("Chat.Bubbles.ForwardedFrom_New", name), color: incoming ? "palette.linkBubble_incoming" : "palette.linkBubble_outgoing"))
+        }
+        let reply = replied(message, incoming: incoming)
+        if let reply { wide = max(wide, min(ceil(max(size(reply.title).width, size(reply.excerpt).width)) + 20, limit)) }
+        let replyTop = top
+        if reply != nil { top += 44 }
+
+        let item = media.item(message)
+        if let item, item.isFloating { return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap) }
+        let isPicture = item.map { !$0.isAudio } ?? false, itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
+        if let item {
+            wide = max(wide, isPicture ? item.size.width - 12 : item.size.width)
+            top = itemTop + item.size.height + 6
+        }
+
+        let entities = message.textEntitiesAttribute?.entities ?? []
+        for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
+        var paragraphs = ClientParagraph.read(message.text, entities, side: side)
+        let label = item != nil ? nil : labels.media(message) ?? (message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        if let label { paragraphs.insert(ClientParagraph(runs: [ClientRun(text: label, weight: "medium", color: "palette.textBubble_" + side)]), at: 0) }
+        let blocks = paragraphs.map { $0.measure(screen, $0.kind == .plain ? limit : limit - 24) }
+
+        let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)
+        let edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
+        let edit = ClientRun(text: labels.text("Chat.Message.edited"), size: 11, color: stamp.color), editWidth = edited ? ceil(size(edit).width) + 4 : 0
+        let failed = message.flags.contains(.Failed), sending = message.flags.contains(.Unsent) || message.flags.contains(.Sending)
+        let meta = clock + editWidth + (incoming ? 0 : 20), last = paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit
+        let fits = !paragraphs.isEmpty && last + 12 + meta <= limit
+        let over = isPicture && paragraphs.isEmpty
+        for (paragraph, block) in zip(paragraphs, blocks) { wide = max(wide, block.size.width + (paragraph.kind == .plain ? 0 : 24)) }
+        let content = ceil(max(wide, fits ? last + 12 + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
+
+        var boxes: [Value] = [], texts: [Value] = []
+        for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
+            let boxed = paragraph.kind != .plain, height = ceil(block.size.height), inset: CGFloat = boxed ? 10 : 0
+            if boxed {
+                let ink: Value = .string(incoming ? "palette.linkBubble_incoming" : "palette.linkBubble_outgoing"), frame = CGRect(x: x, y: top, width: content, height: height + 6)
+                boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
+            }
+            texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + (boxed ? 3 : 0)), "f": ["block": .string("p\(index)")]])
+            top += height + (boxed ? 6 : 0) + (index + 1 < paragraphs.count ? 4 : 0)
+        }
+        let metaY = over ? top - 26 : fits ? top - 13 : paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
+        let frame = CGRect(x: origin, y: 2, width: content + 26, height: over ? top - 4 : metaY + 22)
+        let fill: [String: Value] = [
+            "assetScale": 2, "direct": true, "fm": .string(screen.hex("palette.bubbleBackground_" + side)), "mask": .string(incoming ? "bubble.in" : "bubble.out"), "slice": "slice 18 20 18 20", "tf": [:], "hb": true,
+        ]
+        var data = placed(frame, fill).fields ?? [:]
+        data["boxes"] = .list(boxes)
+        let sent = incoming ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: entry.isRead, ink: over ? "#ffffff" : "")
+        if let item {
+            let base = data.filter { $0.key != "boxes" }, shift: CGFloat = over ? 2 : 0
+            var stamps: [(String, ClientRun, CGFloat)] = [("time", stamp, end - meta + editWidth - shift)]
+            if edited { stamps.append(("edit", edit, end - meta - shift)) }
+            texts += stamps.map { key, run, x in
+                var run = run
+                if over { run.color = "#ffffff" }
+                return ["k": .string(key), "s": [run.value(run.text)], "x": number(x), "y": number(metaY)]
+            }
+            data = ["boxes": .list(boxes), "marks": .list(sent.map { mark, frame in placed(frame, ["n": .string(mark)]) })]
+            if isPicture {
+                let place = CGRect(x: x - 6, y: itemTop, width: max(item.size.width, content + 12), height: item.size.height)
+                data.merge(["vm": true, "bd": .record(LoomRecord(base)), "cells": [cell(item, place)], "parts": .list(texts), "plates": [], "timers": []]) { $1 }
+                if over { data["pill"] = placed(CGRect(x: end - meta - shift - 6, y: metaY - 2, width: meta + 12, height: 18), ["r": 9, "blur": true]) }
+                if item.kind == .video { regions.append(ClientRegion(frame: place, action: .play(item))) }
+            } else {
+                data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, CGRect(x: x, y: itemTop, width: item.size.width, height: 40), row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
+            }
+        } else {
+            data.merge(["blocks": .list(texts), "dx": number(end - meta + editWidth), "dy": number(metaY), "time": [stamp.value(stamp.text)]]) { $1 }
+            if edited { data.merge(["edit": [edit.value(edit.text)], "ex": number(end - meta), "ey": number(metaY)]) { $1 } }
+            for (index, (name, frame)) in sent.enumerated() {
+                let key = index == 0 ? "state" : "read", short = index == 0 ? "s" : "r"
+                data[key] = .string(name)
+                for (suffix, value) in [("x", frame.minX), ("y", frame.minY), ("w", 12), ("h", 12)] { data[short + suffix] = number(value) }
+            }
+        }
+        if let reply {
+            let place = CGRect(x: x, y: replyTop, width: content, height: 38)
+            data["reply"] = panel(reply, place)
+            regions.append(ClientRegion(frame: place, action: .message(reply.id)))
+        }
+        var chrome: [String: Value] = [:]
+        if !parts.isEmpty { chrome["parts"] = .list(parts.map { ["x": number(x), "y": number($0.y), "s": [$0.run.value($0.run.text)]] }) }
+        if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
+        if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions)
+    }
+
+    private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
+        guard let author = message.author else { return }
+        let place = CGRect(x: 10, y: bottom - 34, width: 34, height: 34)
+        chrome["av"] = [placed(place, ["n": .string(avatars.name(author)), "bw": 0, "p": 1])]
+        regions.append(ClientRegion(frame: place, action: .peer(author.id)))
+    }
+
+    private func marks(end: CGFloat, y: CGFloat, failed: Bool, sending: Bool, read: Bool, ink: String) -> [(String, CGRect)] {
+        func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ink.isEmpty ? ":white" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
+        let state = mark(failed ? "Icon_MessageSentFailed" : sending ? "Icon_ChatStateSending" : "Icon_MessageCheckMark1", end - (failed || sending ? 13 : 16))
+        return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
+    }
+
+    private func length(_ seconds: Double) -> String { labels.length(Int32(max(0, seconds.rounded()))) }
+
+    private func cell(_ item: ClientItem, _ place: CGRect) -> Value {
+        var fields: [String: Value] = ["k": .string(item.key), "img": .string(item.name), "ix": 0, "iy": 0, "iw": number(place.width), "ih": number(place.height), "tl": 12, "tr": 12, "bl": 12, "br": 12, "pc": false, "ps": "", "pp": 0]
+        guard item.kind == .video || item.kind == .animation else { return placed(place, fields) }
+        let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }, side: CGFloat = 48
+        if item.kind == .video, player?.state != .playing {
+            fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1, "pi": "client.play", "pb": "#00000080", "pd": number(side), "px": number((place.width - side) / 2), "py": number((place.height - side) / 2)]) { $1 }
+        }
+        let text = item.kind == .animation ? "GIF" : length((player?.duration ?? item.duration) - (player?.position ?? 0)), width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width)
+        fields["acc"] = ["x": 6, "y": 6, "w": number(width + 14), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]
+        return placed(place, fields)
+    }
+
+    private func audio(_ item: ClientItem, _ place: CGRect, row: Int, incoming: Bool) -> Value {
+        let accent = incoming ? "palette.fileActivityBackgroundBubble_incoming" : "palette.fileActivityBackgroundBubble_outgoing", side = incoming ? "incoming" : "outgoing", wave = place.width - 50
+        let gray = "palette.grayTextBubble_" + side, id = String(row)
+        var fields: [String: Value] = ["id": .string(id), "g": .string(id), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": 40, "bs": 40, "dx": 50, "bg": .string(screen.hex(accent)),
+                                       "fg": .string(screen.hex("palette.fileActivityForegroundBubble_" + side)), "cut": false, "l": live(item)]
+        if item.kind == .music {
+            fields.merge(["kind": "music", "ph": .string(ClientMedia.button + item.key), "mn": [ClientRun(text: item.title, weight: "medium", color: "palette.textBubble_" + side).value(item.title)], "nx": 50, "ny": 4, "dy": 22,
+                          "du": [ClientRun(text: item.performer, size: 12, color: gray).value(item.performer.isEmpty ? length(item.duration) : item.performer)]]) { $1 }
+        } else {
+            let peaks = ClientItem.peaks(item.waveform)
+            fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex(accent)),
+                          "du": [ClientRun(text: length(item.duration), color: gray).value(length(item.duration))], "dy": 21, "play": "client.play", "pause": "client.pause"]) { $1 }
+        }
+        return .record(LoomRecord(fields))
+    }
+
+    func live(_ item: ClientItem) -> Value {
+        let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }, state = player?.state
+        var fields: [String: Value] = ["g": .string(item.row), "transfer": ["state": state == .fetching ? "fetching" : "local", "progress": 0.1], "consumed": .bool(item.isConsumed)]
+        if item.kind == .round { fields["duration"] = .double(item.duration) }
+        if item.kind == .voice || player != nil, state != .fetching || item.kind == .voice {
+            fields["playback"] = ["state": .string(state == .fetching ? "none" : state?.rawValue ?? "none"), "progress": .double(player?.progress ?? 0), "time": .double(player?.position ?? 0), "width": number(item.size.width - 50), "scale": 2, "consumed": .bool(item.isConsumed)]
+        }
+        return .record(LoomRecord(fields))
+    }
+
+    private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat) -> ClientRow {
+        let message = entry.message, incoming = message.effectivelyIncoming(account), stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "#ffffff")
+        let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: 4, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming ? 0 : 20)
+        let pill = CGRect(x: incoming ? place.maxX + 4 : place.minX - wide - 4, y: place.maxY - 18, width: wide, height: 18), end = pill.maxX - 5
+        let sent = incoming ? [] : marks(end: end, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
+        var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
+        if avatar { portrait(message, bottom: place.maxY, &chrome, &regions) }
+        if item.kind == .round {
+            let time = labels.length(Int32(item.duration)), badge = ceil(size(ClientRun(text: time, size: 10, color: "#ffffff")).width) + (item.isConsumed ? 12 : 20)
+            data = ["audio": ["kind": "round", "id": .string(item.row), "g": .string(item.row), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": number(place.height), "player": .string(item.name), "ring": "#00000000",
+                              "rc": "#ffffff", "tbg": "#00000080", "tfg": "#ffffff", "mute": "client.muted", "muteW": 15, "muteH": 11, "muteSide": 26, "mx": number((place.width - 26) / 2), "my": number(place.height - 34), "px": number(incoming ? 6 : place.width - badge - 6),
+                              "pph": 18, "pty": 0, "pbl": true, "l": live(item)],
+                    "pill": placed(pill, ["r": 9, "blur": true]), "texts": [["k": "time", "s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2)]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]
+        } else {
+            data = ["sticker": true, "media": [placed(place, ["s": .string(item.name)])], "sx": 0, "ax": 0.5,
+                    "pill": ["x": number(pill.minX), "y": number(pill.minY), "w": number(pill.width), "h": 18, "r": 9, "blur": true, "ww": number(width), "wh": number(place.maxY), "ox": 0, "oy": 0, "id": .string("stamp\(message.stableId)"),
+                             "parts": [["s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2)]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]]
+        }
+        if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: place.maxY + bottom, regions: regions)
+    }
+
+    private struct Reply {
+        let id: MessageId
+        let title: ClientRun
+        let excerpt: ClientRun
+        let ink: String
+    }
+
+    private func replied(_ message: Message, incoming: Bool) -> Reply? {
+        guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
+        let source = message.associatedMessages[reply.messageId], ink = incoming ? Self.color(source?.author) : "palette.linkBubble_outgoing"
+        let text = reply.quote.flatMap { $0.text.isEmpty ? nil : $0.text } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
+        return Reply(id: reply.messageId, title: ClientRun(text: labels.person(source?.author), weight: "medium", color: ink),
+                     excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
+    }
+
+    private func panel(_ reply: Reply, _ frame: CGRect) -> Value {
+        func line(_ id: String, _ run: ClientRun) -> Value {
+            let size = size(run)
+            return ["id": .string(id), "s": .string(run.text), "spans": [run.value(run.text)], "lines": 1, "w": number(size.width), "h": number(size.height), "fallbackWidth": number(frame.width - 16)]
+        }
+        return placed(frame, ["plate": "clear", "main": .string(screen.hex(reply.ink)), "modern": true, "side": false, "pg": false, "summarize": false, "bar": ["c": .string(screen.hex(reply.ink)), "mono": false],
+                              "metrics": [:], "top": 0, "li": 10, "mi": 0, "th": number(ceil(size(reply.title).height)), "eh": number(ceil(size(reply.excerpt).height)), "scale": 2,
+                              "text": [line("title", reply.title), line("excerpt", reply.excerpt)]])
+    }
+}
+
+extension Screen {
+    func hex(_ token: String) -> String {
+        let digits = String(ink(token).packed, radix: 16)
+        return "#" + String(repeating: "0", count: max(0, 8 - digits.count)) + digits
+    }
+}

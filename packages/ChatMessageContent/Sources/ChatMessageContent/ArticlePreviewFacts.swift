@@ -1,5 +1,5 @@
-import Cocoa
-import CoreText
+import Colors; import Foundation; import LoomUI
+import LoomAppKit
 import InputTextView
 import InputView
 import InstantPageRendering
@@ -9,7 +9,7 @@ import Postbox
 import TelegramCore
 import TelegramUtils
 
-extension NSColor {
+extension PlatformColor {
     var articleColorString: String {
         String(format: "#%06x", rgb) + "@\(alphaComponent)"
     }
@@ -33,7 +33,7 @@ extension CGRect {
 struct ArticleEmojiInk {
     let rect: CGRect
     let emoji: TextInputTextCustomEmojiAttribute
-    let color: NSColor
+    let color: PlatformColor
 
     func source(_ owner: String, _ index: Int) -> String {
         "\(ArticlePreview.emojiPrefix)\(owner)/\(index)/\(emoji.fileId)/\(color.argb)/\(rect.width)/\(rect.height)"
@@ -85,10 +85,10 @@ extension InstantPageTextLine {
         let text = string.string as NSString, end = NSMaxRange(range)
         let continues = NSMaxRange(link) == end && end < string.length && string.span(at: end)?.url != nil
         func edge(_ index: Int) -> CGFloat {
-            let offset = CTLineGetOffsetForStringIndex(line, index, nil)
+            let offset = line.offset(at: index)
             guard index > range.location else { return offset }
             let previous = text.rangeOfComposedCharacterSequence(at: index - 1).location
-            return (offset + CTLineGetOffsetForStringIndex(line, previous, nil)) / 2
+            return (offset + line.offset(at: previous)) / 2
         }
         let a = edge(link.location), b = continues && !isRTL ? frame.width : edge(NSMaxRange(link))
         return (min(a, b), abs(b - a))
@@ -105,7 +105,7 @@ extension InstantPageTextItem {
     func selectionRange(line: InstantPageTextLine, x: CGFloat, byWord: Bool) -> NSRange? {
         guard byWord else { return text.length > 0 ? NSRange(location: 0, length: text.length) : nil }
         let text = self.text.string as NSString
-        let index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: x, y: 0))
+        let index = line.line.index(at: CGPoint(x: x, y: 0))
         func isWord(_ i: Int) -> Bool {
             guard i >= 0, i < text.length else { return false }
             let tidy = text.substring(with: NSRange(location: i, length: 1)).trimmingCharacters(in: .alphanumerics)
@@ -125,8 +125,8 @@ extension InstantPageTextItem {
                 line.selectRect = .zero
                 continue
             }
-            let start = CTLineGetOffsetForStringIndex(line.line, part.location, nil)
-            let end = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(part), nil)
+            let start = line.line.offset(at: part.location)
+            let end = line.line.offset(at: NSMaxRange(part))
             let frame = alignedLineFrame(line)
             line.selectRect = CGRect(x: frame.minX + start, y: frame.minY - 2, width: end - start, height: frame.height + 6)
         }
@@ -184,7 +184,7 @@ extension InstantPageV2Layout {
         return found
     }
 
-    func blocks(theme: InstantPageTheme, formula: (NSImage) -> String) -> (blocks: [Value], tables: [Value]) {
+    func blocks(theme: InstantPageTheme, formula: (LoomImage) -> String) -> (blocks: [Value], tables: [Value]) {
         var blocks: [Value] = []
         var tables: [Value] = []
         for (index, item) in items.enumerated() {

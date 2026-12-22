@@ -16,6 +16,23 @@ test "manage chat alone requests no additional rights" {
     expect(state("setup").rights == ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages"])
 }
 
+test "a non-owner gives a bot only the rights they have" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "supergroup", "creator": false, "mine": ["changeInfo", "addAdmins"]], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(!has("banUsers"))
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", args: ["", "17", true, ["changeInfo"], nil])
+}
+
+test "a non-owner can switch off a group of rights they partly have" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": false, "mine": ["postMessages", "addAdmins"]], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    handle("toggle", args: ["messages"])
+    expect(has("postMessages"))
+    handle("toggle", args: ["messages"])
+    expect(!has("postMessages"))
+}
+
 test "a requested direct messages right has a channel switch that turns it off" {
     set(adminId: "17", requestedRights: "manage_direct_messages", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
     handle("change", args: ["info"])

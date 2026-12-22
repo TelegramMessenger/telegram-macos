@@ -12,7 +12,7 @@ enum HostedRowsTestBootstrap {
         System.updateScaleFactor(2)
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in NSImage(size: NSSize(width: 16, height: 16)) },
+            image: { _ in LoomImage(NSImage(size: NSSize(width: 16, height: 16))) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

@@ -165,7 +165,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         }
         poisonFixture(.poisonFrame(1)) { client, service, _ in
             onBackground(timeout: 3) {
-                guard let decoder = RemoteWebPImageDecoder(data: Data([95]), scale: 1, client: client) else { return XCTFail("metadata should open") }
+                guard let decoder = RemoteWebPImageDecoder(data: Data([95]), client: client) else { return XCTFail("metadata should open") }
                 XCTAssertNil(decoder.frame(at: decoder.frameCount, decodeForDisplay: true)); XCTAssertFalse(decoder.hasTerminalFailure)
                 XCTAssertNotNil(decoder.frame(at: 0, decodeForDisplay: true)?.image); XCTAssertNil(decoder.frame(at: 1, decodeForDisplay: true))
                 XCTAssertTrue(decoder.hasTerminalFailure); XCTAssertNil(decoder.frame(at: 0, decodeForDisplay: true)); XCTAssertNil(decoder.frame(at: 1, decodeForDisplay: true))

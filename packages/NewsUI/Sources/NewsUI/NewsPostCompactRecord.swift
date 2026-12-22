@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import TelegramTheme
 import LoomCore
 import LoomUI

@@ -1,13 +1,13 @@
 import CanvasMetrics
 import Cocoa
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomCore
 import LoomUI
 import TelegramTheme
 import Accelerate
 
 private let markerBrushImage: CGImage? = {
-    return editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    return editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage
 }()
 
 func editImageCanvasBlurredImage(_ image: CGImage) -> CGImage? {
@@ -26,7 +26,7 @@ func editImageCanvasBlurredImage(_ image: CGImage?, size: CGSize, colorSpace sou
         return nil
     }
     context.interpolationQuality = .medium
-    context.setFillColor(NSColor.black.cgColor)
+    context.setFillColor(PlatformColor.black.cgColor)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     if let image {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -316,7 +316,7 @@ func applyPaint(_ touch: EditImageDrawTouch, for context: CGContext, imageSize: 
         } else {
             context.addPath(stroke)
         }
-        context.setFillColor(erasing ? NSColor.black.cgColor : color.cgColor)
+        context.setFillColor(erasing ? PlatformColor.black.cgColor : color.cgColor)
         context.fillPath()
     case .marker:
         guard !points.isEmpty else {
@@ -416,7 +416,7 @@ final class EditImageCanvasTextLayout {
     let referenceSize: CGSize
     let boxSize: CGSize
     let metrics: LoomRecord
-    let color: NSColor
+    let color: PlatformColor
     private let planner: LoomLayoutPlan
     private let fragments: [Value]
     private let registry = LoomHostText(limit: 1, keepsTextForRegistration: false)
@@ -430,11 +430,11 @@ final class EditImageCanvasTextLayout {
         planner = LoomLayoutPlan(document: document)
         metrics = planner.evaluate("configure", [.double(max(referenceSize.width, referenceSize.height)), .double(text.fontSize),
             .int(text.style.rawValue), .double(text.color.lightness), .double(unit)])
-        color = ["white": EditImageCanvasColor.white.nsColor, "black": EditImageCanvasColor.black.nsColor][metrics.layoutName("color")] ?? text.color.nsColor
+        color = ["white": EditImageCanvasColor.white.platformColor, "black": EditImageCanvasColor.black.platformColor][metrics.layoutName("color")] ?? text.color.platformColor
         let font = text.font.font(size: metrics.dimension("size"))
 
         let string = text.string.isEmpty ? " " : text.string
-        let content = LoomCoreTextBackend.Label(string, font: font, color: color, alignment: text.alignment.nsAlignment)
+        let content = LoomCoreTextBackend.Label(string, font: font, color: color.cgColor, alignment: text.alignment.nsAlignment)
         let native = LoomTextKitParagraph(content, width: max(1, text.width), padding: metrics.dimension("padding"))
         let boxWidth = planner.evaluate("measure", [.double(native.size.width), .double(unit)]).dimension("width")
         native.container.size.width = boxWidth
@@ -536,7 +536,7 @@ func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanva
     case let .link(link):
         return badge(link.layout(referenceSize: reference), link, icon: link.icon)
     case let .location(location):
-        return badge(location.layout(referenceSize: reference), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?._cgImage : nil)
+        return badge(location.layout(referenceSize: reference), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?.cgImage : nil)
     case let .weather(weather):
         return badge(weather.layout(referenceSize: reference), weather, icon: frame ?? weather.artwork?.image)
     case .text, .sticker, .reaction, .shape, .bubble, .vector:

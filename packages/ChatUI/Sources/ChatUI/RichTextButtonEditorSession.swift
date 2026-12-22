@@ -1,5 +1,6 @@
-import Cocoa
-import CoreText
+import Foundation
+import PlatformServices
+import LoomAppKit
 import InputDataUI
 import InstantPageRendering
 import Localization
@@ -9,10 +10,10 @@ import LoomUI
 import RichTextEditorCore
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 
 @available(macOS 12, *)
-final class RichTextButtonPreview: LoomNativeControl {
+final class RichTextButtonPreview: LoomHostedControl {
     static let colors: [String: ButtonColor] = ["primary": .primary, "danger": .danger, "success": .success]
     struct Spec: Equatable {
         let actionKind: String
@@ -36,8 +37,6 @@ final class RichTextButtonPreview: LoomNativeControl {
     private var spec: RichTextButtonPreview.Spec
     private var appearance = appAppearance
 
-    var view: NSView { loom }
-
     init?(spec: RichTextButtonPreview.Spec, button: ButtonRef) {
         guard let document = try? Self.source.bundledDocument() else { return nil }
         let measure = ButtonPreviewMeasurement(button: button)
@@ -51,11 +50,12 @@ final class RichTextButtonPreview: LoomNativeControl {
         self.loom = LoomView(document: document, context: context, initialState: [
             "actionKind": .string(spec.actionKind), "style": .string(spec.style), "label": .string(spec.label)
         ], trust: .app, rendersInitially: false, hostTextRegistry: measure.previewText)
+        super.init(loom)
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         if let next = Self.parse(element.style.image), next != spec {
             spec = next
             loom.runtime.set("actionKind", .string(next.actionKind))
@@ -137,7 +137,7 @@ private final class ButtonPreviewMeasurement {
     private func previewValue(_ attachment: InstantPageInlineButtonAttachment, size: CGSize, palette: InstantPageTheme) -> Value {
         let label = attachment.labelString.buttonLabel()
         let line = label.line
-        let ink = CTLineGetImageBounds(line, nil)
+        let ink = line.inkBounds
         let labelWidth = attachment.size.width - 2 * attachment.horizontalPadding
         var spans: Value = .null
         if let layout = label.hostLayout(lines: [line], origins: [CGPoint(x: 0, y: attachment.ascent)],
@@ -164,7 +164,7 @@ private final class ButtonPreviewMeasurement {
         ])
     }
 
-    private func color(_ color: NSColor) -> Value {
+    private func color(_ color: PlatformColor) -> Value {
         .string(String(format: "#%06x", color.rgb) + "@\(color.alphaComponent)")
     }
 

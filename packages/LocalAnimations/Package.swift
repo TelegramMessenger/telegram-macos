@@ -22,6 +22,7 @@ let package = Package(
             name: "LocalAnimations",
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),

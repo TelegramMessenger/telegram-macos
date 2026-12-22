@@ -1,4 +1,5 @@
 import QuartzCore
+import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -45,17 +46,17 @@ final class NewsDeadlineTimer {
     }
 
     func push(delay: Double) {
-        due = CACurrentMediaTime() + delay
+        due = ProcessInfo.processInfo.systemUptime + delay
         guard work == nil else { return }
         armUntilDue()
     }
 
     private func armUntilDue() {
-        let remaining = due - CACurrentMediaTime()
+        let remaining = due - ProcessInfo.processInfo.systemUptime
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.work = nil
-            if self.due - CACurrentMediaTime() > 0.001 {
+            if self.due - ProcessInfo.processInfo.systemUptime > 0.001 {
                 self.armUntilDue()
                 return
             }
@@ -192,7 +193,7 @@ final class NewsFeedList {
     private lazy var teardownTimer = NewsDeadlineTimer { [weak self] in self?.tearDown() }
     private lazy var reliefTimer: NewsDeadlineTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
-        if let last = self.lastScrollSample, CACurrentMediaTime() - last.time < Self.reliefDelay {
+        if let last = self.lastScrollSample, ProcessInfo.processInfo.systemUptime - last.time < Self.reliefDelay {
             self.reliefTimer.schedule(after: Self.reliefDelay)
             return
         }
@@ -206,7 +207,7 @@ final class NewsFeedList {
     private lazy var placementTimer: NewsDeadlineTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
         self.resyncWithDrawnOffset()
-        if CACurrentMediaTime() < self.placementWatchUntil {
+        if ProcessInfo.processInfo.systemUptime < self.placementWatchUntil {
             self.placementTimer.scheduleIfIdle(after: Self.placementWatchInterval)
         }
     }
@@ -265,7 +266,7 @@ final class NewsFeedList {
     var feedScroll: Element? { view?.scrollElement(id: scrollId) }
     var documentSize: NSSize { NSSize(width: frame.width, height: totalHeight) }
     var count: Int { allItems.count }
-    var isUserScrolling: Bool { CACurrentMediaTime() < userScrollUntil }
+    var isUserScrolling: Bool { ProcessInfo.processInfo.systemUptime < userScrollUntil }
 
     var frame: NSRect {
         var frame = surface.bounds
@@ -416,11 +417,11 @@ final class NewsFeedList {
     }
 
     func noteProgrammaticScroll(_ reason: String) {
-        scrollReason = (reason, CACurrentMediaTime())
+        scrollReason = (reason, ProcessInfo.processInfo.systemUptime)
     }
 
     func recentProgrammaticScroll(within window: CFTimeInterval) -> String? {
-        scrollReason.flatMap { CACurrentMediaTime() - $0.at < window ? $0.reason : nil }
+        scrollReason.flatMap { ProcessInfo.processInfo.systemUptime - $0.at < window ? $0.reason : nil }
     }
 
     func modelScreenTop(key: Value) -> CGFloat? {
@@ -546,7 +547,7 @@ final class NewsFeedList {
         for item in allItems[rowRange(from: documentRange.lowerBound, to: documentRange.upperBound)] {
             if let post = item as? NewsPostRowItem, !post.hasPayload { candidates.append(post) }
         }
-        rows.preparedRange = (documentRange, CACurrentMediaTime() + Self.preparedKeep)
+        rows.preparedRange = (documentRange, ProcessInfo.processInfo.systemUptime + Self.preparedKeep)
         guard !candidates.isEmpty else { return }
         let jobs = rows.payloadJobs(candidates)
         NewsFeedTrace.log("\(scrollId) prefetch range \(Int(documentRange.lowerBound))..<\(Int(documentRange.upperBound)) jobs \(jobs.count)")
@@ -571,7 +572,7 @@ final class NewsFeedList {
     func republishRows() {
         republishPending = true
         guard !isParked else { return }
-        let wait = max(lastRepublishEnd + max(Self.frameInterval, lastRepublishCost * Self.idleShare), settleUntil) - CACurrentMediaTime()
+        let wait = max(lastRepublishEnd + max(Self.frameInterval, lastRepublishCost * Self.idleShare), settleUntil) - ProcessInfo.processInfo.systemUptime
         republishTimer.scheduleIfIdle(after: wait)
     }
 
@@ -579,7 +580,7 @@ final class NewsFeedList {
         guard republishPending, !isParked else { return }
         republishPending = false
         republishCount += 1
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.section("republish") {
             jumpProbe?.begin("republish")
             defer { jumpProbe?.end() }
@@ -589,12 +590,12 @@ final class NewsFeedList {
             if rowsChanged || stickyChanged { NewsViewUpdates.shared.request(view) }
             scheduleFill()
         }
-        lastRepublishEnd = CACurrentMediaTime()
+        lastRepublishEnd = ProcessInfo.processInfo.systemUptime
         lastRepublishCost = lastRepublishEnd - started
     }
 
     private func sampleVelocity() {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let offset = documentOffset.y
         if let last = lastScrollSample, now > last.time {
             let instant = (offset - last.offset) / CGFloat(now - last.time)
@@ -604,7 +605,7 @@ final class NewsFeedList {
     }
 
     private var currentVelocity: CGFloat {
-        guard let last = lastScrollSample, CACurrentMediaTime() - last.time < Self.velocityRest else { return 0 }
+        guard let last = lastScrollSample, ProcessInfo.processInfo.systemUptime - last.time < Self.velocityRest else { return 0 }
         return scrollVelocity
     }
 
@@ -633,24 +634,24 @@ final class NewsFeedList {
 
     private func scheduleFill() {
         guard !isParked, !headersOnly, !rows.stubbedKeys.isEmpty || !rows.lazyKeys.isEmpty else { return }
-        fillTimer.scheduleIfIdle(after: max(Self.fillInterval, lastFillCost * Self.idleShare, settleUntil - CACurrentMediaTime()))
+        fillTimer.scheduleIfIdle(after: max(Self.fillInterval, lastFillCost * Self.idleShare, settleUntil - ProcessInfo.processInfo.systemUptime))
     }
 
     private func runFill() {
         let priority = fillPriority()
         guard !priority.isEmpty else { return }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let urgent = nearViewport(priority[0])
         jumpProbe?.begin("fill \(priority.count)")
         defer { jumpProbe?.end() }
         let filled: [Value]? = NewsFeedTrace.section("fill") { rows.fill(priority: priority, budget: NewsFeedRows.recordBudget) }
-        let filledAt = CACurrentMediaTime()
+        let filledAt = ProcessInfo.processInfo.systemUptime
         correctHeightDrift()
         if let filled {
             publishKeys(filled)
             if urgent { NewsViewUpdates.shared.request(view) }
         }
-        let ended = CACurrentMediaTime()
+        let ended = ProcessInfo.processInfo.systemUptime
         lastFillCost = ended - started
         let fillCost = filledAt - started
         let layoutCost = ended - filledAt
@@ -741,7 +742,7 @@ final class NewsFeedList {
         avatarsRigidGeneration += 1
         let generation = avatarsRigidGeneration
         publishRefreshedAvatars(sticky.suspend())
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - CACurrentMediaTime())) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime)) { [weak self] in
             self?.releaseAvatars(generation)
         }
     }
@@ -755,10 +756,7 @@ final class NewsFeedList {
         let change = placeStickyAvatars(rebuildsOverlay: true)
         publishRefreshedAvatars(change.changedRowIds)
         if change.any {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            view?.updateNow()
-            CATransaction.commit()
+            withoutLayerActions { view?.updateNow() }
         }
     }
 
@@ -772,7 +770,7 @@ final class NewsFeedList {
     }
 
     private func watchPlacement() {
-        placementWatchUntil = CACurrentMediaTime() + Self.placementWatchDuration
+        placementWatchUntil = ProcessInfo.processInfo.systemUptime + Self.placementWatchDuration
         placementTimer.scheduleIfIdle(after: Self.placementWatchInterval)
     }
 
@@ -800,7 +798,7 @@ final class NewsFeedList {
         for index in sorted where landing || rectOf(index: index).minY < visibleHeight {
             if let last = runs.last?.last, last + 1 == index { runs[runs.count - 1].append(index) } else { runs.append([index]) }
         }
-        rows.markFresh(runs.map { $0.compactMap { item(at: $0) } }, now: CACurrentMediaTime(), delay: delay, stagger: stagger, landing: landing)
+        rows.markFresh(runs.map { $0.compactMap { item(at: $0) } }, now: ProcessInfo.processInfo.systemUptime, delay: delay, stagger: stagger, landing: landing)
         republishRows()
     }
 
@@ -808,7 +806,7 @@ final class NewsFeedList {
         let topInset = insets.top
         let viewport = NSMakeRect(0, documentOffset.y + topInset, frame.width, frame.height - topInset)
         let cascading: [NewsRow] = visibleItems(inset: topInset).filter { rectOf(item: $0).intersects(viewport) }
-        rows.markCascade(cascading, now: CACurrentMediaTime(), stagger: stagger, maxIndex: maxIndex)
+        rows.markCascade(cascading, now: ProcessInfo.processInfo.systemUptime, stagger: stagger, maxIndex: maxIndex)
         republishRows()
     }
 
@@ -1006,7 +1004,7 @@ final class NewsFeedList {
     func merge(_ transition: NewsFeedUpdate, revealing revealed: AnyHashable? = nil) {
         if revealed == nil, !transition.changesRows, case .keep = transition.scroll { return }
         if Self.defersMomentumMerges, revealed == nil, transition.scroll.keepsPosition, !momentumMerges.isEmpty || (isMoving && touchesShownRows(transition)) {
-            if momentumMerges.isEmpty { momentumMergesQueued = CACurrentMediaTime() }
+            if momentumMerges.isEmpty { momentumMergesQueued = ProcessInfo.processInfo.systemUptime }
             momentumMerges.append(transition)
             NewsFeedTrace.log("\(scrollId) merge waits for the scroll to settle, \(momentumMerges.count) waiting")
             momentumTimer.scheduleIfIdle(after: 0.1)
@@ -1046,7 +1044,7 @@ final class NewsFeedList {
     private var isTouchedRecently: Bool {
         guard let view, let scroll = feedScroll, view.isScrollTouched(scroll) else { return false }
         let still = max(lastScrollSample?.time ?? 0, momentumMergesQueued)
-        return CACurrentMediaTime() - still < Self.touchedMergeWait
+        return ProcessInfo.processInfo.systemUptime - still < Self.touchedMergeWait
     }
 
     private func touchesShownRows(_ transition: NewsFeedUpdate) -> Bool {
@@ -1145,7 +1143,7 @@ final class NewsFeedList {
             applyMergeNow(NewsFeedUpdate(deleted: [], inserted: [], updated: [], scroll: landing), revealing: nil, label: "wake parked \(count)", preset: anchor)
         }
         rows.eagerBudget = NewsFeedRows.recordBudget
-        settleUntil = CACurrentMediaTime() + Self.settleAfterWake
+        settleUntil = ProcessInfo.processInfo.systemUptime + Self.settleAfterWake
     }
 
     private func changesHeights(_ transition: NewsFeedUpdate) -> Bool {
@@ -1202,7 +1200,7 @@ final class NewsFeedList {
         let items = allItems
         let measureWidth = frame.width
         let remeasured = changes.reduce(0) { total, change in total + (change.inserted + change.updated).reduce(0) { $0 + ($1.1.width != measureWidth ? 1 : 0) } }
-        let rowsStarted = CACurrentMediaTime()
+        let rowsStarted = ProcessInfo.processInfo.systemUptime
         rows.buildRange = NewsFeedTrace.section("range") { mergeBuildRange(items: items, scroll: transition.scroll, anchor: anchor) }
         rows.viewportRange = rows.buildRange.map { let top = ($0.lowerBound + $0.upperBound) / 2 - frame.height / 2; return top ..< top + frame.height }
         rows.keepRange = rows.buildRange.flatMap { keepRange(top: ($0.lowerBound + $0.upperBound) / 2 - frame.height / 2) }
@@ -1213,10 +1211,10 @@ final class NewsFeedList {
         recomputeOffsets()
         publishKeys(records, onlyIfChanged: headersOnly)
         NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: anchor) }
-        let layoutStarted = CACurrentMediaTime()
+        let layoutStarted = ProcessInfo.processInfo.systemUptime
         if restoresPosts { NewsFeedTrace.log("\(scrollId) merge restores a hidden post: no appear fade") }
         NewsFeedTrace.section("layout") { view?.updateNow(quietAppears: restoresPosts) }
-        let layoutEnded = CACurrentMediaTime()
+        let layoutEnded = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.section("land") {
             observeLiveScroll()
             if let anchor {
@@ -1251,7 +1249,7 @@ final class NewsFeedList {
         }
         jumpProbe?.begin("mode switch")
         defer { jumpProbe?.end() }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let height = frame.height
         let offsetBefore = documentOffset.y
         let oldTops = offsets
@@ -1295,11 +1293,11 @@ final class NewsFeedList {
         rows.keepRange = keepRange(top: top)
         rows.headKeep = height
         let built = rows.recordsBuilt
-        let recordsStarted = CACurrentMediaTime()
+        let recordsStarted = ProcessInfo.processInfo.systemUptime
         rows.eagerBudget = 0
         switchRange = range
         let records = NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }
-        let recordsMs = (CACurrentMediaTime() - recordsStarted) * 1000
+        let recordsMs = (ProcessInfo.processInfo.systemUptime - recordsStarted) * 1000
         let layersBefore = view.metrics.createdLayers
         publishedWidth = frame.width
         recomputeOffsets()
@@ -1312,11 +1310,11 @@ final class NewsFeedList {
         NewsFeedTrace.section("layout") { view.updateNow(movingRows: NewsMorphMotion.modeDuration) }
         shiftingProgrammatically = false
         absorbProgrammaticShift()
-        settleUntil = max(settleUntil, CACurrentMediaTime() + NewsMorphMotion.modeDuration)
+        settleUntil = max(settleUntil, ProcessInfo.processInfo.systemUptime + NewsMorphMotion.modeDuration)
         lastEvictionTop = documentOffset.y + insets.top
-        let elapsed = (CACurrentMediaTime() - started) * 1000
+        let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000
         let metrics = view.metrics
-        lastModeSwitch = (elapsed, rows.recordsBuilt - built, documentOffset.y - offsetBefore, CACurrentMediaTime(), recordsMs, metrics.lastFlush, metrics.lastLayout, metrics.lastRender, metrics.createdLayers - layersBefore)
+        lastModeSwitch = (elapsed, rows.recordsBuilt - built, documentOffset.y - offsetBefore, ProcessInfo.processInfo.systemUptime, recordsMs, metrics.lastFlush, metrics.lastLayout, metrics.lastRender, metrics.createdLayers - layersBefore)
         NewsFeedTrace.log("\(scrollId) mode switch rows \(allItems.count) built \(rows.recordsBuilt - built) anchor \(position.map { "\($0.key) \($0.offset)" } ?? "none") offset \(offsetBefore) -> \(documentOffset.y) \(String(format: "%.2f", elapsed)) ms")
         lastRange = visibleRows()
         DispatchQueue.main.async { [weak self] in
@@ -1516,7 +1514,7 @@ final class NewsFeedList {
         holdTimer.extend(until: settleUntil)
     }
 
-    private var isHoldingWork: Bool { holdTimer.isArmed && CACurrentMediaTime() < settleUntil }
+    private var isHoldingWork: Bool { holdTimer.isArmed && ProcessInfo.processInfo.systemUptime < settleUntil }
 
     private func absorbProgrammaticShift() {
         shiftScrollSample()
@@ -1557,7 +1555,7 @@ final class NewsFeedList {
         }
         let offset = documentOffset.y
         if abs(offset - lastOffset) > frame.height * 2, !shiftingProgrammatically, !isHoldingWork, count > 0 {
-            let now = CACurrentMediaTime()
+            let now = ProcessInfo.processInfo.systemUptime
             let programmatic = scrollReason.flatMap { now - $0.at < 1 ? $0 : nil }
             var reason = programmatic?.reason ?? "unknown"
             if now < userScrollUntil, programmatic.map({ $0.at < userScrollStarted }) ?? true {
@@ -1578,7 +1576,7 @@ final class NewsFeedList {
         let required = allItems.count / 6
         let edge: Edge? = (down && allItems.count - (range.location + range.length) <= required) ? .bottom : (up && range.location <= required ? .top : nil)
         guard let edge else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         guard now - lastEdgeTime >= 0.05 else { return }
         lastEdgeTime = now
         edgeHandler(edge)
@@ -1598,11 +1596,11 @@ final class NewsFeedList {
             guard let self, element.style.id == self.scrollId else { return }
             if started {
                 self.userScrollUntil = .infinity
-                self.userScrollStarted = CACurrentMediaTime()
+                self.userScrollStarted = ProcessInfo.processInfo.systemUptime
                 self.cancelRestoreHoldForUser()
                 self.liveStarted.forEach { $0() }
             } else {
-                self.userScrollUntil = CACurrentMediaTime() + Self.userMomentumWindow
+                self.userScrollUntil = ProcessInfo.processInfo.systemUptime + Self.userMomentumWindow
                 self.liveEnded.forEach { $0() }
             }
         }

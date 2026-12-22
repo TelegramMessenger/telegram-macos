@@ -7,7 +7,7 @@ How to port a feature, a screen, an animation or a piece of logic from telegram-
 - Run `git submodule update --init -- submodules/telegram-ios` to use the recorded revision. Check it with `git ls-tree HEAD submodules/telegram-ios`. Leave the checkout and pin unchanged when porting. Follow the [quickstart](START_HERE.md#agent-quickstart) for the CLI paths.
 - It is a fork with features the App Store app may not have yet (CoreList, chat list v2, profile and settings v2, News, message widgets, a bubble-free mode). Some are on by default, some only behind Debug Settings or a server killswitch. Before porting a path, find out whether it is the product default (see [Don't port bugs](#dont-port-bugs)).
 - Start with `submodules/telegram-ios/CLAUDE.md` and the nearest guide listed by `tools/tgdocs/tgdocs ios "Frozen Account"` for your feature.
-- **TelegramCore, Postbox, SwiftSignalKit, MtProtoKit and TelegramApi are shared** with this app (`submodules/telegram-ios/submodules/TelegramCore`). Logic there is not ported: call it. A bug there is fixed in telegram-ios, not worked around here. TelegramCore's public API changes in place without compatibility shims, so after a pin move our call sites follow it.
+- **TelegramCore, Postbox, SwiftSignalKit, MTProtoRustEngine and TelegramApi are shared** with this app (`submodules/telegram-ios/submodules/TelegramCore`). Logic there is not ported: call it. A bug there is fixed in telegram-ios, not worked around here. TelegramCore's public API changes in place without compatibility shims, so after a pin move our call sites follow it.
 
 ## Map of iOS concepts
 

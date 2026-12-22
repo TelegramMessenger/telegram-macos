@@ -1,9 +1,12 @@
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+
+extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
 extension LoomAppDataAccountBackend {
     func invites(_ requestRead: LoomReadRequest, _ records: LoomAppDataRecords) -> AppDataSignal? {
@@ -27,7 +30,6 @@ extension LoomAppDataAccountBackend {
         let key = Self.joinRequestsKey(id, query)
         return scoped(\.joinRequestLists[key], { backend in
             if let current = backend.joinRequestLists[key] { return current }
-            if query.isEmpty, let shared = backend.hooks.joinRequests(id) { return shared }
             let requests = backend.engine.peers.peerInvitationImporters(peerId: id, subject: .requests(query: query.isEmpty ? nil : query))
             if query.isEmpty { requests.loadMore() }
             return requests

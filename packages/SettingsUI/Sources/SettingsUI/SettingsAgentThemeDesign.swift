@@ -1,4 +1,5 @@
-import Cocoa
+import Colors
+import Foundation
 import ColorPalette
 
 public enum SettingsAgentThemeTint: String {
@@ -139,7 +140,7 @@ enum SettingsAgentThemeDesign {
         if messages.isEmpty, accent != nil, base.parent != .dayClassic {
             messages = self.bubbles(accent: accentRGB, dark: dark)
         }
-        let color = PaletteAccentColor(NSColor(rgb: accentRGB), messages.isEmpty ? nil : messages.map { NSColor(rgb: $0) })
+        let color = PaletteAccentColor(PlatformColor(rgb: accentRGB), messages.isEmpty ? nil : messages.map { PlatformColor(rgb: $0) })
         let palette = base.withoutAccentColor().withAccentColor(color, disableTint: !(base.tinted && tint == .rich)).withUpdatedName(name)
         var text = palette.toString
         let officialTint = base.tinted && tint == .rich
@@ -149,9 +150,7 @@ enum SettingsAgentThemeDesign {
         let level: CGFloat = tint == .soft ? (dark ? 0.016 : 0.012) : (dark ? 0.034 : 0.026)
         let hue = AgentOKLCH(rgb: accentRGB).h
         for (property, value) in palette.namedColors {
-            guard let rgb = value.usingColorSpace(.sRGB) else {
-                continue
-            }
+            let rgb = value.sRGB
             let packed = UInt32((min(max(rgb.redComponent, 0), 1) * 255).rounded()) << 16 | UInt32((min(max(rgb.greenComponent, 0), 1) * 255).rounded()) << 8 | UInt32((min(max(rgb.blueComponent, 0), 1) * 255).rounded())
             guard let shifted = tinted(packed, hue: hue, level: level) else {
                 continue

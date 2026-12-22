@@ -5,6 +5,7 @@ meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "bot.mini_app.share_message"
 meta ready = "preview"
+requires account
 
 import theme
 import ui

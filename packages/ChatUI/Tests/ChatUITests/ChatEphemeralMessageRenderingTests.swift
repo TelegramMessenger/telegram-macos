@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import ChatHistoryModel; import Localization; import SwiftSignalKit; import TelegramTheme
 import InlineStickerLayer
 import Postbox
 import TelegramCore
@@ -43,8 +43,8 @@ final class ChatEphemeralMessageRenderingTests: XCTestCase {
         let reverted = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .reverted, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
         XCTAssertEqual(ChatCompactVisibilityBadge.title(active, incoming: false), L.welcomeMessage.onlyVisibleToYou)
         XCTAssertNil(ChatCompactVisibilityBadge.title(reverted, incoming: false))
-        XCTAssertTrue(ChatCompactVisibilityBadge.allowsReply(incoming, accountPeerId: ownId))
-        for blocked in [active, anchored, pending] { XCTAssertFalse(ChatCompactVisibilityBadge.allowsReply(blocked, accountPeerId: ownId)) }
+        XCTAssertTrue(ChatMessageEligibility.allowsPrivateReply(incoming, accountPeerId: ownId))
+        for blocked in [active, anchored, pending] { XCTAssertFalse(ChatMessageEligibility.allowsPrivateReply(blocked, accountPeerId: ownId)) }
         XCTAssertTrue(ChatCompactChrome.Delivery.state([pending], updating: false).sending)
         let failedGroup = ChatCompactChrome.Delivery.state([pending, failed], updating: false)
         XCTAssertTrue(failedGroup.failed && !failedGroup.sending)
@@ -65,7 +65,7 @@ final class ChatEphemeralMessageRenderingTests: XCTestCase {
 
     func testLargeEmojiCustomEmojiHostAndRangesAcrossSizes() throws {
         let single = message(namespace: Namespaces.Message.Cloud, text: "🙂", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 701))])])
-        let singleLayout = ChatCompactStickerItem.bigEmojiText(single, color: .labelColor, font: .systemFont(ofSize: 48)).layout(width: 200, isBigEmoji: true).selectable(alwaysStaticItems: true)
+        let singleLayout = ChatCompactStickerItem.bigEmojiText(single, color: PlatformColor(.labelColor), font: .systemFont(ofSize: 48)).layout(width: 200, isBigEmoji: true).selectable(alwaysStaticItems: true)
         let host = try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(singleLayout, drawingSize: singleLayout.layoutSize, paletteIdentity: 0))
         let firstEmoji = try XCTUnwrap(host.emojis.first)
         XCTAssertTrue(singleLayout.embeddedItems.count == 1 && host.emojis.count == 1 && firstEmoji.rect.width > 10)
@@ -80,7 +80,7 @@ final class ChatEphemeralMessageRenderingTests: XCTestCase {
             let row = message(namespace: Namespaces.Message.Cloud, text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
             let expected = entities.filter { if case .CustomEmoji = $0.type { return true }; return false }
             for size: CGFloat in [26, 48, 104] {
-                let spans = ChatCompactStickerItem.bigEmojiText(row, color: .labelColor, font: .normal(size))
+                let spans = ChatCompactStickerItem.bigEmojiText(row, color: PlatformColor(.labelColor), font: .normal(size))
                 for width: CGFloat in [60, 200, 400] {
                     let layout = spans.layout(width: width, isBigEmoji: true)
                     XCTAssertEqual(layout.embeddedItems.map(\.range), expected.map { NSRange($0.range) })
@@ -92,6 +92,45 @@ final class ChatEphemeralMessageRenderingTests: XCTestCase {
                     }
                 }
             }
+        }
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testPrivateReplyRowsAndMenusAgree() throws {
+        applyMacEnglishStrings()
+        let chat = try resizeConversation(id: 4176, title: "Private replies"), bot = chat.friend.id
+        let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
+        let sticker = localTestFile(2, mime: "image/webp", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        func message(_ namespace: MessageId.Namespace, incoming: Bool, _ media: Media? = nil, _ attributes: [MessageAttribute] = [], associated: [MessageId: Message] = [:]) -> Message {
+            makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.groupId, namespace: namespace, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming, .CopyProtected] : [.CopyProtected], author: incoming ? chat.friend : chat.me, text: media == nil ? "Message" : "", attributes: attributes, media: media.map { [$0] } ?? [], peers: chat.peers, associatedMessages: SimpleDictionary(associated))
+        }
+        let cloud = Namespaces.Message.Cloud, local = Namespaces.Message.EphemeralLocal
+        let anchored = message(Namespaces.Message.EphemeralAnchored, incoming: true), outgoing = EphemeralOutgoingMessageAttribute(botPeerId: bot, randomId: 1, state: .sending)
+        func replaced(_ state: EphemeralReplacementMessageAttribute.State, _ media: Media?) -> Message {
+            message(cloud, incoming: true, media, [EphemeralReplacementMessageAttribute(state: state, replacementMessageId: anchored.id, receiverId: 0)], associated: [anchored.id: anchored])
+        }
+        var cases: [(Message, Bool)] = [(anchored, false)]
+        for media: Media? in [nil, sticker, localTestPhoto(3)] {
+            cases += [(message(local, incoming: true, media), true), (message(local, incoming: false, media, [outgoing]), false), (replaced(.active, media), false), (replaced(.reverted, media), true)]
+        }
+        for media: Media? in [nil, voice, sticker, poll] { cases += [true, false].map { (message(cloud, incoming: $0, media), true) } }
+        var replies: [MessageId] = []
+        chat.interaction.setupReplyMessage = { message, _ in if let message { replies.append(message.id) } }
+        for (index, (message, allowed)) in cases.enumerated() {
+            let entry = cardEntry(message), label = "case \(index)"
+            let row = ChatLoomHistoryItems.message(NSSize(width: 460, height: 0), entry: entry, interaction: chat.interaction, presentation: theme)
+            let actions = try XCTUnwrap(row as? ChatHistoryMessageRow, label).historyRowActions
+            if !(message.media.first is TelegramMediaPoll) { XCTAssertEqual(row.accessibilityCustomActions?.contains { $0.name == L.voiceOver.messageContextReply }, allowed, label) }
+            if !(row is ChatCompactMediaItem) { XCTAssertEqual(actions.reply(), allowed, label) }
+            let data = ChatMenuItemsData(chatInteraction: chat.interaction, message: message, accountPeer: chat.me, resourceData: nil, chatMode: .history, chatLocation: chat.interaction.chatLocation, disableSelectAbility: false, isLogInteraction: false, canPinMessage: false, pinnedMessage: nil, peer: nil, peerId: chat.groupId, isStickerSaved: nil, dialogs: [], recentUsedPeers: [], favoritePeers: [], isGifSaved: false, updatingMessageMedia: [:], additionalData: .init(), file: nil, image: nil, textLayout: nil, availableReactions: nil, notifications: nil, cachedData: nil, savedStickersCount: 0, savedGifsCount: 0, groupedMessages: nil, folders: [], folderPeers: { _ in .single([]) }, isMediaStory: false, isRead: true, canViewAuthor: false)
+            let menu = buildChatMenuItems(data: data, selectedMessages: [], entry: entry, textLayout: nil, useGroupIfNeeded: true, fromAdPromo: false, source: .general, translationOrigin: chat.interaction.captureAnalyticsContext())
+            let reply = menu.first { $0.title == translate(key: "Message.Context.Reply1", []) }
+            XCTAssertTrue(!menu.isEmpty && (reply != nil) == allowed, label)
+            replies = []
+            reply?.handler?()
+            XCTAssertEqual(replies, allowed ? [message.id] : [], label)
         }
     }
 }

@@ -1,6 +1,8 @@
 meta analytics = "premium.feature"
 meta background = "clear"
+requires account
 
+import premiumPages
 import account
 import app
 import premium
@@ -8,7 +10,21 @@ import perks from "./premium-perk-copy.loom"
 import ui
 
 state accountLimits = nil from account.limits()
+state viewportWidth = 380
+state viewportHeight = 530
+state feature = nil
+state offerButton = nil
+state textInk = "#000000"
+state iconInk = "#999999"
 state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc"]
+
+on appear() {
+    if feature != nil {
+        data = ["width": viewportWidth, "height": viewportHeight, "initial": feature, "accept": offerButton,
+            "text": textInk, "dots": color(iconInk, opacity: 0.8)]
+    }
+}
+
 state page = -1
 state dir = "pushFromRight"
 state effect = nil

@@ -1,0 +1,491 @@
+before_script:
+    - bash ./buildbox/ci-log.sh bash ./buildbox/sync-toolbox.sh
+
+default:
+    after_script:
+        - 'if [ "$CI_JOB_STATUS" = "failed" ]; then bash ../deploy/notify-ci-failure.sh || true; fi'
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+
+stages:
+    - verify
+    - predeploy
+    - deploy
+    - auxiliary
+
+variables:
+    LANG: "en_US.UTF-8"
+    LC_ALL: "en_US.UTF-8"
+    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_STRATEGY: fetch
+    DEPLOY_APPS:
+        value: ""
+        description: "Beta: build and publish these apps even if nothing they are built from changed (telegram, dictator, loom or all)"
+    SKIP_APPS:
+        value: ""
+        description: "Beta: don't build or publish these apps in this pipeline (telegram, dictator, loom or all)"
+    TELEGRAM_DRY_RUN:
+        value: "0"
+        description: "Beta: 1 builds Telegram and runs the whole deploy into the beta-dry channel only, with no beta feed, channel posts, symbols or ship-gate record (use with DEPLOY_APPS=telegram SKIP_APPS=dictator,loom)"
+    TELEGRAM_NOTARIZE_ONCE:
+        value: "0"
+        description: "Deploy: x86_64 thins the x86_64 app from the notarized universal app instead of notarizing it again; all thins arm64 too (its archive keeps 2.6 MB of x86_64 Swift runtime); 0 notarizes every architecture"
+    TELEGRAM_UPLOAD_SPLIT:
+        value: "1"
+        description: "Deploy: copy each archive of 32 MB or more to the update host in this many parallel parts (1 to 16)"
+    TELEGRAM_STAGE_UPLOADS:
+        value: "0"
+        description: "Deploy: 1 copies each archive to the update host as a hidden file as soon as it is packed and publishes it after every variant is verified"
+
+skins:
+    stage: verify
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    before_script: []
+    after_script: []
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom
+    rules:
+        - if: '$CI_COMMIT_BRANCH'
+          changes:
+              - 'skins/**/*'
+              - packages/Loom
+              - 'packages/LoomTelegram/**/*'
+              - 'packages/LoomTelegramCLI/**/*'
+              - 'packages/LoomCompilerXPC/**/*'
+              - 'packages/*/Sources/*/Loom/**/*.loom'
+              - 'packages/*/Sources/*/Loom/*.loom'
+              - 'packages/InputDataUI/Sources/InputDataUI/LoomSkinHost.swift'
+              - 'packages/SettingsUI/Sources/SettingsUI/Skin*.swift'
+              - 'packages/LoomNative/Sources/LoomNative/Loom/*.loom'
+              - 'tools/skins/*'
+              - .gitlab-ci.yml
+    script:
+        - tools/loom/loom --print-bin-path
+        - python3 -B skins/pack.py --official --check
+        - python3 -B skins/check.py .ci-build-logs/skins
+        - tools/skins/verify --out .ci-build-logs/skins/verify
+        - tools/loom/loom contracts > .ci-build-logs/skins/contracts.json
+
+localization:
+    stage: verify
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    before_script: []
+    after_script: []
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: tools/agent-harness
+    rules:
+        - if: '$CI_COMMIT_BRANCH'
+          changes:
+              - '**/*.swift'
+              - '**/*.loom'
+              - tools/agent-harness
+              - 'Telegram-Mac/*.lproj/Localizable.strings'
+              - 'TelegramShare/*.lproj/Localizable.strings'
+              - Telegram.xcodeproj/project.pbxproj
+              - 'tools/l10n*'
+              - 'tools/tests/test_l10n*.py'
+              - tools/swiftgen.sh
+              - .githooks/pre-commit
+              - .gitlab-ci.yml
+    script:
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_l10n*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/l10n gen --check --check-translations
+
+package-deps:
+    stage: verify
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    before_script: []
+    after_script: []
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom tools/agent-harness
+        GIT_DEPTH: "0"
+    rules:
+        - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+          changes:
+              - 'packages/**/*.swift'
+              - 'packages/**/*.loom'
+              - 'packages/**/module.modulemap'
+              - packages/Loom
+              - tools/agent-harness
+              - Telegram.xcodeproj/project.pbxproj
+              - 'tools/lint-deps*'
+              - 'tools/lint_deps*.py'
+              - 'tools/tests/test_lint_deps.py'
+              - 'Telegram-Mac/**/*.swift'
+              - 'Telegram-Mac/Assets.xcassets/**/*'
+              - 'TelegramShare/**/*.swift'
+              - 'TelegramShare/Assets.xcassets/**/*'
+              - 'tools/share-assets/*'
+              - '**/*.loom'
+              - 'tools/lint-modal-progress*'
+              - 'tools/lint-native-ui*'
+              - 'tools/lint-libraries*'
+              - 'tools/tests/test_lint_native_ui.py'
+              - 'tools/lint-platform*'
+              - 'tools/tests/test_lint_platform.py'
+              - 'tools/lint-portable*'
+              - 'tools/lint-screen-registrations*'
+              - 'tools/tests/test_lint_screen_registrations.py'
+              - 'tools/tests/test_lint_portable.py'
+              - 'tools/lint-skin-branches*'
+              - 'tools/lint-skin-coverage*'
+              - 'tools/tests/test_lint_skin_coverage.py'
+              - 'tools/tguikit-imports'
+              - 'tools/tests/test_tguikit_imports.py'
+              - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/*'
+              - 'tools/loom-bindings*'
+              - 'tools/tests/test_loom_bindings.py'
+              - .gitlab-ci.yml
+    script:
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_loom_bindings*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/loom-bindings --check
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_deps*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-deps --ci
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-modal-progress --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_native_ui*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-native-ui --ci
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-libraries --ci
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-swift-size --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_platform*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-platform --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_portable*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-portable --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_screen_registrations*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-screen-registrations --ci
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-skin-branches --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_skin_coverage*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-skin-coverage --ci
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_tguikit_imports*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/tguikit-imports --check
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/share-assets/share_assets.py check
+
+
+beta:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - beta
+    except:
+        - tags
+    variables:
+        SHIP_GATE: telegram
+        TELEGRAM_NOTARIZE_ONCE: x86_64
+        TELEGRAM_STAGE_UPLOADS: "1"
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+    environment:
+        name: beta
+
+loom:
+    resource_group: telegram-mac-build
+    interruptible: true
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - loom
+    except:
+        - tags
+    variables:
+        TELEGRAM_NO_PUBLISH: "1"
+        TELEGRAM_CACHE_NAMESPACE: Loom
+    script:
+        - export TELEGRAM_BUILD_ROOT="$HOME/loom-ci"
+        - mkdir -p "$TELEGRAM_BUILD_ROOT"
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+
+sparkle2-test:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - sparkle2-test
+    except:
+        - tags
+    variables:
+        TELEGRAM_FEED_CHANNEL: beta-sparkle2-test
+        TELEGRAM_DEPLOY_BRANCH: sparkle2-port
+        TELEGRAM_DEPLOY_DIR: "$CI_PROJECT_DIR/../deploy-sparkle2-test"
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+    environment:
+        name: sparkle2-test
+
+more-glass:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - more-glass
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+    environment:
+        name: beta
+
+dictator:
+    when: always
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: auxiliary
+    dependencies: []
+    allow_failure: true
+    only:
+        - beta
+    except:
+        - tags
+    variables:
+        HARNESS_DICTATOR_ONLY: "1"
+        SHIP_GATE: dictator
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
+
+dictator-release:
+    resource_group: telegram-mac-build
+    allow_failure: true
+    tags:
+        - release
+    stage: predeploy
+    dependencies: []
+    only:
+        - release
+    except:
+        - tags
+    variables:
+        HARNESS_DICTATOR_ONLY: "1"
+        HARNESS_FEED: stable
+        SHIP_GATE: dictator
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
+
+.loom-update:
+    resource_group: telegram-mac-build
+    stage: auxiliary
+    dependencies: []
+    allow_failure:
+        exit_codes: 3
+    except:
+        - tags
+    variables:
+        SHIP_GATE: loom
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom tools/agent-harness
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/loom-update.sh "$LOOM_FLAVOUR"
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+
+beta-loom:
+    extends: .loom-update
+    tags:
+        - beta
+    only:
+        - beta
+    variables:
+        LOOM_FLAVOUR: Beta
+
+release-loom:
+    extends: .loom-update
+    tags:
+        - release
+    only:
+        - release
+    variables:
+        LOOM_FLAVOUR: Stable
+
+alpha-loom:
+    extends: .loom-update
+    tags:
+        - alpha
+    only:
+        - alpha
+    variables:
+        LOOM_FLAVOUR: Alpha
+
+appstore-loom:
+    extends: .loom-update
+    tags:
+        - appstore
+    only:
+        - appstore
+    variables:
+        LOOM_FLAVOUR: Appstore
+
+plugins-publish:
+    when: manual
+    allow_failure: true
+    resource_group: loom-plugins-publish
+    tags:
+        - beta
+    stage: auxiliary
+    dependencies: []
+    only:
+        - beta
+    except:
+        - tags
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/plugins-publish.sh
+
+harness:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - harness
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
+
+alpha:
+    resource_group: telegram-mac-build
+    tags:
+        - alpha
+    stage: deploy
+    only:
+        - alpha
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Alpha
+    environment:
+        name: alpha
+
+appstore:
+    resource_group: telegram-mac-build
+    tags:
+        - appstore
+    stage: deploy
+    only:
+        - appstore
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Appstore
+    environment:
+        name: appstore
+
+release:
+    resource_group: telegram-mac-build
+    timeout: 3h
+    tags:
+        - release
+    stage: deploy
+    only:
+        - release
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Stable
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+    environment:
+        name: release
+
+.symbols:
+    when: always
+    timeout: 30m
+    dependencies: []
+    resource_group: telegram-mac-build
+    stage: auxiliary
+    allow_failure: true
+    retry: 2
+    variables:
+        GIT_SUBMODULE_STRATEGY: none
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/symbols.sh "$TELEGRAM_SYMBOLS_CHANNEL"
+
+beta-symbols:
+    extends: .symbols
+    tags:
+        - beta
+    only:
+        - beta
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: beta
+
+more-glass-symbols:
+    extends: .symbols
+    tags:
+        - beta
+    only:
+        - more-glass
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: beta
+
+release-symbols:
+    extends: .symbols
+    tags:
+        - release
+    only:
+        - release
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: stable

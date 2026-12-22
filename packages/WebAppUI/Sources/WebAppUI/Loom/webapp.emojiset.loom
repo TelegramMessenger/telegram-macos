@@ -4,15 +4,24 @@ meta width = 340
 meta height = 300
 meta returnKey = "primary"
 meta analytics = "bot.mini_app.emoji_status_request"
+meta avatarFont = 10
+meta footerListBackground = "card"
+requires account
 
 import ui
-import "./webapp.peer.loom"
+import peers
 
-state preview = nil
+state botId = ""
+state accountId = ""
+state emojiFileId = nil
+state bot = nil from peers.peer(botId)
+state owner = nil from peers.peer(accountId)
 state result = nil
 
+func statusPeerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : (peer.title != "" ? peer.title : (peer.phone != "" ? peer.phone : " "))
+
 on primary() {
-    if preview != nil { emit("complete", true) }
+    if emojiFileId != nil && bot != nil { emit("complete", true) }
 }
 
 on close() { emit("complete", false) }
@@ -26,26 +35,26 @@ on complete(confirmed) {
 
 on dismiss() { emit("close") }
 
-InfoSheet(bottom: 0, ready: preview != nil, close: "icon.glassClose", closeInset: 15, blocks: [
+InfoSheet(bottom: 0, ready: emojiFileId != nil && bot != nil, close: "icon.glassClose", closeInset: 15, blocks: [
     ["kind": "status"]
 ]) {
     slot custom(b) {
-        let emoji = "emoji:" + preview.emojiFileId
+        let emoji = "emoji:" + emojiFileId
         Surface(role: .card) {
             VStack(spacing: 0, alignment: .center) {
                 Spacer().frame(height: 10)
                 StickerHeaderContent(source: emoji, size: 100, bottom: 15) {
                     VStack(spacing: 0, alignment: .center) {
                         Label(text: l10n("Webapp.SetEmoji.Header"), role: .heading).textAlign(.center).id("heading")
-                        Label(text: l10n("Webapp.SetEmoji.Info", webAppPeerTitle(preview.bot))).markdown("medium")
+                        Label(text: l10n("Webapp.SetEmoji.Info", statusPeerTitle(bot))).markdown("medium")
                             .textAlign(.center).padding(top: 7, bottom: 15).id("explanation")
                     }.pixelCenter("round").fillWidth()
-                    if preview.account != nil {
+                    if owner != nil {
                         VStack(spacing: 0, alignment: .center) {
                             Surface(role: .track, shape: .button) {
                                 HStack(spacing: 10, alignment: .center) {
-                                    Avatar(image: preview.avatar, size: 20).id("avatar")
-                                    Label(text: webAppPeerTitle(preview.account)).lineLimit(1)
+                                    Avatar(image: owner.avatar, size: 20).id("avatar")
+                                    Label(text: statusPeerTitle(owner)).lineLimit(1)
                                     Media(emoji).frame(width: 18, height: 18).id("badge-emoji")
                                 }.frame(height: 20).padding(trailing: 2)
                             }.id("account-badge")

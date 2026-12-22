@@ -1,5 +1,4 @@
-import Cocoa
-import LoomAppKit
+import PlatformServices; import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -24,7 +23,7 @@ enum ChatInputButtonsLoomForward {
 }
 
 public extension ChatInputPartScreen {
-    var hostWindow: NSWindow? { menuView?.window }
+    var hostWindow: PlatformWindow? { menuView?.window }
 
     static func iconButton(environment: LoomUIEnvironment, role: String, frame: NSRect) -> ChatInputPartScreen? {
         ChatInputPartScreen(.bundled(id: "chat.input.iconbutton", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame, state: ["s": ["role": .string(role), "off": .bool(role == "ai")]])
@@ -32,14 +31,13 @@ public extension ChatInputPartScreen {
 }
 
 extension ChatInputPartScreen {
-    func pressEvent(rect: NSRect, acceptsClick: Bool = true) -> NSEvent? {
-        guard let view = menuView, let window = view.window else { return nil }
+    func pressEvent(rect: NSRect, acceptsClick: Bool = true) -> PlatformInputEvent? {
+        guard let view = menuView, let window = view.hostWindow else { return nil }
         if let menuEvent { return menuEvent }
-        if acceptsClick, let event = Platform.current.input.nativeEvent, event.window === window,
-           [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type) {
+        if acceptsClick, let event = Platform.current.input.currentEvent, event.hostWindow === window,
+           [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains(event.kind) {
             return event
         }
-        let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return view.centeredMenuEvent(in: rect)
     }
 }

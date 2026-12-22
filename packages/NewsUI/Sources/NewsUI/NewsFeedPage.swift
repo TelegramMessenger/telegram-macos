@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
-import LoomAppKit
 
 final class NewsFeedPage {
     static let sources: [(String, KeyPath<NewsFeedPage, ValuePromise<Value>>)] = [

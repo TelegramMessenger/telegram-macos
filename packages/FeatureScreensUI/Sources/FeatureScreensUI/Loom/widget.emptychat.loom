@@ -2,7 +2,8 @@ import app
 import settings
 import ui
 
-meta title = "Telegram.EmptyChatViewController"
+requires account
+meta host = "FeatureScreensUI.EmptyChatPage"
 meta analytics = "app.no_chat_selected"
 meta background = "clear"
 meta acceptsFocus = false

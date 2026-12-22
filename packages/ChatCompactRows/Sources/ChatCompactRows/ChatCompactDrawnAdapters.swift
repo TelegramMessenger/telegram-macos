@@ -1,48 +1,11 @@
-import TelegramMedia
+import TelegramMedia; import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import TelegramTheme; import FoundationUtils
+import LoomUI; import TelegramTheme; import FoundationUtils
 import TelegramContext
 import TelegramCore
-
-public extension ChatCompactEventLogServiceItem {
-    func drawn(width: CGFloat) -> ChatLoomDrawnService? {
-        guard width.isFinite, width > 0, oldWidth == width else { return nil }
-        var result = ChatLoomDrawnService(kind: .service)
-        if let rect = frames.text {
-            guard ChatLoomDrawnRecord.measured(text.label) != nil, ChatLoomDrawnRecord.validRect(rect) else { return nil }
-            result.layers.append(.text("s", text.label, rect.origin))
-            result.regions.append((.text, rect))
-        }
-        if let rect = frames.image {
-            result.layers.append(.asset(.photo, rect))
-            result.regions.append((.photo, rect))
-        }
-        if let block, let avatar = frames.avatar {
-            result.layers.append(.asset(.logAvatar, avatar))
-            result.regions.append((.logAvatar, avatar))
-            for (suffix, layout, origin) in [("n", block.name.label, frames.name), ("d", block.date.label, frames.date), ("c", block.content.label, frames.content)] {
-                guard layout.layoutSize.height > 0 else { continue }
-                guard ChatLoomDrawnRecord.measured(layout) != nil else { return nil }
-                result.layers.append(.text(suffix, layout, origin))
-                if suffix != "d" { result.regions.append((.text, CGRect(origin: origin, size: layout.layoutSize))) }
-            }
-            if let panel = block.panel, let rect = frames.panel {
-                guard ChatLoomDrawnRecord.validRect(rect) else { return nil }
-                result.layers.append(.fill(CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height), presentation.colors.accent, radius: 1))
-                for (suffix, layout, origin) in [("ph", panel.header.label, frames.panelHeader), ("pc", panel.content.label, frames.panelContent)] {
-                    guard layout.layoutSize.height > 0 else { continue }
-                    guard ChatLoomDrawnRecord.measured(layout) != nil else { return nil }
-                    result.layers.append(.text(suffix, layout, origin))
-                    result.regions.append((.text, CGRect(origin: origin, size: layout.layoutSize)))
-                }
-            }
-        }
-        return result
-    }
-}
 
 public extension ChatLoomDrawnCard {
     static func assistantWidget(_ item: ChatCompactAssistantWidgetItem, width: CGFloat, height: CGFloat, env: Env) -> Self? {
@@ -141,15 +104,6 @@ extension ChatCompactMediaGeometry: ChatDrawnVisualGeometry {}
 extension ChatCompactAttachmentItem: ChatDrawnAudioRow {}
 extension ChatCompactMediaAudioItem: ChatDrawnAudioRow {}
 
-extension ChatCompactEventLogServiceItem: ChatDrawnEventLogServiceRow {
-    public var drawnEventLogContext: any AccountContextProtocol { context }
-    public var drawnEventLogImage: TelegramMediaImage? { image }
-    public var drawnEventLogAvatarPeer: Peer? { block?.peer }
-    public func drawnEventLogPhotoSignal(scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
-        photoSignal(scale: scale) ?? .complete()
-    }
-}
-
 public extension ChatLoomDrawnAudio {
     internal static func compact(_ row: any ChatCompactMediaChromeRow & ChatCompactListRow,
                                  kind: Kind, live: ChatLoomDrawnAudioLive?, content: CGRect, backdrop: ChatLoomBubbleBackdrop?, stamp: CGRect,
@@ -217,7 +171,7 @@ public extension ChatLoomDrawnAudio {
 }
 
 public extension ChatLoomDrawnChrome {
-    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (CGImage, NSEdgeInsets)?, geometry: ChatCompactCardGeometry,
+    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (CGImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
                         date: ChatHostSelectableText?, state stateIcon: CGImage?, read readIcon: CGImage?, family: ChatLoomBubbleFamilies,
                         share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?, listCommentsWidth: CGFloat,
                         header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
@@ -245,11 +199,7 @@ public extension ChatLoomDrawnChrome {
         var rowChrome = list.flatMap { $0.listChrome?.drawing(row: $0, header: header, stamp: stamp) }
             ?? ChatLoomDrawnRowChrome(families: interaction.peerId.namespace == Namespaces.Peer.SecretChat ? [.secret] : [], account: row.context.account, stamp: stamp)
         delivery?.append(to: &rowChrome)
-        if let share = share {
-            rowChrome.share = share
-            rowChrome.regions.append((.share, share.frame))
-            rowChrome.families.insert(.share)
-        }
+        share.map { rowChrome.addShare($0) }
         if let comments = comments {
             if mask == nil {
                 let height = ChatCompactChrome.Comments.height
@@ -279,9 +229,6 @@ public extension ChatLoomDrawnChrome {
                           time: time, edit: nil, state: state, read: read, fillMode: outgoingFill.mode, families: families)
         chrome.rowChrome = rowChrome.isEmpty ? nil : rowChrome
         chrome.extras.regions += rowChrome.regions
-        if let header = header {
-            chrome.heads.append(.init(frame: header.frame, layout: header.author, role: .name, selectable: false))
-        }
         return chrome
     }
 }

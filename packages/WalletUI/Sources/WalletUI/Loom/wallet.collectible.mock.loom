@@ -27,3 +27,15 @@ scenario "assign" {
     library("ui.ask", ["value": ["ok": true]])
     library("payments.assignUsername", ["value": "assigned"])
 }
+scenario "giftArtwork" {
+    library("payments.collectible", ["value": ["ready": true, "walletAddress": "", "scale": 2, "kind": "gift", "address": "EQgift", "name": "Durov's Cap #1337", "hasArt": true, "hasBackdrop": true, "revision": 4, "style": ["inner": 3829413, "outer": 2245802]]])
+}
+scenario "giftMissingArtwork" {
+    library("payments.collectible", ["value": ["ready": true, "walletAddress": "", "scale": 2, "kind": "gift", "address": "EQmissing", "name": "Plush Pepe #17", "hasArt": false, "hasBackdrop": false, "revision": 0]])
+}
+scenario "animatedCollectible" {
+    library("payments.collectible", ["value": ["ready": true, "walletAddress": "", "scale": 2, "kind": "nft", "address": "EQanimated", "name": "Animated NFT #5", "lottieId": "anim-05", "hasPhoto": true]])
+}
+scenario "longLocalizedTitle" {
+    library("payments.collectible", ["value": ["ready": true, "walletAddress": "", "scale": 2, "kind": "nft", "address": "EQlong", "name": "Коллекционное доменное имя с очень длинным локализованным названием для кошелька", "hasPhoto": true]])
+}

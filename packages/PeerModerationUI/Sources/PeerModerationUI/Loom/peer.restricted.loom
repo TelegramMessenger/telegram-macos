@@ -1,4 +1,6 @@
 title "GroupPermission.Title"
+requires account, peerId, memberId
+meta host = "PeerModerationUI.RestrictedMember"
 meta presentation = "modal"
 meta width = 350
 meta height = 360

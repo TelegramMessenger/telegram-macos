@@ -1,130 +1,66 @@
 import AudioDecodeCore
-import AudioDecodeServer
-@testable import AudioDecodeXPC
+@testable import AudioDecodeServer
+import AudioDecodeXPC
 import LoomAudioPayload
-import LoomPayloadTransport
+import PlatformServices
 import XCTest
 
-final class StubService: NSObject, NSXPCListenerDelegate, AudioDecodeServiceProtocol {
-    let answer: (@escaping (Data?, String?) -> Void) -> Void
-    init(answer: @escaping (@escaping (Data?, String?) -> Void) -> Void) { self.answer = answer }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = AudioDecodeServiceInterface.make()
-        connection.exportedObject = self
-        connection.resume()
-        return true
-    }
-
-    func ping(reply: @escaping () -> Void) { reply() }
-    func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) { reply(index, nil) }
-    func discardPayload(_ request: String) {}
-    func decodeAudio(_ data: Data, fileExtension: String, request: String, reply: @escaping (Data?, String?) -> Void) {
-        answer { reply($0.map { LoomPayloadPages.inline($0, request: request, kind: AudioDecodeServiceInterface.payloadKind) ?? $0 }, $1) }
-    }
-}
-
 final class AudioDecodeXPCTests: XCTestCase {
-    var listeners: [NSXPCListener] = []
-    var delegates: [NSXPCListenerDelegate] = []
-
-    override func tearDown() {
-        listeners.forEach { $0.invalidate() }
-        listeners = []
-        delegates = []
+    private func client(on helpers: HeadlessIsolatedHelpers = HeadlessIsolatedHelpers(), _ handler: HeadlessIsolatedHelpers.Handler?) -> AudioDecodeClient {
+        helpers.handle(IsolatedHelper.audioDecode.name, handler)
+        let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.audioDecode)
+        return AudioDecodeClient { service }
     }
 
-    func client(_ delegate: NSXPCListenerDelegate) -> AudioDecodeClient {
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = delegate
-        listener.resume()
-        listeners.append(listener)
-        delegates.append(delegate)
-        return AudioDecodeClient(endpoint: listener.endpoint)
-    }
-
-    func testRoundTripThroughTheServiceProducesValidatedPayloads() throws {
-        let c = client(AudioDecodeService(requiresSandbox: false))
-        for (data, ext) in [(Fixtures.wav, "wav"), (Fixtures.m4a, "m4a"), (Fixtures.alac, "caf")] {
-            let p = try LoomAudioPayload.decode(try c.decodeSync(data, fileExtension: ext), limits: .plugin)
-            XCTAssertGreaterThan(p.frames, 1000)
-            let local = try AudioDecoder.decode(data, fileExtension: ext)
-            XCTAssertEqual([p.sampleRate, p.channels, p.frames], [local.sampleRate, local.channels, local.frames])
-        }
-        let bad: [(Data, String, AudioDecodeClientError)] = [
-            (Fixtures.caf, "wav", .rejected(.unsupported)), (Fixtures.wav, "mp3", .rejected(.unsupported)),
-            (Data(count: LoomAudioLimits.plugin.maxFileBytes + 1), "wav", .rejected(.tooLarge)),
-        ]
-        for (data, ext, expected) in bad {
-            XCTAssertThrowsError(try c.decodeSync(data, fileExtension: ext)) { XCTAssertEqual($0 as? AudioDecodeClientError, expected) }
+    private func answer(_ request: IsolatedHelperRequest, _ reply: @escaping (HeadlessIsolatedHelpers.Answer) -> Void) {
+        switch AudioDecodeService.answer(request.payload) {
+        case let .success(payload): reply(.reply(payload))
+        case let .failure(code): reply(.failure(code))
         }
     }
 
-    func testServiceRefusesToDecodeOutsideTheSandbox() {
-        let c = client(AudioDecodeService())
-        XCTAssertThrowsError(try c.decodeSync(Fixtures.wav, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeClientError, .rejected(.notSandboxed)) }
+    private func assertFailure(_ client: AudioDecodeClient, _ data: Data = Fixtures.wav, _ ext: String = "wav", timeout: TimeInterval = 5,
+                               is expected: IsolatedServiceError, line: UInt = #line) {
+        XCTAssertThrowsError(try client.decodeSync(data, fileExtension: ext, timeout: timeout), line: line) { XCTAssertEqual($0 as? IsolatedServiceError, expected, line: line) }
     }
 
-    func testClientRejectsInvalidRepliesFromACompromisedService() {
+    private func replyFrame(_ payload: Data) -> HeadlessIsolatedHelpers.Answer {
+        let fields: [(UInt64, Int)] = [(UInt64(32 + payload.count), 4), (0x5447_4953, 4), (1, 2), (4, 1), (0, 1), (1, 8), (1, 8), (1, 4), (0, 4)]
+        let header = fields.flatMap { value, count in (0 ..< count).reversed().map { UInt8(truncatingIfNeeded: value >> UInt64($0 * 8)) } }
+        return .bytes(Data(header) + payload)
+    }
+
+    func testRealFilesRoundTripAndBadFilesAreRejected() throws {
+        let helpers = HeadlessIsolatedHelpers(), client = client(on: helpers, answer)
+        for (data, ext) in [(Fixtures.wav, "WAV"), (Fixtures.m4a, "m4a"), (Fixtures.alac, "caf")] {
+            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext).encoded())
+        }
+        assertFailure(client, Fixtures.caf, is: .rejected(.unsupportedInput))
+        assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(.malformedInput))
+        assertFailure(client, Fixtures.wavHeader(dataBytes: 976_000) + Data(count: 976_000), is: .rejected(.resourceLimit))
+        XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.audioDecode.name), 1)
+        assertFailure(client, Fixtures.wav, "mp3", is: .invalidRequest)
+        assertFailure(client, Data(count: LoomAudioLimits.plugin.maxFileBytes + 1), is: .invalidRequest)
+        XCTAssertEqual(helpers.receivedPayloads(of: IsolatedHelper.audioDecode.name).count, 6)
+    }
+
+    func testRepliesOfACompromisedHelperAreRefused() throws {
         let valid = LoomAudioPayload(sampleRate: 48000, channels: 1, frames: 10, samples: [Float](repeating: 0.1, count: 10)).encoded()
         var nan = valid
         nan.replaceSubrange(16..<20, with: Data(bytes: [Float.nan.bitPattern], count: 4))
         let long = LoomAudioPayload(sampleRate: 8000, channels: 1, frames: 8000 * 61, samples: [Float](repeating: 0, count: 8000 * 61)).encoded()
-        for (data, error) in [(Data([1, 2, 3]), nil), (nan, nil), (long, nil), (valid, "malformed"), (nil, nil), (nil, String(repeating: "x", count: 1000))] as [(Data?, String?)] {
-            XCTAssertThrowsError(try client(StubService { $0(data, error) }).decodeSync(Fixtures.wav, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeClientError, .invalidReply) }
-        }
-        XCTAssertThrowsError(try client(StubService { $0(nil, "something-else") }).decodeSync(Fixtures.wav, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeClientError, .rejected(.failed)) }
-        XCTAssertEqual(try client(StubService { $0(valid, nil) }).decodeSync(Fixtures.wav, fileExtension: "wav"), valid)
+        for reply in [Data([1, 2, 3]), nan, long, valid + [0], Data()] { assertFailure(client { [self] in $1(replyFrame(reply)) }, is: .invalidReply) }
+        XCTAssertEqual(try client { [self] in $1(replyFrame(valid)) }.decodeSync(Fixtures.wav, fileExtension: "wav"), valid)
     }
 
-    func testClientTimesOutOnAStalledServiceAndRecovers() throws {
-        var held: [(Data?, String?) -> Void] = []
-        let lock = NSLock()
-        let c = client(StubService { reply in lock.lock(); held.append(reply); lock.unlock() })
-        let start = Date()
-        XCTAssertThrowsError(try c.decodeSync(Fixtures.wav, fileExtension: "wav", timeout: 0.3)) { XCTAssertEqual($0 as? AudioDecodeClientError, .timeout) }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
-        let unavailable = AudioDecodeClient(serviceName: nil)
-        XCTAssertFalse(unavailable.isAvailable)
-        XCTAssertThrowsError(try unavailable.decodeSync(Fixtures.wav, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeClientError, .unavailable) }
-        _ = held
-    }
-
-    func testClientDeinitFailsPendingWaitersInsteadOfHanging() {
-        let received = expectation(description: "received"), failed = expectation(description: "failed")
-        var held: ((Data?, String?) -> Void)?
-        var outcome: Result<Data, AudioDecodeClientError>?
-        var c: AudioDecodeClient? = client(StubService { held = $0; received.fulfill() })
-        c?.decode(Fixtures.wav, fileExtension: "wav", timeout: 30) { outcome = $0; failed.fulfill() }
-        wait(for: [received], timeout: 5)
-        c = nil
-        wait(for: [failed], timeout: 2)
-        XCTAssertEqual(outcome, .failure(.connection))
-        _ = held
-    }
-
-    func testServiceWatchdogAndQueueLimits() {
-        let fired = expectation(description: "watchdog"), busy = expectation(description: "busy")
-        fired.assertForOverFulfill = false
-        busy.assertForOverFulfill = false
-        let service = AudioDecodeService(timeout: 0, requiresSandbox: false, onTimeout: { fired.fulfill() })
-        for _ in 0..<12 { service.decodeAudio(Fixtures.surround, fileExtension: "wav") { _, _ in } }
-        for _ in 0..<8 {
-            service.decodeAudio(Fixtures.surround, fileExtension: "wav") { _, error in
-                if error == AudioDecodeFailure.busy.rawValue { busy.fulfill() }
-            }
-        }
-        wait(for: [fired, busy], timeout: 10)
-    }
-
-    func testCompletedDecodeDoesNotRetainConnectionInTimeoutTimer() throws {
-        let c = client(AudioDecodeService(requiresSandbox: false))
-        c.idleTimeout = 0.05
-        _ = try c.decodeSync(Fixtures.wav, fileExtension: "wav", timeout: 30)
-        weak let weakConnection = c.connection
-        XCTAssertNotNil(weakConnection)
-        let deadline = Date().addingTimeInterval(1.0)
-        while weakConnection != nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        XCTAssertNil(weakConnection)
+    func testAStallAndACrashFailOnceAndTheNextRequestSucceeds() throws {
+        let helpers = HeadlessIsolatedHelpers(honorsCancellation: false), client = client(on: helpers) { _, _ in }
+        assertFailure(client, timeout: 0.2, is: .deadlineExceeded)
+        helpers.handle(IsolatedHelper.audioDecode.name) { $1(.crash) }
+        assertFailure(client, is: .connectionLost)
+        helpers.handle(IsolatedHelper.audioDecode.name, answer)
+        XCTAssertNoThrow(try client.decodeSync(Fixtures.wav, fileExtension: "wav"))
+        XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.audioDecode.name), 3)
+        assertFailure(self.client(nil), is: .unavailable)
     }
 }

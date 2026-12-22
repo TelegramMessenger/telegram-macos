@@ -6,7 +6,7 @@ import Postbox
 import TelegramUtils
 import TelegramMedia
 import SwiftSignalKit
-import LoomAppKit; import PlatformLoom; import Colors; import ColorEquality; import FoundationUtils; import ImageDecodeXPC
+import LoomAppKit; import PlatformLoom; import Colors; import FoundationUtils; import ImageDecodeXPC
 import TelegramTheme
 import ColorPalette
 import TelegramIconsTheme
@@ -135,6 +135,7 @@ func installLoomEngines() {
         |> map { peers, visibility in peerIds.compactMap { id in id == account.peerId || visibility.allowsActivity(from: id) ? peers[id]??._asPeer() : nil } }
     }
     TelegramPeerAvatars.install()
+    LoomPeerAvatars.inlineAvatarProvider = { TelegramInlinePeerAvatar(account: $0, peer: $1, side: $2) }
     LoomScreenController.defaultLayers = .init(claims: { $0.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) }, make: { element, screen in
         guard let context = screen.account as? AccountContext else { return nil }
         return LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: context)
@@ -157,7 +158,7 @@ func installLoomEngines() {
         let nativeOverlay = ModalOverlayPresentation.resolve(for: redirected)
         let target = nativeOverlay?.window ?? redirected
         let overlay = nativeOverlay.map {
-            LoomModalOverlayPresentation.adopt(window: $0.window, main: $0.mainWindow, source: $0.sourceWindow, retaining: $0, observeClosing: $0.observeClosing)
+            LoomModalOverlayPresentation.adopt(window: $0.window, main: $0.mainWindow, source: $0.hostWindow, retaining: $0, observeClosing: $0.observeClosing)
         }
         return .init(window: target, parent: LoomModalView.parentViewRedirect?(target), inset: target.modalInset, overlay: overlay)
     }
@@ -194,7 +195,7 @@ let telegramLoomLibraries: LoomLibraries = {
     libraries.stubs = { LoomLiveStubs.shared?.libraries }
     #endif
     LoomAppMenuHooks.customPresenter = { menu, options in
-        guard let event = options.event, let anchor = options.anchor else { return false }
+        guard let event = options.event as? NSEvent, let anchor = options.anchor else { return false }
         return StoryVolumeLoomMenu.present(menu, event: event, for: anchor, media: loomMenuMedia)
             || StoryViewerLoomMenus.present(menu, event: event, for: anchor, media: loomMenuMedia)
     }
@@ -233,19 +234,19 @@ let telegramLoomLibraries: LoomLibraries = {
         if args.count > 1, case let .record(record) = args[1] { return (screen, id, record.dictionary) }
         return (screen, id, [:])
     }
-    func runConfirm(_ window: Window, _ args: [Value], offset: Int, onSuccess: @escaping () -> Void, onCancel: (() -> Void)? = nil) {
+    func runConfirm(_ call: LoomCall, _ window: Window, _ args: [Value], offset: Int, onSuccess: @escaping () -> Void, onCancel: (() -> Void)? = nil) {
         let destructive = args.count > offset + 3 && args[offset + 3].isTruthy
         let cancel = args.count > offset + 4 && !args[offset + 4].text.isEmpty ? args[offset + 4].text : L.alert.cancel
         let ok = args.count > offset + 2 && !args[offset + 2].text.isEmpty ? args[offset + 2].text : L.alert.ok
-        LoomAppUI.ask(args[offset + 1].text, title: args[offset] == .null ? appName : args[offset].text, ok: ok, cancel: cancel, destructive: destructive, for: window) { answer in
+        LoomAppUI.ask(args[offset + 1].text, title: args[offset] == .null ? appName : args[offset].text, ok: ok, cancel: cancel, destructive: destructive, fullHeader: call.ownerScreen?.meta["confirmLayout"] == "fullHeader", for: window) { answer in
             if answer.ok { onSuccess() } else { onCancel?() }
         }
     }
-    func runChoose(_ window: Window, _ args: [Value], offset: Int, onSuccess: @escaping (Int) -> Void, onCancel: (() -> Void)? = nil) {
+    func runChoose(_ call: LoomCall, _ window: Window, _ args: [Value], offset: Int, onSuccess: @escaping (Int) -> Void, onCancel: (() -> Void)? = nil) {
         let option = args[offset + 1].text.isEmpty ? nil : args[offset + 1].text
         let header = args.count > offset + 2 && !args[offset + 2].text.isEmpty ? args[offset + 2].text : appName
         let button = args.count > offset + 3 && !args[offset + 3].text.isEmpty ? args[offset + 3].text : L.alert.ok
-        LoomAppUI.ask(args[offset].text, title: header, ok: button, third: option, for: window) { answer in
+        LoomAppUI.ask(args[offset].text, title: header, ok: button, third: option, fullHeader: call.ownerScreen?.meta["confirmLayout"] == "fullHeader", for: window) { answer in
             if answer.ok { onSuccess(answer.third ? 1 : 0) } else { onCancel?() }
         }
     }
@@ -259,10 +260,10 @@ let telegramLoomLibraries: LoomLibraries = {
         libraries.implementSource(name) { args, call, update in account(call).map { body($0, args, call, update) } ?? {} }
     }
 
-    windowAction("ui.confirm") { window, args, call in runConfirm(window, args, offset: 1, onSuccess: { call.send(args[0].text, []) }) }
+    windowAction("ui.confirm") { window, args, call in runConfirm(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, []) }) }
     libraries.implementAsync("ui.confirm") { args, call in
         guard let window = window(call), args.count >= 2 else { call.reply(.bool(false)); return }
-        runConfirm(window, args, offset: 0, onSuccess: { call.reply(.bool(true)) }, onCancel: { call.reply(.bool(false)) })
+        runConfirm(call, window, args, offset: 0, onSuccess: { call.reply(.bool(true)) }, onCancel: { call.reply(.bool(false)) })
     }
     windowAction("ui.confirmTable") { window, args, call in
         guard args.count == 6 else { return }
@@ -279,10 +280,10 @@ let telegramLoomLibraries: LoomLibraries = {
         let data = ModalAlertData(title: args[1].text, info: args[2].text, description: nil, ok: args[3].text, options: [], mode: .confirm(text: args[4].text, isThird: false), footer: ModalAlertData.Footer.table(id: "footer", rows: rows))
         showModalAlert(for: window, data: data, completion: { _ in call.send(args[0].text, []) })
     }
-    windowAction("ui.choose") { window, args, call in runChoose(window, args, offset: 1, onSuccess: { call.send(args[0].text, [.int($0)]) }) }
+    windowAction("ui.choose") { window, args, call in runChoose(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, [.int($0)]) }) }
     libraries.implementAsync("ui.choose") { args, call in
         guard let window = window(call), args.count >= 2 else { call.reply(.null); return }
-        runChoose(window, args, offset: 0, onSuccess: { call.reply(.int($0)) }, onCancel: { call.reply(.null) })
+        runChoose(call, window, args, offset: 0, onSuccess: { call.reply(.int($0)) }, onCancel: { call.reply(.null) })
     }
     libraries.implementAsync("ui.confirmOption") { args, call in
         guard let window = window(call), args.count >= 3 else { call.reply(.null); return }
@@ -397,7 +398,7 @@ let telegramLoomLibraries: LoomLibraries = {
         guard let threadId = args.first.flatMap({ Int64($0.text) }) else { return }
         let origin = makeThreadIdMessageId(peerId: context.peerId, threadId: threadId)
         let thread = ChatReplyThreadMessage(peerId: context.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
-        if let controller = AppActions.perform(.chatListMakeChatAdditionControllerWithMode, context, (.thread(thread), .thread(mode: .savedMessages(origin: origin)))) {
+        if let controller = LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(true)], native: ["location": ChatLocation.thread(thread), "mode": ChatMode.thread(mode: .savedMessages(origin: origin))]) as? LoomScreenController {
             context.bindings.rootNavigation().push(controller)
         }
     }
@@ -450,14 +451,13 @@ let telegramLoomLibraries: LoomLibraries = {
     accountAction("ui.pickCalendarDay") { context, args, call in
         guard args.count == 3, let view = call.origin as? LoomView, let anchor = view.element(id: args[1].text) else { return }
         let frame = view.rect(of: anchor)
-        let current = args[2].asDouble.map { Date(timeIntervalSince1970: $0) } ?? Date()
-        let select: (Date) -> Void = { date in
-            let calendar = Calendar.current
-            let start = calendar.startOfDay(for: date)
+        let state = args[2].asDouble.map { ["initialDate": Value.int(Int($0))] } ?? [:]
+        guard let controller = LoomScreens.controller("calendar.picker", context: context, state: state, onResult: { result in
+            guard let seconds = result.asDouble else { return }
+            let calendar = Calendar.current, start = calendar.startOfDay(for: Date(timeIntervalSince1970: seconds))
             let next = calendar.dateInterval(of: .day, for: start)?.end
             call.send(args[0].text, [.record(["start": .int(Int(start.timeIntervalSince1970)), "next": next.map { .int(Int($0.timeIntervalSince1970)) } ?? .null])])
-        }
-        guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (current, 2013, false, nil, select)) ?? nil) as? LoomScreenHost else { return }
+        }) as? LoomScreenHost else { return }
         LoomPopovers.show(controller, in: view, element: args[1].text, edge: .maxY, inset: NSMakePoint(frame.width - controller.frame.width, -frame.height), isStatic: true)
     }
     libraries.implementAction("ui.publish") { args, call in
@@ -695,9 +695,14 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.popover") { args, call in
         guard args.count == 3, args[1].text == "sticker", let view = call.origin as? LoomView, let context = account(call), let screen = LoomScreenController.owner(of: view), view.element(id: args[0].text) != nil else { return }
-        guard let picker = makeIntroStickersPicker(context, owner: screen, onSend: { [weak screen] file in
-            if let screen { call.send(args[2].text, [.string(screen.stickerFiles.register(file))]) }
-        }) else { return }
+        let key = "ui.popover.sticker"
+        guard let picker = screen.hostObject(key) ?? (LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro"]) as? LoomScreenController) else { return }
+        _ = screen.hostObject(key) { picker }
+        picker.onResult = { [weak screen, weak picker] result in
+            if let screen, case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
+                call.send(args[2].text, [.string(screen.stickerFiles.register(file))])
+            }
+        }
         LoomPopovers.show(picker, in: view, element: args[0].text, edge: .maxY, isStatic: true)
     }
     libraries.implementAction("ui.pass") { _, call in (call.origin as? NSView).flatMap(LoomScreenController.owner(of:))?.passKey() }
@@ -714,8 +719,8 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.pickDay") { args, call in
         guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? Window, !LoomPopovers.has(in: win), view.element(id: args[1].text) != nil else { return }
-        let current = args[2].asDouble.map { Date(timeIntervalSince1970: $0) } ?? Date(), limit = args.count > 3 ? args[3].asInt.map { Date(timeIntervalSinceNow: TimeInterval($0) * 86400) } : nil
-        guard let controller = calendarPickerController(context: context, current: current, options: .init(onlyFuture: true, limitedBy: limit), select: { call.send(args[0].text, [.int(Int($0.timeIntervalSince1970))]) }) as? LoomScreenHost else { return }
+        let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asDouble.map { Value.int(Int(now + $0 * 86400)) } : nil
+        guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(Int(args[2].asDouble ?? now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { call.send(args[0].text, [$0]) }) as? LoomScreenHost else { return }
         controller.analyticsContext = LoomScreenController.owner(of: view)?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
         LoomPopovers.show(controller, in: view, element: args[1].text, edge: .maxY, inset: NSMakePoint(-8, -60))
     }
@@ -740,7 +745,7 @@ let telegramLoomLibraries: LoomLibraries = {
         call.onCancel { disposable.dispose() }
     }
     libraries.implementAsync("app.copyImage") { args, call in
-        let cancel = renderImage(args, call) { image in call.reply(.bool(image.map { Platform.current.pasteboard.write(fileURLs: [], images: [$0]) } ?? false)) }
+        let cancel = renderImage(args, call) { image in call.reply(.bool(image.map { Platform.current.pasteboard.write(fileURLs: [], images: [PlatformImage($0)]) } ?? false)) }
         call.onCancel { cancel() }
     }
     libraries.implementAction("app.saveImage") { args, call in
@@ -794,7 +799,7 @@ let telegramLoomLibraries: LoomLibraries = {
         let source = PremiumLogEventsSource(loomName: args.first?.text ?? "")
         let presentation = args.count > 2 && args[2].text == "dark" ? TelegramThemeHooks.shared.darkAppearance() : theme
         let anchor = args.count > 3 ? args[3].text : nil
-        prem(with: PremiumBoardingController(context: context, source: source, openFeatures: args.count > 1 && args[1].isTruthy, presentation: presentation, analyticsContext: call.ownerScreen?.analyticsContext), for: window, morphSource: anchor.map { id in { [weak view = call.origin as? LoomView] in view?.interactionView(id: id) } })
+        prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["openFeatures": .bool(args.count > 1 && args[1].isTruthy)], native: ["source": source, "theme": presentation, "analytics": call.ownerScreen?.analyticsContext as Any]), for: window, morphSource: anchor.map { id in { [weak view = call.origin as? LoomView] in view?.interactionView(id: id) } })
     }
     libraries.implementAction("navigate.communityRequests") { _, call in communityDialogs(call)?.openRequests() }
     libraries.implementAction("navigate.editCommunity") { _, call in communityDialogs(call)?.edit() }
@@ -820,7 +825,7 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.rowMenuPick") { args, call in communityDialogs(call)?.select(args[0], hover: false) }
     libraries.implementAction("ui.rowMenuHover") { args, call in communityDialogs(call)?.select(args[0], hover: true) }
-    libraries.implementAction("ui.showAdMenu") { _, call in (call.ownerScreen?.hostObject("adMenu") as SponsoredAdMenu?)?.show(call) }
+    libraries.implementAction("ui.showAdMenu") { _, call in (call.host() as SponsoredAdMenu?)?.show(call) }
     libraries.implementAction("navigate.topUpInvoice") { _, call in (call.ownerScreen?.hostObject("starInvoice") as StarInvoice?)?.topUp(call) }
     accountAction("navigate.buyStars") { context, args, call in
         guard let window = window(call) else { return }
@@ -839,11 +844,10 @@ let telegramLoomLibraries: LoomLibraries = {
         let peerId = args.count > 1 ? Int64(args[1].text).map(PeerId.init) : nil
         let opened = context.giftAuctionsManager.auctionContext(for: .giftId(Int64(giftId))) |> take(1) |> deliverOnMainQueue |> castError(String.self)
             |> mapToSignal { auctionContext -> Signal<Void, String> in
-                guard let auctionContext, let gift = auctionContext.gift.generic else { return .fail("notExists") }
-                let modal = args.count > 2 && args[2].text == "variants"
-                    ? LoomScreens.modal("stars.gift_model_builder", context: context, native: ["gift": auctionContext.gift])
-                    : Star_AuctionBidController(context: context, peerId: peerId ?? context.peerId, gift: gift, auctionContext: auctionContext)
-                if let modal { LoomScreens.present(modal, for: window(call) ?? context.window) }
+                guard let auctionContext, auctionContext.gift.generic != nil else { return .fail("notExists") }
+                let variants = args.count > 2 && args[2].text == "variants"
+                LoomScreens.open(variants ? "stars.gift_model_builder" : "stars.auctionbid", context: context,
+                    native: variants ? ["gift": auctionContext.gift] : ["request": GiftBidRequest(context: context, auction: auctionContext, peerId: peerId ?? context.peerId) as Any], window: window(call))
                 return .single(Void())
             }
         call.complete(opened, error: { .string($0) })
@@ -877,16 +881,7 @@ let telegramLoomLibraries: LoomLibraries = {
         let parts = args[0].text.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
         let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
-        if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let id = Int32(parts[3]) {
-            let subject = MessageStatsSubject.messageId(MessageId(peerId: peer, namespace: namespace, id: id))
-            LoomScreens.open("statistics.message", context: context, native: ["subject": subject, "analyticsContext": origin], presentation: .push)
-        } else if parts[0] == "story", parts.count == 3, let id = Int32(parts[2]) {
-            let item = combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peer)), context.engine.messages.getStory(peerId: peer, id: id)) |> take(1) |> deliverOnMainQueue
-            _ = item.startStandalone(next: { peer, story in
-                guard let peer, let story else { return }
-                AppActions.perform(.featureOpenStoryStats, context, (story, peer, origin))
-            })
-        }
+        LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(parts[1]), "postId": args[0], "isStory": .bool(parts[0] == "story")], native: ["analyticsContext": origin], presentation: .push)
     }
     accountAction("navigate.forward") { context, args, call in
         let parts = args[0].text.split(separator: ":").map(String.init)
@@ -919,7 +914,7 @@ let telegramLoomLibraries: LoomLibraries = {
         BusinessLinkChats.open(context: context, url: url)
     }
     accountAction("navigate.quickReply") { context, args, _ in
-        guard let shortcut = args.first?.asString, !shortcut.isEmpty, shortcut.utf8.count <= 64 else { return }
+        guard let shortcut = args.first?.asString, BusinessCustomChats.acceptsQuickReplyShortcut(shortcut) else { return }
         BusinessCustomChats.openQuickReply(context: context, shortcut: shortcut, id: args.count > 1 ? args[1].asInt.flatMap(Int32.init(exactly:)) : nil)
     }
     accountAction("navigate.craftModels") { _, _, call in (call.ownerScreen?.hostObject("giftCraft") as GiftCraftMedia?)?.models(call) }
@@ -963,14 +958,14 @@ let telegramLoomLibraries: LoomLibraries = {
     accountAction("navigate.addAccount") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: false) }
     accountAction("navigate.mediaLimit") { context, args, _ in showPremiumLimit(context: context, type: args.first == "savedGifs" ? .savedGifs : .faveStickers) }
     accountAction("navigate.accountsLimit") { context, args, _ in showPremiumLimit(context: context, type: .accounts(args.first?.asInt ?? normalAccountsLimit)) }
-    accountAction("navigate.quickSwitcher") { context, _, _ in LoomScreens.present(QuickSwitcherModalController(context), for: context.window) }
+    accountAction("navigate.quickSwitcher") { context, _, _ in LoomScreens.open("quick.switcher", context: context) }
     accountAction("navigate.plugins") { context, _, _ in SettingsPluginHooks.open?(context) }
     accountAction("navigate.loomDeveloper") { context, _, _ in if DeveloperLoomTools.showsInGeneralSettings { LoomDeveloperWindow.open(context: context) } }
     accountAction("navigate.export") { context, _, _ in showFullExportModal(context: context) }
     accountAction("navigate.upgradedChat") { context, args, call in
         guard args.count == 2, let screen = call.ownerScreen, let navigation = screen.navigationController, let id = Int64(args[0].text),
               let page = LoomScreens.controller(args[1].text, context: context, state: ["peerId": args[0]], trust: screen.trust) as? LoomScreenHost else { return }
-        let chat = ChatController.makePage(context: context, chatLocation: .peer(PeerId(id)))
+        let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(PeerId(id).toInt64()))]) as! LoomScreenController
         for item in [chat, page] {
             item.navigationController = navigation
             item.loadViewIfNeeded(navigation.bounds)
@@ -1143,7 +1138,7 @@ func loomSymbolImage(_ name: String, colors: ColorPalette) -> CGImage? {
     guard name.hasPrefix("symbol:") else { return nil }
     let parts = name.split(separator: ":").map(String.init)
     guard parts.count == 4 || (parts.count == 5 && parts[4] == "row"), name.utf8.count <= 128, let size = Double(parts[2]), (1...128).contains(size) else { return nil }
-    let color: NSColor
+    let color: PlatformColor
     switch parts[3] {
     case "accent": color = colors.accent
     case "gray": color = colors.grayText
@@ -1153,14 +1148,12 @@ func loomSymbolImage(_ name: String, colors: ColorPalette) -> CGImage? {
     let skin = TelegramVectorIcons.activeSkin.flatMap { $0.contains(parts[1]) ? $0 : nil }
     let key = "\(name)|\(String(describing: color))|\(skin?.identity ?? 0)" as NSString
     if let cached = loomSymbolImages.object(forKey: key) { return cached }
-    if let drawing = skin?.image(named: parts[1])?.copy() as? NSImage, drawing.size.width > 0, drawing.size.height > 0 {
-        let fit = CGFloat(size) / max(drawing.size.width, drawing.size.height)
-        drawing.size = NSSize(width: drawing.size.width * fit, height: drawing.size.height * fit)
-        let image = drawing.precomposed(color, flipVertical: parts.count == 5)
+    if let drawing = skin?.image(named: parts[1]), drawing.size.width > 0, drawing.size.height > 0 {
+        let image = drawing.precomposed(color, flipVertical: parts.count == 5, zoom: CGFloat(size) / max(drawing.size.width, drawing.size.height))
         loomSymbolImages.setObject(image, forKey: key)
         return image
     }
-    guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: parts[1], accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular)) else { return nil }
+    guard #available(macOS 11.0, *), let base = LoomImage(symbol: parts[1], size: size, weight: .regular) else { return nil }
     let image = base.precomposed(color, flipVertical: parts.count == 5)
     loomSymbolImages.setObject(image, forKey: key)
     return image
@@ -1175,9 +1168,9 @@ func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: Telegra
 }
 
 private enum LoomImageTint {
-    case none, fixed(NSColor), palette(KeyPath<ColorPalette, NSColor>), alpha(KeyPath<ColorPalette, NSColor>, CGFloat), derived((ColorPalette) -> NSColor)
+    case none, fixed(PlatformColor), palette(KeyPath<ColorPalette, PlatformColor>), alpha(KeyPath<ColorPalette, PlatformColor>, CGFloat), derived((ColorPalette) -> PlatformColor)
 
-    func resolve(_ colors: ColorPalette) -> NSColor? {
+    func resolve(_ colors: ColorPalette) -> PlatformColor? {
         switch self {
         case .none: return nil
         case let .fixed(color): return color
@@ -1196,7 +1189,7 @@ private func loomTintedThemeImage(_ name: String, colors: ColorPalette) -> CGIma
     guard let asset = parts.first, !asset.isEmpty else { return nil }
     guard let image = TelegramThemeImage(rawValue: asset).map(TelegramThemeHooks.shared.image) ?? TelegramVectorIcons.named(asset) else { return nil }
     guard parts.count > 1 else { return image.precomposed() }
-    guard var tint = LoomTheme.telegramColors(colors)[parts[1]] ?? (parts[1].hasPrefix("#") ? NSColor(hexString: parts[1]) : nil) else { return nil }
+    guard var tint = LoomTheme.telegramColors(colors)[parts[1]] ?? (parts[1].hasPrefix("#") ? PlatformColor(hexString: parts[1]) : nil) else { return nil }
     if parts.count == 3 {
         guard let alpha = Double(parts[2]), alpha >= 0, alpha <= 1 else { return nil }
         tint = tint.withAlphaComponent(CGFloat(alpha))
@@ -1206,9 +1199,9 @@ private func loomTintedThemeImage(_ name: String, colors: ColorPalette) -> CGIma
 
 private enum LoomImageSpec {
     case icon(TelegramIconsTheme.Key), uprightIcon(TelegramIconsTheme.Key), rowsFlippedIcon(TelegramIconsTheme.Key)
-    case highlightIcon(TelegramIconsTheme.Key, KeyPath<ColorPalette, NSColor>), dimIcon(TelegramIconsTheme.Key), darkOrTextIcon(TelegramIconsTheme.Key)
+    case highlightIcon(TelegramIconsTheme.Key, KeyPath<ColorPalette, PlatformColor>), dimIcon(TelegramIconsTheme.Key), darkOrTextIcon(TelegramIconsTheme.Key)
     case themeImage(TelegramThemeImage, LoomImageTint), namedAsset(String, LoomImageTint), file(URL?, LoomImageTint)
-    case systemSymbol(String, CGFloat, NSFont.Weight, KeyPath<ColorPalette, NSColor>)
+    case systemSymbol(String, CGFloat, LoomFontWeight, KeyPath<ColorPalette, PlatformColor>)
     case notifySettings(TelegramThemeImage), aiSymbol(String)
 }
 
@@ -1223,7 +1216,7 @@ private func loomUprightImage(_ image: CGImage) -> CGImage? {
 private let loomBaseDirectIcons: [(String, TelegramIconsTheme.Key)] = [
     ("icon.tabContacts", .tab_contacts), ("icon.tabContactsActive", .tab_contacts_active),
     ("icon.installedStickersReactions", .installed_stickers_reactions), ("icon.emojiPredictionDisable", .disableEmojiPrediction),
-    ("icon.ivAudioPlay", .ivAudioPlay), ("icon.ivAudioPause", .ivAudioPause), ("icon.chatMapPin", .chatMapPin),
+    ("icon.ivAudioPlay", .ivAudioPlay), ("icon.ivAudioPause", .ivAudioPause), ("icon.chatMapPin", .chatMapPin), ("icon.chatNavigation.scroller", .chatScrollUp), ("icon.chatNavigation.mentions", .chatMention), ("icon.chatNavigation.reactions", .chat_reactions_badge), ("icon.chatNavigation.pollVotes", .chat_poll_votes_badge),
     ("icon.reactionsShowMore", .reactions_show_more),
     ("icon.premiumLockGray", .premium_lock_gray), ("icon.premiumLock", .premium_lock), ("icon.settingsQrCode", .wallet_qr), ("icon.generalSelect", .generalSelect),
     ("icon.widgetPeers.favorite", .widget_peers_favorite), ("icon.widgetPeers.favorite.active", .widget_peers_favorite_active), ("icon.widgetPeers.recent", .widget_peers_recent), ("icon.widgetPeers.recent.active", .widget_peers_recent_active),
@@ -1381,7 +1374,7 @@ private let loomThemeImageSpecs: [String: LoomImageSpec] = {
         (.alpha(\.text, 0.5), [
             ("icon.walletPathUser", "Wallet_PathUser"), ("icon.walletPathGift", "Wallet_PathGift"), ("icon.walletPathSettings", "Wallet_PathSettings"),
         ]),
-        (.fixed(NSColor(rgb: 0x087cff)), [
+        (.fixed(PlatformColor(rgb: 0x087cff)), [
             ("icon.walletReceiveCopy", "Wallet_ReceiveCopy"), ("icon.walletReceiveBuy", "Wallet_ButtonBuy"),
         ]),
     ]
@@ -1392,7 +1385,7 @@ private let loomThemeImageSpecs: [String: LoomImageSpec] = {
         ("icon.fragmentAdsLock", "Icon_Fragment_Lock", .palette(\.accent)), ("icon.fragmentWithdrawLock", "Icon_Fragment_Lock", .palette(\.underSelectedColor)),
         ("icon.fragmentSplitRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)), ("icon.fragmentAdsRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)),
         ("icon.fragmentMonetization", "Icon_Fragment_Monetization", .palette(\.underSelectedColor)),
-        ("icon.appUpdate.white", "Icon_AppUpdate", .fixed(NSColor(0xffffff))), ("icon.appUpdate.black", "Icon_AppUpdate", .fixed(NSColor(0x000000))),
+        ("icon.appUpdate.white", "Icon_AppUpdate", .fixed(PlatformColor(0xffffff))), ("icon.appUpdate.black", "Icon_AppUpdate", .fixed(PlatformColor(0x000000))),
     ]
     for (name, asset, tint) in namedAssets { table[name] = .namedAsset(asset, tint) }
     table["icon.walletStakingWithdrawal"] = .file(walletResourceURL("WalletStakingWithdrawal", withExtension: "pdf"), .derived(walletDefaultAccent(for:)))
@@ -1410,7 +1403,7 @@ private let loomThemeImageSpecs: [String: LoomImageSpec] = {
     table["icon.walletAddressInfo"] = .file(walletResourceURL("WalletAddressInfo", withExtension: "pdf"), .derived(walletDefaultAccent(for:)))
     table["icon.walletStakingEarnings"] = .file(walletResourceURL("WalletStakingEarnings", withExtension: "pdf"), .fixed(.white))
     table["icon.walletTransactionKey"] = .file(walletResourceURL("WalletTransactionKey", withExtension: "pdf"), .fixed(.white))
-    let symbols: [(String, String, CGFloat, NSFont.Weight, KeyPath<ColorPalette, NSColor>)] = [
+    let symbols: [(String, String, CGFloat, LoomFontWeight, KeyPath<ColorPalette, PlatformColor>)] = [
         ("shortcutLibraryPinned", "checkmark.circle.fill", 15, .regular, \.accent), ("shortcutLibraryMore", "ellipsis", 14, .semibold, \.grayIcon),
         ("automationSchedule", "clock.fill", 15, .bold, \.underSelectedColor), ("automationWatch", "bell.fill", 15, .bold, \.underSelectedColor),
         ("automationPaused", "pause.fill", 15, .bold, \.underSelectedColor), ("taskFinished", "checkmark", 15, .bold, \.underSelectedColor),
@@ -1434,9 +1427,8 @@ private let loomThemeImageSpecs: [String: LoomImageSpec] = {
     return table
 }()
 
-private func loomStakingButtonSymbol(_ symbol: String, fallback: NSImage.Name) -> NSImage? {
-    if #available(macOS 11.0, *), let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 17, weight: .regular)) {
-        image.isTemplate = true
+private func loomStakingButtonSymbol(_ symbol: String, fallback: NSImage.Name) -> LoomImage? {
+    if #available(macOS 11.0, *), let image = LoomImage(symbol: symbol, size: 17, weight: .regular) {
         return image
     }
     return TelegramVectorIcons.named(fallback)
@@ -1449,11 +1441,11 @@ private func renderLoomCustomImage(_ name: String, presentation: TelegramPresent
     case "icon.editAccountCamera": return LoomImageTransform.tinted(icons[.chatAttachCamera], color: .white, space: deviceColorSpace)
     case "icon.widgetCarouselPrevious": return TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true)
     case "icon.quickSwitcherAddAccountActive": return loomUprightImage(TelegramThemeHooks.shared.image(.iconAccountAddAccount).precomposed(colors.underSelectedColor, flipVertical: true))
-    case "icon.affiliateLinkBadge": return TelegramThemeHooks.shared.image(.iconAffiliateLinkSmallBadge).cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)])
+    case "icon.affiliateLinkBadge": return TelegramThemeHooks.shared.image(.iconAffiliateLinkSmallBadge).cgImage(scale: System.backingScale)
     case "icon.dictator", "icon.dictator:installed": return DictatorArtwork.icon(size: 20)
     case "ai.logo": return AIAssistantArtwork.dictatorLogo(size: 84) ?? AIAssistantArtwork.badge(size: 84)
-    case "icon.inviteLinkAccentGlyph": return TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed((colors.underSelectedColor.usingColorSpace(.sRGB) ?? colors.underSelectedColor).lightness < 0.5 ? .black : .white)
-    case "icon.passcodeTouchId": return NSImage(cgImage: icons[.passcodeTouchId], size: NSMakeSize(16, 16)).precomposed()
+    case "icon.inviteLinkAccentGlyph": return TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(colors.underSelectedColor.sRGB.lightness < 0.5 ? .black : .white)
+    case "icon.passcodeTouchId": return LoomImage(icons[.passcodeTouchId], size: CGSize(width: 16, height: 16)).precomposed()
     case "icon.starReactionCount": return TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(.white, zoom: 0.875)
     case "icon.videoPlayerScrubber": return generateShapeImage(NSMakeSize(8, 8), fill: .circle(.white))
     case "icon.affiliateBadge":
@@ -1463,8 +1455,8 @@ private func renderLoomCustomImage(_ name: String, presentation: TelegramPresent
     case "icon.peerPremium": return generatePremium(false, color: colors.accent, small: true)
     case "icon.peerPremiumActive": return generatePremium(false, color: colors.listSelectionText, small: true)
     case "icon.newBadge": return generateTextIcon_NewBadge(bgColor: colors.accent, textColor: colors.underSelectedColor)
-    case "icon.roundVideoMute": return TelegramThemeHooks.shared.image(.iconVideoMessageMutedIcon)._cgImage
-    case "icon.communityHidden": return TelegramThemeHooks.shared.image(.iconCommunityHidden)._cgImage
+    case "icon.roundVideoMute": return TelegramThemeHooks.shared.image(.iconVideoMessageMutedIcon).cgImage
+    case "icon.communityHidden": return TelegramThemeHooks.shared.image(.iconCommunityHidden).cgImage
     case "icon.walletStakingMinus": return loomStakingButtonSymbol("minus.circle.fill", fallback: NSImage.removeTemplateName)?.precomposed(.white)
     case "icon.walletStakingPlus": return loomStakingButtonSymbol("plus.circle.fill", fallback: NSImage.addTemplateName)?.precomposed(colors.underSelectedColor)
     default: return nil
@@ -1524,17 +1516,16 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
             case let .icon(key): resolved = icons[key]
             case let .uprightIcon(key): resolved = loomUprightImage(icons[key])
             case let .rowsFlippedIcon(key): resolved = loomRowsFlipped(icons[key])
-            case let .highlightIcon(key, path): resolved = LoomImageTransform.tinted(icons[key], color: colors[keyPath: path], space: deviceColorSpace)
+            case let .highlightIcon(key, path): resolved = LoomImageTransform.tinted(icons[key], color: colors[keyPath: path].cgColor, space: deviceColorSpace)
             case let .dimIcon(key):
-                let icon = icons[key]
-                resolved = NSImage(cgImage: icon, size: icon.backingSize).precomposed(NSColor.white.withAlphaComponent(0.7))
-            case let .darkOrTextIcon(key): resolved = colors.isDark ? icons[key] : icons[key]._NSImage.precomposed(colors.text)
+                resolved = LoomImage(icons[key]).precomposed(PlatformColor.white.withAlphaComponent(0.7))
+            case let .darkOrTextIcon(key): resolved = colors.isDark ? icons[key] : LoomImage(icons[key]).precomposed(colors.text)
             case let .themeImage(image, tint): resolved = TelegramThemeHooks.shared.image(image).precomposed(tint.resolve(colors))
             case let .namedAsset(asset, tint): resolved = TelegramVectorIcons.named(asset)?.precomposed(tint.resolve(colors))
-            case let .file(url, tint): resolved = url.flatMap(NSImage.init(contentsOf:))?.precomposed(tint.resolve(colors))
+            case let .file(url, tint): resolved = url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint.resolve(colors))
             case let .systemSymbol(symbol, size, weight, path):
                 if #available(macOS 11.0, *) {
-                    resolved = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))?.precomposed(colors[keyPath: path])
+                    resolved = LoomImage(symbol: symbol, size: size, weight: weight)?.precomposed(colors[keyPath: path])
                 } else { resolved = nil }
             case let .notifySettings(image):
                 let generated = generateSettingsIcon(TelegramThemeHooks.shared.image(image).precomposed(flipVertical: true))
@@ -1563,14 +1554,14 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
     let images = LoomThemeImages { name in bundledIcons ? TelegramVectorIcons.bundled { resolve(name) } : resolve(name) }
     var loomTheme = LoomTheme.telegram(colors, nextIcon: next, images: images.image)
     loomTheme.icons = bundledIcons ? nil : TelegramVectorIcons.skin
-    let nativeFonts: [(String, NSFont)] = [
+    let nativeFonts: [(String, LoomFont)] = [
         ("chatListSearchTitle", presentation.fonts.medium(.title)), ("chatListSearchDate", presentation.fonts.normal(.short)),
         ("chatListMiniApp", presentation.fonts.medium(.text)), ("chatListMonoForum", presentation.fonts.normal(.small)),
         ("chatListSearchText", presentation.fonts.normal(.text)), ("chatListSearchApprovalTitle", presentation.fonts.medium(.header)),
         ("chatListSearchApprovalQuery", presentation.fonts.normal(.header)), ("tokenTitle", presentation.fonts.normal(.title)),
         ("chatListTopicPreview", presentation.fonts.normal(.text)), ("chatListTopicMain", presentation.fonts.normal(.text)),
         ("walletRecipientName", presentation.fonts.medium(.title)), ("walletRecipientUsername", presentation.fonts.normal(.text)),
-        ("walletAddress", NSFont(name: "Menlo-Regular", size: 11.5) ?? .systemFont(ofSize: 11.5)),
+        ("walletAddress", LoomFont.named("Menlo-Regular", size: 11.5) ?? .systemFont(ofSize: 11.5)),
         ("chatInputStateAction", presentation.fonts.normal(.title)), ("chatInputStateAction.medium", presentation.fonts.medium(.title)),
         ("chatInputSetupTitle", presentation.fonts.medium(.text)), ("chatInputSetupText", presentation.fonts.normal(.small)),
         ("appText", presentation.fonts.normal(.text)), ("appText.medium", presentation.fonts.medium(.text)),
@@ -1655,11 +1646,11 @@ func installModalChrome() {
 func installLoomSandboxNatives() { LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { Platform.current.glass.loomSurface($0, palette: { presentation.colors }) }, makeGlassGroup: { Platform.current.glass.loomGroup(spacing: $0) }) }
 func loomWallpaperMode(_ mode: TableBackgroundMode) -> LoomWallpaperMode? {
     switch mode {
-    case let .color(color): return .color(color.cgColor)
-    case let .gradient(colors, rotation): return .gradient(colors.map { $0.cgColor }, rotation: CGFloat(rotation ?? 0))
+    case let .color(color): return .color(color)
+    case let .gradient(colors, rotation): return .gradient(colors, rotation: CGFloat(rotation ?? 0))
     case let .background(image, intensity, colors, rotation):
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        return .pattern(cg, size: image.size, colors: (colors ?? []).map { $0.cgColor }, intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
+        guard let cg = image.cgImage else { return nil }
+        return .pattern(cg, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
     case .plain, .tiled: return nil
     }
 }
@@ -1683,7 +1674,7 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
     var result: [String: () -> CGImage?] = [
         "check": { check },
         "icon.messagePriceStar": { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(zoom: 0.75) },
-        "icon.boostLightning": { (TelegramVectorIcons.named("Icon_Boost_Lighting") ?? NSImage()).precomposed() },
+        "icon.boostLightning": { (TelegramVectorIcons.named("Icon_Boost_Lighting") ?? LoomImage(size: .zero)).precomposed() },
         "icon.dataStorageUsage": { upright(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
         "icon.dataNetworkUsage": { upright(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
         "icon.communityAvatarStack": { TelegramVectorIcons.named("Icon_Community_AvatarStack")?.precomposed() },
@@ -1756,9 +1747,9 @@ final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackContro
             } else if flags.contains("still") {
                 mode = .still(tinted: flags.contains("tint"))
             } else {
-                var recolor: (color: NSColor, keyPaths: [String])?
+                var recolor: (color: PlatformColor, keyPaths: [String])?
                 if let index = parts.firstIndex(of: "recolor"), index + 1 < parts.count, let rgb = UInt32(parts[index + 1]) {
-                    recolor = (NSColor(rgb: rgb), parts[(index + 2)...].map(String.init))
+                    recolor = (PlatformColor(rgb: rgb), parts[(index + 2)...].map(String.init))
                 }
                 mode = .animated(tinted: flags.contains("tint"), loops: flags.contains("loop"), recolor: recolor)
             }
@@ -1779,7 +1770,7 @@ final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackContro
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let tint = element.style.foreground.flatMap { NSColor(cgColor: theme.color($0, default: "text")) }
+        let tint = element.style.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
         if let emoji = content as? LoomMenuEmojiMedia { emoji.update(hot: element.style.image.hasSuffix(":hot")) }
         if let sticker = content as? LoomStickerFileMedia, let source = LoomStickerSource(element.style.image) { sticker.set(source) }
         if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.style.image) { lottie.updateData(source) }
@@ -1850,7 +1841,7 @@ private class LoomMediaContent {
     let slot = LoomLayerSlot()
     weak var context: AccountContext?
     private(set) var size: NSSize = .zero
-    private(set) var tint: NSColor?
+    private(set) var tint: PlatformColor?
 
     init(context: AccountContext?) {
         self.context = context
@@ -1860,7 +1851,7 @@ private class LoomMediaContent {
         }
     }
 
-    func update(size: NSSize, tint: NSColor?) {
+    func update(size: NSSize, tint: PlatformColor?) {
         guard size != self.size || tint != self.tint, size.width > 0, size.height > 0 else { return }
         self.size = size
         self.tint = tint
@@ -1880,7 +1871,7 @@ private class LoomMediaContent {
 private final class LoomInlineLottieMedia: LoomMediaContent {
     enum Mode {
         case once, still(tinted: Bool), data(LoomMediaSource)
-        case animated(tinted: Bool, loops: Bool, recolor: (color: NSColor, keyPaths: [String])?)
+        case animated(tinted: Bool, loops: Bool, recolor: (color: PlatformColor, keyPaths: [String])?)
     }
 
     private struct DataPlayback: Equatable {
@@ -2048,7 +2039,7 @@ private struct LoomStickerSource: Equatable {
 private final class LoomStickerFileMedia: LoomMediaContent {
     private var source: LoomStickerSource?
     private var player: InlineStickerItemLayer?
-    private var shown: (file: TelegramMediaFile, size: NSSize, tint: NSColor?, inline: Bool)?
+    private var shown: (file: TelegramMediaFile, size: NSSize, tint: PlatformColor?, inline: Bool)?
     private let stillWatch = MetaDisposable()
     private var stillFallback: NSTextField?
     private var retriedStills = Set<MediaId>()
@@ -2348,10 +2339,32 @@ private enum LoomRecordedKeys {
 }
 
 private func communityDialogs(_ call: LoomCall) -> CommunityDialogs? {
-    call.ownerScreen?.hostObject("communityDialogs")
+    call.host()
 }
 
 private func communityPeer(_ args: [Value]) -> PeerId? {
     guard let id = args.first.flatMap({ Int64($0.text) }), (0..<(1 << 59)).contains(id) else { return nil }
     return PeerId(id)
+}
+
+final class TelegramInlinePeerAvatar: LoomInlineMedia {
+    private final class Placement: NSObject, CALayerDelegate {
+        let avatar = CALayer(), side: CGFloat
+        init(side: CGFloat) { self.side = side }
+        func layoutSublayers(of layer: CALayer) {
+            withoutLayerActions { avatar.frame = CGRect(x: 0, y: layer.contentsAreFlipped() ? 3 : layer.bounds.height - 3 - side, width: side, height: side) }
+        }
+    }
+    private let holder = CALayer(), placement: Placement, disposable: Disposable
+    var layer: CALayer { holder }
+    init(account: Account, peer: Peer, side: CGFloat) {
+        placement = Placement(side: side); holder.delegate = placement; holder.addSublayer(placement.avatar)
+        placement.avatar.contentsGravity = .resize
+        let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
+        let avatar = placement.avatar
+        disposable = (peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: System.backingScale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnMainQueue).start(next: { img, _ in avatar.contents = img })
+        holder.setNeedsLayout()
+    }
+    deinit { disposable.dispose() }
+    func setPlayable(_ playable: Bool) {}
 }

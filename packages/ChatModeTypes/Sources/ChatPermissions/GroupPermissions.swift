@@ -129,113 +129,40 @@ public func bannedPermission(from peer: Peer?, for flags: TelegramChatBannedRigh
 }
 
 public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> String? {
-    if let (untilDate, personal) = bannedPermission(from: peer, for: flags, cachedData: cachedData) {
-        
-        switch flags {
-        case .banSendText:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendMessagesUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendMessagesForever
-            } else {
-                return L.channel.persmissionDeniedSendMessagesDefaultRestrictedText
-            }
-        case .banSendStickers:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendStickersUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendStickersForever
-            } else {
-                return L.channel.persmissionDeniedSendStickersDefaultRestrictedText
-            }
-        case .banSendGifs:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendGifsUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendGifsForever
-            } else {
-                return L.channel.persmissionDeniedSendGifsDefaultRestrictedText
-            }
-        case .banSendMedia:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendMediaUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendMediaForever
-            } else {
-                return L.channel.persmissionDeniedSendMediaDefaultRestrictedText
-            }
-        case .banSendPolls:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendPollUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendPollForever
-            } else {
-                return L.channel.persmissionDeniedSendPollDefaultRestrictedText
-            }
-        case .banSendInline:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendInlineUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendInlineForever
-            } else {
-                return L.channel.persmissionDeniedSendInlineDefaultRestrictedText
-            }
-        case .banSendVoice:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendVoiceUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendVoiceForever
-            } else {
-                return L.channel.persmissionDeniedSendVoiceDefaultRestrictedText
-            }
-        case .banSendInstantVideos:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendInstantVideoUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendInstantVideoForever
-            } else {
-                return L.channel.persmissionDeniedSendInstantVideoDefaultRestrictedText
-            }
-        case .banSendVideos:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendVideoUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendVideoForever
-            } else {
-                return L.channel.persmissionDeniedSendVideoDefaultRestrictedText
-            }
-        case .banSendPhotos:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendPhotoUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendPhotoForever
-            } else {
-                return L.channel.persmissionDeniedSendPhotoDefaultRestrictedText
-            }
-        case .banSendFiles:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendFileUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendFileForever
-            } else {
-                return L.channel.persmissionDeniedSendFileDefaultRestrictedText
-            }
-        case .banSendMusic:
-            if personal && untilDate != 0 && untilDate != Int32.max {
-                return L.channel.persmissionDeniedSendMusicUntil(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
-            } else if personal {
-                return L.channel.persmissionDeniedSendMusicForever
-            } else {
-                return L.channel.persmissionDeniedSendMusicDefaultRestrictedText
-            }
-        default:
-            return nil
-        }
-        
-        
+    guard let (untilDate, personal) = bannedPermission(from: peer, for: flags, cachedData: cachedData) else { return nil }
+    func text(_ until: (String) -> String, _ forever: @autoclosure () -> String, _ standard: @autoclosure () -> String) -> String {
+        guard personal else { return standard() }
+        guard untilDate != 0, untilDate != Int32.max else { return forever() }
+        return until(LocalizedDateFormatting.stringForFullDate(timestamp: untilDate))
     }
-    
-    return nil
+    switch flags {
+    case .banSendText:
+        return text(L.channel.persmissionDeniedSendMessagesUntil, L.channel.persmissionDeniedSendMessagesForever, L.channel.persmissionDeniedSendMessagesDefaultRestrictedText)
+    case .banSendStickers:
+        return text(L.channel.persmissionDeniedSendStickersUntil, L.channel.persmissionDeniedSendStickersForever, L.channel.persmissionDeniedSendStickersDefaultRestrictedText)
+    case .banSendGifs:
+        return text(L.channel.persmissionDeniedSendGifsUntil, L.channel.persmissionDeniedSendGifsForever, L.channel.persmissionDeniedSendGifsDefaultRestrictedText)
+    case .banSendMedia:
+        return text(L.channel.persmissionDeniedSendMediaUntil, L.channel.persmissionDeniedSendMediaForever, L.channel.persmissionDeniedSendMediaDefaultRestrictedText)
+    case .banSendPolls:
+        return text(L.channel.persmissionDeniedSendPollUntil, L.channel.persmissionDeniedSendPollForever, L.channel.persmissionDeniedSendPollDefaultRestrictedText)
+    case .banSendInline:
+        return text(L.channel.persmissionDeniedSendInlineUntil, L.channel.persmissionDeniedSendInlineForever, L.channel.persmissionDeniedSendInlineDefaultRestrictedText)
+    case .banSendVoice:
+        return text(L.channel.persmissionDeniedSendVoiceUntil, L.channel.persmissionDeniedSendVoiceForever, L.channel.persmissionDeniedSendVoiceDefaultRestrictedText)
+    case .banSendInstantVideos:
+        return text(L.channel.persmissionDeniedSendInstantVideoUntil, L.channel.persmissionDeniedSendInstantVideoForever, L.channel.persmissionDeniedSendInstantVideoDefaultRestrictedText)
+    case .banSendVideos:
+        return text(L.channel.persmissionDeniedSendVideoUntil, L.channel.persmissionDeniedSendVideoForever, L.channel.persmissionDeniedSendVideoDefaultRestrictedText)
+    case .banSendPhotos:
+        return text(L.channel.persmissionDeniedSendPhotoUntil, L.channel.persmissionDeniedSendPhotoForever, L.channel.persmissionDeniedSendPhotoDefaultRestrictedText)
+    case .banSendFiles:
+        return text(L.channel.persmissionDeniedSendFileUntil, L.channel.persmissionDeniedSendFileForever, L.channel.persmissionDeniedSendFileDefaultRestrictedText)
+    case .banSendMusic:
+        return text(L.channel.persmissionDeniedSendMusicUntil, L.channel.persmissionDeniedSendMusicForever, L.channel.persmissionDeniedSendMusicDefaultRestrictedText)
+    default:
+        return nil
+    }
 }
 
 public extension Peer {

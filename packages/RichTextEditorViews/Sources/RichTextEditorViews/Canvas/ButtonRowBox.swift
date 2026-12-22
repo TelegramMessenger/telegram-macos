@@ -4,7 +4,7 @@ import LoomUI
 import RichTextEditorCore
 
 public enum RichTextEditorButtonBadges {
-    public static var provider: ((ButtonRef) -> NSImage?)?
+    public static var provider: ((ButtonRef) -> LoomImage?)?
 }
 
 @available(macOS 12, *)
@@ -175,8 +175,8 @@ extension ButtonRowBox: CanvasBlock {
         return result
     }
 
-    private func badgePaint(_ image: NSImage, forPill pill: CGRect, labelColor: NSColor) -> LoomContextPaint? {
-        guard let mask = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    private func badgePaint(_ image: LoomImage, forPill pill: CGRect, labelColor: NSColor) -> LoomContextPaint? {
+        guard let mask = image.cgImage else { return nil }
         let iconSize = image.size
         guard iconSize.width > 0, iconSize.height > 0 else { return nil }
         let hInset = max(5.0, (pill.height * 0.3).rounded())

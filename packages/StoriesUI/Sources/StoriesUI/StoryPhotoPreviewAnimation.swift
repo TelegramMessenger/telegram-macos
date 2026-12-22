@@ -1,14 +1,14 @@
 import Foundation
-import QuartzCore
+import LoomAppKit
 import SwiftSignalKit
 
 final class StoryPhotoPreviewAnimation {
     private final class FrameSource {
-        let image: CGImage
+        let image: PlatformImage
         let canvas: any StoryCanvasEdits
-        var frames: ((Double) -> CGImage?)?
+        var frames: ((Double) -> PlatformImage?)?
 
-        init(image: CGImage, canvas: any StoryCanvasEdits) {
+        init(image: PlatformImage, canvas: any StoryCanvasEdits) {
             self.image = image
             self.canvas = canvas
         }
@@ -19,27 +19,22 @@ final class StoryPhotoPreviewAnimation {
             let width = 720
             if image.width > width {
                 let height = max(1, Int((CGFloat(image.height) * (CGFloat(width) / CGFloat(image.width))).rounded()))
-                if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                    bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                    context.interpolationQuality = .high
-                    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-                    base = context.makeImage() ?? image
-                }
+                base = image.resized(width: width, height: height) ?? image
             }
-            frames = canvas.animatedPhotoFrames(base)
+            frames = base.cgImage.flatMap(canvas.animatedPhotoFrames).map { frame in { frame($0).map { PlatformImage($0) } } }
             return frames != nil
         }
     }
 
     private static let queue = Queue(name: "StoryPhotoPreviewAnimation")
     private let source: FrameSource
-    private let onFrame: (CGImage) -> Void
+    private let onFrame: (PlatformImage) -> Void
     private var timer: SwiftSignalKit.Timer?
     private var kickoff: DispatchWorkItem?
     private var rendering = false
     private var startTime: CFTimeInterval?
 
-    init(image: CGImage, canvas: any StoryCanvasEdits, onFrame: @escaping (CGImage) -> Void) {
+    init(image: PlatformImage, canvas: any StoryCanvasEdits, onFrame: @escaping (PlatformImage) -> Void) {
         self.source = FrameSource(image: image, canvas: canvas)
         self.onFrame = onFrame
         let kickoff = DispatchWorkItem { [weak self] in
@@ -62,7 +57,7 @@ final class StoryPhotoPreviewAnimation {
     private func tick() {
         guard !rendering else { return }
         rendering = true
-        let time = startTime.map { CACurrentMediaTime() - $0 } ?? 0
+        let time = startTime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
         let source = self.source
         Self.queue.async { [weak self] in
             guard self != nil else { return }
@@ -77,7 +72,7 @@ final class StoryPhotoPreviewAnimation {
                     return
                 }
                 if self.startTime == nil {
-                    self.startTime = CACurrentMediaTime()
+                    self.startTime = ProcessInfo.processInfo.systemUptime
                 }
                 if let frame {
                     self.onFrame(frame)

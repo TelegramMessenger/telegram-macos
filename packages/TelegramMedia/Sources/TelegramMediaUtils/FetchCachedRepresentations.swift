@@ -5,7 +5,7 @@ import TelegramCore
 import ApiCredentials
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI
 import LottiePlayer
 
 import FoundationUtils
@@ -345,9 +345,9 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
         if !compressed {
             image = decodeNonCompressedAnimatedSticker(
                 data,
-                decodeWebPFrame: { RemoteWebPImageDecoder(data: $0, scale: 2.0)?.frame(at: 0, decodeForDisplay: true)?.image?._cgImage },
-                decodeIsolatedWebP: { isolatedWebPImage($0)?._cgImage },
-                decodeFallback: { NSImage(isolatedData: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                decodeWebPFrame: { RemoteWebPImageDecoder(data: $0)?.frame(at: 0, decodeForDisplay: true)?.image },
+                decodeIsolatedWebP: { isolatedWebPImage($0) },
+                decodeFallback: { isolatedCGImage(data: $0) }
             )
         }
         if image == nil, compressed, let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, representation.fitzModifier, 8 * 1024 * 1024) {
@@ -388,7 +388,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
             
             if let resourcePath = resourcePath, complete {
                 if let data = MediaBoxContent.read(path: resourcePath),
-                   let image = isolatedWebPImage(data)?._cgImage ?? NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                   let image = isolatedWebPImage(data) ?? isolatedCGImage(data: data),
                    let containerUrl = ApiEnvironment.containerURL {
                     let directory = "\(containerUrl.path)/\(accountRecordIdPathName(account.id))/cached/"
                     try? FileManager.default.createDirectory(at: URL(fileURLWithPath: directory), withIntermediateDirectories: true, attributes: nil)
@@ -416,11 +416,11 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
 
 private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<NSImage?, NoError> {
     guard MediaRenderHooks.shared.requiresPDFService(data, isLocal) else {
-        return .single(NSImage(isolatedData: data))
+        return .single(isolatedCGImage(data: data).map { NSImage(cgImage: $0, size: .zero) })
     }
     return Signal { subscriber in
         return MediaRenderHooks.shared.renderReceivedPDFPreview(data) { image in
-            subscriber.putNext(image)
+            subscriber.putNext(image?.nsImage)
             subscriber.putCompletion()
         }
     } |> deliverOn(threadPool)
@@ -465,7 +465,7 @@ private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, re
             let size = representation.size
             if size.width > 0, size.height > 0,
                let data = firstFrame.read(),
-               let image = NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+               let image = isolatedCGImage(data: data),
                let colorImage = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: size.bounds) }) {
                 if let path = writeCachedImageFile(colorImage, type: kUTTypeJPEG, quality: 0.5, properties: nil) {
                     subscriber.putNext(.temporaryPath(path))
@@ -482,7 +482,7 @@ private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, re
 private func fetchCachedBlurredWallpaperRepresentation(resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal({ subscriber in
         if let data = resourceData.read(),
-           let image = NSImage(isolatedData: data, displayColorSpace: .displayP3)?.jpegCGImage,
+           let image = isolatedCGImage(data: data, displayColorSpace: .displayP3).map({ NSImage(cgImage: $0, size: .zero) })?.jpegCGImage,
            let colorImage = blurredImage(image, radius: 70) {
             if let path = writeCachedImageFile(colorImage, type: kUTTypeJPEG, quality: 0.5) {
                 subscriber.putNext(.temporaryPath(path))
@@ -546,7 +546,7 @@ public func getAnimatedStickerThumb(data: Data, size: NSSize = NSMakeSize(512, 5
         if let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: 2.0)
         } else {
-            image = isolatedWebPImage(data)?._cgImage
+            image = isolatedWebPImage(data)
         }
         guard let image = image else {
             return nil

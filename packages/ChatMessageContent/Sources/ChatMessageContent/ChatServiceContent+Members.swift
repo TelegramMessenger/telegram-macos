@@ -1,6 +1,6 @@
+import Foundation
 import ChatCore
 import ChatModeTypes
-import Cocoa
 import TelegramCore
 import Postbox
 import LoomCore
@@ -12,7 +12,7 @@ extension ChatServiceContent {
     mutating func memberText(_ action: TelegramMediaActionType) {
         let author = Value.string(authorName)
         let byAccount = Value.bool(authorId == context.peerId)
-        let font = NSFont.normal(theme.fontSize)
+        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .addedMembers(peerIds), let .removedMembers(peerIds):
             let adding: Bool

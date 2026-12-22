@@ -1,17 +1,21 @@
-import AppKit; import Postbox; import TelegramCore; import ChatModeTypes; import LoomAppKit; import FoundationUtils; import Colors; import Localization; import XCTest
+import AppKit; import Postbox; import TelegramCore; import LoomAppKit; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     func testScheduledAndSwitchInlineChatsLeaveTheStackAndOnlySwitchInlineBacksOutWithCancel() throws {
         let context = try sharedCardAccount(), peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), fallbackId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
-        let plain = ChatController.makePage(context: context, chatLocation: .peer(peerId)); XCTAssertFalse(plain.showsNavigationBack); XCTAssertFalse(plain.removeAfterDisapper); XCTAssertNotEqual(plain.navigationBackTitle, translate(key: "Navigation.Cancel", []))
-        let scheduled = ChatController.makePage(context: context, chatLocation: .peer(peerId), mode: .scheduled); XCTAssertTrue(scheduled.removeAfterDisapper); XCTAssertNotEqual(scheduled.navigationBackTitle, translate(key: "Navigation.Cancel", []))
-        let switchInline = ChatController.makePage(context: context, chatLocation: .peer(peerId)); ChatController<MediaModeTestContext>.binding(switchInline)?.switchInlineReturn = ChatSwitchInlineReturn(peerId: fallbackId, mode: .history)
-        XCTAssertTrue(switchInline.removeAfterDisapper); XCTAssertEqual(switchInline.navigationBackTitle, translate(key: "Navigation.Cancel", [])); ChatController<MediaModeTestContext>.binding(switchInline)?.switchInlineReturn = nil; XCTAssertFalse(switchInline.removeAfterDisapper)
+        let plain = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
+        XCTAssertFalse(plain.showsNavigationBack); XCTAssertFalse(plain.removeAfterDisapper); XCTAssertNotEqual(plain.navigationBackTitle, translate(key: "Navigation.Cancel", []))
+        let scheduled = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["mode": ChatMode.scheduled]) as! LoomScreenController
+        XCTAssertTrue(scheduled.removeAfterDisapper); XCTAssertNotEqual(scheduled.navigationBackTitle, translate(key: "Navigation.Cancel", []))
+        let switchInline = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
+        ChatController<MediaModeTestContext>.binding(switchInline)?.switchInlineReturn = ChatSwitchInlineReturn(peerId: fallbackId, mode: .history)
+        XCTAssertTrue(switchInline.removeAfterDisapper); XCTAssertEqual(switchInline.navigationBackTitle, translate(key: "Navigation.Cancel", []))
+        ChatController<MediaModeTestContext>.binding(switchInline)?.switchInlineReturn = nil; XCTAssertFalse(switchInline.removeAfterDisapper)
     }
     func testChatListReplacesRootInstantlyWhileInChatLinkPushesAndPopsWithTransition() throws {
         let context = try sharedCardAccount(), window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
-        let first = ChatController.makePage(context: context, chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10)))), second = ChatController.makePage(context: context, chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11)))), linked = ChatController.makePage(context: context, chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(12))), additional: true)
+        let first = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10)).toInt64()))]) as! LoomScreenController, second = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11)).toInt64()))]) as! LoomScreenController, linked = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(12)).toInt64())), "additional": .bool(true)]) as! LoomScreenController
         let h1 = LoomScreenHost(), h2 = LoomScreenHost(), hLink = LoomScreenHost()
         var styles: [ViewControllerStyle] = []
         [h2, hLink].forEach { $0.hostedTransition = { _, style, out in if !out { styles.append(style) } } }

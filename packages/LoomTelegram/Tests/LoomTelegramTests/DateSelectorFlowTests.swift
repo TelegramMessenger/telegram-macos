@@ -5,13 +5,9 @@ import LoomTelegram
 
 final class DateSelectorFlowTests: XCTestCase {
     private struct Call: Equatable {
-        let name: String
-        let args: [Value]
+        let name: String, args: [Value]
 
-        init(_ name: String, _ args: [Value] = []) {
-            self.name = name
-            self.args = args
-        }
+        init(_ name: String, _ args: [Value] = []) { (self.name, self.args) = (name, args) }
     }
 
     private final class Fixture {
@@ -37,16 +33,10 @@ final class DateSelectorFlowTests: XCTestCase {
                 ]
             }
             let start = seconds - seconds % 86400
-            let clock = seconds - start
-            let hours = clock / 3600
-            let minutes = clock % 3600 / 60
+            let clock = seconds - start, hours = clock / 3600, minutes = clock % 3600 / 60
             return [
-                "start": .int(start),
-                "title": .string(start == today ? "Today" : "Day \(start / 86400)"),
-                "today": .bool(start == Int(now) - Int(now) % 86400),
-                "hours": .int(hours),
-                "minutes": .int(minutes),
-                "seconds": .int(clock % 60),
+                "start": .int(start), "title": .string(start == today ? "Today" : "Day \(start / 86400)"), "today": .bool(start == Int(now) - Int(now) % 86400),
+                "hours": .int(hours), "minutes": .int(minutes), "seconds": .int(clock % 60),
                 "time": .string(String(format: "%02d:%02d", hours, minutes)),
             ]
         }
@@ -72,7 +62,7 @@ final class DateSelectorFlowTests: XCTestCase {
         "Time.PreciseDate_m1": "Jan %@%@ at %@",
     ]
 
-    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {
+    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int?, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.date_picker.loom"), encoding: .utf8)
@@ -101,7 +91,7 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["returnKey"], "primary")
         XCTAssertEqual(document.meta["buttonState"], "button")
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: Self.strings), initialState: [
-            "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": .int(start), "period": period,
+            "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": start.map { .int($0) } ?? .null, "period": period,
             "info": .string(info), "action": .string(action), "doneTitleKey": .string(doneTitleKey),
         ], libraries: libraries, trust: .app)
         runtime.activateSources()
@@ -215,6 +205,16 @@ final class DateSelectorFlowTests: XCTestCase {
         try pickTime(time(13, 0, 30), in: action)
         let secondTitle = buttonTitle(action)
         XCTAssertTrue(firstTitle.hasPrefix("Publish ") && secondTitle.hasPrefix("Publish ") && firstTitle != secondTitle)
+    }
+
+    func testEditingTheSuggestedTimeFollowsTheClockUntilADayIsPicked() throws {
+        let fixture = Fixture()
+        fixture.now = Double(fixture.today + 23 * 3600 + 52 * 60)
+        let runtime = try screen(fixture, start: nil), tomorrow = Value.int(fixture.today + 86400)
+        func edit(_ value: Value) throws -> Value? { try pickTime(value, in: runtime); return runtime.value(of: "sendTitle") }
+        XCTAssertEqual(try [time(23, 58), time(0, 30), time(23, 58)].map(edit), ["Send today at 23:58", "Send on Day 21 at 00:30", "Send today at 23:58"])
+        XCTAssertTrue(runtime.handle("dayPicked", [tomorrow]))
+        XCTAssertEqual(try edit(time(23, 57)), "Send on Day 21 at 23:57")
     }
 
     func testSendReturnsTheMoment() throws {

@@ -32,17 +32,6 @@ public struct PrivacyRuleInput {
     var discovery: Bool?
     var global: GlobalPrivacySettings?
     var updated: Update?
-
-    func configuration(_ context: any AccountContextProtocol) -> LoomScreenConfiguration {
-        let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        return LoomScreenConfiguration(images: images, meta: ["analytics": .string(PrivacyRuleDraft.descriptor(kind).screen.rawValue)], configure: { controller in
-            guard let screen = controller as? LoomScreenController else { return }
-            let media = screen.hostObject("profile.media") { ProfileMedia(context: context) }
-            _ = screen.hostObject("privacy.rule") {
-                PrivacyRuleDraft(context: context, images: images, media: media, kind: kind, current: current, callSettings: calls, phoneDiscoveryEnabled: discovery, globalSettings: global, updated: updated)
-            }
-        })
-    }
 }
 
 extension PrivacyRuleInput {

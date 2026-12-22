@@ -23,12 +23,12 @@ final class InstantPageOverlayTests: XCTestCase {
         System.updateScaleFactor(2)
         System.liquidGlass = false
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
+            PlatformColor.black.nsColor.setFill()
             rect.fill()
             return true
         }
         TelegramThemeHooks.install(.init(
-            image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) },
+            image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }
         ))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)

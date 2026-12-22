@@ -6,9 +6,10 @@
 //  MIT license. See the LICENSE file for details.
 //
 
-import Cocoa
+import Foundation
 import CoreText
-import SwiftUI
+
+public typealias MTColor = CGColor
 
 public class MTDisplay:NSObject {
     /// Draws itself in the given graphics context.
@@ -16,7 +17,7 @@ public class MTDisplay:NSObject {
         if self.localBackgroundColor != nil {
             context.saveGState()
             context.setBlendMode(.normal)
-            context.setFillColor(self.localBackgroundColor!.cgColor)
+            context.setFillColor(self.localBackgroundColor!)
             context.fill(self.displayBounds())
             context.restoreGState()
         }
@@ -85,7 +86,7 @@ class MTCTLineDisplay : MTDisplay {
     override var textColor: MTColor? {
         set {
             super.textColor = newValue
-            line = MTTextLine.make(text, font: coreFont, ink: self.textColor?.cgColor)
+            line = MTTextLine.make(text, font: coreFont, ink: self.textColor)
         }
         get { super.textColor }
     }
@@ -257,16 +258,15 @@ class MTFractionDisplay : MTDisplay {
 
         context.saveGState()
         
-        self.textColor?.setStroke()
+        self.textColor.map(context.setStrokeColor)
         
         // draw the horizontal line
         // Note: line thickness of 0 draws the thinnest possible line - we want no line so check for 0s
         if self.lineThickness > 0 {
-            let path = MTBezierPath()
-            path.move(to: CGPointMake(self.position.x, self.position.y + self.linePosition))
-            path.addLine(to: CGPointMake(self.position.x + self.width, self.position.y + self.linePosition))
-            path.lineWidth = self.lineThickness
-            path.stroke()
+            context.move(to: CGPointMake(self.position.x, self.position.y + self.linePosition))
+            context.addLine(to: CGPointMake(self.position.x + self.width, self.position.y + self.linePosition))
+            context.setLineWidth(self.lineThickness)
+            context.strokePath()
         }
         
         context.restoreGState()
@@ -358,8 +358,8 @@ class MTRadicalDisplay : MTDisplay {
         self.degree?.draw(context)
 
         context.saveGState();
-        self.textColor?.setStroke()
-        self.textColor?.setFill()
+        self.textColor.map(context.setStrokeColor)
+        self.textColor.map(context.setFillColor)
 
         // Make the current position the origin as all the positions of the sub atoms are relative to the origin.
         context.translateBy(x: self.position.x + _radicalShift, y: self.position.y);
@@ -373,14 +373,13 @@ class MTRadicalDisplay : MTDisplay {
         let heightFromTop = topKern;
 
         // draw the horizontal line with the given thickness
-        let path = MTBezierPath()
         let lineStart = CGPointMake(_radicalGlyph!.width, self.ascent - heightFromTop - self.lineThickness / 2); // subtract half the line thickness to center the line
         let lineEnd = CGPointMake(lineStart.x + self.radicand!.width, lineStart.y);
-        path.move(to: lineStart)
-        path.addLine(to: lineEnd)
-        path.lineWidth = lineThickness
-        path.lineCapStyle = .round
-        path.stroke()
+        context.move(to: lineStart)
+        context.addLine(to: lineEnd)
+        context.setLineWidth(lineThickness)
+        context.setLineCap(.round)
+        context.strokePath()
 
         context.restoreGState();
     }
@@ -409,7 +408,7 @@ class MTGlyphDisplay : MTDisplayDS {
         super.draw(context)
         context.saveGState()
 
-        self.textColor?.setFill()
+        self.textColor.map(context.setFillColor)
 
         // Make the current position the origin as all the positions of the sub atoms are relative to the origin.
 
@@ -465,7 +464,7 @@ class MTGlyphConstructionDisplay:MTDisplayDS {
         super.draw(context)
         context.saveGState()
         
-        self.textColor?.setFill()
+        self.textColor.map(context.setFillColor)
         
         // Make the current position the origin as all the positions of the sub atoms are relative to the origin.
         context.translateBy(x: self.position.x, y: self.position.y - self.shiftDown)
@@ -647,16 +646,15 @@ class MTLineDisplay : MTDisplay {
         
         context.saveGState();
         
-        self.textColor?.setStroke()
+        self.textColor.map(context.setStrokeColor)
         
         // draw the horizontal line
-        let path = MTBezierPath()
         let lineStart = CGPointMake(self.position.x, self.position.y + self.lineShiftUp);
         let lineEnd = CGPointMake(lineStart.x + self.inner!.width, lineStart.y);
-        path.move(to:lineStart)
-        path.addLine(to: lineEnd)
-        path.lineWidth = self.lineThickness;
-        path.stroke()
+        context.move(to: lineStart)
+        context.addLine(to: lineEnd)
+        context.setLineWidth(self.lineThickness)
+        context.strokePath()
         
         context.restoreGState();
     }

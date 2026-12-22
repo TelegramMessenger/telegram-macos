@@ -2,7 +2,8 @@ import AppAnalytics
 import Foundation
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit; import TelegramTheme
+import LoomAppKit
+import LoomUI; import TelegramTheme
 
 private enum BrowserAnalyticsOriginKey: LoomControllerAttachmentKey { typealias Value = BrowserAnalyticsOrigin }
 

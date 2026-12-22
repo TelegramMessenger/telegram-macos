@@ -1,3 +1,4 @@
+import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import CurrencyFormat
@@ -6,7 +7,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import InputView
 import ChatModeTypes
 
@@ -108,7 +109,7 @@ public struct ChatCompactInvoiceCard {
     }
 
     public static func corners(isIncoming: Bool, neighbors: MessageBubbleImageNeighbors, hasHeader: Bool) -> LoomImageOptions {
-        LoomImageOptions.chatMedia(hasHeader ? [] : [.layerMinXMinYCorner, .layerMaxXMinYCorner],
+        LoomImageOptions.chatMedia(hasHeader ? [] : .top,
                                bubble: messageBubbleCorners(incoming: isIncoming, neighbors: neighbors, inset: mediaBubbleCornerInset))
     }
 

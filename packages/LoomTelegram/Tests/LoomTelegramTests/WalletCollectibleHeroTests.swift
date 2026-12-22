@@ -45,17 +45,6 @@ final class WalletCollectibleHeroTests: XCTestCase {
         return (runtime, sink, images)
     }
 
-    private func absolute(_ e: Element) -> CGRect {
-        var frame = e.frame
-        var parent = e.parent
-        while let p = parent {
-            frame.origin.x += p.frame.origin.x
-            frame.origin.y += p.frame.origin.y
-            parent = p.parent
-        }
-        return frame
-    }
-
     private func element(_ runtime: LoomRuntime, _ id: String) -> Element? {
         var found: Element?
         runtime.root.forEachDescendant { if $0.style.id == id { found = $0 } }

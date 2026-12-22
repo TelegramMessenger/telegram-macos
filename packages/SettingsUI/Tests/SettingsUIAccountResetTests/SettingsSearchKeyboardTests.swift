@@ -28,7 +28,7 @@ final class SettingsSearchKeyboardTests: XCTestCase {
             for key in SettingsSearchKeyRoute.keys { try send(Int(key.rawValue), characters: "", in: window) }
             XCTAssertEqual(log, expected, line: line)
         }
-        let navigated = ["navigation Escape", "navigation LeftArrow", "navigation RightArrow"]
+        let navigated = SettingsSearchKeyRoute.keys.map { "navigation \($0)" }
 
         keyboard.activate(in: window, input: inputs[0]) { log.append("first") }
         keyboard.activate(in: window, input: inputs[0]) { log.append("duplicate") }
@@ -57,17 +57,26 @@ final class SettingsSearchKeyboardTests: XCTestCase {
     func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() throws {
         let window = settingsTestWindow()
         let keyboard = SettingsSearchKeyboard()
-        defer { keyboard.deactivate(); window.close() }
+        defer {
+            keyboard.deactivate()
+            window.close()
+        }
+
         let input = NSTextView(frame: NSRect(x: 0, y: 0, width: 240, height: 30))
         window.contentView?.addSubview(input)
         input.string = "privacy"
         XCTAssertTrue(window.makeFirstResponder(input))
         input.setSelectedRange(NSRange(location: 3, length: 0))
 
+        let navigation = NSObject()
         var navigationKeys: [UInt16] = []
-        for key in SettingsSearchKeyRoute.keys {
-            window.set(handler: { event in navigationKeys.append(event.keyCode); return .invoked }, with: self, for: key, priority: .medium)
+        let handleNavigation: (PlatformInputEvent) -> KeyHandlerResult = { event in
+            event.keyPress.map { navigationKeys.append($0) }
+            return .invoked
         }
+        window.set(handler: handleNavigation, with: navigation, for: .LeftArrow, priority: .medium)
+        window.set(handler: handleNavigation, with: navigation, for: .RightArrow, priority: .medium)
+        window.set(escape: handleNavigation, with: navigation, priority: .medium)
 
         var dismissedQueries: [String] = []
         keyboard.activate(in: window, input: input) { [weak keyboard, weak window] in
@@ -129,5 +138,8 @@ final class SettingsSearchKeyboardTests: XCTestCase {
 
 private final class PasteProbeEditor: NSTextView {
     private(set) var pasteCount = 0
-    override func paste(_ sender: Any?) { pasteCount += 1 }
+
+    override func paste(_ sender: Any?) {
+        pasteCount += 1
+    }
 }

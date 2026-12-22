@@ -1,9 +1,8 @@
 import Foundation
+import PlatformServices
 import Postbox
-import TelegramCore
-
-import MapKit
 import SwiftSignalKit
+import TelegramCore
 
 struct MapSnapshotMediaResourceId {
     let latitude: Double
@@ -83,78 +82,51 @@ public final class MapSnapshotMediaResourceRepresentation: CachedMediaResourceRe
     }
 }
 
-
-let TGGoogleMapsOffset: Int = 268435456
-let TGGoogleMapsRadius = Double(TGGoogleMapsOffset) / Double.pi
-
-private func yToLatitude(_ y: Int) -> Double {
-    return ((Double.pi / 2.0) - 2 * atan(exp((Double(y - TGGoogleMapsOffset)) / TGGoogleMapsRadius))) * 180.0 / Double.pi;
-}
-
-private func latitudeToY(_ latitude: Double) -> Int {
-    return Int(round(Double(TGGoogleMapsOffset) - TGGoogleMapsRadius * log((1.0 + sin(latitude * Double.pi / 180.0)) / (1.0 - sin(latitude * Double.pi / 180.0))) / 2.0))
-}
-
-private func adjustGMapLatitude(_ latitude: Double, offset: Int, zoom: Int) -> Double {
-    let t: Int = (offset << (21 - zoom))
-    return yToLatitude(latitudeToY(latitude) + t)
-}
-
-
-
-internal func encodeMapSnapshotJPEG(_ image: NSImage) -> Data? {
-    if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-        return NSBitmapImageRep(cgImage: cgImage).representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+extension MapSnapshotMediaResource {
+    var snapshotRequest: PlatformMapSnapshotRequest? {
+        guard width > 0, height > 0, zoom >= 0, (-90...90).contains(latitude) else { return nil }
+        let sine = sin(latitude * .pi / 180)
+        guard abs(sine) < 1 else { return nil }
+        let origin = 268435456.0
+        let radius = origin / .pi
+        let y = round(origin - radius * log((1 + sine) / (1 - sine)) / 2)
+        let offset = Double(-10 << (21 - Int(zoom)))
+        let center = (.pi / 2 - 2 * atan(exp((y + offset - origin) / radius))) * 180 / .pi
+        let size = CGSize(width: CGFloat(width) + 1, height: CGFloat(height) + 24)
+        return PlatformMapSnapshotRequest(latitude: center, longitude: longitude, span: 0.003, size: size)
     }
-    guard let tiffData = image.tiffRepresentation, let imageRep = NSBitmapImageRep(data: tiffData) else {
-        return nil
-    }
-    return imageRep.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
 }
 
-internal func fetchMapSnapshotResource(
+func fetchMapSnapshotResource(
     resource: MapSnapshotMediaResource,
-    startSnapshot: @escaping (MKMapSnapshotter.Options, @escaping (NSImage?, Error?) -> Void) -> (() -> Void)
+    startSnapshot: @escaping (PlatformMapSnapshotRequest, @escaping (Data?) -> Void) -> PlatformObservation
 ) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+    guard let request = resource.snapshotRequest else { return .complete() }
     return Signal { subscriber in
+        let pending = Atomic(value: true)
         let disposable = MetaDisposable()
-
         Queue.concurrentDefaultQueue().async {
-            let options = MKMapSnapshotter.Options()
-            let latitude = adjustGMapLatitude(resource.latitude, offset: -10, zoom: Int(resource.zoom))
-            options.region = MKCoordinateRegion(center: CLLocationCoordinate2DMake(latitude, resource.longitude), span: MKCoordinateSpan(latitudeDelta: 0.003, longitudeDelta: 0.003))
-            options.mapType = .standard
-            options.showsPointsOfInterest = false
-            options.showsBuildings = true
-            options.size = CGSize(width: CGFloat(resource.width + 1), height: CGFloat(resource.height + 24))
-            let cancel = startSnapshot(options) { image, _ in
-                defer {
-                    subscriber.putCompletion()
-                }
-                if let image = image, let data = encodeMapSnapshotJPEG(image) {
-                    let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
-                    if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
-                        subscriber.putNext(.tempFile(tempFile))
-                    }
+            guard pending.with({ $0 }) else { return }
+            let observation = startSnapshot(request) { data in
+                guard pending.swap(false) else { return }
+                defer { subscriber.putCompletion() }
+                guard let data, !data.isEmpty else { return }
+                let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
+                if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
+                    subscriber.putNext(.tempFile(tempFile))
+                } else {
+                    TempBox.shared.dispose(tempFile)
                 }
             }
-            disposable.set(ActionDisposable {
-                cancel()
-            })
+            disposable.set(ActionDisposable { observation.cancel() })
         }
-        return disposable
+        return ActionDisposable {
+            _ = pending.swap(false)
+            disposable.dispose()
+        }
     }
 }
 
 public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return fetchMapSnapshotResource(resource: resource) { options, completion in
-        let snapshotter = MKMapSnapshotter(options: options)
-        snapshotter.start(with: DispatchQueue.global()) { result, error in
-            completion(result?.image, error)
-        }
-        return {
-            snapshotter.cancel()
-        }
-    }
+    fetchMapSnapshotResource(resource: resource, startSnapshot: Platform.current.mapSnapshots.jpeg)
 }
-

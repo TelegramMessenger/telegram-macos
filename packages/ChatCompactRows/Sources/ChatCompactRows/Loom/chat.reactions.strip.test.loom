@@ -109,7 +109,6 @@ test "tail collapse uses a quadratic path" {
 test "custom media and star artwork retain original geometry" {
     expect(playerStyle(["custom": true, "animated": false, "selected": true]).frame == [6, 5, 25, 24])
     expect(playerStyle(["custom": true, "selected": true]).selection == [4, 2, 30, 30])
-    expect(playerStyle(["stars": true, "selected": false]).effect.frame == [0, 0, 37, 30])
     expect(playerStyle(["stars": true, "selected": false]).glow == [-4, -4, 45, 42])
     expect(playerStyle(["stars": true, "selected": true]).glow == nil)
 }
@@ -224,22 +223,4 @@ test "the Stars glow paints only behind an unselected Stars cell" {
     expect(element("media-0").frame.width == 37 && element("media-0").frame.height == 34)
     tap("item-0")
     expectEvent("add", args: [0])
-}
-
-test "the strip supplies the Stars particle recipe in both selection states" {
-    expect(playerStyle(["stars": true, "selected": false]).effect.frame == [0, 0, 37, 30])
-    expect(playerStyle(["stars": true, "selected": true]).effect.frame == [0, 0, 25, 24])
-    expect(playerStyle(["stars": true, "selected": false]).effect.recipe == starsEmitterRecipe)
-    expect(playerStyle(["stars": true, "selected": true]).effect.recipe == starsEmitterRecipe)
-    expect(starsEmitterRecipe.birthRate == 20 && starsEmitterRecipe.lifetime == 1.5)
-    expect(starsEmitterRecipe.velocity == 10 && starsEmitterRecipe.velocityRange == 3)
-    expect(starsEmitterRecipe.scale == 0.1 && starsEmitterRecipe.scaleRange == 0.08)
-    expect(starsEmitterRecipe.alphaRange == 0.1 && starsEmitterRecipe.emissionRange == 360 && starsEmitterRecipe.direction == 0)
-    expect(starsEmitterRecipe.contentsScale == 1 && starsEmitterRecipe.layerBirthRate == 1)
-    expect(starsEmitterRecipe.shape == "circle" && starsEmitterRecipe.mode == "surface")
-    expect(starsEmitterRecipe.mass == 3 && starsEmitterRecipe.massRange == 2)
-    expect(starsEmitterRecipe.color == "FFBE27" && starsEmitterRecipe.colorStops == [0, 1, 1, 0])
-    expect(starsEmitterRecipe.width == 0.7 && starsEmitterRecipe.height == 0.7)
-    expect(starsEmitterRecipe.x == 0.5 && starsEmitterRecipe.y == 0.5)
-    expect(playerStyle(["custom": true]).effect == nil)
 }

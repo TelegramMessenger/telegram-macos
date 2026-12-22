@@ -1,7 +1,11 @@
+import Colors
+import InlineStickerLayer
+import InputDataUI
+import LoomCore
+import LoomUI
+import TelegramTheme
 import XCTest
 import QuartzCore
-import SceneEffects
-import InlineStickerLayer
 
 final class StarsEmitterPauseTests: XCTestCase {
     override func setUp() {
@@ -20,19 +24,22 @@ final class StarsEmitterPauseTests: XCTestCase {
         }
     }
 
-    func testStarReactionEmitterStopsWhenNotPlaying() {
-        let layer = StarsButtonEffectLayer()
-        layer.update(size: CGSize(width: 40, height: 30))
-        XCTAssertEqual(layer.emitterLayer.birthRate, 1)
-        layer.isPlaying = false
-        XCTAssertEqual(layer.emitterLayer.birthRate, 0)
-        layer.isPlaying = true
-        XCTAssertEqual(layer.emitterLayer.birthRate, 1)
+    func testStarReactionChipDrawsItsSparkles() throws {
+        let bundle = try XCTUnwrap(Bundle(url: try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("ChatUI_ChatUI.bundle")))
+        let view = LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: bundle).bundledDocument(),
+                            initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],
+                            frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
+        let star = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(.white, scale: 2)
+        view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "theme:star_reaction_particle:white" ? star : nil })
+        view.updateNow()
+        let emitter = try XCTUnwrap(emitters(try XCTUnwrap(view.layer)).first), cell = try XCTUnwrap(emitter.emitterCells?.first)
+        XCTAssertTrue(emitter.frame.size == CGSize(width: 68, height: 38) && emitter.emitterSize.width == 68 * 0.7 && emitter.emitterShape == .circle)
+        XCTAssertTrue(cell.birthRate == 20 && cell.lifetime == 1.5 && cell.velocity == 10 && cell.contents != nil)
     }
 
     func testGiftStatusEmitterStopsWhenNotPlaying() {
         let stars = StarsEffectLayer()
-        stars.update(color: .systemYellow, size: CGSize(width: 25, height: 25))
+        stars.update(color: PlatformColor(.systemYellow), size: CGSize(width: 25, height: 25))
         XCTAssertFalse(emitters(stars.layer).isEmpty)
         XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
         stars.isPlaying = false

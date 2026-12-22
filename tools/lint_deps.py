@@ -12,6 +12,7 @@ from lint_deps_manifest import Call, ManifestError, SList, evaluate
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
 FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
 UMBRELLAS = ("SharedCore",)
+STANDALONE = ("LoomTelegram",)
 SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")
 ENGINE = ("Loom", "LoomTelegram")
 SHARE_EXTENSION_TARGETS = ("TelegramShare",)
@@ -43,7 +44,7 @@ RULES = {
 BASELINED = ("unused", "undeclared", "screen_to_screen", "ui_to_ui", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
              "duplicate", "cycle", "small_package")
 
-IMPORT_PREFIX = re.compile(r"[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
+IMPORT_PREFIX = re.compile(r"(?:[^\n;\"/]*;)*[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
 IMPORT_MODULE = re.compile(r"[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)")
 MANIFEST = re.compile(r"Package(?:@swift-[0-9.]+)?\.swift$")
 DIRECTIVE = re.compile(r"#(if|elseif|else|endif)\b([^\n]*)")
@@ -441,7 +442,9 @@ def swift_imports(text):
     i = text.find("import")
     while i >= 0:
         line = text.rfind("\n", 0, i) + 1
-        prefix = IMPORT_PREFIX.fullmatch(text, line, i)
+        prefix = IMPORT_PREFIX.fullmatch(text, text.rfind(";", line, i) + 1 or line, i)
+        if prefix and prefix.start() != line and not text.startswith("import", IMPORT_PREFIX.match(text, line).end()):
+            prefix = None
         if prefix:
             m = IMPORT_MODULE.match(text, i + 6)
             if m:
@@ -589,6 +592,17 @@ def shared_core_members(graph):
                     cached.add(other.dir_name)
         graph._core_members = cached
     return cached
+
+
+def packages_below(graph, name):
+    below, pending = set(), [graph.packages[name]] if name in graph.packages else []
+    while pending:
+        for ref in pending.pop().ref_elems:
+            other = graph.by_dir.get(ref["path"]) if ref["path"] else None
+            if other is not None and other.dir_name not in below:
+                below.add(other.dir_name)
+                pending.append(other)
+    return below
 
 
 def has_screens(package):
@@ -807,7 +821,7 @@ def check_package_declarations(graph, package, members, add):
         for (kind, name, ref), count in sorted(seen.items(), key=lambda item: str(item[0])):
             if count > 1:
                 add("duplicate", target.name, name, {"package": package.rel})
-    if package.dir_name == "SharedCore" or package.dir_name in members:
+    if package.dir_name == "SharedCore" or package.dir_name in members or package.dir_name in STANDALONE or package.dir_name in packages_below(graph, "SharedCore"):
         return
     member_refs = {ref["name"] for ref in package.ref_elems if ref["path"] and graph.by_dir.get(ref["path"]) is not None
                    and graph.by_dir[ref["path"]].dir_name in members}

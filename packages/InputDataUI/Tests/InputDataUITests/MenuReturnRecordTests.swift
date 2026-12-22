@@ -6,35 +6,27 @@ import XCTest
 
 final class MenuReturnRecordTests: XCTestCase {
     private func fields(_ value: Value?) throws -> [LoomRecord] {
-        try XCTUnwrap(value?.asList).map { value in
-            guard case let .record(record) = value else { throw Failure.unexpectedValue }
-            return record
-        }
+        let list = try XCTUnwrap(value?.asList), records = list.compactMap { value -> LoomRecord? in if case let .record(record) = value { record } else { nil } }
+        XCTAssertEqual(records.count, list.count)
+        return records
     }
 
-    private enum Failure: Error {
-        case unexpectedValue
+    private func returnItem(_ title: String, key: String = "\r", modifiers: NSEvent.ModifierFlags = [.command, .shift], handler: @escaping () -> Void = {}) -> ContextMenuItem {
+        let item = ContextMenuItem(title, handler: handler)
+        (item.keyEquivalent, item.keyEquivalentModifierMask) = (key, modifiers)
+        return item
     }
 
     func testNativeReturnMetadataIsPreservedByRecordBridge() throws {
-        let item = ContextMenuItem("Silent", handler: {})
-        item.keyEquivalent = "\r"
-        item.keyEquivalentModifierMask = [.command, .shift]
-        let records = LoomContextMenuRecords()
-        let values = try fields(records.records([item]))
+        let values = try fields(LoomContextMenuRecords().records([returnItem("Silent")]))
         XCTAssertEqual(values.count, 1)
         XCTAssertEqual(values[0]["key"], .string("⇧⌘↩"))
     }
 
     func testHiddenItemsCannotBecomeReturnTargets() throws {
         var invoked: [String] = []
-        let hidden = ContextMenuItem("Hidden", handler: { invoked.append("hidden") })
-        hidden.keyEquivalent = "\r"
-        hidden.keyEquivalentModifierMask = [.command, .shift]
+        let hidden = returnItem("Hidden") { invoked.append("hidden") }, visible = returnItem("Visible") { invoked.append("visible") }
         hidden.isHidden = true
-        let visible = ContextMenuItem("Visible", handler: { invoked.append("visible") })
-        visible.keyEquivalent = "\r"
-        visible.keyEquivalentModifierMask = [.command, .shift]
         let records = LoomContextMenuRecords()
         let values = try fields(records.records([hidden, visible]))
         XCTAssertEqual(values.count, 1)
@@ -46,9 +38,7 @@ final class MenuReturnRecordTests: XCTestCase {
     func testItemsDisabledOrHiddenAfterPresentationCannotInvoke() throws {
         for hidden in [false, true] {
             var invoked = false
-            let item = ContextMenuItem("Silent", handler: { invoked = true })
-            item.keyEquivalent = "\r"
-            item.keyEquivalentModifierMask = [.command, .shift]
+            let item = returnItem("Silent") { invoked = true }
             let records = LoomContextMenuRecords()
             let values = try fields(records.records([item]))
             if hidden { item.isHidden = true } else { item.isEnabled = false }
@@ -58,9 +48,7 @@ final class MenuReturnRecordTests: XCTestCase {
     }
 
     func testKeypadLabelDisabledStateAndLegacyKeyArePreserved() throws {
-        let enter = ContextMenuItem("Enter", handler: {})
-        enter.keyEquivalent = "\u{3}"
-        enter.keyEquivalentModifierMask = [.control, .option]
+        let enter = returnItem("Enter", key: "\u{3}", modifiers: [.control, .option])
         enter.isEnabled = false
         let copy = ContextMenuItem("Copy", handler: {}, keyEquivalent: .cmdc)
         let records = LoomContextMenuRecords()

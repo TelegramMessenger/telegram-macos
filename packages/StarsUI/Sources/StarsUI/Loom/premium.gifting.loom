@@ -1,5 +1,6 @@
 title "Premium.Gift.Title"
 meta presentation = "modal"
+meta aboveNativesInScrolls = true
 meta width = 380
 meta height = 350
 meta closeButton = true
@@ -10,6 +11,8 @@ meta buttonState = "button"
 meta titleState = "headerTitle"
 meta ready = "catalog"
 meta analytics = "premium.gift"
+meta avatarFont = 15
+requires account, order
 
 import format
 import navigate
@@ -17,6 +20,7 @@ import gifts
 import ui
 import perks from "./premium-gifting-perks.loom"
 
+state order = nil
 state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "boostsPerGift": 4] from gifts.premiumOptions()
 state selectedMonths = 12
 state buying = false

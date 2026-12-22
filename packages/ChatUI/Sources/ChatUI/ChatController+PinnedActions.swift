@@ -1,12 +1,11 @@
-import InputDataUI
-import LoomAppKit
+import InputDataUI; import ChatModeTypes; import TelegramUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 
 extension ChatController {
-    func installPinnedActions(chatLocation: @escaping ()->ChatLocation) {
+    func installPinnedActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
@@ -30,7 +29,7 @@ extension ChatController {
                         
                         let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, for: context.window) |> map { $0.ok } |> filter { $0 } : .single(true)
                         
-                        self.updatePinnedDisposable.set((verify |> mapToSignal { _ in request }).start(), forKey: pinnedId)
+                        self.run(.pin(pinnedId), (verify |> mapToSignal { _ in request }).start())
                     } else {
                         self.chatInteraction.update({$0.updatedInterfaceState({$0.withAddedDismissedPinnedIds([pinnedId])})})
                     }
@@ -39,10 +38,10 @@ extension ChatController {
                     if dismiss {
                         LoomAppUI.ask(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, for: context.window) { [weak self] answer in
                             guard answer.ok else { return }
-                            self?.updatePinnedDisposable.set(request.start(), forKey: pinnedId)
+                            self?.run(.pin(pinnedId), request.start())
                         }
                     } else {
-                        self.updatePinnedDisposable.set(request.start(), forKey: pinnedId)
+                        self.run(.pin(pinnedId), request.start())
                     }
                 }
             }
@@ -52,7 +51,7 @@ extension ChatController {
             guard let `self` = self else {
                 return
             }
-            let controller = ChatController.makePage(context: context, chatLocation: chatLocation(), mode: .pinned, focusTarget: .init(messageId: messageId))
+            let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": self.chatLocation, "mode": ChatMode.pinned, "focus": ChatFocusTarget(messageId: messageId) as Any]) as! LoomScreenController
             ChatController.binding(controller)?.chatInteraction.pinnedMessagesOpener = self
             self.navigationController?.push(controller)
         }

@@ -13,7 +13,7 @@ import XCTest
 private final class ReactionStripContext: MediaModeTestContext, LoomUIContextProviding {
     let loomUI = LoomUIEnvironment {
         var loomTheme = LoomTheme.light
-        let icon = TestImages.named("Icon_Reactions_ShowMore").precomposed()
+        let icon = LoomImage(TestImages.named("Icon_Reactions_ShowMore")).precomposed()
         loomTheme.images = { $0 == "icon.reactionsShowMore" ? icon : nil }
         return LoomUIContext(theme: loomTheme, localize: { translate(key: $0, []) })
     }

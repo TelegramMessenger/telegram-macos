@@ -4,6 +4,9 @@ meta containerCornerRadius = 0
 title "CommunityList.DefaultTitle"
 meta widthState = "width"
 meta autoFocus = false
+meta barHeight = 0
+meta host = "ChatListUI.CommunityDialogs"
+requires account
 
 import chats
 import savedMessages
@@ -288,7 +291,7 @@ func badgeReserve(unread) {
     return max(20, max(size[1] + 7, ceil(size[0]) + 8)) + 5
 }
 func previewReserve(chat) = (unreadBadge(chat) != "" ? badgeReserve(chat.unread) : 0) +
-    (chat.mention ? 24 : 0) + (chat.reaction ? 24 : 0)
+    (chat.mention ? 24 : 0) + (chat.reaction ? 24 : 0) + (chat.poll ? 24 : 0)
 
 component PreviewChat(chat) {
     let selected = data.selected == chat.id
@@ -304,9 +307,10 @@ component PreviewChat(chat) {
             }.frame(width: 20, height: 20).margin(leading: 42, top: 42)
                 .zIndex(1).id("hidden-" + chat.id).accessibility(role: "none")
         }
-        if badge != "" || chat.mention || chat.reaction {
+        if badge != "" || chat.mention || chat.reaction || chat.poll {
             HStack(spacing: 4, alignment: .center) {
                 Spacer()
+                if chat.poll { Icon(name: badgeIcon("icon.chatListPoll", selected)).id("poll-" + chat.id) }
                 if chat.reaction { Icon(name: badgeIcon("icon.chatListReaction", selected)).id("reaction-" + chat.id) }
                 if chat.mention { Icon(name: badgeIcon("icon.chatListMention", selected)).id("mention-" + chat.id) }
                 if badge != "" {

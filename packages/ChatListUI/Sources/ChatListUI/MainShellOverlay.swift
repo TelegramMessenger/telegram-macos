@@ -54,9 +54,3 @@ public final class MainShellOverlay {
         changed?()
     }
 }
-
-public func makeMainShell(context: any AccountContextProtocol, media: @escaping LoomNativeControlFactory) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    return LoomScreens.make(.bundled(id: "main.shell", bundle: .module), environment: environment, account: context,
-                            state: ["mounted": true, "radius": 0], media: media) as? LoomScreenController
-}

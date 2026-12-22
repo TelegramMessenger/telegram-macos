@@ -1,16 +1,40 @@
+import text
+
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
-meta blackHolePresentation = true
 
 state scene = nil
-state action = ""
+state phase = ""
+state phaseAt = 0.0
+state clock = 0.0
+state fading = ""
 state title = ""
+state subtitle = ""
 state dots = false
-state burst = false
+state letters = []
+state digits = []
+state away = []
+state cursor = -1
+state nextCapture = 0.0
+state rebuilds = []
+state arrivals = []
+state fallers = []
+state drain = []
+state drainTotal = 0
+state swallowed = 0
+state sparks = []
+state emitDebt = 0.0
+state feed = 0.0
+state unit = 2.5
+state shake = [0, 0]
+state dust = []
+state dustStage = 0
 state completion = nil
-state stampEpoch = nil
 state showCompletion = false
+state stampAnimated = false
+state pointer = nil
+state serial = 0
 state motion = [
     "fadeIn": 0.25, "fadeOut": 0.2, "firstCapture": 0.3, "windup": 0.14,
     "capture": 0.13, "drain": 0.03, "pause": 0.7, "rebuild": 0.4,
@@ -18,15 +42,146 @@ state motion = [
     "revealDuration": 0.35, "shimmerPeriod": 1.8, "shimmerWidth": 26, "roll": 0.32
 ]
 
+let euler = 2.718281828459045
+let tau = 6.283185307179586
+let headlineFont = ["size": 13, "weight": "medium"]
+let subtitleFont = ["size": 12, "weight": "regular"]
+let gravity = 5900000
+let diskReach = 7
+let horizonUnits = 2.6
+let orbit = 330
+let inflow = 17
+let braking = 170
+let spin = -1
+let substeps = 6
+let trailLength = 6
+let targetCount = 820
+let debrisCount = 280
+
+shader blackHoleDisk """
+static float holeHash(float3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+static float holeHash2(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+static float holeNoise(float3 x) {
+    float3 i = floor(x);
+    float3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(holeHash(i), holeHash(i + float3(1, 0, 0)), f.x), mix(holeHash(i + float3(0, 1, 0)), holeHash(i + float3(1, 1, 0)), f.x), f.y),
+               mix(mix(holeHash(i + float3(0, 0, 1)), holeHash(i + float3(1, 0, 1)), f.x), mix(holeHash(i + float3(0, 1, 1)), holeHash(i + float3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+constant float holeHorizon = 2.6;
+
+static float holeSparkles(float r, float theta, float time, float spin) {
+    float lane = log(r) * 9.0 + time * 0.9;
+    float cell = floor(lane);
+    float local = fract(lane);
+    float total = 0.0;
+    for (int k = -1; k <= 1; k++) {
+        float c = cell + float(k);
+        float slot = holeHash2(float2(c, 3.1));
+        float rr = exp((c + 0.5 - time * 0.9) / 9.0);
+        float omega = spin * 1.5 * pow(holeHorizon / max(rr, holeHorizon), 1.5);
+        float a = theta - omega * time;
+        float sector = floor((a / 6.2831853 + 0.5) * 9.0 + slot * 7.0);
+        float pick = holeHash2(float2(c, sector));
+        if (pick > 0.55) {
+            float center = (sector - slot * 7.0 + 0.5) / 9.0 - 0.5;
+            float da = (a / 6.2831853 - center) * 6.2831853 * rr;
+            float dr = (local - 0.5 - float(k)) / 9.0 * rr;
+            float size = 0.07 + 0.06 * holeHash2(float2(sector, c));
+            total += exp(-(da * da + dr * dr) / (size * size)) * (0.5 + 0.5 * pick);
+        }
+    }
+    return total;
+}
+
+LOOM_FILL(blackHoleDisk) {
+    float4 ink = float4(loom_color(u.args[0]));
+    float4 accent = float4(loom_color(u.args[1]));
+    ink.rgb /= max(ink.a, 0.001);
+    accent.rgb /= max(accent.a, 0.001);
+    float unit = u.args[2].x;
+    float time = u.args[2].y;
+    float feed = u.args[2].z;
+    float spin = u.args[2].w;
+    float2 center = u.size * 0.5 + u.args[3].xy;
+    const float2 offsets[4] = { float2(-0.125, -0.375), float2(0.375, -0.125), float2(-0.375, 0.125), float2(0.125, 0.375) };
+    float4 result = float4(0.0);
+    for (int s = 0; s < 4; s++) {
+        float2 d = (position + offsets[s] / u.scale - center) / unit;
+        float r = length(d);
+        float theta = atan2(d.y, d.x);
+        float edge = smoothstep(holeHorizon - 0.06, holeHorizon + 0.06, r);
+        float x = max(0.0, r - holeHorizon);
+        float omega = spin * 1.5 * pow(holeHorizon / max(r, holeHorizon), 1.5);
+        float a = theta - omega * time + log(max(r, 1.0)) * 0.9 * spin;
+        float strokes = holeNoise(float3(cos(a) * 2.5, sin(a) * 2.5, r * 34.0));
+        float fine = holeNoise(float3(cos(a) * 6.0, sin(a) * 6.0, r * 70.0 + 11.0));
+        float clouds = holeNoise(float3(cos(a) * 1.6 + 4.0, sin(a) * 1.6, r * 1.3));
+        float ring = exp(-pow(x / 0.22, 2.0)) * (1.4 + 0.9 * feed);
+        float glow = exp(-x / 1.05) * (1.25 + 0.4 * feed);
+        float halo = exp(-x / 2.6) * (0.45 + 0.75 * clouds);
+        float texture = 0.55 + 0.9 * strokes * strokes + 0.4 * fine;
+        float light = ring + glow * mix(0.85, texture, 0.45) + halo * texture * 0.8;
+        light += holeSparkles(max(r, holeHorizon), theta, time, spin) * smoothstep(0.0, 0.8, x) * exp(-x / 3.5) * 0.9;
+        light *= edge * (1.0 - smoothstep(10.0, 23.5, r));
+        float level = 1.0 - exp(-light * 1.4);
+        float3 hue = mix(accent.rgb, ink.rgb, saturate(exp(-x / 1.4) * 1.15));
+        float hole = 1.0 - edge;
+        result += float4(0.0, 0.0, 0.0, hole) + float4(hue * level, level) * (1.0 - hole);
+    }
+    return half4(result * 0.25 * ink.a);
+}
+"""
+
+shader blackHoleDust """
+LOOM_INSTANCE(blackHoleDust) {
+    float mode = instance.args.x;
+    float4 tint = float4(instance.args.y > 0.5 ? loom_color(u.args[1]) : loom_color(u.args[0]));
+    float age = u.args[2].x;
+    float reveal = u.args[2].y;
+    float alpha = instance.opacity;
+    if (mode < 1.5) {
+        float tail = instance.args.z;
+        float along = instance.uv.x;
+        if (mode > 0.5) {
+            float life = max(instance.args.z, 0.01);
+            float decay = exp(-2.4 * age);
+            float speed = 2.4 * instance.args.w * decay / (2.4 + 0.011 * instance.args.w * (1.0 - decay));
+            float share = clamp((2.0 + speed * 0.02) / 16.0, 0.1, 1.0);
+            along = (instance.uv.x - (1.0 - share)) / share;
+            tail = 0.3;
+            alpha *= max(0.0, 1.0 - (age / life) * (age / life));
+        }
+        if (along < 0.0) { return half4(0); }
+        float across = abs(instance.uv.y - 0.5) * 2.0;
+        alpha *= (along < 0.55 ? tail : 1.0) * (1.0 - smoothstep(0.55, 1.0, across));
+        return half4(tint * alpha);
+    }
+    float inside = 1.0 - smoothstep(0.7, 1.0, length((instance.uv - 0.5) * 2.0));
+    float ink = float(inputs.sample0(position / u.size).a);
+    alpha *= inside * mix(1.0, ink, smoothstep(0.4, 0.8, age)) * (1.0 - reveal);
+    return half4(tint * alpha);
+}
+"""
+
 func layoutHole(f) {
-    let y = f.bleed + floor((f.header - f.headline - f.subtitle) / 2)
+    let y = f.bleed + floor((f.header - f.headlineHeight - f.subtitleHeight) / 2)
     let radius = f.icon / 2
     let x = radius + f.bleed
     let cy = x + floor((f.header - f.icon) / 2)
     let unit = 2.5
     let half = unit * 24
     return ["cx": x, "cy": cy, "badge": radius, "unit": unit, "diskX": x - half, "diskY": cy - half, "diskSize": half * 2,
-            "textX": f.inset + f.bleed, "textY": y, "subtitleY": y + f.headline,
+            "textX": f.inset + f.bleed, "textY": y, "subtitleY": y + f.headlineHeight,
             "textWidth": max(40, f.width - f.inset - f.buttons), "stamp": stampShape(radius)]
 }
 
@@ -35,40 +190,460 @@ func stampShape(r) = [
     "end": [0.44 * r, -0.3 * r], "stroke": 0.2 * r
 ]
 
-on activity(compaction, running, done, visible, active) {
-    action = compaction && running ? (active ? "update" : "start")
-        : (!active ? "hold" : (compaction && done && visible ? "finish" : "remove"))
-    if action == "start" { burst = false }
+func unitVector(a, b) {
+    let d = max(0.0001, sqrt(pow(b[0] - a[0], 2) + pow(b[1] - a[1], 2)))
+    return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]
 }
 
-on configure(f, headline) {
-    scene = layoutHole(f)
-    let suffixSize = endsWith(headline, "…") ? 1 : (endsWith(headline, "...") ? 3 : 0)
-    dots = suffixSize > 0
-    title = dots ? substring(headline, 0, count(headline) - suffixSize) : headline
+func badgePath(r, s) {
+    let h = s.stroke / 2
+    let u = unitVector(s.start, s.join)
+    let v = unitVector(s.join, s.end)
+    let a = [-u[1] * h, u[0] * h]
+    let b = [-v[1] * h, v[0] * h]
+    let k = 1 + (a[0] * b[0] + a[1] * b[1]) / (h * h)
+    let arc = "A\(h) \(h) 0 0 0 "
+    return "M0 \(r) A\(r) \(r) 0 1 1 \(r * 2) \(r) A\(r) \(r) 0 1 1 0 \(r) Z "
+        + "M" + at(r, s.start, a, 1) + " L" + at(r, s.join, a, 1) + " " + arc + at(r, s.join, b, 1)
+        + " L" + at(r, s.end, b, 1) + " " + arc + at(r, s.end, b, -1)
+        + " L" + at(r, s.join, [(a[0] + b[0]) / k, (a[1] + b[1]) / k], -1)
+        + " L" + at(r, s.start, a, -1) + " " + arc + at(r, s.start, a, 1) + " Z"
 }
 
-on resetPresentation() {
-    scene = nil
+func at(r, p, d, side) = "\(r + p[0] + d[0] * side) \(r + p[1] + d[1] * side)"
+
+func glyphs(string, font, color, x, y, limit, prefix) = map(
+    filter(text.clusters(string, font), c => c.caretEnd <= limit),
+    (c, i) => glyph(c, "\(prefix)\(i)", font, color, x + c.caret, y + c.lineAscent - c.baseline, c.caretEnd - c.caret))
+
+func glyph(c, id, font, color, x, y, width) {
+    let height = c.lineAscent + c.lineDescent
+    let middle = c.baseline - font.size * 0.263
+    return ["id": id, "text": c.text, "size": font.size, "weight": font.weight, "color": color, "x": x, "y": y, "w": width,
+            "cx": x + width / 2, "cy": y + middle, "anchor": middle / height, "ink": trim(c.text) != ""]
+}
+
+func span(a, b) = sqrt(a * a + b * b)
+func redshift(r) = sqrt(max(0, 1 - unit * horizonUnits / max(r, unit * horizonUnits)))
+
+func pull(x, y) {
+    let dx = pointer == nil ? 1000 : pointer[0] - x
+    let dy = pointer == nil ? 1000 : pointer[1] - y
+    let squared = dx * dx + dy * dy
+    let t = max(0, min(1, (sqrt(squared) - 70) / 70))
+    let strength = squared < 19600 ? 1200000 / pow(squared + 100, 1.5) * (1 - t * t * (3 - 2 * t)) : 0
+    return [dx * strength, dy * strength, squared < 19600 ? 1 / (1 + squared / 625) : 0]
+}
+
+func released(f) {
+    let dx = f.x - scene.cx
+    let dy = f.y - scene.cy
+    let r = max(1, span(dx, dy))
+    let periapsis = max(0.3, min(6, 64 / r)) * (0.8 + random(f.seed) * 0.4)
+    let speed = sqrt(2 * gravity * periapsis / (r * (r + periapsis)))
+    return [...f, "vx": -dy / r * spin * speed, "vy": dx / r * spin * speed]
+}
+
+func orbiting(f, dt, dx, dy, r) {
+    let ux = -dx / r
+    let uy = -dy / r
+    let out = f.vx * ux + f.vy * uy
+    let start = f.spiral ?? [r, atan2(uy, ux), out, f.vy * ux - f.vx * uy + spin * abs(out) * 0.6]
+    let reach = unit * diskReach
+    let dilation = pow(max(0.05, 1 - unit * horizonUnits / start[0]), 0.6)
+    let local = dt * dilation
+    let rate = min(1, braking * local)
+    let radial = start[2] + (-inflow * pow(reach / start[0], 1.2) - start[2]) * rate
+    let tangential = start[3] + (spin * orbit * sqrt(reach / start[0]) - start[3]) * rate * 0.5
+    let radius = start[0] + radial * local
+    let angle = start[1] + tangential / max(radius, 1) * local
+    let cx = cos(angle)
+    let cy = sin(angle)
+    return [...f, "spiral": [radius, angle, radial, tangential], "x": scene.cx + cx * radius, "y": scene.cy + cy * radius,
+            "vx": (cx * radial - cy * tangential) * dilation, "vy": (cy * radial + cx * tangential) * dilation]
+}
+
+func falling(f, dt, dx, dy, r) {
+    let force = gravity / (r * r)
+    let nudge = pull(f.x, f.y)
+    let grip = pow(euler, -f.exposure / 0.7)
+    let vx = f.vx + (dx / r * force + nudge[0] * grip) * dt
+    let vy = f.vy + (dy / r * force + nudge[1] * grip) * dt
+    return [...f, "vx": vx, "vy": vy, "x": f.x + vx * dt, "y": f.y + vy * dt, "exposure": f.exposure + nudge[2] * dt]
+}
+
+func moved(f, dt) {
+    let dx = scene.cx - f.x
+    let dy = scene.cy - f.y
+    let r = max(0.5, span(dx, dy))
+    return r < unit * horizonUnits * 1.04 ? [...f, "gone": true]
+        : f.spiral != nil || r < unit * diskReach ? orbiting(f, dt, dx, dy, r) : falling(f, dt, dx, dy, r)
+}
+
+func fall(f, dt) {
+    let aged = [...f, "age": f.age + dt]
+    let ready = f.vx == nil ? released(aged) : aged
+    let steps = span(f.x - scene.cx, f.y - scene.cy) < 140 ? substeps : 2
+    let next = reduce(range(steps), ready, (state, i) => state.gone ? state : moved(state, dt / steps))
+    return aged.age < motion.windup ? aged
+        : [...next, "trail": next.spiral == nil ? [] : slice(next.trail, max(0, count(next.trail) - trailLength + 1), count(next.trail)) + [[next.x, next.y]]]
+}
+
+func pose(f) {
+    let dx = scene.cx - f.x
+    let dy = scene.cy - f.y
+    let r = max(1, span(dx, dy))
+    let speed = span(f.vx ?? 0, f.vy ?? 0)
+    let heading = speed > 1 ? atan2(f.vy, f.vx) : atan2(dy, dx)
+    let edge = unit * horizonUnits
+    let reach = unit * diskReach
+    let winding = min(1, f.age / motion.windup)
+    let stretch = f.vx == nil ? 1 + 0.15 * winding * winding
+        : 1 + min(0.5, speed / 1400) + min(2.2, pow(reach * 0.7 / r, 2) * 1.1)
+    let shrink = f.vx == nil ? 1 : 0.22 + 0.78 * max(0, min(1, (r - edge) / (reach * 1.6 - edge)))
+    let sx = stretch * shrink
+    let sy = shrink / sqrt(stretch)
+    let c = cos(heading)
+    let s = sin(heading)
+    return [...f.glyph, "id": f.id, "x": f.x - f.glyph.w / 2, "y": f.y + f.glyph.y - f.glyph.cy, "glow": 0,
+            "opacity": f.vx == nil ? 1 : min(1, redshift(r) * 1.25),
+            "matrix": [c * c * sx + s * s * sy, c * s * (sx - sy), c * s * (sx - sy), s * s * sx + c * c * sy, 0, 0]]
+}
+
+func landing(a) {
+    let t = clock - a.at
+    let g = letters[a.slot]
+    let left = pow(euler, -12 * t) * (cos(12.49 * t) + 0.9608 * sin(12.49 * t))
+    let progress = min(1, t / 0.3)
+    let scale = 0.7 + 0.3 * progress
+    return [...g, "id": a.id, "x": g.x + a.dx * left, "y": g.y + a.dy * left, "opacity": progress,
+            "glow": (1 - progress) * 2 + span(a.dx, a.dy) * abs(left) / 12, "matrix": [scale, 0, 0, scale, 0, 0]]
+}
+
+func still(g) = [...g, "opacity": 1, "glow": 0, "matrix": nil]
+
+func shimmer(g) {
+    let first = digits[0]
+    let last = digits[count(digits) - 1]
+    let width = motion.shimmerWidth
+    let share = (clock % motion.shimmerPeriod) / motion.shimmerPeriod
+    let distance = (g.cx - (first.x - width * 2 + share * (last.x + last.w - first.x + width * 4))) / width
+    return 0.55 + 0.45 * pow(euler, -distance * distance)
+}
+
+func rolling(g) {
+    let left = pow(1 - min(1, (clock - g.rolled) / motion.roll), 3)
+    let alpha = shimmer(g)
+    let now = [...still(g), "y": g.y + g.size * 0.9 * left, "opacity": alpha * (1 - left)]
+    return left > 0 && g.before != nil
+        ? [now, [...still(g), "id": g.id + "b", "text": g.before, "y": g.y - g.size * 0.9 * (1 - left), "opacity": alpha * left]]
+        : [now]
+}
+
+func dotGlyphs(shown) {
+    let last = letters[count(letters) - 1]
+    let step = text.clusters(".", headlineFont)[0].width
+    return !dots || last == nil ? [] : map(range(shown), i => [...last, "id": "dot\(i)", "text": ".", "w": step, "ink": true,
+        "x": last.x + last.w + step * i, "cx": last.x + last.w + step * (i + 0.5)])
+}
+
+func dotCount(now) = env.reduceMotion ? 3 : floor(now / motion.dotInterval) % 3 + 1
+
+func trailMarks(f) = map(range(max(0, count(f.trail) - 1)), i => trailMark(f, i))
+
+func trailMark(f, i) {
+    let a = f.trail[i]
+    let b = f.trail[i + 1]
+    let t = (i + 1) / count(f.trail)
+    let length = span(b[0] - a[0], b[1] - a[1])
+    return ["key": "\(f.id)t\(i)", "x": (a[0] + b[0]) / 2, "y": (a[1] + b[1]) / 2, "width": length + 1, "height": max(0.8, 3.6 * t),
+            "rotation": atan2(b[1] - a[1], b[0] - a[0]) * 360 / tau,
+            "opacity": 0.45 * t * t * redshift(span(b[0] - scene.cx, b[1] - scene.cy)), "args": [0, 0, 1, 0]]
+}
+
+func sparkMark(s) {
+    let t = (clock - s.born) / s.life
+    let decay = pow(euler, -2.6 * (clock - s.born))
+    let length = min(9, 1.5 + s.speed * decay * 0.03)
+    let along = s.speed * (1 - decay) / 2.6 - length / 2
+    return ["key": s.id, "x": s.x + s.ux * along, "y": s.y + s.uy * along, "width": length, "height": s.size * 1.5 + 0.5,
+            "rotation": s.turn, "opacity": max(0, 1 - t) * min(1, t * 6), "args": [0, s.tint, 0.3, 0]]
+}
+
+func newSpark(n, now) {
+    let level = instability(now)
+    let angle = random(n) * tau
+    let speed = (50 + random(n + 1) * 120) * (0.8 + min(1, level) * 0.9)
+    let vx = cos(angle) * speed - sin(angle) * spin * speed * 0.6
+    let vy = (sin(angle) * speed + cos(angle) * spin * speed * 0.6) * 0.45
+    let total = max(1, span(vx, vy))
+    let edge = unit * horizonUnits * 1.15
+    return ["id": n, "born": now, "x": scene.cx + cos(angle) * edge, "y": scene.cy + sin(angle) * edge, "ux": vx / total, "uy": vy / total,
+            "speed": total, "turn": atan2(vy, vx) * 360 / tau, "life": 0.22 + random(n + 2) * 0.3, "size": 0.35 + random(n + 3) * 0.4,
+            "tint": random(n + 4, 3) == 2 ? 1 : 0]
+}
+
+func instability(now) = phase == "draining" ? (drainTotal > 0 ? min(1, swallowed / drainTotal) : 0)
+    : phase == "collapsing" ? 1 + min(1, (now - phaseAt) / motion.collapse) : 0
+
+func travel(speed, t) = log(1 + 0.011 * speed / 2.4 * (1 - pow(euler, -2.4 * t))) / 0.011
+
+func newDust(i, targets) {
+    let n = serial + i * 8
+    let goal = i < targetCount
+    let angle = random(n) * tau
+    let speed = (140 + pow(random(n + 1), 1.6) * 1100) * (goal ? 0.75 : 1)
+    let vx = cos(angle) * speed * (cos(angle) < 0 ? 0.3 : 1)
+    let vy = sin(angle) * speed * (goal ? 0.55 : 0.42)
+    let total = max(1, span(vx, vy))
+    let far = travel(total, goal ? 0.25 : 1.1)
+    let size = goal ? 0.55 + random(n + 2) * 0.45 : 0.5 + random(n + 2) * 1.1
+    let tint = random(n + 3, 3) == 2 ? 1 : 0
+    let place = random(n + 4)
+    let polar = random(n + 5) * tau
+    let reach = sqrt(random(n + 6)) * scene.badge
+    let g = targets[random(n + 5, max(1, count(targets)))]
+    let inBadge = place < 0.32 || g == nil
+    return ["id": i, "goal": goal, "sx": scene.cx + vx / total * far, "sy": scene.cy + vy / total * far, "turn": atan2(vy, vx) * 360 / tau,
+            "tx": inBadge ? scene.cx + cos(polar) * reach : g.x + random(n + 6) * g.w,
+            "ty": inBadge ? scene.cy + sin(polar) * reach : g.cy + (random(n + 7) - 0.55) * g.size * 0.85,
+            "ux": vx / total, "uy": vy / total, "size": size, "life": 0.5 + random(n + 7) * 0.75, "speed": total, "tint": tint]
+}
+
+func debris(stage) = map(filter(dust, d => !d.goal), d => ["key": d.id, "x": (stage == 0 ? scene.cx : d.sx) - d.ux * 8, "y": (stage == 0 ? scene.cy : d.sy) - d.uy * 8,
+    "width": 16, "height": d.size * 1.5 + 0.5, "rotation": d.turn, "args": [1, d.tint, d.life, d.speed]])
+
+func stars(stage) = map(filter(dust, d => d.goal), d => ["key": d.id, "x": stage == 0 ? scene.cx : stage == 1 ? d.sx : d.tx, "y": stage == 0 ? scene.cy : stage == 1 ? d.sy : d.ty,
+    "width": d.size * 2 + 0.6, "height": d.size * 2 + 0.6, "args": [2, d.tint, 0, 0]])
+
+func line(string, font, color) = [["text": string, "size": font.size, "weight": font.weight, "color": color]]
+
+func publish(parts) { emit("parts", parts) }
+
+func clear() {
+    phase = ""
+    fading = ""
+    clock = 0
+    nextCapture = motion.firstCapture
+    cursor = -1
     title = ""
-    dots = false
-    burst = false
+    subtitle = ""
+    letters = []
+    digits = []
+    away = []
+    rebuilds = []
+    arrivals = []
+    fallers = []
+    drain = []
+    sparks = []
+    dust = []
+    dustStage = 0
+    drainTotal = 0
+    swallowed = 0
+    emitDebt = 0
+    feed = 0
+    unit = 2.5
+    shake = [0, 0]
+    pointer = nil
     completion = nil
-    stampEpoch = nil
     showCompletion = false
+    stampAnimated = false
 }
 
-on explode() { burst = true }
-
-on prepareCompletion(data) { completion = data }
-on revealCompletion(epoch) {
-    burst = false
-    stampEpoch = epoch
-    showCompletion = true
+func write(value) {
+    let next = glyphs(value, subtitleFont, "secondary", scene.textX, scene.subtitleY, scene.textWidth, "s")
+    let offset = count(next) - count(digits)
+    let old = digits
+    digits = map(next, (g, i) => rolled(g, i >= offset ? old[i - offset] : nil, count(old) == 0))
+    subtitle = value
 }
 
-component CompletionStamp(data) {
-    BlackHoleStamp(data: data, showCompletion: showCompletion, stampEpoch: stampEpoch, motion: motion)
+func rolled(g, before, fresh) = fresh || before.text == g.text
+    ? [...g, "before": nil, "rolled": before.rolled ?? -10] : [...g, "before": before.text, "rolled": clock]
+
+func arrange(f) {
+    let suffixSize = endsWith(f.headline, "…") ? 1 : (endsWith(f.headline, "...") ? 3 : 0)
+    let value = suffixSize > 0 ? substring(f.headline, 0, count(f.headline) - suffixSize) : f.headline
+    let next = layoutHole(f)
+    dots = suffixSize > 0
+    if value != title || next != scene {
+        title = value
+        scene = next
+        letters = glyphs(value, headlineFont, "text", next.textX, next.textY, next.textWidth, "h")
+        digits = []
+        away = []
+        rebuilds = []
+        arrivals = []
+        fallers = []
+        cursor = -1
+    }
+    if f.subtitle != subtitle || count(digits) == 0 { write(f.subtitle) }
+}
+
+on subtitle(value) { if phase == "running" && value != subtitle { write(value) } }
+
+on activity(f) {
+    let active = phase == "running"
+    if f.compaction && f.running {
+        if !active {
+            if phase != "" { publish([]) }
+            clear()
+            phase = "running"
+            publish(["blackHole"])
+        }
+        arrange(f)
+    } else if active && f.compaction && f.done && f.visible {
+        finish(f)
+    } else if active {
+        remove()
+    }
+}
+
+on remove() { remove() }
+on fadeIn() { fading = "in" }
+
+func remove() {
+    if phase != "" {
+        clear()
+        publish([])
+    }
+}
+
+func finish(f) {
+    publish(["blackHole", "bang"])
+    completion = ["scene": scene, "badgePath": badgePath(scene.badge, scene.stamp), "title": f.headline, "detail": f.subtitle,
+                  "headline": line(f.headline, headlineFont, "text"), "subtitle": line(f.subtitle, subtitleFont, "secondary")]
+    if env.reduceMotion {
+        showCompletion = true
+        leave()
+    } else {
+        let landing = map(arrivals, a => a.slot)
+        let shown = filter(letters, (g, i) => g.ink && (!contains(away, i) || contains(landing, i)))
+        drain = sortBy(shown + filter(digits, g => g.ink) + dotGlyphs(dotCount(clock)), g => span(g.cx - scene.cx, g.cy - scene.cy))
+        drainTotal = count(drain) + count(fallers)
+        rebuilds = []
+        arrivals = []
+        nextCapture = clock
+        phase = "draining"
+    }
+}
+
+func leave() {
+    phase = "leaving"
+    fading = "out"
+    publish(["blackHole"])
+    after(motion.fadeOut) { if phase == "leaving" { remove() } }
+}
+
+func launch(g) {
+    fallers.append(["id": "f\(serial)", "glyph": g, "x": g.cx, "y": g.cy, "age": 0, "exposure": 0, "seed": serial, "trail": []])
+    serial += 1
+}
+
+func capture(now) {
+    let i = findIndex(letters, (g, i) => i > cursor && g.ink && !contains(away, i))
+    cursor = i
+    if i < 0 {
+        nextCapture = now + motion.pause
+    } else {
+        let next = first(slice(letters, i + 1, count(letters)), g => g.ink)
+        away.append(i)
+        rebuilds.append(["slot": i, "at": now + motion.rebuild + random(serial) * 0.15])
+        launch(letters[i])
+        nextCapture = now + motion.capture * max(0.6, min(1.6, next == nil ? 0 : (next.x - letters[i].x) / 8))
+    }
+}
+
+func rebuild(now) {
+    for due in filter(rebuilds, r => now >= r.at) {
+        let angle = -tau / 4 + (random(serial) - 0.5) * 1.6
+        let distance = 7 + random(serial + 1) * 6
+        arrivals.append(["id": "a\(serial)", "slot": due.slot, "at": now, "dx": cos(angle) * distance, "dy": sin(angle) * distance])
+        serial += 2
+    }
+    rebuilds = filter(rebuilds, r => now < r.at)
+    let settled = map(filter(arrivals, a => now - a.at > 0.5), a => a.slot)
+    if count(settled) > 0 {
+        away = filter(away, i => !contains(settled, i))
+        arrivals = filter(arrivals, a => now - a.at <= 0.5)
+    }
+}
+
+func burst(now) {
+    let words = glyphs(completion.title, headlineFont, "text", scene.textX, scene.textY, 10000, "h")
+        + glyphs(completion.detail, subtitleFont, "secondary", scene.textX, scene.subtitleY, 10000, "s")
+    let targets = filter(words, g => g.ink)
+    phase = "bang"
+    phaseAt = now
+    feed = 0
+    unit = scene.unit
+    shake = [0, 0]
+    dustStage = 0
+    dust = map(range(targetCount + debrisCount), i => newDust(i, targets))
+    serial += (targetCount + debrisCount) * 8
+}
+
+func shed(now, dt) {
+    let level = instability(now)
+    if level > 0 {
+        feed = max(feed, min(1.4, level * 0.9))
+        let debt = emitDebt + (10 + 240 * pow(min(1, level), 2) + 420 * max(0, level - 1)) * dt
+        sparks = filter(sparks, s => now - s.born < s.life) + map(range(floor(debt)), i => newSpark(serial + i * 5, now))
+        serial += floor(debt) * 5
+        emitDebt = debt - floor(debt)
+        let amplitude = max(0, level - 0.55) * 0.45
+        shake = [amplitude * (sin(now * 71) + 0.6 * sin(now * 113 + 1.3)), amplitude * (cos(now * 83) + 0.6 * sin(now * 127 + 0.4))]
+    } else if count(sparks) > 0 {
+        sparks = filter(sparks, s => now - s.born < s.life)
+    }
+}
+
+on tick(elapsed) { step(elapsed) }
+on fastForward(ticks) { for i in range(ticks) { step(1 / 60) } }
+
+func step(elapsed) {
+    if phase != "" && phase != "leaving" {
+        let dt = min(0.05, elapsed)
+        let now = clock + dt
+        let since = now - phaseAt
+        clock = now
+        if phase == "running" {
+            if now >= nextCapture { capture(now) }
+            rebuild(now)
+        } else if phase == "draining" {
+            if now >= nextCapture && count(drain) > 0 {
+                launch(drain[0])
+                drain = slice(drain, 1, count(drain))
+                nextCapture = now + motion.drain
+            }
+            if count(drain) == 0 && count(fallers) == 0 {
+                phase = "collapsing"
+                phaseAt = now
+            }
+        } else if phase == "collapsing" {
+            let ease = pow(min(1, since / motion.collapse), 3)
+            unit = scene.unit * (1 - 0.82 * ease)
+            feed = 1.2 + 2.5 * ease
+            if since >= motion.collapse { burst(now) }
+        } else if phase == "bang" {
+            if dustStage == 0 { dustStage = 1 }
+            if dustStage == 1 && since >= motion.form { dustStage = 2 }
+            if !showCompletion && since >= motion.reveal {
+                stampAnimated = true
+                showCompletion = true
+            }
+            if since > motion.reveal + motion.revealDuration + 0.05 { leave() }
+        }
+        if count(fallers) > 0 {
+            let moving = map(fallers, f => fall(f, dt))
+            let eaten = count(filter(moving, f => f.gone))
+            fallers = filter(moving, f => !f.gone && f.age < 5)
+            swallowed += eaten
+            feed = min(max(1.6, feed), feed + 0.4 * eaten)
+        }
+        if phase != "collapsing" { feed = feed * pow(euler, -dt / 0.45) }
+        shed(now, dt)
+    }
 }
 
 func wavePath(r) {
@@ -86,18 +661,43 @@ component Shockwave() {
     BlackHoleShockwave(times: times, fade: fade, radii: radii, flash: flash, start: wavePath(4), waves: map(times, t => wavePath(4 + 150 * pow(t, 0.4))))
 }
 
-ZStack(alignment: .topLeading) {
-    if scene != nil && !burst && !showCompletion {
-        Media("blackHole:disk").frame(width: scene.diskSize, height: scene.diskSize)
-            .margin(leading: scene.diskX, top: scene.diskY).id("disk")
+component Dust() {
+    let state = [phase == "bang" ? clock - phaseAt : 0, showCompletion ? min(1, max(0, clock - phaseAt - motion.reveal) / motion.revealDuration) : 0]
+    if phase == "bang" {
+        MetalView("blackHoleDust", "text", "secondary", state, instances: debris(dustStage))
+            .fillWidth().fillHeight().animation(duration: dustStage == 0 ? 0 : 1.1, curve: cubicBezier(0.08, 0.5, 0.3, 1)).id("debris")
+        MetalView("blackHoleDust", "text", "secondary", state, instances: stars(dustStage), textures: [["element": "completion", "wrap": "zero"]])
+            .fillWidth().fillHeight().animation(duration: dustStage == 0 ? 0 : dustStage == 1 ? 0.3 : 0.6, curve: dustStage == 1 ? "easeOut" : "easeInOut").id("stars")
     }
-    if burst && scene != nil {
-        Shockwave().offset(x: scene.cx - 156, y: scene.cy - 64)
+    if phase != "bang" && (count(sparks) > 0 || any(fallers, f => count(f.trail) > 1)) {
+        MetalView("blackHoleDust", "text", "secondary", state, instances: reduce(fallers, [], (all, f) => all + trailMarks(f)) + map(sparks, s => sparkMark(s)))
+            .fillWidth().fillHeight().id("streaks")
     }
-    if completion != nil {
-        CompletionStamp(data: completion).zIndex(showCompletion ? 1 : 0)
-    }
-    if scene != nil {
-        Media("blackHole:glyphs").fillWidth().fillHeight().id("glyphs")
-    }
-}.fillWidth().fillHeight().layoutDirection(.leftToRight).hitThrough().accessibility(role: "none")
+}
+
+if phase != "" {
+    ZStack(alignment: .topLeading) {
+        Physics(gravity: [0, 0], paused: env.reduceMotion || phase == "leaving") { Spacer() }.frame(width: 1, height: 1)
+        if phase == "running" || phase == "draining" || phase == "collapsing" {
+            MetalView("blackHoleDisk", "text", "secondary", [unit, clock, feed, spin], shake)
+                .frame(width: scene.diskSize, height: scene.diskSize).margin(leading: scene.diskX, top: scene.diskY).id("disk")
+        }
+        if phase == "running" {
+            BlackHoleInk(glyphs: map(filter(letters, (g, i) => g.ink && !contains(away, i)), g => still(g))).id("headline")
+            BlackHoleInk(glyphs: env.reduceMotion ? map(digits, g => still(g)) : reduce(digits, [], (all, g) => all + rolling(g))).id("subtitle")
+            BlackHoleInk(glyphs: map(dotGlyphs(dotCount(clock)), g => still(g))).id("dots")
+        }
+        if phase == "bang" { Shockwave().offset(x: scene.cx - 156, y: scene.cy - 64) }
+        if completion != nil {
+            BlackHoleStamp(data: completion, showCompletion: showCompletion, animated: stampAnimated, motion: motion)
+        }
+        if phase == "running" || phase == "draining" {
+            BlackHoleInk(glyphs: map(drain, g => still(g)) + map(arrivals, a => landing(a)) + map(fallers, f => pose(f))).id("flying")
+        }
+        Dust()
+    }.fillWidth().fillHeight().layoutDirection(.leftToRight)
+        .opacity(fading == "out" ? 0 : 1)
+        .keyframes(opacity: fading == "" ? [] : fading == "in" ? [0, 1] : [1, 0], duration: fading == "in" ? motion.fadeIn : motion.fadeOut)
+        .onHover { pointer = hovering ? [x, y] : nil }
+        .hitThrough().accessibility(role: "none")
+}

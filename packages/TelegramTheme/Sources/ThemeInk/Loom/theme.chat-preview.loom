@@ -1,0 +1,10 @@
+meta artwork = "ThemeChatPreview"
+
+state wallpaper = false
+state outgoing = []
+state radius = 16
+state tail = "ios"
+state icons = nil
+state line = 1
+
+ThemeChatPreview(wallpaper: wallpaper, outgoing: outgoing, radius: radius, tail: tail, icons: icons, line: line)

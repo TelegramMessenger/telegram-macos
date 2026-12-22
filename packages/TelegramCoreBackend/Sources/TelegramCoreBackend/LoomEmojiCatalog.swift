@@ -7,32 +7,48 @@ import TelegramCore
 
 public final class LoomEmojiCatalog {
     typealias File = TelegramMediaFile
-    public typealias Entry = (TelegramMediaFile, Bool, Bool)
-    public typealias Groups = ([Entry], [Entry], Bool, [(TelegramMediaFile, StarGift.UniqueGift)], [TelegramMediaFile])
-    public typealias Inputs = (selected: Int64?, premium: () -> Bool, now: () -> Int32, windowed: Bool, queue: Queue,
+    public typealias Inputs = (selected: Int64?, premium: () -> Bool, now: () -> Int32, queue: Queue,
         views: Signal<ItemCollectionsView, NoError>, reactions: Signal<AvailableReactions?, NoError>, featuredDelay: Double,
-        categories: EmojiSearchCategories.Kind?, groups: (LoomEmojiWindow.Lists, [TelegramMediaFile], AvailableReactions?, Bool) -> Groups)
-    public typealias Selection = (keywordDelay: (String, String) -> Double?,
-        matches: ([String], [(String, [String]?, TelegramMediaFile)]) -> [Int],
-        bind: ([TelegramMediaFile]) -> Void, choose: (LoomCall, TelegramMediaFile, StarGift.UniqueGift?, Int32?, String) -> String?,
+        categories: EmojiSearchCategories.Kind, clear: () -> TelegramMediaFile, isDefault: (TelegramMediaFile) -> Bool)
+    public typealias Selection = (bind: ([TelegramMediaFile]) -> Void, choose: (LoomCall, TelegramMediaFile, StarGift.UniqueGift?, Int32?, String) -> String?,
         copy: (TelegramMediaFile, ItemCollectionId?, String, Bool) -> Void)
     private struct Index {
         var files: [String: (File, ItemCollectionId?, Bool)] = [:], records: [String: Value] = [:]
         var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:]
-        var gifts: [MediaId: StarGift.UniqueGift] = [:], categories: [[String]] = []
-        var search: [(String, [String]?, File)] = []
+        var gifts: [MediaId: StarGift.UniqueGift] = [:], search: [(String, Set<String>)] = []
 
-        mutating func add(_ group: String, _ entry: Entry, pack: ItemCollectionId? = nil, keys: [String]? = nil) -> Value {
-            let (file, custom, clear) = entry, id = "\(group):\(file.fileId.namespace):\(file.fileId.id)"
+        mutating func add(_ group: String, _ file: File, reaction custom: Bool = false, clear: Bool = false, pack: ItemCollectionId? = nil, keys: [String]? = nil) -> Value {
+            let id = "\(group):\(file.fileId.namespace):\(file.fileId.id)"
             let item = File.Accessor(file)
             let value: Value = ["id": .string(id), "fileId": .string(String(file.fileId.id)), "customText": .optionalString(item.customEmojiAlt),
                                 "stickerText": .optionalString(item.stickerDisplayText), "custom": .bool(item.stickerDisplayText == nil),
                                 "reactionCustom": .bool(custom), "clear": .bool(clear)]
             files[id] = (file, pack, clear)
             records[id] = value
-            if keys != nil || group == "statusSearch" { search.append((id, keys, file)) }
+            if let keys { search.append((id, Set(keys))) }
             return value
         }
+
+        mutating func reaction(_ reaction: MessageReaction.Reaction, _ file: File.Accessor?, enabled: Bool = true) -> Value {
+            let (kind, id): (String, String) = switch reaction {
+            case let .builtin(emoji): ("builtin", emoji)
+            case let .custom(fileId): ("custom", String(fileId))
+            case .stars: ("stars", "")
+            }
+            return ["kind": .string(kind), "id": .string(id), "enabled": .bool(enabled), "item": file.map { add("recent", $0._parse(), reaction: kind == "custom") } ?? .null]
+        }
+
+        mutating func reactions(_ items: [RecentReactionItem]?) -> Value {
+            .list((items ?? []).map { item in
+                switch item.content {
+                case let .builtin(emoji): return reaction(.builtin(emoji), nil)
+                case let .custom(file): return reaction(.custom(file.fileId.id), file)
+                case .stars: return reaction(.stars, nil)
+                }
+            })
+        }
+
+        mutating func list(_ group: String, _ files: [File]) -> Value { .list(files.map { add(group, $0) }) }
 
         mutating func sets(_ view: ItemCollectionsView, _ featured: [FeaturedStickerPackItem]) -> [Value] {
             var items: [ItemCollectionId: [StickerPackItem]] = [:], result: [Value] = []
@@ -44,7 +60,7 @@ public final class LoomEmojiCatalog {
                 guard !files.isEmpty, seen.insert(info.id).inserted else { return }
                 let key = String(info.id.id), id = "pack." + key
                 if !installed { packs[key] = (info, files) }
-                let values = files.map { add(id, ($0.file._parse(), false, false), pack: info.id, keys: $0.getStringRepresentationsOfIndexKeys()) }
+                let values = files.map { add(id, $0.file._parse(), pack: info.id, keys: $0.getStringRepresentationsOfIndexKeys()) }
                 result.append(["id": .string(id), "title": .string(info.title), "installed": .bool(installed),
                                "hasPremium": .bool(files.contains { $0.file.isPremiumEmoji }), "items": .list(values)])
             }
@@ -68,18 +84,16 @@ public final class LoomEmojiCatalog {
 
     func start(_ engine: TelegramEngine, _ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         let input = input, selection = selection
-        if case let .emojiMatches(query, category) = requestRead.fields {
-            emit(LoomAppDataUpdate(["loading": .bool(!query.isEmpty || !category.isEmpty), "items": []]))
-            if query.isEmpty && category.isEmpty { return {} }
-            let terms: Signal<[String]?, NoError> = selection.keywordDelay(query, category).map {
-                keywords(query, false) |> distinctUntilChanged |> delay($0, queue: .mainQueue()) |> map(Optional.some)
-            } ?? .single(nil)
-            let matches = combineLatest(queue: input.queue, index.get(), terms) |> map { catalog, keywords -> Value in
-                let keys = keywords ?? Int(category).flatMap { catalog.categories.indices.contains($0) ? catalog.categories[$0] : nil } ?? []
-                let items = selection.matches(keys, catalog.search).compactMap { i in catalog.search.indices.contains(i) ? catalog.records[catalog.search[i].0] : nil }
-                return ["loading": false, "items": .list(items)]
-            }
-            return (matches |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
+        switch requestRead.fields {
+        case let .emojiKeywords(query): return LoomEmojiWindow.keywords(keywords, query, emit)
+        case let .emojiFound(query, values, tokens, _):
+            guard !query.isEmpty || !values.isEmpty else { emit(.emptyUpdate); return {} }
+            let keys = Set(tokens)
+            return (index.get() |> deliverOnMainQueue).start(next: { catalog in
+                let items = catalog.search.compactMap { keys.isDisjoint(with: $0.1) ? nil : catalog.records[$0.0] }
+                emit(LoomAppDataUpdate(["query": .string(query), "values": .list(values.map(Value.string)), "loading": false, "local": .list(items)]))
+            }).dispose
+        default: break
         }
         let defaults: Signal<[File], NoError> = input.selected == nil ? .single([]) : engine.stickers.loadedStickerPack(reference: .iconStatusEmoji, forceActualized: false)
             |> map { result -> [File] in
@@ -87,32 +101,39 @@ public final class LoomEmojiCatalog {
                 return items.map { $0.file._parse() }
             } |> take(1)
         let featured = Signal<[FeaturedStickerPackItem], NoError>.single([]) |> then((.complete() |> delay(input.featuredDelay, queue: input.queue)) |> then(engine.account.viewTracker.featuredEmojiPacks()))
-        let categories = input.categories.map { engine.stickers.emojiSearchCategories(kind: $0) } ?? .single(nil)
+        let categories = engine.stickers.emojiSearchCategories(kind: input.categories)
         let peer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId))
         let data = combineLatest(queue: input.queue, input.views, defaults, input.reactions, featured, categories, peer)
         |> map { view, defaults, reactions, featured, categories, me -> (Index, Value) in
             var catalog = Index()
             let premium = me?.isPremium ?? input.premium()
             let packs = catalog.sets(view, featured)
-            let (recent, used, recentTab, gifts, searchable) = input.groups(LoomEmojiWindow.lists(view.orderedItemListsViews), defaults, reactions, premium)
-            for (file, gift) in gifts where catalog.gifts[file.fileId] == nil { catalog.gifts[file.fileId] = gift }
-            let primary = recent.map { catalog.add("recent", $0) }
-            let secondary = used.map { catalog.add("recentlyUsed", $0) }
-            let collectibles = gifts.map { catalog.add("collectibles", ($0.0, false, false)) }
-            for file in searchable { _ = catalog.add("statusSearch", (file, false, false)) }
+            let lists = LoomEmojiWindow.lists(view.orderedItemListsViews)
+            func files(_ name: String) -> [File] { (lists.media[name] ?? []).map { $0.media._parse() } }
+            var gifts: [File] = []
+            for item in lists.gifts {
+                guard let file = item.starGift.attributes.compactMap({ if case let .model(_, file, _, _) = $0 { return file }; return nil }).first else { continue }
+                gifts.append(file)
+                if catalog.gifts[file.fileId] == nil { catalog.gifts[file.fileId] = item.starGift }
+            }
+            let status = input.selected != nil
+            let searchable = defaults + ["recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"].flatMap(files)
+            let available = reactions?.reactions.map { catalog.reaction($0.value, $0.selectAnimation, enabled: $0.isEnabled) }
             let groups = (categories?.groups ?? []).enumerated().map { i, group -> Value in
-                catalog.categories.append(group.identifiers)
-                return ["id": .string(String(i)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string))]
+                ["id": .string(String(i)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string))]
             }
             var focus = false
             #if DEBUG
             if #available(macOS 13, *) { focus = true }
             #endif
-            let status = input.selected != nil
             return (catalog, ["ready": true, "premium": .bool(premium), "selectedId": input.selected.map { .string(String($0)) } ?? .null,
-                "recentTab": .bool(recentTab), "focusFilter": .bool(focus), "expirationDate": status ? me?._asPeer().emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null,
-                "now": status ? .int(Int(input.now())) : .null, "recent": .list(primary), "recentlyUsed": status ? .null : .list(secondary),
-                "collectibles": .list(collectibles), "packs": .list(packs), "categories": .list(groups)])
+                "focusFilter": .bool(focus), "expirationDate": status ? me?._asPeer().emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null,
+                "now": status ? .int(Int(input.now())) : .null, "clear": status ? catalog.add("recent", input.clear(), clear: true) : .null,
+                "statusDefaults": catalog.list("recent", defaults), "featuredStatus": catalog.list("recent", files("featuredStatus")),
+                "recentStatus": .list(files("recentStatus").map { ["item": catalog.add("recent", $0), "fromDefaultPack": .bool(input.isDefault($0))] }),
+                "topReactions": catalog.reactions(lists.reactions["topReactions"]), "recentReactions": catalog.reactions(lists.reactions["recentReactions"]),
+                "reactions": available.map(Value.list) ?? .null, "statusSearch": catalog.list("statusSearch", searchable),
+                "collectibles": catalog.list("collectibles", gifts), "packs": .list(packs), "categories": .list(groups)])
         }
         return (data |> deliverOnMainQueue).start(next: { [weak self] index, value in
             self?.current = index
@@ -127,11 +148,7 @@ public final class LoomEmojiCatalog {
             for key in keys {
                 guard let (info, preview) = current.packs[key.text], input.premium() || !preview.contains(where: { $0.file.isPremiumEmoji }),
                       installing.insert(key.text).inserted else { continue }
-                let items: Signal<[StickerPackItem], NoError> = input.windowed ? engine.stickers.loadedStickerPack(reference: .id(id: info.id.id, accessHash: info.accessHash), forceActualized: false)
-                    |> filter { if case .fetching = $0 { return false }; return true } |> take(1)
-                    |> map { if case let .result(_, files, _) = $0, files.count >= preview.count { return files }; return [] } : .single(preview)
-                _ = (items |> filter { !$0.isEmpty } |> mapToSignal { engine.stickers.addStickerPackInteractively(info: info, items: $0) }
-                    |> deliverOnMainQueue).start(completed: { [weak self] in self?.installing.remove(key.text) })
+                _ = (engine.stickers.addStickerPackInteractively(info: info, items: preview) |> deliverOnMainQueue).start(completed: { [weak self] in self?.installing.remove(key.text) })
             }
         } else if case let .chooseMedia(event, id, seconds, tile) = requestAction.fields {
             let duration = seconds.flatMap(Int32.init(exactly:))

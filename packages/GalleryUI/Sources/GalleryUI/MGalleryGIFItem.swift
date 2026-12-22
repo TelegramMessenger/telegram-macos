@@ -3,7 +3,7 @@ import TelegramCore
 import MediaPlayerCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import TelegramTheme
 import TelegramContext
@@ -74,7 +74,7 @@ class MGalleryGIFItem: MGalleryItem {
         })
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         playbackRetention.appeared()
         hasPlayed = true
@@ -85,7 +85,7 @@ class MGalleryGIFItem: MGalleryItem {
         }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         mediaPlayer.pause()
         if playbackRetention.disappeared() { releasePlayerIfDistant() }

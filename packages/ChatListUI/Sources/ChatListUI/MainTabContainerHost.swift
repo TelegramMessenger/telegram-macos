@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomUI
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import TelegramTheme
 import TelegramContext
 
 public protocol MainTabContainer: AnyObject {
@@ -23,7 +23,6 @@ private final class TabOwner {
 
 public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
     private let context: (any AccountContextProtocol)?
-    public private(set) lazy var controller: LoomScreenHost = makeScreen()
     private var screen: LoomScreenController? { controller as? LoomScreenController }
 
     init(context: (any AccountContextProtocol)? = nil) {
@@ -35,7 +34,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         return owner?.host?.current
     }
 
-    private func makeScreen() -> LoomScreenHost {
+    public private(set) lazy var controller: LoomScreenHost = {
         let environment = (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { $0 })
         }
@@ -43,12 +42,12 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
             guard let self else { return nil }
             let key = element.style.image
             if key == "tabbar", let chrome = self.surface.chrome {
-                return LoomDocumentModalView.HostedControl(view: chrome.view)
+                return LoomDocumentModalView.HostedControl(view: chrome.screen.view)
             }
             guard let page = self.tabs.first(where: { MainTabBarModel.key($0) == key }) else { return nil }
             return LoomDocumentModalView.HostedControl(view: page.controller.view)
         }
-        guard let screen = LoomScreens.make(.bundled(id: "main.tabs", bundle: .module), environment: environment, account: context, media: media) as? LoomScreenController else { return LoomScreenHost() }
+        guard let screen = LoomScreens.controller("main.tabs", environment: environment, account: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         screen.isEmbeddedPage = true
         screen.hostObject("main.tabs", make: TabOwner.init).host = self
         screen.onEvent = { [weak self] event, args in
@@ -64,7 +63,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         }
         screen.set("chrome", .bool(surface.chrome != nil))
         return screen
-    }
+    }()
     private var stack = LoomSectionStack<TabAnimatedItem>()
     private var tabs: [TabAnimatedItem] { stack.items }
     public var selectedTabIndex: Int { stack.selectedIndex }

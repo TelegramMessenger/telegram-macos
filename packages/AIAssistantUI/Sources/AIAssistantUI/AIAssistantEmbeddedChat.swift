@@ -9,8 +9,7 @@ public enum AIAssistantEmbeddedChat {
         "ai_floating_conversation_\(account)_" + key
     }
 
-    public static func make(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> LoomScreenHost? {
-        guard let make = AIFloatingAssistant.makeChat else { return nil }
+    public static func contents(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> AIAssistantChatContents {
         let chats = AIAssistantChats.shared(context: context)
         chats.settleLaunchChat()
         let storeKey = conversationStoreKey(key, account: context.account.id.int64)
@@ -30,10 +29,6 @@ public enum AIAssistantEmbeddedChat {
             UserDefaults.standard.set(Int(fresh), forKey: storeKey)
             newChat()
         }
-        guard let chat = make(context, contents) else {
-            contents.floatingWindow = nil
-            return nil
-        }
-        return chat
+        return contents
     }
 }

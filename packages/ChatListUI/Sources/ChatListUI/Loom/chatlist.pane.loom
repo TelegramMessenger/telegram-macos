@@ -76,6 +76,19 @@ func revealAt(now) = overlayStarted == nil ? (search == "" ? 0 : 1)
     : revealValue(overlayFrom, search == "" ? 0 : 1, (now - overlayStarted) / 0.24)
 func revealTrack(from, to) = map(range(25), i => revealValue(from, to, i / 24))
 
+on skinChanged(tokens) {
+    if outgoing != "" {
+        hideRun += 1
+        emit("release", outgoing)
+        outgoing = ""
+    }
+    overlayStarted = nil
+    overlayTrack = []
+    overlaySearch = tokens?.searchOverlay == 1
+    duration = 0
+    coverDuration = 0
+    opacity = search == "" || overlaySearch ? 1 : 0
+}
 on showSearch(key, animated, tokens) {
     overlaySearch = tokens?.searchOverlay == 1
     if overlaySearch {

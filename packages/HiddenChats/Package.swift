@@ -10,13 +10,13 @@ let package = Package(
         .library(name: "HiddenSpace", targets: ["HiddenSpace"]),
     ],
     dependencies: [
-        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "HiddenChats",
             dependencies: [
-                .product(name: "SharedCore", package: "SharedCore", condition: nil),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore", condition: nil),
             ],
             path: "Sources/HiddenChats"),
         .testTarget(

@@ -5,13 +5,15 @@ meta width = 380
 meta analytics = "wallet.receive"
 meta modalBackground = "#0079FF"
 meta sensitive = true
+requires account
 
+import walletReceive
+import walletTheme
 import app
 import ui
 import payments
 import motion
 import text
-import "telegram:qrcode"
 
 state address = ""
 state isOwnWallet = true
@@ -34,7 +36,83 @@ let qrMarkerModules = 9
 let qrIntroDelay = 0.03
 let qrRevealDuration = 0.5
 let qrFade = 0.12
-func qrGeometry(q) = qrCodeGeometry(q, qrBox)
+let bezierK = 0.552284749831
+
+func pt(x, y) = fixed(x, 3) + " " + fixed(y, 3)
+func floorPx(v, scale) = floor(v * scale) / scale
+func roundPx(v, scale) = round(v * scale) / scale
+
+func qrCutoutModules(n) {
+    let c = round(n * 0.297)
+    let odd = n == 39 ? 11 : (c % 2 == 0 ? c + 1 : c)
+    return min(23, odd)
+}
+
+func qrGeometry(q) {
+    let n = q.size
+    let scale = q.scale
+    let side = floorPx(qrBox / n, scale)
+    let cut = qrCutoutModules(n)
+    let start = floor((n - cut) / 2)
+    let cutSide = side * (cut - 2)
+    return [
+        "n": n, "scale": scale, "side": side,
+        "pad": roundPx((qrBox - side * n) * 0.5, scale),
+        "cut0": start, "cut1": start + cut - 1,
+        "cutX": floorPx((qrBox - cutSide) / 2, scale), "cutY": floorPx((qrBox - cutSide) / 2, scale), "cutSide": cutSide
+    ]
+}
+
+func qrDark(q, g, x, y) = x >= 0 && x < g.n && y >= 0 && y < g.n
+    && !(x > g.cut0 && x < g.cut1 && y > g.cut0 && y < g.cut1)
+    && q.rows[y][x] == 1
+
+func qrMarkerSize(q, g) {
+    let gap = first(range(1, g.n), i => !qrDark(q, g, i, 1))
+    return gap == nil ? 0 : gap - 1
+}
+
+func qrSkipped(g, ms, x, y) = (y < ms + 1 && (x < ms + 1 || x > g.n - ms - 2)) || (y > g.n - ms - 2 && x < ms + 1)
+
+func roundedModule(x, y, s, r, tl, tr, br, bl) {
+    let k = r - bezierK * r
+    return "M" + pt(x + (tl ? r : 0), y)
+        + "L" + pt(x + s - (tr ? r : 0), y)
+        + (tr ? "C" + pt(x + s - k, y) + " " + pt(x + s, y + k) + " " + pt(x + s, y + r) : "")
+        + "L" + pt(x + s, y + s - (br ? r : 0))
+        + (br ? "C" + pt(x + s, y + s - k) + " " + pt(x + s - k, y + s) + " " + pt(x + s - r, y + s) : "")
+        + "L" + pt(x + (bl ? r : 0), y + s)
+        + (bl ? "C" + pt(x + k, y + s) + " " + pt(x, y + s - k) + " " + pt(x, y + s - r) : "")
+        + "L" + pt(x, y + (tl ? r : 0))
+        + (tl ? "C" + pt(x, y + k) + " " + pt(x + k, y) + " " + pt(x + r, y) : "")
+        + "Z"
+}
+
+func concaveCorners(x, y, s, tl, tr, br, bl) {
+    let q = s / 4
+    let k = q - bezierK * q
+    return (tl ? "M" + pt(x, y + q) + "L" + pt(x, y) + "L" + pt(x + q, y) + "C" + pt(x + k, y) + " " + pt(x, y + k) + " " + pt(x, y + q) + "Z" : "")
+        + (tr ? "M" + pt(x + s - q, y) + "L" + pt(x + s, y) + "L" + pt(x + s, y + q) + "C" + pt(x + s, y + k) + " " + pt(x + s - k, y) + " " + pt(x + s - q, y) + "Z" : "")
+        + (br ? "M" + pt(x + s, y + s - q) + "L" + pt(x + s, y + s) + "L" + pt(x + s - q, y + s) + "C" + pt(x + s - k, y + s) + " " + pt(x + s, y + s - k) + " " + pt(x + s, y + s - q) + "Z" : "")
+        + (bl ? "M" + pt(x + q, y + s) + "L" + pt(x, y + s) + "L" + pt(x, y + s - q) + "C" + pt(x, y + s - k) + " " + pt(x + k, y + s) + " " + pt(x + q, y + s) + "Z" : "")
+}
+
+func qrModulePath(q, g, x, y, ox, oy) {
+    let s = g.side
+    let px = g.pad + x * s - ox
+    let py = g.pad + y * s - oy
+    let up = qrDark(q, g, x, y - 1)
+    let down = qrDark(q, g, x, y + 1)
+    let left = qrDark(q, g, x - 1, y)
+    let right = qrDark(q, g, x + 1, y)
+    return qrDark(q, g, x, y)
+        ? roundedModule(px, py, s, s / 3, !up && !left, !up && !right, !down && !right, !down && !left)
+        : concaveCorners(px, py, s,
+            left && up && qrDark(q, g, x - 1, y - 1),
+            right && up && qrDark(q, g, x + 1, y - 1),
+            right && down && qrDark(q, g, x + 1, y + 1),
+            left && down && qrDark(q, g, x - 1, y + 1))
+}
 
 func qrMarkerIndex(n, x, y) = y < qrMarkerModules && x < qrMarkerModules ? 0
     : (y < qrMarkerModules && x >= n - qrMarkerModules ? 1
@@ -56,6 +134,36 @@ func qrJitter(n, x, y) = random(y * n + x + 1) * 0.05
 
 func qrBatchDelay(index) = qrIntroDelay + index / (qrBatchCount - 1) * max(0, qrRevealDuration - qrFade)
 
+func roundedRectPath(x, y, w, h, r, clockwise) {
+    let k = r - bezierK * r
+    return clockwise
+        ? "M" + pt(x + r, y) + "L" + pt(x + w - r, y) + "C" + pt(x + w - k, y) + " " + pt(x + w, y + k) + " " + pt(x + w, y + r)
+            + "L" + pt(x + w, y + h - r) + "C" + pt(x + w, y + h - k) + " " + pt(x + w - k, y + h) + " " + pt(x + w - r, y + h)
+            + "L" + pt(x + r, y + h) + "C" + pt(x + k, y + h) + " " + pt(x, y + h - k) + " " + pt(x, y + h - r)
+            + "L" + pt(x, y + r) + "C" + pt(x, y + k) + " " + pt(x + k, y) + " " + pt(x + r, y) + "Z"
+        : "M" + pt(x + r, y) + "C" + pt(x + k, y) + " " + pt(x, y + k) + " " + pt(x, y + r)
+            + "L" + pt(x, y + h - r) + "C" + pt(x, y + h - k) + " " + pt(x + k, y + h) + " " + pt(x + r, y + h)
+            + "L" + pt(x + w - r, y + h) + "C" + pt(x + w - k, y + h) + " " + pt(x + w, y + h - k) + " " + pt(x + w, y + h - r)
+            + "L" + pt(x + w, y + r) + "C" + pt(x + w, y + k) + " " + pt(x + w - k, y) + " " + pt(x + w - r, y) + "Z"
+}
+
+func qrFinderPath(g, ms, index, ox, oy) {
+    let s = g.side
+    let markerSide = floorPx((ms - 1) * s * 1.05, g.scale)
+    let far = (g.n - 2) * s - markerSide
+    let fx = index == 1 ? far : s
+    let fyUp = index == 2 ? s : far
+    let x = g.pad + fx + s / 2 - ox
+    let y = qrBox - (g.pad + fyUp + s / 2) - markerSide - oy
+    let r = markerSide / 3.5
+    let dot = markerSide - s * 3
+    let dx = g.pad + fx + s * 2 - ox
+    let dy = qrBox - (g.pad + fyUp + s * 2) - dot - oy
+    return roundedRectPath(x - s / 2, y - s / 2, markerSide + s, markerSide + s, r + s / 2, true)
+        + roundedRectPath(x + s / 2, y + s / 2, markerSide - s, markerSide - s, max(0, r - s / 2), false)
+        + roundedRectPath(dx, dy, dot, dot, dot / 3.5, true)
+}
+
 func qrCellOrigin(g, marker) = marker < 0 ? [0, 0] : [g.pad + qrMarkerOrigin(g.n, marker)[0] * g.side, g.pad + qrMarkerOrigin(g.n, marker)[1] * g.side]
 
 func qrCell(q, g, ms, x, y) {
@@ -71,7 +179,7 @@ func qrMarker(g, ms, groups, m, box) {
     let origin = qrCellOrigin(g, m)
     return [
         "id": m, "x": origin[0], "y": origin[1],
-        "d": "M0 0L0 0M" + qrPoint(box, box) + "L" + qrPoint(box, box) + join(map(groups["m" + str(m)] ?? [], c => c.d), "") + qrFinderPath(g, ms, m, origin[0], origin[1])
+        "d": "M0 0L0 0M" + pt(box, box) + "L" + pt(box, box) + join(map(groups["m" + str(m)] ?? [], c => c.d), "") + qrFinderPath(g, ms, m, origin[0], origin[1])
     ]
 }
 
@@ -81,7 +189,7 @@ func qrArtwork(q) {
     let box = qrMarkerModules * g.side
     let cells = filter(map(range(0, g.n * g.n), i => qrCell(q, g, ms, i % g.n, floor(i / g.n))), c => c.d != "")
     let groups = groupBy(cells, c => c.key)
-    let anchors = "M0 0L0 0M" + qrPoint(qrBox, qrBox) + "L" + qrPoint(qrBox, qrBox)
+    let anchors = "M0 0L0 0M" + pt(qrBox, qrBox) + "L" + pt(qrBox, qrBox)
     return [
         "geometry": g,
         "batches": map(range(0, qrBatchCount), b => anchors + join(map(groups["b" + str(b)] ?? [], c => c.d), "")),

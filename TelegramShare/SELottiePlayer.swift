@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import SwiftSignalKit
 import Postbox
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
 import Accelerate
@@ -362,7 +362,7 @@ private final class SE_PlayerRenderer {
     private func startWebPInitialization() {
         let animation = self.animation
         let runOnQueue = animation.runOnQueue
-        self.webPInitialization = RemoteWebPImageDecoder.prepare(data: animation.compressed, scale: CGFloat(animation.backingScale)) { [weak self] result in
+        self.webPInitialization = RemoteWebPImageDecoder.prepare(data: animation.compressed) { [weak self] result in
             runOnQueue.async { [weak self] in
                 guard let self else { return }
                 self.webPInitialization = nil
@@ -806,7 +806,7 @@ public enum SE_LottiePlayPolicy : Hashable {
 
 public struct LottieColor : Equatable {
     public let keyPath: String
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public protocol SE_RenderContainer : AnyObject {
@@ -835,7 +835,7 @@ final class SE_RenderedWebpFrame : SE_RenderedFrame, Equatable {
     }
     
     var image: CGImage? {
-        return webpData.image?._cgImage
+        return webpData.image
     }
     var duration: TimeInterval {
         return webpData.duration
@@ -1001,11 +1001,11 @@ public final class SE_LottieAnimation : Equatable {
         switch type {
         case .lottie:
             if !self.compressed.isEmpty {
-                let color = self.colors.first(where: { $0.keyPath == "" }).map { $0.color.usingColorSpace(.deviceRGB) ?? .black }
+                let color = self.colors.first(where: { $0.keyPath == "" }).map { $0.color.sRGB }
                 let options = LottieRenderOptions(color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] })
                 if let bridge = LottieRenderPool.shared?.makeRenderer(data: self.compressed, options: options) {
                     for color in self.colors {
-                        bridge.setColor(color.color, forKeyPath: color.keyPath)
+                        bridge.setColor(color.color.nsColor, forKeyPath: color.keyPath)
                     }
                     return SE_LottieRenderer(animation: self, bridge: bridge)
                 }
@@ -1013,7 +1013,7 @@ public final class SE_LottieAnimation : Equatable {
         case .webp:
             let data = self.compressed
             if !data.isEmpty {
-                if let decoder = RemoteWebPImageDecoder(data: data, scale: CGFloat(backingScale)) {
+                if let decoder = RemoteWebPImageDecoder(data: data) {
                     return SE_WebPRenderer(animation: self, decoder: decoder)
                 }
             }

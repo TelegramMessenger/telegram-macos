@@ -7,33 +7,33 @@ import XCTest
 @testable import ChatHeaderPanels
 @testable import ChatUI
 
-private struct LoadedForumTopicList: Codable {
+struct LoadedForumTopicList: Codable {
     let validIndexBoundary: StoredPeerThreadCombinedState.Index?
 }
 
 extension ChatHistoryMediaModeTests {
-    private func forumChannel(_ id: Int64) -> TelegramChannel {
+    func forumChannel(_ id: Int64) -> TelegramChannel {
         makeChatTestChannel(
             id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(1),
             title: "Forum", info: .group(.init(flags: [])), flags: [.isForum]
         )
     }
 
-    private func topicData(title: String, icon: Int64?, messageId: Int32) -> MessageHistoryThreadData {
+    func topicData(title: String, icon: Int64?, messageId: Int32) -> MessageHistoryThreadData {
         MessageHistoryThreadData(creationDate: 1_800_000_000, isOwnedByMe: false, author: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)),
                                  info: EngineMessageHistoryThread.Info(title: title, icon: icon, iconColor: 0x6FB9F0), incomingUnreadCount: 0,
                                  isMarkedUnread: false, maxIncomingReadId: messageId, maxKnownMessageId: messageId, maxOutgoingReadId: 0,
                                  isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
     }
 
-    private func stored(_ data: MessageHistoryThreadData) -> StoredMessageHistoryThreadInfo? {
+    func stored(_ data: MessageHistoryThreadData) -> StoredMessageHistoryThreadInfo? {
         CodableEntry(data).map {
             StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: data.incomingUnreadCount, isMarkedUnread: data.isMarkedUnread,
                                                                     mutedUntil: nil, maxOutgoingReadId: data.maxOutgoingReadId))
         }
     }
 
-    private func run(_ postbox: Postbox, _ body: @escaping (Transaction) -> Void) {
+    func run(_ postbox: Postbox, _ body: @escaping (Transaction) -> Void) {
         let done = expectation(description: "Postbox transaction")
         let disposable = postbox.transaction { body($0) }.start(completed: { done.fulfill() })
         wait(for: [done], timeout: 5)

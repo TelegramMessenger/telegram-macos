@@ -25,6 +25,11 @@ extension XCTestCase {
             })
         addTeardownBlock { setup.dispose() }
         wait(for: [opened], timeout: 10)
-        return try XCTUnwrap(storage)
+        let postbox = try XCTUnwrap(storage)
+        let indexed = expectation(description: "Opened fixture storage indexes")
+        let indexes = (combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> take(1)).start(completed: { indexed.fulfill() })
+        addTeardownBlock { indexes.dispose() }
+        wait(for: [indexed], timeout: 10)
+        return postbox
     }
 }

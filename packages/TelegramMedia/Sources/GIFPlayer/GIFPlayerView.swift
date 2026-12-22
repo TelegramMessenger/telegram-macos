@@ -1,7 +1,7 @@
 import LottiePlayer
 import Strings
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import LoomCore
 import AVFoundation
@@ -57,7 +57,7 @@ public final class GIFPlayerSurface {
         sampleLayer.actions = ["onOrderIn":NSNull(),"sublayers":NSNull(),"bounds":NSNull(),"frame":NSNull(),"position":NSNull(),"contents":NSNull(),"opacity":NSNull(), "transform": NSNull()
         ]
         sampleLayer.videoGravity = .resizeAspect
-        sampleLayer.backgroundColor = NSColor.clear.cgColor
+        sampleLayer.backgroundColor = PlatformColor.clear.cgColor
     }
     
     public var controlTimebase: CMTimebase? { sampleLayer.controlTimebase }

@@ -1,3 +1,94 @@
+let auraTurn = 6.283185307179586
+
+func auraLoopRates() = [auraTurn * 5 / 18, auraTurn * 3 / 18, auraTurn * 2 / 18]
+
+func auraPulseRates() = [1.8, 1.1, 0.7]
+
+func auraCorner(cx, cy, r, angle, phase) = [cx + cos(angle) * r, cy + sin(angle) * r, cos(angle), sin(angle), phase]
+
+func auraOutlinePoint(w, h, r, position) {
+    let across = w - r * 2
+    let down = h - r * 2
+    let arc = auraTurn * r / 4
+    let d = position * ((across + down) * 2 + arc * 4)
+    let right = across + arc
+    let bottom = right + down + arc
+    let left = bottom + across + arc
+    let phase = position * auraTurn
+    return d <= across ? [r + d, 0, 0, -1, phase]
+        : d <= right ? auraCorner(w - r, r, r, (d - across) / r - auraTurn / 4, phase)
+        : d <= right + down ? [w, r + d - right, 1, 0, phase]
+        : d <= bottom ? auraCorner(w - r, h - r, r, (d - right - down) / r, phase)
+        : d <= bottom + across ? [w - r - (d - bottom), h, 0, 1, phase]
+        : d <= left ? auraCorner(r, h - r, r, (d - bottom - across) / r + auraTurn / 4, phase)
+        : d <= left + down ? [0, h - r - (d - left), -1, 0, phase]
+        : auraCorner(r, r, r, (d - left - down) / r + auraTurn / 2, phase)
+}
+
+func auraOutline(w, h) = w <= 0 || h <= 0 ? [] : map(range(96), i => auraOutlinePoint(w, h, min(20, w / 2, h / 2), i / 96))
+
+func auraPoint(pad, p, spread) = [pad + p[0] + p[2] * spread, pad + p[1] + p[3] * spread]
+
+func auraRipple(phase, a, b, c) = sin(phase * 3 - a) * 0.55 + sin(phase * 7 + b) * 0.25 + sin(phase + c) * 0.2
+
+func auraTenths(value) = round(value * 10) / 10
+
+func auraControl(at, a, b) = at + (b - a) / 6
+
+func auraSegment(before, from, to, after, lead) = "\(lead)\(auraTenths(auraControl(to[0], after[0], from[0]))) \(auraTenths(auraControl(to[1], after[1], from[1]))) \(auraTenths(to[0])) \(auraTenths(to[1]))"
+
+func auraClosedCurve(q) {
+    let n = count(q)
+    return n < 3 ? "" : "M\(auraTenths(q[0][0])) \(auraTenths(q[0][1]))C\(auraTenths(auraControl(q[0][0], q[n - 1][0], q[1][0]))) \(auraTenths(auraControl(q[0][1], q[n - 1][1], q[1][1])))"
+        + join(map(range(n), i => auraSegment(nil, q[i], q[(i + 1) % n], q[(i + 2) % n], i == 0 ? " " : "S")), "") + "Z"
+}
+
+func auraWave(outline, pad, time, level, band, rates, expansion) = auraClosedCurve(map(outline, p => auraPoint(pad, p, expansion + 1.7 + level * 2 + band * 0.8
+    + (0.5 + auraRipple(p[4], time * rates[0] - band * 1.7, time * rates[1] + band, time * rates[2]) * 0.5) * (1 + level * 4.5))))
+
+func auraFilament(outline, pad, level, still) {
+    let rates = auraLoopRates()
+    return still ? [auraClosedCurve(map(outline, p => auraPoint(pad, p, 2)))]
+        : map(range(61), i => auraWave(outline, pad, 18 * i / 60, level, 1, rates, 0))
+}
+
+func auraTone(accent, shift, dark) {
+    let saturation = accent[1] * 0.9
+    let brightness = max(dark ? 0.5 : 0.25, accent[2])
+    let lightness = brightness * (1 - saturation / 2)
+    let room = min(lightness, 1 - lightness)
+    let tone = hsl((accent[0] + shift + 1) % 1 * 360, room <= 0 ? 0 : (brightness - lightness) / room * 100, lightness * 100)
+    return mixColors(tone, tone, 0.5, "hsb")
+}
+
+func auraColors(accent, dark) {
+    let shadow = mixColors("accent", "black", dark ? 0.04 : 0.2)
+    return [shadow, auraTone(accent, -0.035, dark), "accent", mixColors("accent", "white", dark ? 0.42 : 0.18), auraTone(accent, 0.035, dark), shadow]
+}
+
+func auraRing(plan, outline, pad, time, rates) = [...plan.pulse, "until": time + plan.duration,
+    "paths": map(plan.frames, f => auraWave(outline, pad, f.time, f.level, f.band, rates, f.expansion))]
+
+func auraFrame(old, step, field, reduced) {
+    let motion = step.state
+    let pad = 30
+    let ready = field.w > 0 && field.h > 0
+    let kept = old.w == field.w && old.h == field.h
+    let outline = kept ? old.outline : auraOutline(field.w, field.h)
+    let live = filter(old.rings ?? [], ring => motion.flow && ring.until > motion.time)
+    let fresh = ready && step.pulse != nil ? [auraRing(step.pulse, outline, pad, motion.time, auraPulseRates())] : []
+    let rings = fresh == [] ? live : slice(live, max(0, count(live) - 3), count(live)) + fresh
+    let name = reduced ? "still" : "level\(motion.fr)"
+    let known = kept ? old.filaments ?? [] : []
+    let draw = ready && (step.force || motion.level != old.motion.level || count(live) != count(old.rings ?? []))
+    let missing = draw && first(known, f => f.name == name) == nil
+    let filaments = known + (missing ? [["name": name, "paths": auraFilament(outline, pad, motion.fr / 4, reduced)]] : [])
+    return ["motion": motion, "flow": motion.flow, "fade": motion.od, "w": field.w, "h": field.h, "outline": outline, "rings": rings, "filaments": filaments,
+        "aura": !draw ? nil : ["on": true, "pad": pad, "w": field.w + pad * 2, "h": field.h + pad * 2, "level": motion.level, "flow": motion.flow, "fr": motion.fr,
+            "o": motion.o, "od": motion.od, "glowsOn": motion.glowsOn, "colors": auraColors(field.accent, field.dark), "pulses": rings,
+            "fpaths": first(filaments, f => f.name == name).paths, "fd": 18]]
+}
+
 func auraColorFlow(colors) {
     let n = count(colors) - 1
     return n <= 0 ? [colors, colors] : map(range(n + 1), offset => map(range(n + 1), i => colors[(i + offset) % n]))
@@ -7,10 +98,19 @@ func auraGlow(i, width, spread, opacity, blur, level) = [
     "i": i, "w": width + level * spread, "o": opacity * (0.7 + level * 0.7), "blur": blur
 ]
 
+func auraRounded(x, y, w, h, r) {
+    let k = r * 0.447715
+    let right = x + w
+    let bottom = y + h
+    return "M\(x + r) \(y)L\(right - r) \(y)C\(right - k) \(y) \(right) \(y + k) \(right) \(y + r)L\(right) \(bottom - r)C\(right) \(bottom - k) \(right - k) \(bottom) \(right - r) \(bottom)L\(x + r) \(bottom)C\(x + k) \(bottom) \(x) \(bottom - k) \(x) \(bottom - r)L\(x) \(y + r)C\(x) \(y + k) \(x + k) \(y) \(x + r) \(y)Z"
+}
+
 func auraPresentation(a) {
+    let inner = [a.w - a.pad * 2, a.h - a.pad * 2]
+    let field = auraRounded(a.pad, a.pad, inner[0], inner[1], min(20, inner[0] / 2, inner[1] / 2))
     let side = ceil(sqrt(a.w * a.w + a.h * a.h))
     let level = a.level ?? 0
-    return [...a, "side": side, "sx": (a.w - side) / 2, "sy": (a.h - side) / 2,
+    return [...a, "field": field, "exterior": "M0 0L\(a.w) 0L\(a.w) \(a.h)L0 \(a.h)Z" + field, "side": side, "sx": (a.w - side) / 2, "sy": (a.h - side) / 2,
         "cflow": auraColorFlow(a.colors), "locs": map(a.colors, (color, i) => i / max(1, count(a.colors) - 1)),
         "ribbon": 1.8 + level * 0.5, "fo": 0.12 + level * 0.08,
         "glows": [auraGlow(0, 20, 6, 0.05, 3, level), auraGlow(1, 13, 5, 0.09, 1.5, level),

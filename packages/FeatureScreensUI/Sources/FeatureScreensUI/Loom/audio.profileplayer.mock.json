@@ -340,6 +340,73 @@
           "value": null
         }
       }
+    },
+    "buffering": {
+      "libraries": {
+        "audioPlayer.playback": {
+          "value": {
+            "track": {
+              "trackId": "t0",
+              "stopped": false,
+              "title": "Midnight City",
+              "artist": "M83",
+              "cover": null,
+              "saveId": "100",
+              "canPause": true,
+              "previous": true,
+              "next": true,
+              "order": "normal",
+              "repeat": "none",
+              "volume": 0.7
+            },
+            "timeline": {
+              "phase": "playing",
+              "position": 92,
+              "length": 243,
+              "fraction": 0.38,
+              "loaded": [
+                [
+                  0,
+                  45
+                ],
+                [
+                  60,
+                  80
+                ]
+              ],
+              "size": 100
+            }
+          }
+        }
+      }
+    },
+    "fetching": {
+      "libraries": {
+        "audioPlayer.playback": {
+          "value": {
+            "track": {
+              "trackId": "t0",
+              "stopped": false,
+              "title": "Midnight City",
+              "artist": "M83",
+              "cover": null,
+              "saveId": "100",
+              "canPause": false,
+              "previous": true,
+              "next": true,
+              "order": "normal",
+              "repeat": "none",
+              "volume": 0.7,
+              "paused": true
+            },
+            "timeline": {
+              "phase": "fetching",
+              "songLength": 243,
+              "fraction": 0.3
+            }
+          }
+        }
+      }
     }
   }
 }

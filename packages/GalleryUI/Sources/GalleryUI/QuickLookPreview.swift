@@ -4,7 +4,7 @@ import LockdownMode
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import LoomAppKit
+import LoomUI; import PlatformServices
 import Quartz
 import Foundation
 import InAppSettings
@@ -309,7 +309,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
 
     public func previewPanel(_ panel: QLPreviewPanel!, transitionImageFor item: QLPreviewItem!, contentRect: UnsafeMutablePointer<NSRect>!) -> Any! {
         guard let stableId else { return nil }
-        return delegate?.contentInteractionAnchor(for: stableId, animateIn: true)?.resolve()?.transitionImage()
+        return delegate?.contentInteractionAnchor(for: stableId, animateIn: true)?.resolve()?.transitionImage()?.nsImage
     }
 
     public func hide() -> Void {

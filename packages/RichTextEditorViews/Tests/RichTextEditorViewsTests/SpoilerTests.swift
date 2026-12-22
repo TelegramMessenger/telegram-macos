@@ -1,6 +1,9 @@
 import AppKit
+import LoomCore
+import LoomUI
 import XCTest
 import RichTextEditorCore
+import struct RichTextEditorCore.Document
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
@@ -55,13 +58,13 @@ final class SpoilerTests: XCTestCase {
 @available(macOS 12, *)
 final class SpoilerOverlayTests: AppKitTestCase {
     private final class Effect: SpoilerEffect {
-        let nsView = NSView()
+        let surface = LoomView(document: LoomCore.Document(nodes: [.init(kind: .spacer)]), trust: .app)
         var isRevealed = false
         var updates = 0
         var lines: [CGRect] = []
-        var color: NSColor?
+        var color: CGColor?
 
-        func update(size: CGSize, color: NSColor, lineRects: [CGRect], wordRects: [CGRect]) {
+        func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
             updates += 1
             lines = lineRects
             self.color = color
@@ -69,7 +72,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
 
         func dissolve(explodingAt point: CGPoint?, completion: @escaping () -> Void) {
             isRevealed = true
-            nsView.removeFromSuperview()
+            surface.removeFromSuperview()
             completion()
         }
     }
@@ -119,11 +122,11 @@ final class SpoilerOverlayTests: AppKitTestCase {
         let id = BlockID("quote")
         view.setBlocks([.pullQuote(PullQuote(id: id, runs: [hidden("Hidden quote")], author: [hidden("Author")]))], width: 400)
         view.layoutSubtreeIfNeeded()
-        let covers = view.spoilerDustViews.values.sorted { $0.effect.nsView.frame.minY < $1.effect.nsView.frame.minY }
+        let covers = view.spoilerDustViews.values.sorted { $0.effect.surface.frame.minY < $1.effect.surface.frame.minY }
         XCTAssertEqual(covers.count, 2)
         let quote = try XCTUnwrap(covers.first?.effect as? Effect)
         let author = try XCTUnwrap(covers.last?.effect as? Effect)
-        XCTAssertLessThan(quote.nsView.frame.maxY, author.nsView.frame.minY)
+        XCTAssertLessThan(quote.surface.frame.maxY, author.surface.frame.minY)
         let updates = author.updates
         view.setCaret(global: view.firstRenderableGlobal() + 1)
         XCTAssertTrue(quote.isRevealed)
@@ -138,13 +141,13 @@ final class SpoilerOverlayTests: AppKitTestCase {
         view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [hidden("Hidden")])], width: 400)
         view.layoutSubtreeIfNeeded()
         let effect = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect)
-        XCTAssertEqual(effect.color, .red)
-        let frame = effect.nsView.frame
+        XCTAssertEqual(effect.color, NSColor.red.cgColor)
+        let frame = effect.surface.frame
         view.editorAppearance = EditorAppearance(spoilerCoverColor: .blue)
         view.layoutSubtreeIfNeeded()
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
-        XCTAssertEqual(effect.nsView.frame, frame)
-        XCTAssertEqual(effect.color, .blue)
+        XCTAssertEqual(effect.surface.frame, frame)
+        XCTAssertEqual(effect.color, NSColor.blue.cgColor)
     }
 
     func testLastLineGrowsWithinUnchangedCoverBounds() throws {
@@ -155,11 +158,11 @@ final class SpoilerOverlayTests: AppKitTestCase {
         }
         setLastLine("x")
         let effect = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect)
-        let frame = effect.nsView.frame
+        let frame = effect.surface.frame
         let width = try XCTUnwrap(effect.lines.last).width
         setLastLine("xxxx")
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
-        XCTAssertEqual(effect.nsView.frame, frame)
+        XCTAssertEqual(effect.surface.frame, frame)
         XCTAssertGreaterThan(try XCTUnwrap(effect.lines.last).width, width)
         let updates = effect.updates
         view.syncSpoilers()
@@ -170,7 +173,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         let view = canvas()
         view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [hidden("First"), TextRun(text: " "), hidden("Second")])], width: 400)
         view.layoutSubtreeIfNeeded()
-        let covers = view.spoilerDustViews.values.sorted { $0.effect.nsView.frame.minX < $1.effect.nsView.frame.minX }
+        let covers = view.spoilerDustViews.values.sorted { $0.effect.surface.frame.minX < $1.effect.surface.frame.minX }
         XCTAssertEqual(covers.count, 2)
         let second = try XCTUnwrap(covers.last?.effect as? Effect)
         view.setCaret(global: view.firstRenderableGlobal() + 1)
@@ -208,10 +211,10 @@ final class SpoilerOverlayTests: AppKitTestCase {
         view.layoutSubtreeIfNeeded()
         view.setCaret(global: view.firstRenderableGlobal())
         let effect = try XCTUnwrap(view.spoilerDustViews.values.first?.effect)
-        let x = effect.nsView.frame.minX
+        let x = effect.surface.frame.minX
         view.commitText("New ")
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
-        XCTAssertGreaterThan(effect.nsView.frame.minX, x)
+        XCTAssertGreaterThan(effect.surface.frame.minX, x)
     }
 
     func testShiftingSpoilerDownMovesFrameWithoutRestartingEffect() throws {
@@ -222,7 +225,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         ], width: 400)
         view.layoutSubtreeIfNeeded()
         let effect = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect)
-        let initialMinY = effect.nsView.frame.minY
+        let initialMinY = effect.surface.frame.minY
         let updatesBefore = effect.updates
 
         view.setCaret(global: view.boxes[0].textStart)
@@ -230,7 +233,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         view.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
-        XCTAssertGreaterThan(effect.nsView.frame.minY, initialMinY)
+        XCTAssertGreaterThan(effect.surface.frame.minY, initialMinY)
         XCTAssertEqual(effect.updates, updatesBefore)
     }
 

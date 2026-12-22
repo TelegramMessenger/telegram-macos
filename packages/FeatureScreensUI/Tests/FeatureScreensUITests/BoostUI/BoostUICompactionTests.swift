@@ -15,12 +15,12 @@ final class BoostUICompactionTests: XCTestCase {
             let element = try XCTUnwrap(found); LayoutEngine(measurer: TextSystem(theme: .light)).place(element, CGRect(x: 0, y: -40, width: 340, height: 180)); return element
         }
         let gEl = try media("giveaway:scene"), lEl = try media("giftLink:scene"), previous = FeatureSceneEffectsHooks.makePremiumStarSceneViewProvider
-        let giveaway = BoostPremiumScene.media("giveaway:scene", zPosition: 10)
+        let giveaway = BoostPremiumScene.media("giveaway:scene", zPosition: 10), giftLink = BoostPremiumScene.media("giftLink:scene", masksToBounds: false)
         defer { FeatureSceneEffectsHooks.makePremiumStarSceneViewProvider = previous }
         var frames: [NSRect] = []
         FeatureSceneEffectsHooks.makePremiumStarSceneViewProvider = { frames.append($0); return nil }
-        XCTAssertNil(giveaway(lEl) { _ in }); XCTAssertNil(BoostPremiumScene.giftLink(gEl) { _ in }); XCTAssertTrue(frames.isEmpty)
-        _ = giveaway(gEl) { _ in }; _ = BoostPremiumScene.giftLink(lEl) { _ in }
+        XCTAssertNil(giveaway(lEl) { _ in }); XCTAssertNil(giftLink(gEl) { _ in }); XCTAssertTrue(frames.isEmpty)
+        _ = giveaway(gEl) { _ in }; _ = giftLink(lEl) { _ in }
         XCTAssertEqual(frames, Array(repeating: NSRect(x: 0, y: 0, width: 340, height: 180), count: 2))
     }
 }

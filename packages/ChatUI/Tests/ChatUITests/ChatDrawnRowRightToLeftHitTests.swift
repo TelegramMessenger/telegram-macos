@@ -3,7 +3,8 @@ import AppKit
 import XCTest
 import LoomCompiler
 import LoomCore
-import LoomUI
+import LoomTelegram
+@_spi(LoomTools) import LoomUI
 import LoomAppKit; import FoundationUtils; import Colors
 @testable import ChatDrawnRows
 @testable import ChatUI
@@ -44,7 +45,7 @@ final class ChatDrawnRowRightToLeftHitTests: XCTestCase {
             }
         }
 
-        let string = NSMutableAttributedString(string: "telegram.org and some more words", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black])
+        let string = NSMutableAttributedString(string: "telegram.org and some more words", attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black])
         string.addAttribute(.link, value: "https://telegram.org", range: NSRange(location: 0, length: 12))
         let layout = TelegramTextLayout(string, width: 1000)
         let frame = CGRect(x: Self.link.minX, y: Self.link.minY, width: ceil(layout.layoutSize.width), height: ceil(layout.layoutSize.height))
@@ -89,5 +90,22 @@ final class ChatDrawnRowRightToLeftScene {
         window.isReleasedWhenClosed = false; window.contentView = view; window.orderFrontRegardless()
         view.updateNow(); CATransaction.flush()
         return Mounted(view: view, window: window, images: images)
+    }
+}
+
+enum ChatDecorationProbe {
+    static func view(_ source: String, images: @escaping (String) -> CGImage? = { _ in nil }) throws -> LoomView {
+        var theme = LoomTheme.light
+        theme.images = images
+        theme.colors["background"] = .clear
+        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.telegram), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
+        view.updateNow()
+        return view
+    }
+
+    static func pixels(_ view: LoomView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
+        let image = try XCTUnwrap(view.snapshotImage(scale: scale)), context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ([UInt8](try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data), image.width)
     }
 }

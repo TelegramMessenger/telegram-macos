@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import InputDataUI
 import SwiftSignalKit
 import TelegramCore
 import LoomAppKit; import Colors
@@ -26,16 +27,16 @@ public final class EditImageDrawTouch: Equatable {
     }
 
     public private(set) var lines: [NSPoint]
-    public let color: NSColor
+    public let color: PlatformColor
     public let width: CGFloat
     public let action: Action
     public let canvasSize: NSSize
 
-    public convenience init(action: Action, point: NSPoint, canvasSize: NSSize, color: NSColor, width: CGFloat) {
+    public convenience init(action: Action, point: NSPoint, canvasSize: NSSize, color: PlatformColor, width: CGFloat) {
         self.init(action: action, lines: [point], canvasSize: canvasSize, color: color, width: width)
     }
 
-    public init(action: Action, lines: [NSPoint], canvasSize: NSSize, color: NSColor, width: CGFloat) {
+    public init(action: Action, lines: [NSPoint], canvasSize: NSSize, color: PlatformColor, width: CGFloat) {
         self.action = action
         self.lines = lines
         self.color = color
@@ -65,9 +66,9 @@ public struct EditImageCanvasOptions {
     public var storyPreviewFrame: ((CGSize) -> CGRect)?
     public var pickStoryLocation: ((Window, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)?
     public var pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
+    public var makeStoryReactionPicker: ((EditImageCanvasReaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController?)?
     public var maximumStoryLinks: Int
     public var maximumStoryReactions: Int
-    public var makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost?)?
     public var onCancelled: (() -> Void)?
     public var exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)?
     public var alone: Bool
@@ -81,7 +82,6 @@ public struct EditImageCanvasOptions {
         pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)? = nil,
         maximumStoryLinks: Int = 3,
         maximumStoryReactions: Int = 1,
-        makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost?)? = nil,
         onCancelled: (() -> Void)? = nil,
         exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)? = nil,
         alone: Bool = false,
@@ -94,7 +94,6 @@ public struct EditImageCanvasOptions {
         self.pickStoryLink = pickStoryLink
         self.maximumStoryLinks = maximumStoryLinks
         self.maximumStoryReactions = maximumStoryReactions
-        self.makeStoryReactionPicker = makeStoryReactionPicker
         self.onCancelled = onCancelled
         self.exportImage = exportImage
         self.alone = alone

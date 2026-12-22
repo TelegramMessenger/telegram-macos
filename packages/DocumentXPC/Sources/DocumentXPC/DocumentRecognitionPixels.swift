@@ -1,4 +1,5 @@
-import QuartzCore
+import CoreGraphics
+import Foundation
 import DocumentMessages
 import DocumentRecords
 

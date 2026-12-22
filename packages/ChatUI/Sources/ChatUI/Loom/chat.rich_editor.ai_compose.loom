@@ -7,6 +7,7 @@ meta button = "RichTextAiCompose.Generate"
 meta buttonState = "button"
 meta returnKey = "primary"
 meta analytics = "chat.rich_editor.ai_compose"
+requires account
 
 import messages
 import ui

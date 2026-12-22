@@ -246,6 +246,7 @@ extension ImageDecodeLimits {
         return IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, (width * bytesPerPixel + 63) & ~63)
     }
 
+    #if os(macOS)
     public static func interface() -> NSXPCInterface {
         let interface = NSXPCInterface(with: ImageDecodeServiceXPC.self)
         let classes = NSSet(array: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self]) as! Set<AnyHashable>
@@ -258,6 +259,7 @@ extension ImageDecodeLimits {
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 1, ofReply: true)
         return interface
     }
+    #endif
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
         guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }

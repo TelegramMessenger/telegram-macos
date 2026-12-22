@@ -44,7 +44,7 @@ public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtoco
     _ = (extSignal |> take(1) |> deliverOnMainQueue).start(next: { ext in
         let save = {
             guard lockdownFileRule(file, scope: .extended) != .never else {
-                explainLockdownFileBlock(for: context.window)
+                explainLockdownFileBlock(for: context.hostWindow)
                 return
             }
             saveMediaAs(resource: file.resource, reference: .message(message: MessageReference(message), media: file), context: context, message: message, ext: ext, defaultName: file.fileName, contentType: .init(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes))
@@ -53,10 +53,10 @@ public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtoco
             if lockdownFileRule(file, scope: .extended) == .never {
                 return .single(false)
             }
-            return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.window)
+            return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.hostWindow)
         }
         if lockdownFileRule(file, scope: .extended) == .never {
-            explainLockdownFileBlock(for: context.window)
+            explainLockdownFileBlock(for: context.hostWindow)
         } else if lockdownFileRule(file) != .allow {
             _ = (confirmation |> deliverOnMainQueue).startStandalone(next: { confirmed in
                 if confirmed { save() }
@@ -195,7 +195,7 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
     let isVideo = (reference.media as? TelegramMediaFile)?.mimeType.hasPrefix("video/") == true
     let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(dateFormatter.string(from: Date())).\(ext)",
                                           fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
-    let window = context.window
+    let window = context.hostWindow as! Window
     let level = window.level
     window.level = .normal
 

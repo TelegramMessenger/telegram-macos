@@ -18,7 +18,9 @@ meta widthState = "width"
 meta modalWidthState = "modalWidth"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+requires account, deposit
 
+import walletTheme
 import app
 import ui
 import "./wallet.sheet.loom"
@@ -28,6 +30,7 @@ import "./wallet.gram-format.loom"
 import "./wallet.gift-deposit-width.loom"
 import "./wallet.error.text.loom"
 
+state deposit = nil
 state appearance = ["dark": false, "monochrome": false] from app.theme()
 state monochrome = false
 state sheetFill = "background"

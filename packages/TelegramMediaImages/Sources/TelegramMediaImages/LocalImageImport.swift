@@ -1,4 +1,4 @@
-import AppKit
+import Foundation; import LoomCore
 import FoundationUtils
 import CoreServices
 import ImageIO
@@ -6,7 +6,7 @@ import TelegramUtils
 import ImageDecodeXPC
 import SwiftSignalKit
 
-public func isolatedImageSignal(_ url: URL) -> Signal<NSImage?, NoError> {
+public func isolatedImageSignal(_ url: URL) -> Signal<LoomPixelImage?, NoError> {
     return Signal { subscriber in
         isolatedImage(contentsOf: url) { image in
             subscriber.putNext(image)
@@ -16,7 +16,7 @@ public func isolatedImageSignal(_ url: URL) -> Signal<NSImage?, NoError> {
     }
 }
 
-func isolatedImageSignal(_ data: Data) -> Signal<NSImage?, NoError> {
+func isolatedImageSignal(_ data: Data) -> Signal<LoomPixelImage?, NoError> {
     return Signal { subscriber in
         isolatedImage(data: data) { image in
             subscriber.putNext(image)

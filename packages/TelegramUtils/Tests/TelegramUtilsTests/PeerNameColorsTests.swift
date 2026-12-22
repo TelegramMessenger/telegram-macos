@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import AppKit
 import ColorPalette
 import TelegramCore
 import TelegramUtils
@@ -21,17 +21,17 @@ final class PeerNameColorsTests: XCTestCase {
         let colors = PeerNameColors.with(availableReplyColors: available, availableProfileColors: available)
         XCTAssertEqual(colors.displayOrder, [50, 51])
         XCTAssertEqual(colors.profileDisplayOrder, [50, 51])
-        XCTAssertEqual(colors.colors[50]?.main, NSColor(rgb: 0x665544))
+        XCTAssertEqual(colors.colors[50]?.main, PlatformColor(rgb: 0x665544))
         XCTAssertEqual(colors.nameColorsChannelMinRequiredBoostLevel, [50: 3])
         XCTAssertEqual(colors.nameColorsGroupMinRequiredBoostLevel, [50: 9, 51: 7])
-        XCTAssertEqual(colors.getProfile(.other(50), dark: true, subject: .palette).main, NSColor(rgb: 0x123456))
-        XCTAssertEqual(colors.getProfile(.other(51), dark: true, subject: .palette).main, NSColor(rgb: 0x665544))
-        XCTAssertEqual(colors.getProfile(.other(50), dark: true).main, NSColor(rgb: 0x000044))
-        XCTAssertEqual(colors.getProfile(.other(50), dark: true, subject: .stories).main, NSColor(rgb: 0x2468ac))
-        XCTAssertEqual(colors.getProfile(.other(0x345678), dark: true, subject: .palette).main, NSColor(rgb: 0x345678))
-        XCTAssertEqual(colors.getProfile(.other(0x345678), subject: .stories, fallbackToRawColor: false).main, NSColor(rgb: 0xcc5049))
+        XCTAssertEqual(colors.getProfile(.other(50), dark: true, subject: .palette).main, PlatformColor(rgb: 0x123456))
+        XCTAssertEqual(colors.getProfile(.other(51), dark: true, subject: .palette).main, PlatformColor(rgb: 0x665544))
+        XCTAssertEqual(colors.getProfile(.other(50), dark: true).main, PlatformColor(rgb: 0x000044))
+        XCTAssertEqual(colors.getProfile(.other(50), dark: true, subject: .stories).main, PlatformColor(rgb: 0x2468ac))
+        XCTAssertEqual(colors.getProfile(.other(0x345678), dark: true, subject: .palette).main, PlatformColor(rgb: 0x345678))
+        XCTAssertEqual(colors.getProfile(.other(0x345678), subject: .stories, fallbackToRawColor: false).main, PlatformColor(rgb: 0xcc5049))
         let defaults = PeerNameColors.with(availableReplyColors: .init(hash: 0, options: []), availableProfileColors: .init(hash: 0, options: [red]))
         XCTAssertEqual(defaults.displayOrder, PeerNameColors.defaultValue.displayOrder)
-        XCTAssertEqual(defaults.profileColors[50]?.tertiary, NSColor(rgb: 0x334455))
+        XCTAssertEqual(defaults.profileColors[50]?.tertiary, PlatformColor(rgb: 0x334455))
     }
 }

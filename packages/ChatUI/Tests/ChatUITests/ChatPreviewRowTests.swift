@@ -52,10 +52,6 @@ extension ChatHistoryMediaModeTests {
     private func descendants<T: NSView>(_ type: T.Type, in view: NSView) -> [T] { view.subviews.flatMap { ([$0 as? T].compactMap { $0 }) + descendants(type, in: $0) } }
     private func previewReplySurface(in row: NSView) -> LoomView? { descendants(LoomView.self, in: row).first { $0.element(id: "preview-reply") != nil } }
     private func previewParagraph(in row: NSView) -> LoomView? { descendants(LoomView.self, in: row).first { $0.element(id: "body-ink") != nil && $0.nativeParagraphText != nil } }
-    private func previewChromeInk(in layer: CALayer, text: NSAttributedString) -> TelegramTextLayer? {
-        if let t = layer as? TelegramTextLayer, t.text?.string == text { return t }
-        return layer.sublayers?.lazy.compactMap { self.previewChromeInk(in: $0, text: text) }.first
-    }
     private func assertProtectedNonSelectable(_ view: LoomView, selectLength: Int, file: StaticString = #filePath, line: UInt = #line) throws {
         let ink = try XCTUnwrap(view.element(id: "body-ink"), file: file, line: line)
         XCTAssertTrue(!view.acceptsFirstResponder && !ink.style.selectable && view.selectedTextRange == nil, file: file, line: line)
@@ -75,7 +71,12 @@ extension ChatHistoryMediaModeTests {
             let header = try XCTUnwrap(item.isList ? item.listHeader : item.chrome.header)
             let name = try XCTUnwrap(row.element(id: "preview-author-1")), badge = try XCTUnwrap(row.element(id: "preview-admin-badge-ink-1"))
             let author = try XCTUnwrap(item.isList ? item.listAuthor : header.author)
-            XCTAssertEqual(row.rect(of: name).size, try XCTUnwrap(previewChromeInk(in: row.contentLayer, text: author.attributedString)).textSize)
+            XCTAssertTrue(row.rect(of: name).size == author.layoutSize && row.hostedLayers == nil)
+            for scale: CGFloat in [1, 2] {
+                let ink = try ChatDecorationProbe.pixels(row, scale: scale)
+                func shades(_ rect: CGRect) -> Int { Set((Int(rect.minX * scale) ..< Int(rect.maxX * scale)).map { ink.bytes[(Int(rect.midY * scale) * ink.width + $0) * 4] }).count }
+                XCTAssertTrue(shades(row.rect(of: name)) > 3 && shades(row.rect(of: badge)) > 3)
+            }
             XCTAssertTrue(try row.rect(of: badge).size == XCTUnwrap(header.badge).layoutSize && badge.style.accessibilityRole == "staticText" && badge.style.accessibilityValue.asString == "Captain" && badge.style.hitThrough)
             if !item.isList { XCTAssertGreaterThan(row.rect(of: badge).minX, row.rect(of: name).maxX) }
             XCTAssertEqual(previewParagraph(in: view)?.nativeParagraphText?.string, item.text.string)
@@ -87,7 +88,7 @@ extension ChatHistoryMediaModeTests {
             let frame = CGRect(x: 7, y: 11, width: item.width, height: item.height), host = NSView(frame: CGRect(x: 0, y: 0, width: 500, height: 200))
             let row = try XCTUnwrap(HostedRowView(frame: frame)); host.addSubview(row.view); row.set(item: item, animated: false)
             XCTAssertTrue(item.hostsRowView && host.hitTest(CGPoint(x: frame.midX, y: frame.midY)) === (selects ? row.view : host) && row.view.frame == frame && row.item === item && row.isAccessibilityElement() && row.view.isAccessibilityElement())
-            XCTAssertTrue(row.view.accessibilityRole() == (item.accessibilityRole ?? .group) && row.view.accessibilityLabel() == item.accessibilitySpokenLabel && (row.view.accessibilityValue() as? String) == (item.accessibilitySpokenValue as? String))
+            XCTAssertTrue(Platform.current.accessibility.role(of: row.view) == (item.accessibilityRole ?? .group) && row.view.accessibilityLabel() == item.accessibilitySpokenLabel && (row.view.accessibilityValue() as? String) == (item.accessibilitySpokenValue as? String))
         }
 
         let newsProt = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: tagEntry(nil, renderType: .list, flags: [.Incoming, .CopyProtected]), interaction: interaction, presentation: theme, channelCommentButton: nil, preview: .news))
@@ -117,16 +118,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(mount.bind(unmeas, in: measured, animated: false))
         let restored = try XCTUnwrap(previewParagraph(in: mv))
         XCTAssertTrue(try restored.frame == bodyFrame && XCTUnwrap(mv.subviews.firstIndex { $0 === restored }) < XCTUnwrap(mv.subviews.firstIndex { $0 === rep }))
-
-        let layout: (String) -> TelegramTextLayout = { TelegramTextLayout(.initialize(string: $0, color: .systemBlue, font: .normal(.short)), width: .greatestFiniteMagnitude, lineLimit: 1) }
-        let parent = CALayer(), src = TelegramTextLayer(); src.bounds = CGRect(x: -2, y: -3, width: 64, height: 20); parent.addSublayer(src); src.update(layout("Captain"))
-        let motion = MemberTagTextMotion()
-        motion.update(layout("Captain"), previousText: "Capt", source: src, animated: true)
-        XCTAssertTrue(src.isHidden && parent.sublayers?.count == 2 && parent.sublayers?.last?.bounds == src.bounds)
-        motion.update(layout("Cap"), previousText: "Captain", source: src, animated: false)
-        XCTAssertTrue(!src.isHidden && parent.sublayers?.count == 1)
-        MemberTagTextMotion().update(layout("Cap"), previousText: "Captain", source: src, animated: true)
-        XCTAssertTrue(!src.isHidden && parent.sublayers?.count == 1)
     }
 
     func testReplySurfaceArtworkProtectedRepliesAndThumbnails() throws {
@@ -179,7 +170,7 @@ extension ChatHistoryMediaModeTests {
             let m = ReplyModel(message: nil, replyMessageId: src.id, context: interaction.interactionContext, replyMessage: src); m.measureSize(200); return m
         }
         let normal = photoReply(id: 97012, msgId: 13, prot: false), thumb = try XCTUnwrap(normal.thumbnail(scale: System.backingScale))
-        thumb.cache(TransformImageResult(try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(NSColor.systemPurple.cgColor); c.fill(CGRect(origin: .zero, size: s)) })), true), scale: System.backingScale)
+        thumb.cache(TransformImageResult(try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(PlatformColor(.systemPurple).cgColor); c.fill(CGRect(origin: .zero, size: s)) })), true), scale: System.backingScale)
         let nSurf = ChatLoomReplySurface(context: normal.context, document: doc, bounds: CGRect(origin: .zero, size: normal.size), theme: .light)
         XCTAssertTrue(nSurf.update(model: normal, frame: CGRect(origin: .zero, size: normal.size)))
         var thumbEl: Element?; nSurf.view.runtime.root.forEachDescendant { if $0.style.image == thumb.name { thumbEl = $0 } }
@@ -262,7 +253,7 @@ extension ChatHistoryMediaModeTests {
         for flags: MessageFlags in [.Incoming, [.Incoming, .CopyProtected]] {
             let inv = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}", flags: flags), interaction: interaction)
             let lbl = try XCTUnwrap(inv.previewText), meas = try XCTUnwrap(inv.body).host
-            XCTAssertTrue(lbl.layoutSize.width == 0 && meas.size == lbl.layoutSize && ChatPreviewParagraph.prepare(lbl).isShell && !ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas).isShell && ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas.withHighlight([CGRect(x: 0, y: 0, width: 5, height: 3)], color: NSColor.red.cgColor)).isShell)
+            XCTAssertTrue(lbl.layoutSize.width == 0 && meas.size == lbl.layoutSize && ChatPreviewParagraph.prepare(lbl).isShell && !ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas).isShell && ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas.withHighlight([CGRect(x: 0, y: 0, width: 5, height: 3)], color: PlatformColor(0xff0000).cgColor)).isShell)
             XCTAssertTrue(mount.bind(inv, in: CGRect(x: 0, y: 0, width: inv.width, height: inv.height), animated: false) && previewParagraph(in: root) === paragraph)
             let bInk = try XCTUnwrap(paragraph.element(id: "body-ink"))
             XCTAssertTrue(try paragraph.rect(of: bInk).insetBy(dx: 2, dy: 3).size == lbl.layoutSize && !(paragraph.allowsHitTest?(CGPoint(x: paragraph.rect(of: bInk).midX, y: paragraph.rect(of: bInk).midY)) ?? true) && paragraph.rect(of: XCTUnwrap(paragraph.element(id: "stamp"))).width > 0 && paragraph.element(id: "stamp-date") != nil)

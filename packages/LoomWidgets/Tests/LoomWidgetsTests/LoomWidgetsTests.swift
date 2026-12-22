@@ -8,36 +8,21 @@ import LoomCompilerServer
 @_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
 import LoomCore
+import PlatformServices
 @testable import LoomWidgets
 
-final class WidgetCompilerListenerDelegate: NSObject, NSXPCListenerDelegate {
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = LoomCompilerXPCInterface.service()
-        connection.exportedObject = LoomCompileSession()
-        connection.resume()
-        return true
+extension LoomCompilerClient {
+    static func inProcess() -> LoomCompilerClient {
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
+        return LoomCompilerClient { service }
     }
 }
 
 final class LoomWidgetsTests: XCTestCase {
-    private let delegate = WidgetCompilerListenerDelegate()
-    private var listener: NSXPCListener!
-    private var compiler: LoomWidgetCompiler!
-
-    override func setUp() {
-        listener = NSXPCListener.anonymous()
-        listener.delegate = delegate
-        listener.resume()
-        let endpoint = listener.endpoint
-        let client = LoomCompilerClient(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
-        compiler = LoomWidgetCompiler(compilePackage: { package in
-            try LoomWidgetCompiler.compile(package, client: client)
-        })
-    }
-
-    override func tearDown() {
-        listener.invalidate()
-    }
+    private let compiler: LoomWidgetCompiler = {
+        let client = LoomCompilerClient.inProcess()
+        return LoomWidgetCompiler(compilePackage: { try LoomWidgetCompiler.compile($0, client: client) })
+    }()
 
     private func compile(_ source: String) -> LoomWidgetCompiler.Outcome {
         compile(.single(source))

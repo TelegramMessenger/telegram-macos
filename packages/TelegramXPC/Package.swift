@@ -33,6 +33,8 @@ let package = Package(
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "twidget", path: "../../third-party/twidget"),
@@ -42,22 +44,21 @@ let package = Package(
             name: "AudioDecodeCore",
             dependencies: [
                 .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "LoomPayloadTransport", package: "Loom", condition: .when(platforms: [.macOS])),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AudioDecodeCore"),
         .target(
             name: "AudioDecodeHelperCore",
             dependencies: [
-                "AudioDecodeCore",
                 .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AudioDecodeHelperCore"),
         .target(
             name: "AudioDecodeXPC",
             dependencies: [
                 "AudioDecodeCore",
-                .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AudioDecodeXPC"),
         .target(
@@ -71,7 +72,8 @@ let package = Package(
                 "AudioDecodeHelperCore",
                 "AudioDecodeNative",
                 .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AudioDecodeServer",
             linkerSettings: [.linkedFramework("AudioToolbox")]),
@@ -92,27 +94,28 @@ let package = Package(
             name: "AudioDecodeXPCTests",
             dependencies: [
                 "AudioDecodeCore",
+                "AudioDecodeHelperCore",
                 "AudioDecodeXPC",
                 "AudioDecodeNative",
                 "AudioDecodeServer",
                 .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/AudioDecodeXPCTests",
             linkerSettings: [.linkedFramework("AVFoundation")]),
 
         .target(
             name: "CodeHighlightCore",
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/CodeHighlightCore"),
         .target(
             name: "CodeHighlightXPC",
             dependencies: [
                 "CodeHighlightCore",
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Sources/CodeHighlightXPC",
-            linkerSettings: [.linkedFramework("IOSurface")]),
+            path: "Sources/CodeHighlightXPC"),
         .target(
             name: "CodeHighlightNative",
             path: "Sources/CodeHighlightNative",
@@ -127,13 +130,13 @@ let package = Package(
         .target(
             name: "CodeHighlightServer",
             dependencies: [
-                "CodeHighlightXPC",
-                "CodeHighlightTokenizerCore",
                 "CodeHighlightBootstrap",
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                "CodeHighlightCore",
+                "CodeHighlightTokenizerCore",
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Sources/CodeHighlightServer",
-            linkerSettings: [.linkedFramework("Security")]),
+            path: "Sources/CodeHighlightServer"),
         .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
@@ -141,7 +144,13 @@ let package = Package(
             path: "Tests/CodeHighlightCoreTests"),
         .testTarget(
             name: "CodeHighlightXPCTests",
-            dependencies: ["CodeHighlightXPC", "CodeHighlightServer", "CodeHighlightTokenizerCore"],
+            dependencies: [
+                "CodeHighlightCore",
+                "CodeHighlightServer",
+                "CodeHighlightTokenizerCore",
+                "CodeHighlightXPC",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ],
             path: "Tests/CodeHighlightXPCTests"),
 
         .target(
@@ -156,9 +165,9 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("IOSurface"),
             ]),
-        .target(name: "LottieRenderCore"),
-        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore"]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper"]),
+        .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: ["LottieRenderCore", .product(name: "BoundedMemory", package: "BoundedInflate")],
@@ -183,7 +192,10 @@ let package = Package(
             dependencies: [
                 "LottieRenderXPC",
                 "LottieRenderServer",
+                "LottieRenderHelper",
+                "LottieRenderCore",
                 "TLottie",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",

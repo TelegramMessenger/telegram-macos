@@ -2,7 +2,6 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -10,7 +9,7 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-public final class PremiumGiftOrder {
+public final class PremiumGiftOrder: LoomScreenLibrary {
     private let context: any AccountContextProtocol
     public let recipients: [PeerId]
     private var products: [PremiumGiftProduct] = []
@@ -20,7 +19,7 @@ public final class PremiumGiftOrder {
     private var buying = false
     var onBack: (() -> Void)?
 
-    init(context: any AccountContextProtocol, recipients: [PeerId]) {
+    public init(context: any AccountContextProtocol, recipients: [PeerId]) {
         self.context = context
         self.recipients = recipients
     }
@@ -32,6 +31,12 @@ public final class PremiumGiftOrder {
     }
 
     deinit { retire() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.media = { [weak self] in self?.media($0, $1) } }
+    public func attach(_ screen: LoomScreenController) {
+        onBack = { [weak screen] in _ = screen?.handle("perkClosed") }
+        screen.onPublish = { [weak self] _ in self?.retire() }
+    }
 
     public var offers: Signal<([Peer], [PremiumGiftCodeOption], PremiumPromoConfiguration) -> Value, NoError> {
         #if APP_STORE
@@ -127,12 +132,11 @@ public final class PremiumGiftOrder {
     }
 
     func media(_ element: Element, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
-        if let scene = StarsSceneView.media(element, changed) { return scene }
         let prefix = "premium:perk:"
         guard let promo, element.style.image.hasPrefix(prefix),
               let perk = PremiumValue(rawValue: String(element.style.image.dropFirst(prefix.count))),
               !StarsHooks.shared.premiumValueIsBusiness(perk), perk == .business || context.premiumOrder.premiumValues.contains(perk),
-              let child = StarsHooks.shared.makePremiumBoardingFeaturesController(context, perk, promo, NSRect(origin: .zero, size: element.frame.size), { [weak self] in self?.onBack?() }) else { return nil }
+              let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
         retire()
         feature = child
         DispatchQueue.main.async { [weak child] in child?.viewDidAppear(true) }

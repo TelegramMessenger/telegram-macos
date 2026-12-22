@@ -119,7 +119,7 @@ extension ChatHistoryMediaModeTests {
             let stickerRow = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 3, flags: [.Incoming], peer: peer, author: peer, media: [stickerFile(11, "webp", "image/webp")], forwardInfo: userFwd)), interaction: interaction, presentation: theme))
             _ = stickerRow.makeSize(460, oldWidth: 0)
             let accessory = try XCTUnwrap(stickerRow.bubbleForward).attributedString
-            XCTAssertTrue(stickerRow.bubbleForwardPhoto != nil && accessory.string.contains("Alice") && (accessory.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == theme.colors.grayText)
+            XCTAssertTrue(stickerRow.bubbleForwardPhoto != nil && accessory.string.contains("Alice") && (accessory.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == theme.colors.grayText.nsColor)
 
             let music = localTestFile(12, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             XCTAssertNil(try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 4, flags: [.Incoming], peer: peer, author: peer, media: [music], forwardInfo: userFwd)), interaction: interaction, presentation: theme)).forwardHeader)

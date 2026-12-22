@@ -1,12 +1,19 @@
 meta analytics = "browser.tonsite"
 meta background = "clear"
+requires account
 
 import ui
 import messages
 
 state source = ""
 
+state address = ""
 state page = ["url": "", "mainPage": "", "canGoBack": false]
+
+on location(url, scheme, path, host, back) {
+    let home = host != nil && path != host && scheme != nil ? scheme + "://" + host : ""
+    page = ["url": url, "mainPage": home, "canGoBack": back]
+}
 state menu = []
 state menuHome = ""
 
@@ -39,7 +46,7 @@ on menuPicked(id) {
             ui.publish(["address", menuHome])
         }
     } else if id == "copy" {
-        ui.copy(page.url, l10n("Share.Link.Copied"))
+        ui.copy(page.url == "" ? address : page.url, l10n("Share.Link.Copied"))
     } else if id == "reload" {
         ui.publish(["reload", nil])
     }

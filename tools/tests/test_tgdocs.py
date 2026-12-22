@@ -29,6 +29,7 @@ EVALS = [
     ("search", "profile chat scroll performance", ["how/profile-scrolling-or-a-slow-screen", "START_HERE/measuring", "START_HERE/8-performance-rules"]),
     ("search", "find a memory leak", ["how/find-a-memory-leak-or-growth", "swift/MemoryAndLifetimes"]),
     ("search", "land a change and push it", ["how/land-a-change", "START_HERE/11-landing"]),
+    ("search", "ship a beta build", ["how/ship-a-beta", "SHIPPING_BETA"]),
     ("search", "call AccountContext from a package", ["how/reach-app-only-code-from-a-package-hooks-and-app-actions", "ARCHITECTURE/where-code-goes"]),
     ("search", "open another feature's screen without importing it", ["how/open-another-features-screen", "loom/screens/registry"]),
     ("search", "keys for rows in a lazy list", ["START_HERE/6-lists", "lang/lists"]),
@@ -276,6 +277,36 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
         self.assertIn("stories.privacy.loom", text)
 
 
+    def test_ios_lookup_keeps_unicode_paths_with_git_quoting_enabled(self):
+        from unittest.mock import patch
+        import tgdocs_ios
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TGDOCS_IOS=root):
+            def git(*args):
+                subprocess.run(["git", "-C", root, *args], check=True)
+
+            git("init", "-q")
+            git("config", "core.quotePath", "true")
+            strings = Path(root, tgdocs_ios.IOS_STRINGS)
+            strings.parent.mkdir(parents=True)
+            strings.touch()
+            folder = "submodules/Пример"
+            Path(root, folder).mkdir(parents=True)
+            file = folder + "/Panel.swift"
+            guide = folder + "/AGENTS.md"
+            screen = "Экран.loom"
+            Path(root, file).write_text("class Panel { let text = strings.Panel_Title }")
+            Path(root, guide).touch()
+            Path(root, screen).write_text('Text(l10n("Panel.Title"))')
+            git("add", ".")
+            data = tgdocs_ios.load(root, cache=False)
+            self.assertEqual(data["files"], [file])
+            self.assertEqual(data["guides"], [guide])
+            lines, _ = tgdocs_ios.declaration_lines(data, "Panel")
+            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:"))
+            self.assertEqual(tgdocs_ios.files_using_prefix(data, "Panel"), [(1, file)])
+            self.assertTrue(tgdocs_ios.mac_users(root, ["Panel.Title"])[0].startswith(screen + "  "))
+
+
 class TgdocsPipeTests(unittest.TestCase):
     def run_piped(self, script, *args, data=b""):
         return subprocess.run([sys.executable, "-B", str(script), *args], cwd=ROOT, input=data,
@@ -344,6 +375,14 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_example_fences_do_not_create_sections_or_hide_the_next_heading(self):
+        for opening, example, closing in [("````md", "```", "````"), ("~~~", "```", "~~~~"), ("```", "```swift", "```")]:
+            with self.subTest(example=example):
+                text = f"# Guide\n## First\n{opening}\n{example}\n## Sample\n{closing}\n## Last\nBody"
+                sections = tgdocs_core.markdown_sections(text, "guide", "guide.md", "guide", 1)
+                self.assertIn("guide/last", [section["id"] for section in sections])
+                self.assertNotIn("guide/sample", [section["id"] for section in sections])
+
     def test_numeric_heading_suffixes_do_not_shadow_other_sections(self):
         for headings, expected in [
             (["Run", "Run-1", "Run", "Run"], ["run", "run-1", "run-2", "run-3"]),
@@ -436,8 +475,50 @@ class TgdocsNestedDocsCacheTests(unittest.TestCase):
 
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
-        result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
+
+    def test_recipe_and_nested_guide_paths(self):
+        recipe = self.run_json("how", "add a screen")["recipe"]
+        self.assertEqual(recipe["id"], "how/add-a-screen-modal-or-panel")
+        path = "docs/loom/design/guidelines.md"
+        for spelling in {path, str(Path(path))}:
+            with self.subTest(path=spelling):
+                guide = self.run_json("show", spelling + ":1")
+                self.assertEqual(guide["id"], "loom/design/guidelines")
+                self.assertEqual(guide["path"], path)
+
+    def test_where_finds_typed_library_implementation(self):
+        result = self.run_json("where", "shareExtension.accounts")
+        implementations = next(section["lines"] for section in result["sections"]
+                               if section["title"] == "Implementation (Swift)")
+        self.assertTrue(any("TelegramShare/ShareExtensionLoomLibrary.swift:" in line
+                            and ".bind.shareExtension.accounts" in line
+                            for line in implementations), implementations)
+
+    def test_where_typed_bindings_use_exact_names_and_keep_legacy_bindings(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            source = Path(root, "Bindings.swift")
+            source.write_text(
+                'libraries.bind.example.accounts { _ in }\n'
+                'libraries.bind.example.accountsExtra { _ in }\n'
+                'libraries.bind.example.accounts_old { _ in }\n'
+                'libraries.implementSource("example.accounts") { _, _, _ in }\n',
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", root, "add", "--", source.name], check=True)
+            data = {"libraries": {"example": {"functions": [
+                ("accounts", "", "source", "app", "", 1)
+            ]}}}
+            sections = tgdocs_where.library_result(root, data, "example.accounts")
+            implementations = next(section["lines"] for section in sections
+                                   if section["title"] == "Implementation (Swift)")
+            self.assertEqual(implementations, [
+                "Bindings.swift:1:libraries.bind.example.accounts { _ in }",
+                'Bindings.swift:4:libraries.implementSource("example.accounts") { _, _, _ in }',
+            ])
 
     def test_where_resolves_module_from_equivalent_paths(self):
         import tgdocs_where
@@ -637,9 +718,7 @@ class TgdocsCommandTests(unittest.TestCase):
     def test_module_card_fields(self):
         card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
-        self.assertIn("peers", next(screen["imports"] for screen in card["screens"] if screen["id"] == "profile.groupsincommon"))
-        libraries = self.run_json("module", "LoomTelegramAPI")["libraries"]
-        self.assertIn("account", [library["name"] for library in libraries])
+        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
         self.assertTrue(card["tests"])
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))

@@ -12,7 +12,7 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("https:/example.org/path", "https:/example.org/path"),
             ("https:example.org/path", "https:example.org/path"),
             ("chat://example.org/path", "chat://example.org/path"),
-            ("elevenchars://example.org/path", "http://elevenchars://example.org/path"),
+            ("elevenchars://example.org/path", "elevenchars://example.org/path"), ("mytonwallet-tc://?v=2&id=1", "mytonwallet-tc://?v=2&id=1"), ("example.org/?next=https://a.org", "http://example.org/?next=https://a.org"),
             ("alice@example.org", "mailto:alice@example.org"),
             ("mailto:alice@example.org", "mailto:alice@example.org"),
         ]

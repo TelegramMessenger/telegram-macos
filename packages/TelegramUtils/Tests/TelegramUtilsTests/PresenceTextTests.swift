@@ -1,10 +1,10 @@
-import AppKit
+import Colors; import AppKit
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
 
 final class PresenceTextTests: XCTestCase {
-    private let colors = UserPresenceColors(grayTextColor: .gray, accentColor: .blue)
+    private let colors = UserPresenceColors(grayTextColor: PlatformColor(white: 0.5, alpha: 1), accentColor: PlatformColor(0x0000ff))
 
     private func noon(_ year: Int, _ month: Int, _ day: Int) throws -> Int32 {
         let calendar = Calendar(identifier: .gregorian)

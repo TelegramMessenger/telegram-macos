@@ -10,7 +10,7 @@ internal final class Arguments {
     let addMembers: (String) -> Void
     var loomEnvironment: () -> LoomUIEnvironment? = { nil }
     var loomCallAvatar: (any PeerCallAvatarImages)?
-    var performAction: (PeerCallActionType) -> Void = { _ in }
+    var performAction: (PeerCallCommand) -> Void = { _ in }
     var setCamera: (Bool) -> Void = { _ in }
     var openCameraSettings: () -> Void = {}
     init(openSettings: @escaping () -> Void, addMembers: @escaping (String) -> Void) {

@@ -1,6 +1,6 @@
 import LoomUI
-import Cocoa
-import CoreText
+import Foundation
+import LoomAppKit
 import SwiftSignalKit
 import InputView
 
@@ -17,7 +17,7 @@ public final class ChatTextLinkHover {
         cancel()
     }
 
-    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: NSView, isCurrent: @escaping () -> Bool) {
+    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: LoomView, isCurrent: @escaping () -> Bool) {
         guard text.interactions.longHoverOnLink != nil else { return cancel() }
         if source === text.selectionHolder, self.range == range { return }
         if let previous = currentLink {
@@ -111,16 +111,15 @@ public final class ChatTextLinkElement: NSAccessibilityElement {
 }
 
 public enum ChatTextLinkGeometry {
-    public static func frame(of range: NSRange, lines: [CTLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
+    public static func frame(of range: NSRange, lines: [TextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
         var frame: CGRect?
         for (line, origin) in zip(lines, origins) {
-            guard let part = range.intersection(line.chatStringRange), part.length > 0 else { continue }
-            var descent: CGFloat = 0, leading: CGFloat = 0
-            _ = CTLineGetTypographicBounds(line, nil, &descent, &leading)
-            let start = CTLineGetOffsetForStringIndex(line, part.location, nil)
-            let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(part), nil)
+            guard let part = range.intersection(line.stringRange), part.length > 0 else { continue }
+            let metrics = line.metrics
+            let start = line.offset(at: part.location)
+            let end = line.offset(at: NSMaxRange(part))
             let rect = CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
-                              width: abs(end - start), height: lineHeight + ceil(descent - leading))
+                              width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
             frame = frame.map { $0.union(rect) } ?? rect
         }
         return frame

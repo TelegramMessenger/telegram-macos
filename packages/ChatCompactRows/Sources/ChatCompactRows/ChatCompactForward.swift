@@ -1,4 +1,5 @@
-import Cocoa
+import LoomAppKit
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -9,9 +10,9 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
-import LoomUI
+import LoomCore; import LoomUI
 import InputDataUI
 
 public enum ChatCompactForward {
@@ -22,13 +23,13 @@ public enum ChatCompactForward {
         public let photo: (peer: Peer, range: NSRange)?
         public let line: ChatRowGeometry.ForwardLineKind?
         public let heading: ChatHostSelectableText?
-        public let lineColor: NSColor?
+        public let lineColor: PlatformColor?
         public let isList: Bool
         public let hasLink: Bool
         public let psa: Bool
 
         public init(text: ChatTextSpans, photo: (peer: Peer, range: NSRange)? = nil, line: ChatRowGeometry.ForwardLineKind? = nil,
-             heading: ChatHostSelectableText? = nil, lineColor: NSColor? = nil, isList: Bool = false, hasLink: Bool = false, psa: Bool = false) {
+             heading: ChatHostSelectableText? = nil, lineColor: PlatformColor? = nil, isList: Bool = false, hasLink: Bool = false, psa: Bool = false) {
             self.psa = psa
             self.text = text
             self.photo = photo
@@ -138,7 +139,7 @@ public enum ChatCompactForward {
 
     public static let psaInset: CGFloat = 30
 
-    public static func showPsa(_ type: String, for view: NSView, frame: CGRect) {
+    public static func showPsa(_ type: String, for view: LoomView, frame: CGRect) {
         LoomTooltip.show(at: .init(view: view, rect: frame), text: localizedPsa("psa.text", type: type), markdown: true, openLink: { target in
             if let url = target as? String { LinkHooks.shared.openExternalLink(url, false) }
         })
@@ -172,7 +173,7 @@ public enum ChatCompactForward {
 
     static var accentHeader: Bool { ChatHistoryMetrics.current.forwardHeaderAccent > 0 }
 
-    static func accentInk(_ presentation: TelegramPresentationTheme, incoming: Bool) -> NSColor {
+    static func accentInk(_ presentation: TelegramPresentationTheme, incoming: Bool) -> PlatformColor {
         incoming ? presentation.colors.chatReplyTitleBubble_incoming : presentation.colors.chatReplyTitleBubble_outgoing
     }
 
@@ -248,7 +249,7 @@ public enum ChatCompactForward {
         let accent = hasBubble && forward.psaType == nil && accentHeader
         let color = forward.psaType != nil ? linkColor : !hasBubble ? presentation.colors.grayText : accent ? accentInk(presentation, incoming: incoming) : incoming ? linkColor : presentation.chat.bubble(false, true).grayText
         var photo: (peer: Peer, range: NSRange)?
-        var styles: [(range: NSRange, color: NSColor?, font: NSFont?, link: Any?)] = []
+        var styles: [(range: NSRange, color: PlatformColor?, font: LoomFont?, link: Any?)] = []
         let range = string.nsstring.range(of: forward.psaType != nil ? title : name)
         if range.location != NSNotFound {
             styles.append((range, nil, avatarPeer == nil ? nil : .medium(ChatBubbleFonts.current.forward), link))
@@ -295,14 +296,11 @@ public enum ChatCompactForward {
 
     public static func photoOffset(_ host: LoomHostTextLayout, range: NSRange) -> CGPoint? {
         for (line, origin) in zip(host.lines, host.origins).reversed() {
-            let lineRange = CTLineGetStringRange(line)
-            let part = NSIntersectionRange(range, NSRange(location: lineRange.location, length: lineRange.length))
+            let lineRange = line.stringRange
+            let part = NSIntersectionRange(range, lineRange)
             guard part.length > 0 else { continue }
-            var startSecondary: CGFloat = 0
-            var endSecondary: CGFloat = 0
-            let start = CTLineGetOffsetForStringIndex(line, part.location, &startSecondary)
-            let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(part), &endSecondary)
-            let left = start == end ? min(start, startSecondary, endSecondary) : min(start, end)
+            let start = line.offsets(at: part.location), end = line.offsets(at: NSMaxRange(part))
+            let left = start.primary == end.primary ? min(start.primary, start.secondary, end.secondary) : min(start.primary, end.primary)
             return CGPoint(x: origin.x + left + 2, y: origin.y - host.lineHeight + 2)
         }
         return nil
@@ -326,7 +324,7 @@ public enum ChatCompactForward {
         return false
     }
 
-    public static func showHiddenName(for view: NSView, frame: CGRect) {
+    public static func showHiddenName(for view: LoomView, frame: CGRect) {
         LoomTooltip.show(at: .init(view: view, rect: frame), text: L.chat.tooltipHiddenForwardName, pointsAtMouse: true)
     }
 }

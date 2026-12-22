@@ -25,13 +25,13 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         override var height: CGFloat { heightValue }
     }
 
-    fileprivate static func makeAttachedList() throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
+    fileprivate static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 3 { directory.deleteLastPathComponent() }
-        let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb"), profile: .telegram), limits: .bundled)
+        let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/\(name).loomb"), profile: .telegram), limits: .bundled)
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let owner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(measures: false))
-        var context = LoomUIContext(theme: .light, localize: { $0 })
+        var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = context.libraries.merged(with: LoomLibraries.rowData(owner))
         let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         view.structuralAnimation = 0
@@ -39,6 +39,39 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let list = ChatLoomHistoryList(attaching: view, presentation: presentation, owner: owner, context: nil)
         XCTAssertTrue(list.bindAttached())
         return (list, view, ChatLoomHistoryList.DrawnWidth(points: 400, epoch: 1, isSettled: true), presentation)
+    }
+
+    func testEventLogTranslatedLinksAndMixedRowKeys() throws {
+        UITestBootstrap.install()
+        let sentence = "Nach der Änderung der Gruppenberechtigungen gelten die folgenden Einschränkungen für die nächsten Nachrichten von %2$@ und %1$@ unbegrenzt."
+        for theme in [LoomTheme.light, .dark] {
+            let (list, view, width, _) = try Self.makeAttachedList("channel.eventlog", theme: theme, localize: { $0 == "EventLog.Service.Demoted1" ? sentence : $0 })
+            let window = Window(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = view
+            defer { window.contentView = nil }
+            let actor: Value = ["id": "8", "title": "Moderator"]
+            let member: Value = ["id": "9", "title": "Ana 🐈", "username": "ana"]
+            let event: Value = ["id": "123", "kind": "restriction", "flags": 0, "member": member, "actor": actor]
+            let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
+            view.runtime.set("data", ["complete": true, "events": [event, post]])
+            view.runtime.handle("change", ["data"])
+            list.set(newestFirst: [StubRowItem(id: 1, height: 52)], animated: false, drawnWidth: width)
+            view.updateNow()
+            let rows = try XCTUnwrap(view.runtime.lazyForEaches.first)
+            XCTAssertEqual(view.runtime.lazyIndex(of: .int(list.order[0]), in: rows), 2)
+            XCTAssertGreaterThan(try XCTUnwrap(view.element(id: "body-123")).frame.height, 30)
+            func elements(_ children: [Any]?) -> [NSAccessibilityElement] {
+                (children ?? []).compactMap { $0 as? NSAccessibilityElement }.flatMap { [$0] + elements($0.accessibilityChildren()) }
+            }
+            let links = elements(view.accessibilityChildren()).filter { $0.accessibilityRole() == .link }
+            XCTAssertEqual(links.compactMap { $0.accessibilityLabel() }.suffix(2), ["(@ana)", "Ana 🐈"])
+            for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
+            XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
+            let link = try XCTUnwrap(links.last), frame = link.accessibilityFrame()
+            let hit = view.accessibilityHitTest(CGPoint(x: frame.midX, y: frame.midY)) as? NSAccessibilityElement
+            XCTAssertEqual(hit?.accessibilityLabel(), "Ana 🐈")
+            XCTAssertTrue(link.accessibilityPerformPress())
+        }
     }
 
     private func assertPositionsMatchOrder(_ positions: ChatLoomHistoryList.RowPositions, order: [Int], probes: [Int], file: StaticString = #filePath, line: UInt = #line) {
@@ -138,6 +171,26 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
 }
 
 extension ChatHistoryMediaModeTests {
+    func testARefusedTextRowShowsTheFallbackUntilItCanBeDrawn() throws {
+        try cardContext { _, peer, interaction in
+            let (list, view, width, presentation) = try ChatLoomHistoryListSparseTests.makeAttachedList()
+            let entry = bubbleTestEntry(plainTextMessage(chat: peer, text: "Hello"))
+            let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 400, height: 0), entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil))
+            _ = item.makeSize(400, oldWidth: 0)
+            func shown(_ width: ChatLoomHistoryList.DrawnWidth) -> HostedRowItem? {
+                list.set(newestFirst: [item], animated: false, drawnWidth: width)
+                view.updateNow()
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                return list.lastList.first
+            }
+            interaction.isMemberTagPreview = true
+            XCTAssertTrue(shown(width) is ChatHistoryContentFallbackItem)
+            interaction.isMemberTagPreview = false
+            _ = item.makeSize(500, oldWidth: 400)
+            XCTAssertTrue(shown(.init(points: 500, epoch: 2, isSettled: true)) === item)
+        }
+    }
+
     func testServiceCardAndContentFallbackRowsRepublishOnWidthResize() throws {
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let (list, view, width, presentation) = try ChatLoomHistoryListSparseTests.makeAttachedList()

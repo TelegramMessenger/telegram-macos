@@ -40,29 +40,33 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         _ external: ExternalPeerCallState,
         revealsKey: Bool = false,
         largeVideo: Bool = false,
-        onAction: ((PeerCallActionType) -> Void)? = nil,
+        onAction: ((PeerCallCommand) -> Void)? = nil,
         onSettings: (() -> Void)? = nil,
         onInvite: (() -> Void)? = nil
     ) -> (PeerCallPresenter, NSWindow) {
         let window = NSWindow(contentRect: NSMakeRect(0, 0, 360, 620), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         windows.append(window)
-        let view = PeerCallPresenter(frame: NSMakeRect(0, 0, 360, 620), window: window)
-        let state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
+        let view = PeerCallPresenter(frame: NSMakeRect(0, 0, 360, 620))
+        var state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
         let arguments = Arguments(openSettings: { onSettings?() }, addMembers: { _ in onInvite?() })
         arguments.performAction = { onAction?($0) }
         let environment = self.environment
         arguments.loomEnvironment = { environment }
         var video = PeerCallVideoViewState()
         if largeVideo {
+            state.externalState.remoteVideoState = .active
             let incoming = MetalCallVideo()
             incoming.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             video.incomingView = incoming
-            let outgoing = MetalCallVideo()
-            outgoing.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
-            video.outgoingView = outgoing
+            if case .active = external.videoState {
+                let outgoing = MetalCallVideo()
+                outgoing.videoMetrics = incoming.videoMetrics
+                video.outgoingView = outgoing
+            }
         }
         view.updateState(state, videoViewState: video, arguments: arguments)
+        window.contentView = view.loomSurface?.view
         view.layout()
         if revealsKey { view.loomSurface?.loomView?.handleTaking("windowKey", [.string("space")]) }
         if let content = view.loomSurface?.view {
@@ -111,7 +115,8 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
     }
 
     func testIncomingCallReadsCallerAndOffersAcceptAndDecline() {
-        let (view, _) = makeScreen(makeExternal(.ringing))
+        var actions: [PeerCallCommand] = []
+        let (view, _) = makeScreen(makeExternal(.ringing), onAction: { actions.append($0) })
         XCTAssertEqual(view.subviews.filter { $0 === view.loomSurface?.view }.count, 1)
         let tree = elements(of: view.loomSurface?.view ?? NSView())
         assertEveryControlIsNamed(tree)
@@ -120,6 +125,10 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         XCTAssertTrue(buttons.contains(L.voiceOver.commonDecline), "\(buttons)")
         XCTAssertTrue(buttons.contains(L.voiceOver.commonMute), "\(buttons)")
         XCTAssertFalse(buttons.contains(L.voiceOver.commonEndCall), "\(buttons)")
+        for name in [L.voiceOver.commonAccept, L.voiceOver.commonDecline] {
+            XCTAssertEqual((button(name, in: tree)?.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        }
+        XCTAssertEqual(actions, [.accept, .end])
         XCTAssertEqual(button(L.voiceOver.commonSettings, in: tree)?.enabled, false)
         XCTAssertEqual(button(L.voiceOver.commonInvite, in: tree)?.enabled, false)
         XCTAssertTrue(tree.contains { ($0.label + $0.value).contains("Alice") }, "caller name not read")
@@ -135,7 +144,7 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
     }
 
     func testActiveCallReadsCameraScreenAndMuteStateAndInvokesActions() {
-        var actions: [PeerCallActionType] = []
+        var actions: [PeerCallCommand] = []
         var settings = 0
         var invite = 0
         let (view, _) = makeScreen(
@@ -147,10 +156,7 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         )
         let tree = elements(of: view.loomSurface?.view ?? NSView())
         let surface = view.loomSurface
-        let preview = surface?.loomView?.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button && ($0.accessibilityLabel()?.isEmpty ?? true) }
-        XCTAssertEqual(preview?.accessibilityRole(), .button)
-        XCTAssertTrue(tree.contains { $0.node === preview })
-        assertEveryControlIsNamed(tree.filter { $0.node !== preview })
+        assertEveryControlIsNamed(tree)
         let buttons = buttonLabels(tree)
         XCTAssertTrue(buttons.contains(L.voiceOver.commonUnmute), "\(buttons)")
         let camera = button(L.voiceOver.commonCamera, in: tree)
@@ -168,6 +174,19 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         XCTAssertEqual(settings, 1)
         XCTAssertEqual(invite, 1)
         XCTAssertEqual(surface?.keyShown, true)
+    }
+
+    func testVideoPreviewIsNamedAndCanBeExpanded() throws {
+        let call = makeExternal(.active(startTime: startedSecondsAgo(1), reception: 4, emoji: ""), videoState: .active(true))
+        let (view, _) = makeScreen(call, largeVideo: true)
+        let loom = try XCTUnwrap(view.loomSurface?.loomView)
+        let tree = elements(of: loom)
+        assertEveryControlIsNamed(tree)
+        let preview = try XCTUnwrap(button(L.voiceOver.commonExpand, in: tree))
+        XCTAssertEqual(preview.value, L.voiceOver.commonVideo)
+        XCTAssertEqual((preview.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        loom.updateNow()
+        XCTAssertEqual(loom.rect(of: try XCTUnwrap(loom.element(withId: "video_v2"))).width, 360)
     }
 
     func testEndedCallOffersRedial() {

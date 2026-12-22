@@ -1,11 +1,12 @@
+import Colors
 import ChatCore
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import CurrencyFormat
 import ChatHistoryModel
 import ChatModeTypes
-import LoomUI
+import LoomCore; import LoomUI
 import Strings
 import TelegramContext
 import TelegramTheme
@@ -44,7 +45,7 @@ extension ChatServiceContent {
             } else {
                 heading = giftSenderHeading(nil)
             }
-            let header = LoomCoreTextBackend.Label(heading ?? "", font: .medium(theme.fontSize + 1), color: grayTextColor)
+            let header = LoomCoreTextBackend.Label(heading ?? "", font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
 
             if let text = text, !text.isEmpty {
                 info = giftNote(text, entities: entities, textColor: grayTextColor, linkColor: theme.colors.link)
@@ -133,7 +134,7 @@ extension ChatServiceContent {
                 price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
                 auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .chat(recipient: toPeer)
             )
-            let _ =  composer.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
+            let _ =  composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
             composer.detectBoldColorInString(with: .medium(theme.fontSize))
             
             linkAuthorName()
@@ -196,7 +197,7 @@ extension ChatServiceContent {
                 }
                 
                 
-                appendLinkingAuthor(text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                appendLinkingAuthor(text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
                 composer.detectBoldColorInString(with: .medium(.text))
                 
                 let details = ChatStarGiftDetails(
@@ -235,7 +236,7 @@ extension ChatServiceContent {
                 } else {
                     heading = giftSenderHeading(explicitSender)
                 }
-                let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: NSColor.white.withAlphaComponent(0.8))
+                let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: PlatformColor.white.withAlphaComponent(0.8).cgColor)
 
                 let giftMessage: GiftData.GiftMessage?
                 if let giftText, !giftText.isEmpty {
@@ -246,12 +247,12 @@ extension ChatServiceContent {
                 }
 
                 let attributes = giftMessage == nil ? GiftData.UniqueAttributes.giftAttributes(gift) : []
-                var backdropColor: NSColor?
+                var backdropColor: PlatformColor?
 
                 for attribute in gift.attributes {
                     switch attribute {
                     case let .backdrop(_, _, _, outerColor, _, _, _):
-                        backdropColor = theme.contentFilter.apply(NSColor(UInt32(outerColor)))
+                        backdropColor = theme.contentFilter.apply(PlatformColor(UInt32(outerColor)))
                     default:
                         break
                     }
@@ -273,7 +274,7 @@ extension ChatServiceContent {
                 
                 var uniqueAttributes: GiftData.UniqueAttributes?
                 if !refunded {
-                    uniqueAttributes = .init(header: LoomCoreTextBackend.Label("\(gift.title) #\(gift.number)", font: .medium(.header), color: NSColor.white.withAlphaComponent(0.8)), attributes: attributes)
+                    uniqueAttributes = .init(header: LoomCoreTextBackend.Label("\(gift.title) #\(gift.number)", font: .medium(.header), color: PlatformColor.white.withAlphaComponent(0.8).cgColor), attributes: attributes)
                 }
                 
                 
@@ -286,7 +287,7 @@ extension ChatServiceContent {
             } else if refunded, let gift = gift.generic {
                 let toPeer = giftRecipient(useCurrentAccount: authorId != context.peerId)
                 let sender = senderId.flatMap { message.peers[$0] }
-                let header = LoomCoreTextBackend.Label(giftSenderHeading(sender), font: .medium(theme.fontSize + 1), color: grayTextColor)
+                let header = LoomCoreTextBackend.Label(giftSenderHeading(sender), font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
                 let info = ChatTextSpans(L.chat.serviceStarGiftRefunded, color: grayTextColor, font: .normal(theme.fontSize))
 
                 let details = ChatStarGiftDetails(
@@ -347,7 +348,7 @@ extension ChatServiceContent {
                 composer.append(string: L.chat.serviceItemOfferAccepted(price, giftName), color: grayTextColor, font: .normal(.text))
 
                 let heading = LoomCoreTextBackend.Label(spans: [.init(gift.title, font: .medium(.header), color: .white),
-                                                                .init("\n#\(gift.number)", font: .medium(.text), color: NSColor.white.withAlphaComponent(0.65))], color: nil)
+                                                                .init("\n#\(gift.number)", font: .medium(.text), color: PlatformColor.white.withAlphaComponent(0.65).cgColor)], color: nil)
                 let attributes = GiftData.UniqueAttributes(header: heading, headerAlignment: .center,
                                                            attributes: GiftData.UniqueAttributes.giftAttributes(gift, orderForPurchase: true))
                 let ribbon = GiftData.Ribbon(colors: StarGift.unique(gift).backdropColor?.last.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.chatOverlay(isDark: false), text: L.chat.serviceItemBought)
@@ -360,12 +361,12 @@ extension ChatServiceContent {
         }
     }
 
-    func giftNote(_ text: String, entities: [MessageTextEntity]?, textColor: NSColor, linkColor: NSColor) -> ChatTextSpans {
+    func giftNote(_ text: String, entities: [MessageTextEntity]?, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
         Self.giftNote(text, entities: entities, associatedMedia: message.associatedMedia, context: context, theme: theme, textColor: textColor, linkColor: linkColor)
     }
 
     static func giftNote(_ text: String, entities: [MessageTextEntity]?, associatedMedia: [MediaId: Media], context: any AccountContextProtocol,
-                         theme: TelegramPresentationTheme, textColor: NSColor, linkColor: NSColor) -> ChatTextSpans {
+                         theme: TelegramPresentationTheme, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
         let link: (MessageTextEntityType, String) -> Any? = { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in },
                                           applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
@@ -375,10 +376,10 @@ extension ChatServiceContent {
                                                linkColor: linkColor, codeColor: textColor, emoji: .embedded(associatedMedia), blocks: blocks, link: link)
     }
 
-    private func releasedGiftAuthor(_ id: PeerId?, color: NSColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
+    private func releasedGiftAuthor(_ id: PeerId?, color: PlatformColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
         let peer = id.flatMap { message.peers[$0].flatMap(EnginePeer.init) }
         guard let addressName = peer?.addressName else { return (peer, nil) }
-        return (peer, LoomCoreTextBackend.Label(L.star.transactionReleasedBy(addressName), font: .normal(.short), color: color))
+        return (peer, LoomCoreTextBackend.Label(L.star.transactionReleasedBy(addressName), font: .normal(.short), color: color.cgColor))
     }
 
     private func giftRecipient(useCurrentAccount: Bool) -> EnginePeer? {

@@ -1,4 +1,4 @@
-import AppKit
+import LoomUI; import Colors; import AppKit
 import XCTest
 import ColorPalette
 import LoomCore
@@ -14,6 +14,35 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
     private func index(_ id: Int32, timestamp: Int32 = 1_700_000_000) -> MessageIndex {
         MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp + id)
+    }
+
+    private func mediaElement(_ screen: String, id: String, data: Value) throws -> Element {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "peermedia." + screen, withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: Data(contentsOf: url))
+        let environment = DefaultEnvironment(strings: ["VoiceOver.Common.Video": "Video", "VoiceOver.Common.Photo": "Photo"])
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["data": data, "width": 368], lazy: false, trust: .app)
+        _ = runtime.flush()
+        var match: Element?
+        runtime.root.forEachDescendant { if $0.style.id == id { match = $0 } }
+        return try XCTUnwrap(match, id)
+    }
+
+    func testPhotoAndFileAccessibilityUsesTheMessageIdentity() throws {
+        let video: Value = ["id": "clip", "month": 1, "timestamp": 100, "seconds": 12, "video": true]
+        let tile = try mediaElement("photos", id: "clip", data: ["ready": true, "items": [video]])
+        XCTAssertEqual(tile.style.accessibilityRole, "button")
+        XCTAssertEqual(tile.style.accessibilityLabel, "Video")
+        XCTAssertNotNil(tile.style.onTap)
+        let photo: Value = ["id": "picture", "month": 1, "timestamp": 100, "image": true]
+        let selected = try mediaElement("photos", id: "picture", data: ["ready": true, "items": [photo], "selected": ["picture": true]])
+        XCTAssertEqual(selected.style.accessibilityRole, "checkBox")
+        XCTAssertEqual(selected.style.accessibilityLabel, "Photo")
+        XCTAssertEqual(selected.style.accessibilityValue, true)
+        let file: Value = ["id": "report", "kind": "file", "title": "Report.pdf", "status": "remote", "postedAt": 100]
+        let row = try mediaElement("list", id: "report", data: ["ready": true, "rows": [file]])
+        XCTAssertEqual(row.style.accessibilityRole, "button")
+        XCTAssertEqual(row.style.accessibilityLabel, "Report.pdf")
+        XCTAssertNotNil(row.style.onAccessibilityPress)
     }
 
     func testNewerAtTopSnapsToUpperBoundUnlessHoleOrAlreadyAtTop() {
@@ -219,16 +248,16 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let pixel: NSImage = {
             let image = NSImage(size: NSSize(width: 2, height: 2))
             image.lockFocus()
-            NSColor.white.setFill()
+            PlatformColor.white.nsColor.setFill()
             NSRect(x: 0, y: 0, width: 2, height: 2).fill()
             image.unlockFocus()
             return image
         }()
         var cgRect = CGRect(x: 0, y: 0, width: 2, height: 2)
-        let cgPixel = try XCTUnwrap(pixel.cgImage(forProposedRect: &cgRect, context: nil, hints: nil))
+        _ = try XCTUnwrap(pixel.cgImage(forProposedRect: &cgRect, context: nil, hints: nil))
         var installedTheme: TelegramPresentationTheme?
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in pixel },
+            image: { _ in LoomImage(pixel) },
             icons: { palette, bubbled in generateIcons(from: palette, bubbled: bubbled) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -245,7 +274,8 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let firstRemoved = artwork.finish()
         XCTAssertTrue(first.changed)
         XCTAssertEqual(first.revision, 1)
-        XCTAssertEqual(artwork.updates.count, 8)
+        let icons = ["empty", "search", "selected", "unselected"]
+        XCTAssertEqual(artwork.updates.keys.sorted(), icons.map { "peerMedia_1_\($0)" })
         XCTAssertTrue(firstRemoved.isEmpty)
         XCTAssertEqual(first.baseRecord["kind"], Value.string("file"))
         XCTAssertEqual(first.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_1_empty")))
@@ -264,8 +294,8 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let scaledRemoved = artwork.finish()
         XCTAssertTrue(scaled.changed)
         XCTAssertEqual(scaled.revision, 2)
-        XCTAssertEqual(artwork.updates.count, 8)
-        XCTAssertEqual(scaledRemoved.count, 8)
+        XCTAssertEqual(artwork.updates.keys.sorted(), icons.map { "peerMedia_2_\($0)" })
+        XCTAssertEqual(scaledRemoved.sorted(), icons.map { "peerMedia_1_\($0)" })
         XCTAssertEqual(scaled.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_2_empty")))
 
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)

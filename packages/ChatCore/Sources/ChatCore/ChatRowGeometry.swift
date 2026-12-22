@@ -1,9 +1,9 @@
-import Foundation
+import Foundation; import PlatformServices
 
 public struct ChatRowGeometry {
-    public static var adminBadgePadding: NSEdgeInsets {
+    public static var adminBadgePadding: PlatformEdgeInsets {
         let metrics = ChatHistoryMetrics.current
-        return NSEdgeInsets(top: metrics.adminBadgeInset, left: metrics.adminBadgeInset, bottom: metrics.adminBadgeInset, right: metrics.adminBadgeTrailingInset)
+        return PlatformEdgeInsets(top: metrics.adminBadgeInset, left: metrics.adminBadgeInset, bottom: metrics.adminBadgeInset, right: metrics.adminBadgeTrailingInset)
     }
 
     public static func listAdminBadgeSpacing(statusWidth: CGFloat) -> CGFloat {

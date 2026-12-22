@@ -1,0 +1,149 @@
+import CLoomHost
+import Foundation
+import ImageDecodeIsolated
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+final class ClientImage {
+    private let id = loom_image_create()
+    private(set) var bytes = 0
+
+    deinit { loom_image_close(id) }
+
+    func show(_ width: Int, _ height: Int, _ pixels: [UInt8]) {
+        if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { bytes = pixels.count }
+    }
+
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) { _ = canvas.image(id, rect, picture: rect, radii, time: 0, tint: nil) }
+}
+
+struct ClientResource {
+    let resource: TelegramMediaResource
+    let reference: MediaResourceReference
+    let type: MediaResourceUserContentType
+    let peerId: PeerId?
+
+    var key: String { resource.id.stringRepresentation }
+}
+
+final class ClientPictures {
+    private enum State {
+        case loading
+        case ready(ClientImage)
+        case failed
+    }
+
+    static let limit = 96 << 20
+
+    let account: Account
+    private let decoder = ImageDecodeIsolatedClient()
+    private let disposables = DisposableSet()
+    private var states: [String: State] = [:]
+    private var used: [String: Double] = [:]
+    private var files: [String: String] = [:]
+    private var fetching = Set<String>()
+
+    init(_ account: Account) { self.account = account }
+
+    deinit { disposables.dispose() }
+
+    static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+
+    func file(_ source: ClientResource) -> String? {
+        let key = source.key
+        if let path = files[key] ?? account.postbox.mediaBox.completedResourcePath(source.resource) {
+            files[key] = path
+            return path
+        }
+        guard fetching.insert(key).inserted else { return nil }
+        let location: MediaResourceUserLocation = source.peerId.map { .peer($0) } ?? .other
+        disposables.add(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: location, userContentType: source.type, reference: source.reference).start())
+        disposables.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
+            self?.files[key] = data.path
+            loom_host_redraw()
+        }))
+        return nil
+    }
+
+    func image(_ source: ClientResource, edge: Double) -> ClientImage? {
+        let edge = min(ImageDecodeRequest.maximumEdge, max(1, Int(edge.rounded(.up))))
+        return image("\(source.key) \(edge)", edge: edge) { file(source).flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) } }
+    }
+
+    func tiny(_ data: Data) -> ClientImage? {
+        image("tiny \(data.hashValue)", edge: 40, soft: true) { Self.jpeg(data) }
+    }
+
+    private func image(_ key: String, edge: Int, soft: Bool = false, _ bytes: () -> Data?) -> ClientImage? {
+        switch states[key] {
+        case let .ready(image)?:
+            used[key] = Self.now
+            return image
+        case .loading?, .failed?: return nil
+        case nil: break
+        }
+        guard let data = bytes() else { return nil }
+        states[key] = .loading
+        decoder.decode(data, maximumEdge: edge) { result in
+            let picture = (try? result.get()).map { soft ? $0.softened() : $0 }
+            if picture == nil { Log.warn("picture \(key): \(result)") }
+            DispatchQueue.main.async { [weak self] in self?.finish(key, picture) }
+        }
+        return nil
+    }
+
+    private func finish(_ key: String, _ picture: DecodedImage?) {
+        if let picture {
+            let image = ClientImage()
+            image.show(picture.width, picture.height, picture.pixels)
+            states[key] = .ready(image)
+            used[key] = Self.now
+            trim()
+        } else {
+            states[key] = .failed
+        }
+        loom_host_redraw()
+    }
+
+    private func trim() {
+        var kept = states.values.reduce(0) { total, state in
+            if case let .ready(image) = state { return total + image.bytes }
+            return total
+        }
+        let fresh = Self.now - 1
+        for (key, time) in used.sorted(by: { $0.value < $1.value }) where kept > Self.limit && time < fresh {
+            if case let .ready(image)? = states[key] { kept -= image.bytes }
+            states[key] = nil
+            used[key] = nil
+        }
+    }
+
+    private static let head = Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDACgcHiMeGSgjISMtKygwPGRBPDc3PHtYXUlkkYCZlo+AjIqgtObDoKrarYqMyP/L2u71////m8H////6/+b9//j/2wBDASstLTw1PHZBQXb4pYyl+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj/wAARCAAAAAADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwA=") ?? Data()
+
+    private static func jpeg(_ tiny: Data) -> Data? {
+        let bytes = [UInt8](tiny)
+        guard bytes.count > 3, bytes[0] == 1 else { return nil }
+        var result = [UInt8](head)
+        (result[164], result[166]) = (bytes[1], bytes[2])
+        return Data(result + bytes[3...] + [0xff, 0xd9])
+    }
+}
+
+private extension DecodedImage {
+    func softened() -> DecodedImage {
+        var pixels = pixels
+        for step in [(4, width, height, width * 4), (width * 4, height, width, 4), (4, width, height, width * 4), (width * 4, height, width, 4)] { Self.blur(&pixels, stride: step.0, count: step.1, lines: step.2, next: step.3) }
+        return DecodedImage(width: width, height: height, pixels: pixels) ?? self
+    }
+
+    private static func blur(_ pixels: inout [UInt8], stride: Int, count: Int, lines: Int, next: Int) {
+        let source = pixels
+        for line in 0 ..< lines {
+            for index in 0 ..< count {
+                let places = (-2 ... 2).map { line * next + min(max(0, index + $0), count - 1) * stride }
+                for channel in 0 ..< 4 { pixels[line * next + index * stride + channel] = UInt8(places.reduce(0) { $0 + Int(source[$1 + channel]) } / 5) }
+            }
+        }
+    }
+}

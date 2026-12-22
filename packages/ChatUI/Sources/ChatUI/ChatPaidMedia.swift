@@ -1,7 +1,7 @@
-import Cocoa
+import PlatformServices
 import TelegramCore
 import Postbox
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import LocalAnimations
 import TelegramUtils
 import InlineStickerLayer
@@ -11,7 +11,7 @@ import ChatModeTypes
 enum ChatPaidMediaItem {
     struct Full {
         let media: Media
-        let position: CACornerMask
+        let position: PlatformCorners
         let rect: NSRect
     }
     struct Preview {
@@ -23,7 +23,7 @@ enum ChatPaidMediaItem {
     case preview(Preview)
 }
 
-func makePaidPreviewItem(media: TelegramExtendedMedia, rect: CGRect, position: CACornerMask, bubble: LoomImageOptions?) -> ChatPaidMediaItem {
+func makePaidPreviewItem(media: TelegramExtendedMedia, rect: CGRect, position: PlatformCorners, bubble: LoomImageOptions?) -> ChatPaidMediaItem {
     let corners = LoomImageOptions.chatMedia(position, bubble: bubble)
 
     switch media {
@@ -54,7 +54,7 @@ enum ChatPaidMedia {
     }
 
     static func label(_ plan: (kind: String, text: String)) -> ChatTextSpans {
-        let white = NSColor(0xffffff)
+        let white = PlatformColor(0xffffff)
         switch plan.kind {
         case "unlock":
             let source = plan.text as NSString

@@ -3,7 +3,7 @@ import FoundationUtils
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -66,21 +66,21 @@ final class ProfileGiftSprite {
         guard let unique = gift.gift.unique else { return nil }
         var model: TelegramMediaFile?
         var pattern: TelegramMediaFile?
-        var tint = NSColor.white
+        var tint = PlatformColor.white
         for attribute in unique.attributes {
             if case let .model(_, file, _, _) = attribute {
                 model = file
             } else if case let .pattern(_, file, _) = attribute {
                 pattern = file
             } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
-                tint = theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: innerColor)))
+                tint = theme.contentFilter.apply(PlatformColor(rgb: UInt32(bitPattern: innerColor)))
             }
         }
         guard let model else { return nil }
         plainSticker = LoomSkinHost.token("profileGiftGlass", screen: "peerinfo.root") == 0
         let glass = plainSticker ? nil : ProfileGiftGlass(tint: tint)
         self.gift = gift
-        let light = tint.usingColorSpace(.sRGB) ?? .white
+        let light = tint.sRGB
         self.lightColor = SIMD3(Float(light.redComponent), Float(light.greenComponent), Float(light.blueComponent))
         let channel = { (value: CGFloat) in Int((min(max(value, 0), 1) * 255).rounded()) }
         self.tint = String(format: "#%02x%02x%02x", channel(light.redComponent), channel(light.greenComponent), channel(light.blueComponent))
@@ -314,7 +314,7 @@ final class ProfileGiftOrbitDriver {
     private func event(_ name: String) {
         guard name == "touch" else { setNeedsRefresh(); return }
         guard let touch = record("touch") else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let translation = CGSize(width: touch.number("dx"), height: touch.number("dy"))
         switch touch["phase"]?.asString {
         case "open":
@@ -508,7 +508,7 @@ final class ProfileGiftOrbitDriver {
             return
         }
         let area = motionBounds
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let pulse = music.step(dt: dt, now: now)
         guard loom.handle("prepare", [.double(loom.size.width), avatarFrame.loomValue, area.loomValue, .double(transitionFraction),
                                       .double(music.club), .double(pulse.ripple(delay: 0)), .bool(hasColoredProfile)]),
@@ -608,7 +608,7 @@ final class ProfileGiftOrbitDriver {
     func animateIn() {
         scheduledAnimateIn = false
         refresh()
-        guard let loom, loom.handle("animateIn", [.double(CACurrentMediaTime())]), loom.value(of: "intro") != .null else { return }
+        guard let loom, loom.handle("animateIn", [.double(ProcessInfo.processInfo.systemUptime)]), loom.value(of: "intro") != .null else { return }
         refresh()
     }
 

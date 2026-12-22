@@ -1,5 +1,4 @@
-import PlatformMac
-import AppKit
+import PlatformMac; import PlatformServices
 import Foundation
 import LoomUI
 
@@ -221,14 +220,14 @@ final class NewsFeedHitches {
         iterationStarted = now
     }
 
-    private static func describe(_ event: NSEvent?, iterationStarted: TimeInterval) -> String {
+    private static func describe(_ event: PlatformInputEvent?, iterationStarted: TimeInterval) -> String {
         guard let event, event.timestamp >= iterationStarted - 0.5 else { return "" }
         let age = (ProcessInfo.processInfo.systemUptime - event.timestamp) * 1000
-        switch event.type {
-        case .scrollWheel:
+        switch event.kind {
+        case .scroll:
             return String(format: " event scroll %@ %.0f ms ago", NewsScrollJumps.phase(of: event), age)
         default:
-            return String(format: " event %ld %.0f ms ago", event.type.rawValue, age)
+            return String(format: " event %@ %.0f ms ago", "\(event.kind)", age)
         }
     }
 

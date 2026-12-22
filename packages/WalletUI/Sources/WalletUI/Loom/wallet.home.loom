@@ -12,7 +12,10 @@ meta subtitleState = "headerSubtitle"
 meta rightButton = "bar"
 meta scrollState = "offset"
 meta openingState = "opening"
+requires account
 
+import walletHome
+import walletTheme
 import ui
 import app
 import theme
@@ -39,6 +42,7 @@ state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state home = ["ready": false, "collectibles": [], "transactions": []] from payments.walletDashboard()
 state authorizing = false from app.authorizationPrompt()
 state tab = "transactions"
+state usernameMenuTarget = nil
 state showsAll = false
 state historyWallet = ""
 state knownTransfers = nil
@@ -49,6 +53,14 @@ state connections = nil from payments.walletApps()
 state staking = nil from payments.staking("history", visible)
 state payout = nil
 state opensStaking = false
+state opensCollectibles = false
+
+on appear() {
+    if opensCollectibles {
+        opensCollectibles = false
+        tab = "collectibles"
+    }
+}
 state stakingNow = 0 from time.now(1000, visible && payout != nil && payout.closesAt > stakingNow)
 state glare = false
 state glareJob = nil
@@ -608,6 +620,27 @@ on collectiblePress(address, pressed, x, y) {
     }
 }
 
+on collectibleUsernameMenu(address, username) {
+    tileSuppress = address
+    usernameMenuTarget = ["address": address, "username": username]
+    ui.menu("collectibleUsernamePicked", usernameTileMenu())
+}
+
+on collectibleUsernamePicked(id) {
+    let target = usernameMenuTarget
+    usernameMenuTarget = nil
+    if target != nil { emit("collectibleUsernameAction", target.address, target.username, id) }
+}
+
+on collectibleUsernameAction(address, username, id) {
+    if any(shownCollectibles(), c => c.address == address && c.kind == 1) && username != "" {
+        let link = "https://t.me/" + percentEncode(username, "segment")
+        if id == "copyLink" { ui.copy(link, l10n("Share.Link.Copied")) }
+        else if id == "shareLink" { ui.share(link) }
+        else if id == "transfer" || id == "assignUsername" { walletCollectibleGrid.perform(address, id) }
+    }
+}
+
 on collectibleHold(address, canPick) {
     if canPick { liftCollectible(address) }
 }
@@ -917,19 +950,20 @@ component TxDate(tx, date) {
 }
 
 component TxChip(tx) {
-    TransactionChip(image: "walletHome:collectible:" + tx.collectibleAddress, title: tx.collectibleTitle, subtitle: tx.collectibleSubtitle,
+    TransactionChip(image: scaledAssetKey("photo", "chip", 0, tx.collectibleAddress), title: tx.collectibleTitle, subtitle: tx.collectibleSubtitle,
                     gift: tx.gift, lines: tx.collectibleSubtitleLines, minHeight: tx.chipHeight, maxWidth: tx.chipWidth) {
         slot thumbnail {
-            Picture(name: "walletHome:collectible:" + tx.collectibleAddress).frame(width: 40, height: 40)
+            Picture(name: scaledAssetKey("photo", "chip", 0, tx.collectibleAddress)).frame(width: 40, height: 40)
             if tx.hasArt {
                 let art = tileArt(40)
-                Picture(name: "walletHome:giftBackground:" + tx.collectibleAddress).frame(width: 40, height: 40)
-                Picture(name: "walletHome:giftArt@\(stickerArtInset()):" + tx.collectibleAddress).frame(width: art, height: art).pixelSnap(false).offset(x: (40 - art) / 2, y: (40 - art) / 2)
+                Picture(name: scaledAssetKey("background", 40, 0, tx.collectibleAddress)).frame(width: 40, height: 40)
+                Picture(name: scaledAssetKey("art", stickerArtInset(), 0, tx.collectibleAddress)).frame(width: art, height: art).pixelSnap(false).offset(x: (40 - art) / 2, y: (40 - art) / 2)
             }
         }
     }
 }
 
+func shownMotions() = reduceMotion ? [] : tileMotions
 on tileWiggle(address, since) { tileMotions = movedTile(tileMotions, address, ["wiggle": since]) }
 on tileReturn(address, since) { if restartsReturn(tileMotions, address, since) { tileMotions = movedTile(tileMotions, address, ["returnAt": since]) } }
 func stickerTutorialAnswerOf(facts, tiles) {
@@ -1080,7 +1114,7 @@ ZStack(alignment: .topLeading) {
                 SectionGap().frame(height: 12)
                 let info = staking.info
                 let apr = info.apr ?? 0
-                let rate = stakingRate(apr, staking.separator)
+                let rate = stakingRate(apr, locale.decimalSeparator)
                 let stakingTitle = info.staked > 0 ? l10n("Wallet.Staking.StakedAmount", stakingGrams(info.staked)) : l10n("Wallet.Staking.EarnPerYear", rate)
                 let stakingDesc = info.staked > 0 ? l10n("Wallet.Staking.StakedReward", rate, stakingGrams(stakingYearlyReward(info.staked, apr))) : l10n("Wallet.Staking.WithdrawAnyTime")
                 Card {
@@ -1128,7 +1162,7 @@ ZStack(alignment: .topLeading) {
                     VStack(spacing: 0, alignment: .leading) {
                         LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: tile) {
                             for c in shownCollectibles() key c.address {
-                                CollectibleTile(address: c.address, t: tileWithMotion(tiles[c.address], tileMotions, c.address), side: tile, pressed: tilePress.id == c.address)
+                                CollectibleTile(address: c.address, t: tileWithMotion(tiles[c.address], shownMotions(), c.address), side: tile, pressed: tilePress.id == c.address, isUsername: c.kind == 1, still: reduceMotion)
                             }
                         }.frame(width: tile * 3 + 20).id("collectibles")
                     }.padding(h: pageInset).fillWidth()

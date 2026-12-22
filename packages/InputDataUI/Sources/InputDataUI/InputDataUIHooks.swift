@@ -11,16 +11,13 @@ public struct InputDataUIHooks {
     public let mainWindow: () -> Window
     public let loomEnvironment: (TelegramPresentationTheme) -> LoomUIEnvironment?
     public let globalLinkExecutor: () -> TextViewInteractions
-    public let hostingInputSuffixText: (LoomUIEnvironment, String) -> LoomUIEnvironment
 
     public init(mainWindow: @escaping () -> Window,
                 loomEnvironment: @escaping (TelegramPresentationTheme) -> LoomUIEnvironment? = { _ in nil },
-                globalLinkExecutor: @escaping () -> TextViewInteractions = { TextViewInteractions() },
-                hostingInputSuffixText: @escaping (LoomUIEnvironment, String) -> LoomUIEnvironment = { base, _ in base }) {
+                globalLinkExecutor: @escaping () -> TextViewInteractions = { TextViewInteractions() }) {
         self.mainWindow = mainWindow
         self.loomEnvironment = loomEnvironment
         self.globalLinkExecutor = globalLinkExecutor
-        self.hostingInputSuffixText = hostingInputSuffixText
     }
 
     private static var installed: InputDataUIHooks?

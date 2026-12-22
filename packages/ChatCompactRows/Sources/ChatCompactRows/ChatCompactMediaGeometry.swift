@@ -1,8 +1,9 @@
-import QuartzCore
+import PlatformServices
+import Foundation
 import ChatCore
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public struct ChatCompactMediaGeometry: Equatable {
     public let height: CGFloat
@@ -27,7 +28,7 @@ public struct ChatCompactMediaGeometry: Equatable {
     public static func headerLeading(hasBubble: Bool) -> CGFloat {
         hasBubble ? ChatCompactRowGeometry.bubbleInset : 0
     }
-    public static let position: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+    public static let position: PlatformCorners = .all
 
     private init(height: CGFloat, bubble: CGRect, media: CGRect, stamp: CGRect, right: ChatCompactRowGeometry.RightFrames?,
                  caption: CGRect?, reactions: CGRect?, visibilityBadgeFrame: CGRect? = nil) {

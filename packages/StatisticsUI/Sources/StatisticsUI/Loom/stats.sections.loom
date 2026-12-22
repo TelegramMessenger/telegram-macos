@@ -1,19 +1,23 @@
+requires account, peerId
 meta sections = "tabs"
+meta analyticsPeer = "peerId"
+meta sectionScreens = visibleSections()
 
-state available = nil
+state peerId = ""
+state isChannel = true
+state monetization = false
+state stars = false
+state onlyMonetization = false
 state tabs = ["titles": ["Stats.Statistics"], "selected": 0, "label": "VoiceOver.Stats.Sections"]
 
-func sectionTitles(ids) {
-    let sections = [
-        ["id": "statistics", "title": "Stats.Statistics"],
-        ["id": "boosts", "title": "Stats.Boosts"],
-        ["id": "monetization", "title": "Stats.Monetization"],
-        ["id": "stars", "title": "Stats.Stars"]
-    ]
-    return map(filter(sections, section => contains(ids, section.id)), "title")
-}
+func visibleSections() = filter([
+    ["screen": isChannel ? "channel.statistics" : "statistics.groups", "title": "Stats.Statistics", "peerId": peerId, "shown": !onlyMonetization],
+    ["screen": "channel.booststats", "title": "Stats.Boosts", "peerId": peerId, "isGroup": !isChannel, "shown": !onlyMonetization],
+    ["screen": "monetization.revenue", "title": "Stats.Monetization", "revenuePeerId": peerId, "shown": isChannel && monetization],
+    ["screen": "monetization.stars", "title": "Stats.Stars", "peerId": peerId, "shown": isChannel && stars]
+], section => section.shown)
 
-on appear() { tabs.titles = sectionTitles(available ?? []) }
+on appear() { tabs.titles = map(visibleSections(), "title") }
 
 Screen {
     Spacer().frame(height: 0)

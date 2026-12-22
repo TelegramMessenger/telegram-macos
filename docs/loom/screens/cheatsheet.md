@@ -17,7 +17,10 @@ loom docs libraries                           # the functions that already exist
 loom check <area>.<name>                      # 0 errors, 0 warnings
 loom test <area>.<name>                       # the fixture tests
 loom shot <area>.<name> --all <dir>           # every scenario, light and dark: look at every PNG
-tools/tgtest <Name>FlowTests
+T=../loom-ui-refactoring/tools/testcache.sh
+$T "$PWD" -- --filter <Name>FlowTests          # the flow test
+$T "$PWD" --compile-screens && $T "$PWD" --affected
+python3 ../loom-ui-refactoring/tools/lint-hosts.py <host.swift> <Library.swift>
 python3 -B tools/l10n gen                     # when you added or changed strings
 ```
 Then check it live in the Debug app ([live-reload.md](../tools/live-reload.md), [dev-inspector.md](../tools/dev-inspector.md)) and land it ([START_HERE §11](../../START_HERE.md#11-landing)).
@@ -28,7 +31,7 @@ Then check it live in the Debug app ([live-reload.md](../tools/live-reload.md), 
 |---|---|
 | `Sources/<Pkg>/Loom/<id>.loom` | `title`, `meta`, `import`s, `state` slots (the contract), `on` handlers, the view tree. `LoomScreensPlugin` builds the `.loomb`; never commit it. |
 | `Sources/<Pkg>/<Feature>LoomLibrary.swift` | Only when the [app data layer](app-data.md) lacks a read or action. `make(context:…) -> LoomLibraries` with typed bindings (`libraries.bind.<library>.<function> { … }`, see [Library code](#library-code)). Per-screen state lives in its closures. |
-| The package's `<Feature>LoomScreens` enum (`grep -n 'register()' Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift` finds it) | `LoomScreenRegistry.register("<id>", bundle: .module) { context, arguments in <Feature>LoomLibrary.make(…) }`, installed from `installLoomScreens()` (`Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift`), or a direct `LoomScreens.make(.bundled(id:bundle: .module), …, libraries:)` host. No logic ([registry.md](registry.md)). |
+| The document's header | `requires account, <slot>`, `state` parameters and `meta` expressions say how the screen opens. No Swift registration ([registry.md](registry.md)). |
 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Library record with a `name`, `summary`, and `functions`. Each function has a `name`, `kind`, `access`, and `summary`. |
 | `packages/LoomTelegram/Tests/LoomTelegramTests/<Name>FlowTests.swift` | Compiles the real `.loom`, stubs every function, taps by id, and asserts calls and state (copy `FrozenAccountFlowTests`). |
 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys (UTF-16), followed by a `tools/l10n gen` run. |

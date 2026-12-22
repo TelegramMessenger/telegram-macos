@@ -1,9 +1,10 @@
 title "Business.GreetingMessage.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
-meta analytics = "settings.business.greeting"
+meta analytics = kind == "away" ? "settings.business.away" : "settings.business.greeting"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
+requires account
 
 import app
 import business
