@@ -850,6 +850,7 @@ public class PCallSession {
                 self.videoCapturer?.switchVideoInput(devicesContext.currentCameraId ?? "")
             }
             self.isScreenCapture = false
+            self.screenCaptureSource = nil
             self.isOutgoingVideoPaused = false
             
             if let videoCapturer = self.videoCapturer, requestVideo {
