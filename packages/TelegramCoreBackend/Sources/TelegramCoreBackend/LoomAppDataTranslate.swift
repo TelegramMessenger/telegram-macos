@@ -8,17 +8,18 @@ import TelegramCore
 final class LoomTranslateSession {
     private typealias Style = TelegramComposeAIMessageMode.CloudStyle
     private struct Output { let text: String, entities: [MessageTextEntity]; var page: InstantPage?, detected: String? }
-    private struct RequestKey: Hashable { let mode, language: String, style: Style.Reference?, prompt: String?, emoji: Bool }
+    private struct RequestKey: Hashable { let mode: String; var source: String?; let language: String, style: Style.Reference?, prompt: String?, emoji: Bool }
     private enum ErrorKind { case generic, limitExceeded }
 
-    private let engine: TelegramEngine
+    private let makeEngine: () -> TelegramEngine
+    private lazy var engine: TelegramEngine = makeEngine()
     private weak var host: (any LoomTranslateHost)?
     private let tasks = DisposableSet(), request = MetaDisposable(), reload = MetaDisposable()
     private var styles: [String: Style] = [:], restoredRef: Style.Reference?, cache: [RequestKey: Output] = [:], output: Output?
     private var currentRevision = 0, saveRevision = 0, canCopy: Bool
 
-    init(engine: TelegramEngine, host: any LoomTranslateHost) {
-        (self.engine, self.host, self.canCopy) = (engine, host, host.translateMessageId == nil)
+    init(engine: @escaping () -> TelegramEngine, host: any LoomTranslateHost) {
+        (makeEngine, self.host, self.canCopy) = (engine, host, host.translateMessageId == nil)
         tasks.add(request); tasks.add(reload)
     }
     deinit { tasks.dispose() }
@@ -115,7 +116,9 @@ final class LoomTranslateSession {
         guard case let .translateRequest(revision, mode, source, language, styleKey, prompt, emoji) = requestAction.fields, let host else { return }
         let held = analytics(call)()
         currentRevision = revision; request.set(nil)
-        let ref = reference(styleKey), key = RequestKey(mode: mode, language: language, style: ref, prompt: prompt, emoji: emoji)
+        let ref = reference(styleKey), inputMode = host.translateInputMode
+        let cloudId = host.translateMessageId.flatMap { $0.namespace == Namespaces.Message.Cloud ? MessageId(peerId: PeerId($0.peerId), namespace: $0.namespace, id: $0.id) : nil }
+        let key = RequestKey(mode: mode, source: inputMode || cloudId != nil ? nil : source, language: language, style: ref, prompt: prompt, emoji: emoji)
         let original = Output(text: host.translateText, entities: host.translateEntities.compactMap { $0 as? MessageTextEntity })
         func deliver(_ result: Output) {
             output = result; host.translateSetPage(result.page)
@@ -123,7 +126,7 @@ final class LoomTranslateSession {
         }
         if mode == "original" { withExtendedLifetime(held) {}; return deliver(original) }
         if let cached = cache[key] { withExtendedLifetime(held) {}; return deliver(cached) }
-        let tone = TranslationTone(rawValue: styleKey) ?? .neutral, target = mode == "translate" ? language : nil, inputMode = host.translateInputMode, isRichMessage = host.translateIsRichMessage
+        let tone = TranslationTone(rawValue: styleKey) ?? .neutral, target = mode == "translate" ? language : nil, isRichMessage = host.translateIsRichMessage
         func failure(_ error: TranslationError) -> ErrorKind { if case .limitExceeded = error { return .limitExceeded }; return .generic }
         func rich(_ page: InstantPage) -> Output { let (plain, marks) = host.translatePlainPreview(page); return Output(text: inputMode && plain.isEmpty ? original.text : plain, entities: marks.compactMap { $0 as? MessageTextEntity }, page: page) }
         let signal: Signal<Output, ErrorKind>
@@ -131,8 +134,7 @@ final class LoomTranslateSession {
             signal = engine.messages.composeRichMessageWithAI(instantPage: page, proofread: mode == "fix", translateToLang: target, changeStyle: ref, customPrompt: prompt, emojify: emoji) |> mapError(failure) |> map(rich)
         } else if inputMode {
             signal = engine.messages.composeMessageWithAI(text: original.text, entities: original.entities, proofread: mode == "fix", translateToLang: target, changeStyle: ref, emojify: emoji) |> mapError(failure) |> map { $0.0.isEmpty ? original : Output(text: $0.0, entities: $0.1) }
-        } else if let mid = host.translateMessageId, mid.namespace == Namespaces.Message.Cloud {
-            let id = MessageId(peerId: PeerId(mid.peerId), namespace: mid.namespace, id: mid.id)
+        } else if let id = cloudId {
             signal = isRichMessage
                 ? (engine.messages.translateRichMessage(messageId: id, toLang: language, tone: tone) |> mapError(failure) |> map { $0.map(rich) ?? original })
                 : (engine.messages.translate(text: original.text, toLang: language, tone: tone, messageId: id) |> mapError { _ in ErrorKind.generic } |> map { p in guard let p, !p.0.isEmpty else { return original }; return Output(text: p.0, entities: p.1) })
@@ -141,7 +143,10 @@ final class LoomTranslateSession {
         }
         request.set((signal |> deliverOnMainQueue |> afterDisposed { withExtendedLifetime(held) {} }).start(next: { [weak self] result in
             guard let self, revision == currentRevision else { return }
-            if !isRichMessage || inputMode || result.page != nil { cache[key] = result }
+            if !isRichMessage || inputMode || result.page != nil {
+                cache[key] = result
+                if key.source == nil, let detected = result.detected { var sourced = key; sourced.source = detected; cache[sourced] = result }
+            }
             deliver(result)
         }, error: { [weak self] error in
             guard let self, revision == currentRevision else { return }
@@ -183,7 +188,8 @@ final class LoomTranslateSession {
 extension LoomAppDataAccountBackend {
     func performTranslate(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         guard let host = hooks.hostObject("translate.host", call) as? any LoomTranslateHost else { return }
-        let session = translateSessions.object(forKey: host) ?? { let s = LoomTranslateSession(engine: engine, host: host); translateSessions.setObject(s, forKey: host); return s }()
+        let engine = self.engine
+        let session = translateSessions.object(forKey: host) ?? { let s = LoomTranslateSession(engine: { engine }, host: host); translateSessions.setObject(s, forKey: host); return s }()
         session.perform(requestAction, call, hooks.analytics)
     }
 }
