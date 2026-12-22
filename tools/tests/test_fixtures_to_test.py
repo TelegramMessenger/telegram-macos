@@ -145,6 +145,17 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, 'test "f fixtures 1" {\n    expect(f(1) == "1")\n}\n')
 
+    def test_utf8_bom_does_not_drop_the_first_case_in_each_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.jsonl"
+            path.write_text('{"fn":"f","result":1}\n{"fn":"f","result":2}\n', encoding="utf-8-sig")
+            result = subprocess.run([sys.executable, "-B", str(SCRIPT), str(path), "-"],
+                                    input='\ufeff{"fn":"f","result":3}\n', capture_output=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.count("expect("), 3)
+            for value in (1, 2, 3):
+                self.assertIn(f"expect(f() == {value})", result.stdout)
+
     def test_piped_fixtures_use_utf8_even_with_a_legacy_code_page(self):
         case = {"fn": "label", "args": ["東京"], "result": "Привет 🐈"}
         result = subprocess.run(
