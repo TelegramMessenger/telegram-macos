@@ -66,35 +66,23 @@ private struct PreviewSenderSendingState: Equatable {
 }
 
 private struct PreviewSenderMediaState: Equatable {
-    let urls: [URL]
+    let request: PreviewSenderUrlAndState
     let medias: [Media]
-    let currentState: PreviewSenderSendingState
     let editedData: [URL: OpaqueEditedImageData]
     let renderingPreviews: [URL: CGImage]
 
-    init(
-        urls: [URL],
-        medias: [Media],
-        currentState: PreviewSenderSendingState,
-        editedData: [URL: OpaqueEditedImageData],
-        renderingPreviews: [URL: CGImage] = [:]
-    ) {
-        self.urls = urls
-        self.medias = medias
-        self.currentState = currentState
-        self.editedData = editedData
-        self.renderingPreviews = renderingPreviews
-    }
+    var urls: [URL] { request.urls }
+    var currentState: PreviewSenderSendingState { request.state }
 
     func withUpdatedEditedData(_ f: ([URL: OpaqueEditedImageData]) -> [URL: OpaqueEditedImageData]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(urls: urls, medias: medias, currentState: currentState, editedData: f(editedData), renderingPreviews: renderingPreviews)
+        PreviewSenderMediaState(request: request, medias: medias, editedData: f(editedData), renderingPreviews: renderingPreviews)
     }
 
     func withUpdatedRenderingPreviews(_ f: ([URL: CGImage]) -> [URL: CGImage]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(urls: urls, medias: medias, currentState: currentState, editedData: editedData, renderingPreviews: f(renderingPreviews))
+        PreviewSenderMediaState(request: request, medias: medias, editedData: editedData, renderingPreviews: f(renderingPreviews))
     }
 
-    func apply(transition: EntryChanges<Media>, urls: [URL], state: PreviewSenderSendingState) -> PreviewSenderMediaState {
+    func apply(transition: EntryChanges<Media>, request: PreviewSenderUrlAndState) -> PreviewSenderMediaState {
         var medias = self.medias
         for rdx in transition.deleted.reversed() {
             medias.remove(at: rdx)
@@ -105,7 +93,7 @@ private struct PreviewSenderMediaState: Equatable {
         for (idx, item) in transition.updated {
             medias[idx] = item
         }
-        return PreviewSenderMediaState(urls: urls, medias: medias, currentState: state, editedData: editedData, renderingPreviews: renderingPreviews)
+        return PreviewSenderMediaState(request: request, medias: medias, editedData: editedData, renderingPreviews: renderingPreviews)
     }
 
     static func == (lhs: PreviewSenderMediaState, rhs: PreviewSenderMediaState) -> Bool {
@@ -117,7 +105,7 @@ private struct PreviewSenderMediaState: Equatable {
                 return false
             }
         }
-        return lhs.urls == rhs.urls && lhs.currentState == rhs.currentState && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
+        return lhs.request == rhs.request && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
     }
 }
 
@@ -330,6 +318,7 @@ private struct PreviewSenderUrlAndState: Equatable {
     let urls: [URL]
     let state: PreviewSenderSendingState
     let previews: [String: String]
+    var revision = 0
 }
 
 private struct PreviewSenderRowEntry {
@@ -582,7 +571,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
     private let urlsAndStateValue = ValuePromise<PreviewSenderUrlAndState>(ignoreRepeated: true)
     private let statePromise = ValuePromise<PreviewSenderMediaState>(ignoreRepeated: true)
-    private let stateValue = Atomic<PreviewSenderMediaState>(value: PreviewSenderMediaState(urls: [], medias: [], currentState: .init(mode: .media, isCollage: true, isSpoiler: false, payAmount: nil), editedData: [:]))
+    private let stateValue = Atomic<PreviewSenderMediaState>(value: PreviewSenderMediaState(
+        request: .init(urls: [], state: .init(mode: .media, isCollage: true, isSpoiler: false, payAmount: nil), previews: [:]),
+        medias: [], editedData: [:], renderingPreviews: [:]
+    ))
     private let mediaPreparationQueues: [OperationQueue] = previewSenderMediaQueues.map { worker in
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -966,7 +958,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                     }
                 }
                 if !changed { return state }
-                return PreviewSenderMediaState(urls: state.urls, medias: medias, currentState: state.currentState, editedData: state.editedData, renderingPreviews: state.renderingPreviews)
+                return PreviewSenderMediaState(request: state.request, medias: medias, editedData: state.editedData, renderingPreviews: state.renderingPreviews)
             }
         }
 
@@ -994,7 +986,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         }
 
         let urlSignal = urlsAndStateValue.get() |> deliverOnPrepareQueue
-        let urlsTransition: Signal<(EntryChanges<Media>, [URL], PreviewSenderSendingState, [PreviewSenderMediaPreparation]), NoError> = urlSignal |> map { urlsAndState -> ([PreviewSenderPreparedMedia], [URL], PreviewSenderSendingState) in
+        let urlsTransition: Signal<(EntryChanges<Media>, PreviewSenderUrlAndState, [PreviewSenderMediaPreparation]), NoError> = urlSignal |> map { urlsAndState -> ([PreviewSenderPreparedMedia], PreviewSenderUrlAndState) in
             let urls = urlsAndState.urls
             let state = urlsAndState.state
             var containers = urls.compactMap { url -> MediaSenderContainer? in
@@ -1014,18 +1006,18 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             let previews = containers.enumerated().map { index, container in
                 PreviewSenderPreparedMedia(container: container, index: index, isCollage: effectiveCollage, customPreview: urlsAndState.previews[container.path])
             }
-            return (previews, urls, state)
-        } |> map { [weak self] previews, urls, state in
+            return (previews, urlsAndState)
+        } |> map { [weak self] previews, request in
             guard let self else {
-                return ((deleted: [], inserted: [], updated: []), urls, state, [])
+                return ((deleted: [], inserted: [], updated: []), request, [])
             }
             let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, account: self.context.account, placeholderResource: placeholderResource, dimension: preferences().1)
-            return (transition, urls, state, preparations)
+            return (transition, request, preparations)
         }
 
-        actionsDisposable.add(urlsTransition.start(next: { transition, urls, state, preparations in
+        actionsDisposable.add(urlsTransition.start(next: { transition, request, preparations in
             updateState {
-                $0.apply(transition: transition, urls: urls, state: state)
+                $0.apply(transition: transition, request: request)
             }
             startPreparations(preparations)
         }))
@@ -1043,8 +1035,25 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             let mode = PreviewSenderSendingState.Mode(rawValue: selection["mode"]?.text ?? "") ?? .file
             let state = PreviewSenderSendingState(mode: mode, isCollage: selection["grouped"] == .bool(true), isSpoiler: false, payAmount: nil)
             self.sendingState = state
-            self.urlsAndStateValue.set(PreviewSenderUrlAndState(urls: self._urls, state: state, previews: self.previews))
+            self.submitMediaRequest()
         }
+    }
+
+    private var requestedMedia: PreviewSenderUrlAndState?
+
+    private func submitMediaRequest() {
+        var request = PreviewSenderUrlAndState(urls: _urls, state: sendingState, previews: previews, revision: requestedMedia?.revision ?? 0)
+        guard request != requestedMedia else {
+            flushPendingRenderSend()
+            return
+        }
+        request.revision += 1
+        requestedMedia = request
+        urlsAndStateValue.set(request)
+    }
+
+    private func isCurrentMedia(_ preview: PreviewSenderMediaState) -> Bool {
+        preview.urls == _urls && preview.request == requestedMedia
     }
 
     private func applyMediaState(_ mediaState: PreviewSenderMediaState) {
@@ -1060,9 +1069,9 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.id == resource.id }) {
             cachedArchiveResources.append(resource)
         }
+        guard isCurrentMedia(mediaState) else { return }
         archiveReadiness.observe(archiveResources, files: state.mode == .archive ? mediaState.urls : [])
 
-        sendingState = state
         let isPreparing = senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
         if !isPreparing {
             flushPendingRenderSend()
@@ -1245,7 +1254,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             if !self.lockInteractiveChanges {
                 self.sendingState = self.reconciledCollage(self.sendingState, options: options)
             }
-            self.urlsAndStateValue.set(PreviewSenderUrlAndState(urls: self._urls, state: self.sendingState, previews: self.previews))
+            self.submitMediaRequest()
         }
     }
 
@@ -1258,7 +1267,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             view.scroll(scroll, toOffset: 0, animated: true)
         }
         pendingActions.invalidate()
-        urlsAndStateValue.set(PreviewSenderUrlAndState(urls: _urls, state: next, previews: previews))
+        submitMediaRequest()
     }
 
     private func updateCustomPreview(_ path: String, _ preview: String?) {
@@ -1270,7 +1279,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         }
         if previews != old {
             pendingActions.invalidate()
-            urlsAndStateValue.set(PreviewSenderUrlAndState(urls: _urls, state: sendingState, previews: previews))
+            submitMediaRequest()
         }
     }
 
@@ -1431,9 +1440,9 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
     }
 
     private func flushPendingRenderSend() {
-        let medias = stateValue.with { $0.medias }
-        let mediaUrls = stateValue.with { $0.urls }
-        guard !isRenderingEdit, let pending = pendingRenderSend, mediaUrls == _urls, !medias.contains(where: isPreviewPlaceholder) else { return }
+        guard !isRenderingEdit, !senderOptionsPending, let pending = pendingRenderSend else { return }
+        let preview = stateValue.with { $0 }
+        guard isCurrentMedia(preview), !preview.medias.contains(where: isPreviewPlaceholder) else { return }
         pendingRenderSend = nil
         publishStateIfReady()
         pending()
@@ -1465,7 +1474,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                   sendingState.canHaveSpoiler(preview.medias[index]), !isPreviewPlaceholder(preview.medias[index]) else { return }
             sendingState.spoilerOverrides[_urls[index]] = hidden
             pendingActions.invalidate()
-            urlsAndStateValue.set(PreviewSenderUrlAndState(urls: _urls, state: sendingState, previews: previews))
+            submitMediaRequest()
         } else {
             updateInteractiveState { $0.setSpoilers(hidden) }
         }
@@ -1908,8 +1917,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
         }
-        if appFile == nil, isRenderingEdit || stateValue.with({ $0.urls }) != _urls {
+        if appFile == nil, isRenderingEdit || !isCurrentMedia(stateValue.with { $0 }) {
+            let current = isRenderingEdit ? nil : pendingActions.capture()
             pendingRenderSend = {
+                guard current?() != false else { return }
                 call.send(event, [.string("resend"), .string("")])
             }
             publishStateIfReady()
@@ -1981,7 +1992,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         let preview = stateValue.with { $0 }
         let state = preview.currentState
         let medias = preview.medias
-        if medias.contains(where: isPreviewPlaceholder) {
+        if !isCurrentMedia(preview) || medias.contains(where: isPreviewPlaceholder) {
             analyticsMediaJourney?.submissionBlocked(.preparation)
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
@@ -2652,7 +2663,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             firstHasVideoCover: firstVideo?.videoCover != nil, firstIsImage: medias.first is TelegramMediaImage, chatComposer: chatComposer,
             hasPeer: peer != nil, isSecretChat: chatSession.isSecretChat, isChannel: peer?.isChannel == true,
             isUserPeer: peer?.isUser == true, paidMediaAllowed: cachedData?.flags.contains(.paidMediaAllowed) == true,
-            isPreparing: !isAppFile && (senderOptionsPending || medias.contains(where: isPreviewPlaceholder)),
+            isPreparing: !isAppFile && (senderOptionsPending || !isCurrentMedia(mediaState) || medias.contains(where: isPreviewPlaceholder)),
             canCancelRender: renderCancelAction != nil, pendingRenderSend: pendingRenderSend != nil,
             captionLength: textView.string().trimmed.length,
             captionDirty: initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0),
