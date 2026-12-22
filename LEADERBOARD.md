@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2223 | Legend | 379 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2229 | Legend | 381 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1279 | Legend | 73 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -53,12 +53,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 17 | [@v0id-core](https://github.com/v0id-core) | 140 | Contributor | 10 | 0 | – |
 | 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
-| 20 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 21 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 22 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
-| 23 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
-| 24 | [@divefoojewi](https://github.com/divefoojewi) | 69 | Contributor | 7 | 0 | 20 |
+| 19 | [@divefoojewi](https://github.com/divefoojewi) | 104 | Contributor | 9 | 0 | 20 |
+| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
+| 21 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 22 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
+| 23 | [@starsinc1708](https://github.com/starsinc1708) | 85 | Contributor | 26 | 0 | – |
+| 24 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 25 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 26 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
@@ -81,13 +81,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 44 | [@tazhate](https://github.com/tazhate) | 18 | Newcomer | 6 | 0 | – |
 | 45 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
 | 46 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 47 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
-| 48 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 12 | Newcomer | 4 | 0 | – |
-| 49 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 12 | Newcomer | 4 | 0 | – |
-| 50 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 51 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 52 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 53 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 10 | Newcomer | 1 | 0 | – |
+| 47 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 48 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
+| 49 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 12 | Newcomer | 4 | 0 | – |
+| 50 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 12 | Newcomer | 4 | 0 | – |
+| 51 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 52 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 53 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 10 | Newcomer | 1 | 0 | – |
 | 55 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
 | 56 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
@@ -106,9 +106,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@Zeosp](https://github.com/Zeosp) | 6 | Newcomer | 2 | 0 | – |
 | 70 | [@c4tn0ir](https://github.com/c4tn0ir) | 6 | Newcomer | 2 | 0 | – |
 | 71 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 6 | Newcomer | 2 | 0 | – |
-| 72 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 73 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 74 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 75 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
-| 76 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 77 | [@MrJackcall](https://github.com/MrJackcall) | 3 | Newcomer | 1 | 0 | – |
+| 72 | [@MrJackcall](https://github.com/MrJackcall) | 6 | Newcomer | 2 | 0 | – |
+| 73 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 74 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 75 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 76 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 3 | Newcomer | 1 | 0 | – |
+| 77 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
