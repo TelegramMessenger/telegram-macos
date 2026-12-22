@@ -1,5 +1,6 @@
 import dates from "telegram:dates"
 state items = []
+state time = ""
 
 func eligible(m) {
     let group = m.group || m.supergroup
@@ -12,6 +13,12 @@ on visibility(m) {
     items = eligible(m) ? [["custom": "read"]] : []
 }
 
+func receiptTime(m, timestamp) = dates.relativeTimestampIn(timestamp, m.now, m.locale, m.zone)
+
+on receipt(m) {
+    time = m.timestamp == nil ? "" : receiptTime(m, m.timestamp)
+}
+
 func clipped(name, limit) = count(name) > limit ? substring(name, 0, limit - 3) + "..." : name
 func reacted(n) = l10n("Chat.Context.ReactedFast_other", n)
 func fraction(n, total) = l10n("Chat.Context.Reacted", str(n), str(total))
@@ -19,7 +26,7 @@ func empty(m) = m.direct ? l10n("Chat.Message.ReadStats.ShowDate") : l10n("Chat.
 func seen(m, n) = m.video ? l10n("Chat.Message.ReadStats.Watched_other", n) : m.voice ? l10n("Chat.Message.ReadStats.Listened_other", n) : l10n("Chat.Message.ReadStats.Seen_other", n)
 
 on measure(m) {
-    items = m.initial > 0 ? [fraction(m.initial, 999), reacted(m.initial)] : m.direct ? [empty(m), dates.relativeTimestamp(m.sent, m.now), dates.relativeTimestamp(m.now, m.now)] : [seen(m, 99), empty(m)]
+    items = m.initial > 0 ? [fraction(m.initial, 999), reacted(m.initial)] : m.direct ? [empty(m), receiptTime(m, m.sent), receiptTime(m, m.now)] : [seen(m, 99), empty(m)]
 }
 
 func summary(m) {
@@ -29,7 +36,7 @@ func summary(m) {
         : count(m.reactions) > 0 ? (n > m.total ? fraction(m.total, n) : reacted(m.total))
         : n == 0 ? empty(m)
         : n > 1 ? seen(m, n)
-        : m.direct && first.time != nil ? dates.relativeTimestamp(first.time, m.now) : clipped(first.shortName, 20)
+        : m.direct && first.time != nil ? receiptTime(m, first.time) : clipped(first.shortName, 20)
 }
 
 func avatarWidth(n) = n > 0 ? 17 * n + 1 : 0

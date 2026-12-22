@@ -509,7 +509,7 @@ public final class ReactionPeerMenu : ContextMenuItem {
         super.init(title, handler: handler, removeTail: removeTail, overrideWidth: overrideWidth)
 
         if case .common = destination, let message, let reactionValue, peer.id != context.peerId, reactionValue != .stars {
-            let timestamp = readTimestamp.map { stringForRelativeTimestamp(relativeTimestamp: $0, relativeTo: context.timestamp) }
+            let timestamp = readTimestamp.map { readReceiptTime($0, relativeTo: context.timestamp) }
             let binding = ReactionPeerModerationBinding(item: self, message: message, accountPeerId: context.peerId, reactionPeerId: peer.id, reaction: reactionValue, timestamp: timestamp, openProfile: {
                 origin.withChatPresentation { handler() }
             }, deleteReaction: { [weak self] message in
@@ -669,7 +669,7 @@ public final class ReactionPeerMenu : ContextMenuItem {
             fields["extra"] = 7
         }
         if let readTimestamp {
-            let string = stringForRelativeTimestamp(relativeTimestamp: readTimestamp, relativeTo: context.timestamp)
+            let string = readReceiptTime(readTimestamp, relativeTo: context.timestamp)
             fields["minTitle"] = LoomTextMeasure.containerSize(string, font: .medium(.text), width: .greatestFiniteMagnitude).width
             if documentSubmenu == nil {
                 fields["hoverText"] = string
@@ -681,25 +681,9 @@ public final class ReactionPeerMenu : ContextMenuItem {
 
 }
 
-func stringForRelativeTimestamp(relativeTimestamp: Int32, relativeTo timestamp: Int32) -> String {
-    var t: time_t = time_t(relativeTimestamp)
-    var timeinfo: tm = tm()
-    localtime_r(&t, &timeinfo)
-    
-    var now: time_t = time_t(timestamp)
-    var timeinfoNow: tm = tm()
-    localtime_r(&now, &timeinfoNow)
-    
-    let dayDifference = timeinfo.tm_yday - timeinfoNow.tm_yday
-    
-    let hours = timeinfo.tm_hour
-    let minutes = timeinfo.tm_min
-    
-    if dayDifference == 0 {
-        return L.time.todayAt(stringForShortTimestamp(hours: hours, minutes: minutes))
-    } else {
-        return DateSelectorUtil.chatFullDateFormatter.string(from: Date.init(timeIntervalSince1970: TimeInterval(relativeTimestamp)))
-    }
+func readReceiptTime(_ timestamp: Int32, relativeTo now: Int32) -> String {
+    let data: Value = .record(["timestamp": .int(Int(timestamp)), "now": .int(Int(now))])
+    return LoomMenuHost.evaluate("chat.read.menu", bundle: .module, handler: "receipt", arguments: [data], slot: "time")?.asString ?? ""
 }
 
 final class MessageContainsPacksMenuItem : ContextMenuItem {

@@ -83,3 +83,42 @@ test "Avatar refresh only replaces display fields" {
     handle("avatars", args: [["width": 91, "initial": 2, "total": 2, "reactions": [["peer": 1], ["peer": 2]], "readers": []]])
     expect(state("items") == [["minTitle": 91, "fixedTitle": true, "arrowSpace": true, "accessory": ["slot": 35, "height": 18, "gap": 4, "view": "read.avatars", "count": 2]]])
 }
+
+test "A receipt from the same day shows the time in the locale's clock" {
+    handle("receipt", args: [["timestamp": 1781510700, "now": 1781553600, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("time") == "today at 08:05")
+    handle("receipt", args: [["timestamp": 1781510700, "now": 1781553600, "locale": "en_US", "zone": "UTC"]])
+    expect(state("time") == "today at " + shortTime(8, 5, "en_US"))
+    expect(shortTime(8, 5, "en_US") != "08:05")
+    handle("receipt", args: [["timestamp": 1781568000, "now": 1781568030, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("time") == "today at 00:00")
+}
+
+test "Older receipts keep the full date across midnight, years and equal day numbers" {
+    handle("receipt", args: [["timestamp": 1781567999, "now": 1781568000, "locale": "en_US", "zone": "UTC"]])
+    expect(state("time") == formatDate(1781567999, "dateTimeSeconds", "en_US", "UTC"))
+    handle("receipt", args: [["timestamp": 1798758000, "now": 1798765200, "locale": "en_US", "zone": "UTC"]])
+    expect(state("time") == formatDate(1798758000, "dateTimeSeconds", "en_US", "UTC"))
+    expect(dateParts(1749974700, "UTC").dayOfYear == dateParts(1781553600, "UTC").dayOfYear)
+    handle("receipt", args: [["timestamp": 1749974700, "now": 1781553600, "locale": "en_US", "zone": "UTC"]])
+    expect(state("time") == formatDate(1749974700, "dateTimeSeconds", "en_US", "UTC"))
+    handle("receipt", args: [["timestamp": 1749974700, "now": 1781553600, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("time") == formatDate(1749974700, "dateTimeSeconds", "en_GB", "UTC"))
+}
+
+test "The receipt day is decided in the given time zone" {
+    handle("receipt", args: [["timestamp": 1781566200, "now": 1781568600, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("time") == formatDate(1781566200, "dateTimeSeconds", "en_GB", "UTC"))
+    handle("receipt", args: [["timestamp": 1781566200, "now": 1781568600, "locale": "en_GB", "zone": "Asia/Tokyo"]])
+    expect(state("time") == "today at 08:30")
+}
+
+test "No receipt time stays empty and both menu paths use the same formatter" {
+    handle("receipt", args: [["now": 1781553600, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("time") == "")
+    handle("menu", args: [["direct": true, "now": 1781553600, "locale": "en_GB", "zone": "UTC", "readers": [["time": 1781510700, "index": 0]], "reactions": []]])
+    expect(state("items")[0].title == "today at 08:05")
+    handle("measure", args: [["initial": 0, "direct": true, "sent": 1749974700, "now": 1781553600, "locale": "en_GB", "zone": "UTC"]])
+    expect(state("items")[1] == formatDate(1749974700, "dateTimeSeconds", "en_GB", "UTC"))
+    expect(state("items")[2] == "today at 20:00")
+}
