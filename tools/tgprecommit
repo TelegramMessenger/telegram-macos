@@ -71,21 +71,20 @@ class Change:
     def collect(self):
         if self.mode == "paths":
             return [{"status": "M", "path": p, "new_mode": "", "old_mode": ""} for p in self.explicit]
-        command = ["git", "-C", ROOT, "-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-M", "--ignore-submodules=dirty"]
-        raw = subprocess.run(command + self.diff_arguments(), stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+        raw = git("-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-z", "-M", "--ignore-submodules=dirty", *self.diff_arguments())
+        fields = iter(raw.split("\0"))
         entries = []
-        for line in raw.split("\n"):
-            if not line.startswith(":"):
-                continue
-            meta, names = line.split("\t", 1)
+        for meta in fields:
+            if not meta:
+                break
             parts = meta[1:].split()
-            names = names.split("\t")
-            entry = {"old_mode": parts[0], "new_mode": parts[1], "status": parts[4][0], "path": names[-1]}
-            if len(names) > 1:
-                entry["old_path"] = names[0]
+            entry = {"old_mode": parts[0], "new_mode": parts[1], "status": parts[4][0], "path": next(fields)}
+            if entry["status"] in ("R", "C"):
+                entry["old_path"] = entry["path"]
+                entry["path"] = next(fields)
             entries.append(entry)
         if self.mode != "staged":
-            for path in git("ls-files", "--others", "--exclude-standard").split("\n"):
+            for path in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
                 if path:
                     mode = "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
                     entries.append({"old_mode": "000000", "new_mode": mode, "status": "A", "path": path})
@@ -107,7 +106,7 @@ class Change:
                     return list(enumerate(handle.read().split("\n"), 1))
             except OSError:
                 return []
-        untracked = not git("ls-files", "--", path).strip()
+        untracked = not git("--literal-pathspecs", "ls-files", "-z", "--", path)
         if untracked:
             try:
                 with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
@@ -115,7 +114,7 @@ class Change:
             except OSError:
                 return []
         old = [e["old_path"] for e in self.entries if e["path"] == path and e.get("old_path")]
-        diff = git("diff", "-U0", "--no-color", "-M", *self.diff_arguments(), "--", *(old + [path]))
+        diff = git("--literal-pathspecs", "diff", "-U0", "--no-color", "-M", *self.diff_arguments(), "--", *(old + [path]))
         lines = []
         number = 0
         for line in diff.split("\n"):
