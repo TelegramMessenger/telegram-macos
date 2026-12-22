@@ -65,3 +65,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 29 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 30 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
+| 31 | [@null00x](https://github.com/null00x) | 3 | Newcomer | 1 | 0 | – |
