@@ -17,9 +17,9 @@ TARGET_PART_RE = re.compile(r"(?:\\.|[^\\()\s])+")
 LINK_END_RE = re.compile(
     r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^\\()])*\)))?[ \t]*\)"""
 )
-HTML_DELIMITERS = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}
+HTML_DELIMITERS = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>", "<!": ">"}
+HTML_DECLARATION_RE = re.compile(r"<![A-Z]+[ \t]")
 INLINE_HTML_RE = re.compile(
-    r"<![A-Z]+[ \t][^>]*>|"
     r"<[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>|"
     r"<[a-zA-Z][a-zA-Z0-9-]*"
     r"""(?:[ \t]+[a-zA-Z_:][a-zA-Z0-9_:.-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^ \t"'=<>`]+))?)*"""
@@ -90,6 +90,8 @@ def link_destination(
 def inline_html_end(line: str, start: int, unclosed: set[str]) -> int:
     for prefix, suffix in HTML_DELIMITERS.items():
         if prefix not in unclosed and line.startswith(prefix, start):
+            if prefix == "<!" and not HTML_DECLARATION_RE.match(line, start):
+                return start
             end = line.find(suffix, start + 2)
             if end != -1:
                 return end + len(suffix)
