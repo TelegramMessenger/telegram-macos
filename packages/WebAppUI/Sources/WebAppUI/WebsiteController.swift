@@ -31,18 +31,21 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     }
 }
 
-private func tonProxyUrl(host: String?, path: String?, proxyServerHost: String) -> String {
-    let mappedHost = (host ?? "").replacingOccurrences(of: "-", with: "-h").replacingOccurrences(of: ".", with: "-d")
-    let mappedPath = path.flatMap { $0.isEmpty ? nil : ($0.hasPrefix("/") ? $0 : "/\($0)") } ?? ""
-    return "https://\(mappedHost).\(proxyServerHost)\(mappedPath)"
+func tonProxyUrl(_ url: URL, proxyServerHost: String) -> URL? {
+    guard let source = URLComponents(url: url, resolvingAgainstBaseURL: true), let host = source.host, !host.isEmpty else { return nil }
+    let mappedHost = host.replacingOccurrences(of: "-", with: "-h").replacingOccurrences(of: ".", with: "-d")
+    var mapped = URLComponents(string: "https://\(mappedHost).\(proxyServerHost)")
+    mapped?.percentEncodedPath = source.percentEncodedPath
+    mapped?.percentEncodedQuery = source.percentEncodedQuery
+    return mapped?.url
 }
 
 private func mapTonUrl(_ url: String, proxyServerHost: String, context: any AccountContextProtocol) -> String {
     guard case .tonsite = AppActions.perform(.browserClassifyLink, context, url) ?? .other,
-          let parsed = URL(string: url) else {
+          let mapped = URL(string: url).flatMap({ tonProxyUrl($0, proxyServerHost: proxyServerHost) }) else {
         return url
     }
-    return tonProxyUrl(host: parsed.host, path: parsed.path, proxyServerHost: proxyServerHost)
+    return mapped.absoluteString
 }
 
 final class TonSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -54,9 +57,13 @@ final class TonSchemeHandler: NSObject, WKURLSchemeHandler {
         public init(proxyServerHost: String, sourceTask: any WKURLSchemeTask) {
             self.sourceTask = sourceTask
             let requestUrl = sourceTask.request.url
-            let mappedUrl = tonProxyUrl(host: requestUrl?.host, path: requestUrl?.path, proxyServerHost: proxyServerHost)
+            guard let mappedUrl = requestUrl.flatMap({ tonProxyUrl($0, proxyServerHost: proxyServerHost) }) else {
+                _ = self.isCompleted.swap(true)
+                sourceTask.didFailWithError(URLError(.badURL))
+                return
+            }
             let isCompleted = self.isCompleted
-            self.urlSessionTask = URLSession.shared.dataTask(with: URLRequest(url: URL(string: mappedUrl)!)) { data, response, error in
+            self.urlSessionTask = URLSession.shared.dataTask(with: URLRequest(url: mappedUrl)) { data, response, error in
                 if isCompleted.swap(true) { return }
                 if let error {
                     sourceTask.didFailWithError(error)
