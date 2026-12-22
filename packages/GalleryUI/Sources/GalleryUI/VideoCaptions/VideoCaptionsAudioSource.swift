@@ -277,6 +277,7 @@ private extension VideoCaptionsAudioSource {
             guard wait(sought) else { return nil }
         }
         var samples = [Float](repeating: 0, count: Int(((range.upperBound - range.lowerBound) * 16000).rounded()))
+        var mixer = VideoCaptionPCM()
         var found = false
         for _ in 0 ..< 32768 {
             let box = Box<MediaDecodeAudioFrame>()
@@ -290,7 +291,7 @@ private extension VideoCaptionsAudioSource {
             let pts = frame.pts.seconds
             guard pts.isFinite, frame.format == .int16 else { return nil }
             if pts >= range.upperBound { break }
-            if VideoCaptionPCM.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts, start: range.lowerBound, into: &samples) {
+            if mixer.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts, start: range.lowerBound, into: &samples) {
                 found = true
             }
         }
