@@ -1,5 +1,7 @@
 import XCTest
+#if canImport(QuartzCore)
 import QuartzCore
+#endif
 @testable import ChatHistoryPosition
 
 final class UnitsTests: XCTestCase {
@@ -31,11 +33,22 @@ final class UnitsTests: XCTestCase {
     }
 
     func testMotionCurveNavigationControlPointsAndSpringDuration() {
+#if canImport(QuartzCore)
         let fn = CAMediaTimingFunction(controlPoints: 0.5, 1.0 + 0.4 / 3.0, 1.0, 1.0)
         var first: [Float] = [0, 0], second: [Float] = [0, 0]
         fn.getControlPoint(at: 1, values: &first)
         fn.getControlPoint(at: 2, values: &second)
         XCTAssertEqual(MotionCurve.navigation, .bezier(x1: Double(first[0]), y1: Double(first[1]), x2: Double(second[0]), y2: Double(second[1]), duration: 0.35))
+#else
+        guard case let .bezier(x1, y1, x2, y2, duration) = MotionCurve.navigation else {
+            return XCTFail("navigation must be a bezier curve")
+        }
+        XCTAssertEqual(x1, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(y1, Double(Float(1.0 + 0.4 / 3.0)), accuracy: 1e-6)
+        XCTAssertEqual(x2, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(y2, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(duration, 0.35, accuracy: 1e-12)
+#endif
         let omega = 9.23 / 0.35
         XCTAssertEqual(MotionCurve.spring(mass: 1, stiffness: omega * omega, damping: 2 * omega, duration: 0.35, delay: 0.1).duration, 0.45, accuracy: 1e-12)
     }
