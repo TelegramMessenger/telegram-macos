@@ -25,10 +25,7 @@ enum PluralizationForm {
     }
 }
 
-func presentationStringsPluralizationForm(_ lc: UInt32, _ value: Int32) -> PluralizationForm {
-    if value == 0 {
-        return .zero
-    }
+func languagePluralizationForm(_ lc: UInt32, _ value: Int32) -> PluralizationForm {
     switch numberPluralizationForm(lc, value) {
         case .zero:
             return .zero
@@ -45,6 +42,13 @@ func presentationStringsPluralizationForm(_ lc: UInt32, _ value: Int32) -> Plura
         @unknown default:
             return .one
     }
+}
+
+func presentationStringsPluralizationForm(_ lc: UInt32, _ value: Int32) -> PluralizationForm {
+    if value == 0 {
+        return .zero
+    }
+    return languagePluralizationForm(lc, value)
 }
 
 
