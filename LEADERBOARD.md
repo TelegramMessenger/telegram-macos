@@ -50,8 +50,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
 | 14 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 311 | Core | 38 | 0 | 10 |
-| 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 17 | [@atvrd](https://github.com/atvrd) | 248 | Regular | 18 | 0 | – |
+| 16 | [@atvrd](https://github.com/atvrd) | 251 | Regular | 19 | 0 | – |
+| 17 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 18 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 19 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 20 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
