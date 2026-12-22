@@ -185,6 +185,12 @@ final class MacApplication: PlatformApplication, PlatformInput {
                                    isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
     }
 
+    func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? {
+        let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+        guard number > 0, let window = application?.window(withWindowNumber: number) else { return nil }
+        return PlatformWindowHit(window: window, point: window.convertPoint(fromScreen: screenPoint))
+    }
+
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         let center = NotificationCenter.default
         let tokens = events.flatMap { event in

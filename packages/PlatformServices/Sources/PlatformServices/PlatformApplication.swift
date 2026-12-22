@@ -31,6 +31,7 @@ public protocol PlatformApplication: AnyObject {
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name
     func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation
     func windowState(_ window: AnyObject) -> PlatformWindowState
+    func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit?
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
     var isActive: Bool { get }
     var isHidden: Bool { get }

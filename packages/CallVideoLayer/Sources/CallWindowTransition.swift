@@ -25,12 +25,10 @@ public final class CallWindowSource {
         guard Platform.current.application.isActive else {
             return nil
         }
-        let location = Platform.current.input.mouseLocation
-        let windowNumber = NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0)
-        guard let window = NSApp.window(withWindowNumber: windowNumber), window.isVisible else {
+        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation), let window = hit.window as? NSWindow, window.isVisible else {
             return nil
         }
-        return at(window.convertPoint(fromScreen: location), in: window)
+        return at(hit.point, in: window)
     }
 
     static func at(_ point: NSPoint, in window: NSWindow) -> CallWindowSource? {

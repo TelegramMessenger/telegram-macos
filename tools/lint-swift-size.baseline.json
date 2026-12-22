@@ -22,7 +22,7 @@
   "packages/BroadcastPlayback:sources": 2210,
   "packages/BusinessUI:sources": 593,
   "packages/BusinessUI:tests": 60,
-  "packages/CallVideoLayer:sources": 1322,
+  "packages/CallVideoLayer:sources": 1285,
   "packages/CallsMediaIsolation:sources": 44,
   "packages/CallsUI:sources": 1817,
   "packages/CallsUI:tests": 530,

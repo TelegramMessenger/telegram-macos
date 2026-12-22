@@ -181,7 +181,7 @@ public final class PeerCallScreen: NSObject {
             }
             let mouseInside = self.stateValue.with { $0.mouseInside }
             let screenLocation = self.screen.convertToScreen(CGRect(origin: event.locationInWindow, size: self.screen.frame.size))
-            let updatedMouseInside = NSWindow.windowNumber(at: screenLocation.origin, belowWindowWithWindowNumber: 0) == self.screen.windowNumber
+            let updatedMouseInside = Platform.current.application.windowHit(at: screenLocation.origin)?.window === self.screen
             
             if mouseInside != updatedMouseInside {
                 self.updateState({ current in

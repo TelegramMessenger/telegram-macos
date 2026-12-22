@@ -208,9 +208,16 @@ public final class HeadlessWindows {
         let handler: (PlatformWindowEvent) -> Void
     }
 
+    private struct Surface {
+        weak var window: AnyObject?
+        let isForeign: Bool
+        let frame: CGRect
+    }
+
     public var applicationIsActive = false
     public var applicationIsHidden = false
     private var records: [Record] = []
+    private var surfaces: [Surface] = []
     private var observers: [Int: Observer] = [:]
     private var nextObserver = 0
 
@@ -243,6 +250,25 @@ public final class HeadlessWindows {
         update(window) { $0 = PlatformWindowState() }
     }
 
+    public func bringToFront(_ window: AnyObject, frame: CGRect) {
+        surfaces.removeAll { $0.window === window || $0.window == nil && !$0.isForeign }
+        surfaces.insert(Surface(window: window, isForeign: false, frame: frame), at: 0)
+    }
+
+    public func bringForeignToFront(frame: CGRect) {
+        surfaces.insert(Surface(window: nil, isForeign: true, frame: frame), at: 0)
+    }
+
+    fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
+        surfaces.removeAll { $0.window == nil && !$0.isForeign }
+        for surface in surfaces where surface.frame.contains(point) {
+            guard let window = surface.window else { return nil }
+            guard state(of: window).isOrderedIn else { continue }
+            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
+        }
+        return nil
+    }
+
     public func send(_ event: PlatformWindowEvent, to window: AnyObject) {
         for id in observers.keys.sorted() {
             guard let observer = observers[id], observer.window === window, observer.events.contains(event) else { continue }
@@ -264,6 +290,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     init(windows: HeadlessWindows = HeadlessWindows()) { self.windows = windows }
 
     func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
+    func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? { windows.hit(at: screenPoint) }
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         windows.observe(window, events, handler)
     }
