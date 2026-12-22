@@ -159,7 +159,7 @@ func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerT
                     subscriber.putCompletion()
                     return
                 }
-                let folderName = chatExportFolderName(peerTitle).component()
+                let folderName = chatExportFolderName(peerTitle).component(lengthUnit: .forVolume(containing: exportStagingRoot))
                 let result = runEncryptedExport(destinationPath: settings.path, folderName: folderName, password: password, cancelled: cancelled, produce: { folder in
                     let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, outputURL: folder, emit: { update in
                         if case .completed = update {
@@ -729,7 +729,7 @@ final class ChatExportRun {
 
         let progressValue = Atomic<Float>(value: 0)
         var statusDisposable: Disposable?
-        let mediaName = (media as? TelegramMediaFile)?.fileName ?? fileName.component()
+        let mediaName = (media as? TelegramMediaFile)?.fileName ?? fileName.component(lengthUnit: .utf8)
         if showProgress, let file = media as? TelegramMediaFile {
             statusDisposable = (AppActions.perform(.chatExportFileStatus, context, (message, file)) ?? .never()).start(next: { status in
                 if case let .Fetching(_, progress) = status {
@@ -1552,6 +1552,8 @@ private final class FullExportRun {
         }
 
         jsonWriter?.beginChats(about: FullExportRun.chatsAbout)
+        let chatsDirectory = baseURL.appendingPathComponent("chats", isDirectory: true)
+        let chatsLengthUnit = ChatExportName.LengthUnit.forVolume(containing: chatsDirectory)
         var paneItems: [ExportChatPaneItem] = []
         for (index, chat) in chats.enumerated() {
             if isCancelled { break }
@@ -1562,8 +1564,8 @@ private final class FullExportRun {
                 }
                 continue
             }
-            let folder = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).component()
-            let chatURL = baseURL.appendingPathComponent("chats", isDirectory: true).appendingPathComponent(folder, isDirectory: true)
+            let folder = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).component(lengthUnit: chatsLengthUnit)
+            let chatURL = chatsDirectory.appendingPathComponent(folder, isDirectory: true)
             let chatSettings = ChatExportSettings(mediaTypes: settings.mediaTypes, sizeLimit: settings.sizeLimit, path: settings.path)
             jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chat.bareId)
             let run = ChatExportRun(context: context, peerId: chat.peerId, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
@@ -1940,7 +1942,7 @@ private final class FullExportRun {
         let directory = baseURL.appendingPathComponent(subdir, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let baseName = file.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "media_\(index).\(defaultExtension)"
-        let safeName = ChatExportName(baseName, prefix: "\(index)_").component()
+        let safeName = ChatExportName(baseName, prefix: "\(index)_").component(lengthUnit: .forVolume(containing: directory))
         let destination = directory.appendingPathComponent(safeName)
         if !FileManager.default.fileExists(atPath: destination.path) {
             guard data.export(to: destination.path) else {

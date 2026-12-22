@@ -6,14 +6,15 @@ final class ChatExportNameTests: XCTestCase {
     func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
         let root = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
+        let lengthUnit = ChatExportName.LengthUnit.forVolume(containing: root)
 
         for character in ["a", "ж", "й", "😀", "👨‍👩‍👧"] {
             let base = String(repeating: character, count: 255)
             let prefix = "-2147483648_"
-            let name = ChatExportName(base + ".pdf", prefix: prefix).component()
+            let name = ChatExportName(base + ".pdf", prefix: prefix).component(lengthUnit: lengthUnit)
             XCTAssertTrue(name.hasPrefix(prefix + character) && name.hasSuffix(character + ".pdf"), name)
             try Data().write(to: root.appendingPathComponent(name))
-            let folder = ChatExportName(base, prefix: "ChatExport_", isDirectory: true).component(suffix: "_999")
+            let folder = ChatExportName(base, prefix: "ChatExport_", isDirectory: true).component(lengthUnit: lengthUnit, suffix: "_999")
             XCTAssertTrue(folder.hasSuffix(character + "_999"), folder)
             try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: false)
         }
@@ -27,14 +28,39 @@ final class ChatExportNameTests: XCTestCase {
         let extensionPart = ".presentationformat"
         let stem = String(repeating: "a", count: 255 - prefix.count - extensionPart.count)
         let fitting = prefix + stem + extensionPart
-        XCTAssertEqual(ChatExportName(stem + extensionPart, prefix: prefix, defaultExtension: "pdf").component(), fitting)
-        XCTAssertEqual(ChatExportName(stem + "x", prefix: prefix, defaultExtension: "presentationformat").component(), fitting)
+        XCTAssertEqual(ChatExportName(stem + extensionPart, prefix: prefix, defaultExtension: "pdf").component(lengthUnit: .utf8), fitting)
+        XCTAssertEqual(ChatExportName(stem + "x", prefix: prefix, defaultExtension: "presentationformat").component(lengthUnit: .utf8), fitting)
         try Data().write(to: root.appendingPathComponent(fitting))
-        XCTAssertEqual(ChatExportName("a/b: c.txt").component(), "a_b_ c.txt")
+        XCTAssertEqual(ChatExportName("a/b: c.txt").component(lengthUnit: .utf8), "a_b_ c.txt")
+    }
 
-        #if os(macOS)
+    func testByteLimitedVolumeCountsMultibyteCharactersAndCollisionSuffixes() throws {
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let prefix = "ChatExport_"
+        let stem = String(repeating: "a", count: 240)
+        let name = ChatExportName(stem + "жжж", prefix: prefix, isDirectory: true)
+        XCTAssertEqual(name.component(lengthUnit: .decomposedUTF16), prefix + stem + "жжж")
+
+        let expectedTails = ["жж"] + (2...9).map { "ж_\($0)" } + ["_10"]
+        for tail in expectedTails {
+            let candidate = name.availableURL(in: root, lengthUnit: .utf8)
+            XCTAssertEqual(candidate.lastPathComponent, prefix + stem + tail)
+            try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: false)
+        }
+    }
+
+    func testDecomposedUTF16VolumeKeepsLongCyrillicName() throws {
+        let prefix = "1_"
         let cyrillic = String(repeating: "ж", count: 240) + ".pdf"
-        XCTAssertEqual(ChatExportName(cyrillic, prefix: prefix).component(), prefix + cyrillic)
+        let name = ChatExportName(cyrillic, prefix: prefix)
+        XCTAssertEqual(name.component(lengthUnit: .decomposedUTF16), prefix + cyrillic)
+        #if os(macOS)
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notYetCreated = root.appendingPathComponent("future", isDirectory: true)
+        XCTAssertEqual(name.availableURL(in: notYetCreated).lastPathComponent, prefix + cyrillic)
         try Data().write(to: root.appendingPathComponent(prefix + cyrillic))
         #endif
     }
