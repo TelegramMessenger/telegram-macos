@@ -235,8 +235,10 @@ func channelInfoEntries<Context: AccountContextProtocol>(
     let state = arguments.state as! PeerInfoManagedState
     let draft = state.editingState
     let channel = resolveMainPeer(view, arguments.context) as? TelegramChannel
-    let flags: TelegramChannelBroadcastFlags
-    if case let .broadcast(info)? = channel?.info { flags = draft?.signatureFlags ?? info.flags } else { flags = [] }
+    let flags: TelegramChannelBroadcastFlags, directMessages: Bool
+    if case let .broadcast(info)? = channel?.info {
+        (flags, directMessages) = (draft?.signatureFlags ?? info.flags, channel?.linkedMonoforumId != nil && info.flags.contains(.hasMonoforum))
+    } else { (flags, directMessages) = ([], false) }
     let cached = view.cachedData as? CachedChannelData
     let creator = channel?.flags.contains(.isCreator) == true
     let canSeeTon = cached?.flags.contains(.canViewRevenue) == true
@@ -255,7 +257,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "memberCount": cached?.participantsSummary.memberCount.map { .int(Int($0)) } ?? .null, "adminCount": cached?.participantsSummary.adminCount.map { .int(Int($0)) } ?? .null,
         "addMembers": .bool(channel?.groupAccess.canAddMembers == true), "sidebar": .bool(arguments.sidebar), "member": .bool(channel?.participationStatus == .member), "canReport": .bool(channel?.groupAccess.canReport == true),
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
-        "community": .bool(channel?.linkedCommunityId != nil), "address": address.map(Value.string) ?? .null, "linkedMonoforum": .bool(channel?.linkedMonoforumId != nil),
+        "community": .bool(channel?.linkedCommunityId != nil), "address": address.map(Value.string) ?? .null, "linkedMonoforum": .bool(directMessages),
         "welcomeText": draft?.welcomeText.map(Value.string) ?? .null, "hasWelcome": .bool(cached?.flags.contains(.hasWelcomeMessages) == true),
         "linkedAddress": discussion?.addressName.map(Value.string) ?? .null, "linkedTitle": discussion.map { .string($0.displayTitle) } ?? .null,
         "inviteCount": .int(Int(inviteLinksCount)), "level": .int(Int(channel?.approximateBoostLevel ?? 0)),

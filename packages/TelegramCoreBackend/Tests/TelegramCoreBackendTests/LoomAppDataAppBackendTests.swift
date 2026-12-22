@@ -38,6 +38,22 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         }
     }
 
+    func testChannelDirectMessagesFollowTheBroadcastFlagAndNotTheLink() {
+        for enabled in [true, false] {
+            let channel = TelegramChannel(
+                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), accessHash: nil, title: "Channel", username: nil,
+                photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: enabled ? [.hasMonoforum] : [])),
+                flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
+                nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
+                subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil,
+                linkedMonoforumId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(43))
+            )
+            let record = records.peer(.channel(channel), presence: nil)
+            XCTAssertEqual(field(record, "directMessages"), .bool(enabled))
+            XCTAssertEqual(field(record, "kind"), "channel")
+        }
+    }
+
     func testModerationHidesMembersAndModeratorsAndStopsAtThePageLimit() {
         let member = user(7), author = user(8)
         let ban = ChannelParticipantBannedInfo(rights: .init(flags: [.banReadMessages], untilDate: 20), restrictedBy: author.id, timestamp: 10, isMember: false)
