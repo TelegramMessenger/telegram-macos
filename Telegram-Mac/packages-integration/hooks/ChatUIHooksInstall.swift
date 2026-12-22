@@ -48,6 +48,7 @@ private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> C
 
 func installChatUIHooks() {
     ChatHeaderPanelsHooks.bindTransfers = { ($0 as? AccountContext)?.loomAppData.bindTransfers(resource: $1, fetch: $2) ?? ("", {}) }
+    ChatInputPanelHooks.renderBitmap = { $0.nativeBitmap }
     ChatInputUIHooks.bindAudio = { ($0 as? AccountContext)?.loomAppData.bindTransfers(resource: $1, play: $2) ?? ("", {}) }
     ChatNavigationHooks.install(makeChatNavigationHooks())
     ChatHeaderState.MonoforumData.snapshot = { items, peer, monochrome, media in

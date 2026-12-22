@@ -52,7 +52,10 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     }
 
     func iconBitmap(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformBitmap? {
-        return workspace.icon(forFileType: fileExtension).platformBitmap(pixelSize: pixelSize)
+        if #available(macOS 11.0, *) {
+            return workspace.icon(forFileType: fileExtension).platformBitmap(pixelSize: pixelSize)
+        }
+        return iconBitmap(forFile: "", pixelSize: pixelSize)
     }
 
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {

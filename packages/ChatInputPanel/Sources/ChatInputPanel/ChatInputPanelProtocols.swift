@@ -96,6 +96,7 @@ public enum ChatInputRichTextEditorLink {
 }
 
 public struct ChatInputPanelHooks {
+    public static var renderBitmap: (PlatformBitmap) -> CGImage? = { _ in nil }
     public var contextQueryRange: (ChatTextInputState, Bool) -> Range<String.Index>? = { _, _ in nil }
     public var isSilentSendShortcut: (NSEvent) -> Bool = { _ in false }
     public var showWalletSendMoney: (ChatInteraction, TelegramUser, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }

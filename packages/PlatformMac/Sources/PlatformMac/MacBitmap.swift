@@ -20,7 +20,7 @@ public struct MacBitmap: PlatformBitmap {
     }
 }
 
-extension PlatformBitmap {
+public extension PlatformBitmap {
     var nativeBitmap: CGImage? {
         if let native = self as? MacBitmap { return native.image }
         guard let pixels = pixels(), let space = CGColorSpace(name: CGColorSpace.sRGB),

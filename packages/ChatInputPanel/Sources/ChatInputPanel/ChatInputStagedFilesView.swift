@@ -3,7 +3,7 @@ import ImageDecodeXPC
 import DocumentXPC
 import ImageIO
 import QuickLookThumbnailing
-import PlatformMac
+import PlatformServices
 import TelegramTheme
 import ChatModeTypes
 import TelegramCore
@@ -38,13 +38,10 @@ enum ChatInputStagedFilesView {
         let fallback = {
             let workspace = Platform.current.workspace
             let iconSize = CGSize(width: 32, height: 32)
-            if file.isLocal {
-                completion(workspace.iconImage(forFile: file.url.path, pixelSize: iconSize))
-            } else if #available(macOS 11.0, *) {
-                completion(workspace.iconImage(forFileExtension: (file.name as NSString).pathExtension, pixelSize: iconSize))
-            } else {
-                completion(workspace.iconImage(forFile: "", pixelSize: iconSize))
-            }
+            let bitmap = file.isLocal
+                ? workspace.iconBitmap(forFile: file.url.path, pixelSize: iconSize)
+                : workspace.iconBitmap(forFileExtension: (file.name as NSString).pathExtension, pixelSize: iconSize)
+            completion(bitmap.flatMap(ChatInputPanelHooks.renderBitmap))
         }
         if #available(macOS 10.15, *), file.isLocal {
             let request = QLThumbnailGenerator.Request(fileAt: file.url, size: NSMakeSize(size, size), scale: scale, representationTypes: .all)

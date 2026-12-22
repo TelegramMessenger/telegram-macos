@@ -1,6 +1,8 @@
 import FeatureScreensUI
+import PlatformMac
 
 func installNotificationListenerHooks() {
+    NotificationListener.makeBitmap = { MacBitmap($0) }
     NotificationListenerHooks.install(.init(
         isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
         deliver: { notification in
