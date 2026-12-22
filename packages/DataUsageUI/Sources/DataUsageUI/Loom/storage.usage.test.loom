@@ -5,6 +5,25 @@ test "exceptionsTitle fixtures 1" {
     expect(exceptionsTitle("stories") == "StorageExceptions.Title.Stories")
 }
 
+test "isolating the Other slice keeps excluded categories out of the clear request" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 1120000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000],
+        ["id": "files", "bytes": 200000000], ["id": "stickers", "bytes": 50000000],
+        ["id": "avatars", "bytes": 40000000], ["id": "misc", "bytes": 30000000]
+    ]])
+    handle("toggleOther")
+    handle("toggleCategory", args: ["avatars"])
+    handle("toggleOther")
+    expect(otherSlice(others()) == 80000000)
+    handle("pickCategory", args: ["other"])
+    expect(selectedBytes() == 80000000)
+    handle("clearAll")
+    expect(pending.ids == ["stickers", "misc"])
+    expect(pending.all == false)
+    handle("pickCategory", args: ["other"])
+    expect(selectedBytes() == data.total)
+}
+
 test "chats and media tabs show the available tabs with a page for the picked one" {
     set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "segments": true, "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": true, "hasPeers": true])
     expect(element("tabs").exists)
