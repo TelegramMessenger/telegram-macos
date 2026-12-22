@@ -41,7 +41,10 @@ func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
     : joinedName(p.user) != "" ? joinedName(p.user) : ((p.user.phone ?? "") != "" ? p.user.phone : " ")
 
 on change(name) {
-    if name == "data" { bar["hidden"] = !hasRequests() }
+    if name == "data" {
+        bar["hidden"] = !hasRequests()
+        if data?.loaded && data.more && data.count > 0 && count(data.requests) == 0 { peers.moreJoinRequests(peerId, "") }
+    }
     if name == "matches" && needsSearchPage() { emit("scrollEnd") }
 }
 
