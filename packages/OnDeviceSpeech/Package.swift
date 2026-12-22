@@ -12,6 +12,7 @@ let package = Package(
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "SpeechNative", linkerSettings: [.linkedLibrary("z")]),
@@ -29,6 +30,7 @@ let package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
@@ -37,6 +39,7 @@ let package = Package(
                 "OnDeviceSpeech",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "DocumentServer", package: "DocumentXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/OnDeviceSpeechTests"),

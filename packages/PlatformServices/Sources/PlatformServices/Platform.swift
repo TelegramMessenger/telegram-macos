@@ -14,6 +14,7 @@ public protocol PlatformServicing: AnyObject {
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    var languageRecognition: PlatformLanguageRecognition { get }
     func pasteboard(named name: String) -> PlatformPasteboard
 }
 

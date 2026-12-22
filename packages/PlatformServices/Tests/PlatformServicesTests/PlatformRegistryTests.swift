@@ -19,6 +19,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertFalse(factory.available)
         XCTAssertFalse(factory.enabled)
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
+        XCTAssertTrue(Platform.current.languageRecognition.hypotheses(for: "hello", maximum: 4).isEmpty)
     }
 
     func testMemoryPasteboardCopiesTextAndCountsChanges() {

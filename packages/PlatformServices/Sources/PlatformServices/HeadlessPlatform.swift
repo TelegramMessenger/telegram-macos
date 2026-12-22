@@ -15,6 +15,7 @@ final class HeadlessPlatform: PlatformServicing {
     let application: PlatformApplication
     let input: PlatformInput
     let glass: PlatformGlassFactory = HeadlessGlass()
+    let languageRecognition: PlatformLanguageRecognition = HeadlessLanguageRecognition()
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
 
@@ -342,6 +343,10 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
     var mouseLocation: CGPoint { return .zero }
     var pressedMouseButtons: Int { return 0 }
+}
+
+private final class HeadlessLanguageRecognition: PlatformLanguageRecognition {
+    func hypotheses(for text: String, maximum: Int) -> [String: Double] { [:] }
 }
 
 private final class HeadlessGlass: PlatformGlassFactory {

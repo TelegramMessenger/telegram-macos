@@ -16,6 +16,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let application: PlatformApplication
     public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()
+    public let languageRecognition: PlatformLanguageRecognition = MacLanguageRecognition()
 
     public override init() {
         let workspace = MacWorkspace()

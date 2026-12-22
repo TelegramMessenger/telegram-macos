@@ -129,6 +129,7 @@
   "ChatModeTypes -> TelegramMediaImages": "MessageUtils and MessageTextUtils merged into ChatModeTypes",
   "MediaRecorder -> ChatModeTypes": "MediaSenderTypes merged into ChatModeTypes",
   "OnDeviceSpeech -> DocumentXPC": "TextRecognizing merged into OnDeviceSpeech",
+  "OnDeviceSpeech -> PlatformServices": "Detect the language of a text through the platform service without linking NaturalLanguage",
   "OnDeviceSpeech -> LiveCaptions": "CallCaptions merged into OnDeviceSpeech",
   "PollResultsUI -> ChatModeTypes": "MediaSenderTypes merged into ChatModeTypes",
   "FeatureScreensUI -> HiddenChats": "NotificationsCore merged into FeatureScreensUI",

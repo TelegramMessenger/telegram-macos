@@ -1,6 +1,6 @@
-import SwiftSignalKit
-import NaturalLanguage
 import Foundation
+import PlatformServices
+import SwiftSignalKit
 
 public struct Translate {
     
@@ -283,39 +283,24 @@ public struct Translate {
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.55 Safari/537.36" // 4.8%
         ]
     
-    @available(macOS 10.14, *)
-    private static let languageRecognizer = Atomic(value: NLLanguageRecognizer())
-
     public static func detectLanguage(for text: String) -> String? {
-        let text = String(text.prefix(256))
-        if #available(macOS 10.14, *) {
-            let hypotheses = languageRecognizer.with { recognizer -> [NLLanguage: Double] in
-                recognizer.processString(text)
-                let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
-                recognizer.reset()
-                return hypotheses
-            }
-            
-            
-            func normalize(_ code: String) -> String {
-                if code.contains("-") {
-                    return code.components(separatedBy: "-").first ?? code
-                } else if code == "nb" {
-                    return "no"
-                } else {
-                    return code
-                }
-            }
-            
-            let filteredLanguages = hypotheses.filter { supportedTranslationLanguages.contains(normalize($0.key.rawValue)) }.sorted(by: { $0.value > $1.value })
+        detectLanguage(for: text, using: Platform.current.languageRecognition)
+    }
 
-            
-            if let value = filteredLanguages.first?.key.rawValue {
-                return value
+    static func detectLanguage(for text: String, using recognition: PlatformLanguageRecognition) -> String? {
+        func normalize(_ code: String) -> String {
+            if code.contains("-") {
+                return code.components(separatedBy: "-").first ?? code
+            } else if code == "nb" {
+                return "no"
+            } else {
+                return code
             }
         }
-        
-        return nil
+
+        return recognition.hypotheses(for: String(text.prefix(256)), maximum: 4)
+            .filter { supportedTranslationLanguages.contains(normalize($0.key)) }
+            .max { $0.value < $1.value }?.key
     }
 
     public static func translateText(text: String, from: String?, to: String) -> Signal<(detect: String?, result: String), Error> {
