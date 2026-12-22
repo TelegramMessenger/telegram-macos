@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2193 | Legend | 69 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1778 | Legend | 233 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1687 | Legend | 46 | 17 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1249 | Legend | 63 | 11 | – |
+| 4 | [@null-nick](https://github.com/null-nick) | 1252 | Legend | 64 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
@@ -64,8 +64,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@yakushevhk](https://github.com/yakushevhk) | 28 | Newcomer | 2 | 0 | – |
 | 28 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
-| 30 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 31 | [@v0id-core](https://github.com/v0id-core) | 12 | Newcomer | 4 | 0 | – |
+| 30 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
+| 31 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 32 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 33 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 34 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
