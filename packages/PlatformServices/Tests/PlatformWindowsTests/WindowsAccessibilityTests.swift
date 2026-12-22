@@ -6,6 +6,7 @@ import XCTest
 final class WindowsAccessibilityTests: XCTestCase {
     private final class SettingsSource: WindowsSettingsSource {
         var snapshot: WindowsSystemSettingsSnapshot
+        var beforeObserving: (() -> Void)?
         private var handlers: [() -> Void] = []
 
         init(_ snapshot: WindowsSystemSettingsSnapshot = WindowsSystemSettingsSnapshot()) {
@@ -17,6 +18,7 @@ final class WindowsAccessibilityTests: XCTestCase {
         }
 
         func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            beforeObserving?()
             handlers.append(handler)
             return PlatformBlockObservation({})
         }
@@ -28,6 +30,7 @@ final class WindowsAccessibilityTests: XCTestCase {
 
     private final class AssistiveSource: WindowsAssistiveSource {
         var state: WindowsAssistiveState
+        var beforeObserving: (() -> Void)?
         private var handlers: [() -> Void] = []
         var announcements: [String] = []
         var cancelledObservations = 0
@@ -41,6 +44,7 @@ final class WindowsAccessibilityTests: XCTestCase {
         }
 
         func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            beforeObserving?()
             handlers.append(handler)
             return PlatformBlockObservation { [weak self] in
                 self?.cancelledObservations += 1
@@ -54,6 +58,19 @@ final class WindowsAccessibilityTests: XCTestCase {
         func emitChange() {
             handlers.forEach { $0() }
         }
+    }
+
+    func testReadsChangesMadeWhileInstallingSourceObservers() {
+        let settings = SettingsSource()
+        settings.beforeObserving = { [weak settings] in settings?.snapshot.clientAreaAnimation = false }
+        let assistive = AssistiveSource()
+        assistive.beforeObserving = { [weak assistive] in assistive?.state.screenReaderEnabled = true }
+        let appearance = WindowsAppearanceCenter(source: settings)
+        let accessibility = WindowsAccessibility(appearance: appearance, assistive: assistive)
+        XCTAssertTrue(accessibility.reduceMotion)
+        XCTAssertTrue(accessibility.voiceOverEnabled)
+        accessibility.announce("Ready")
+        XCTAssertEqual(assistive.announcements, ["Ready"])
     }
 
     func testForwardsDisplayOptionsFromAppearanceCenter() {

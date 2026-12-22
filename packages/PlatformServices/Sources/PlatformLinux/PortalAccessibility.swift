@@ -64,10 +64,11 @@ public final class LinuxAccessibility: PlatformAccessibility {
         self.source = source
         self.maxAnnouncementUTF16Units = max(0, maxAnnouncementUTF16Units)
         self.deliver = deliver
-        self.state = source.currentState()
+        self.state = LinuxAccessibilityState()
         self.sourceObservation = source.observeChanges { [weak self] in
             self?.refresh()
         }
+        self.refresh()
     }
 
     deinit {
