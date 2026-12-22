@@ -84,8 +84,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
 | 48 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 49 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
-| 50 | [@Devilumen](https://github.com/Devilumen) | 15 | Newcomer | 5 | 0 | – |
-| 51 | [@MrJackcall](https://github.com/MrJackcall) | 15 | Newcomer | 5 | 0 | – |
+| 50 | [@MrJackcall](https://github.com/MrJackcall) | 18 | Newcomer | 6 | 0 | – |
+| 51 | [@Devilumen](https://github.com/Devilumen) | 15 | Newcomer | 5 | 0 | – |
 | 52 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 53 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 54 | [@morodima465-droid](https://github.com/morodima465-droid) | 13 | Newcomer | 2 | 0 | – |
