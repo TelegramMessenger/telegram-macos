@@ -6,11 +6,12 @@ import PackageDescription
 #if os(Windows) || os(Linux)
 let package = Package(
     name: "CallVideoLayer",
+    products: [.library(name: "CallVideoLayer", targets: ["CallVideoLayer"])],
     targets: [
         .target(name: "CallVideoLayer", path: "Sources", exclude: [
             "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
             "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
-            "PrivateCallVideoLayer.swift", "VideoSource.swift"
+            "PrivateCallVideoLayer.swift"
         ]),
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer"])
     ]
