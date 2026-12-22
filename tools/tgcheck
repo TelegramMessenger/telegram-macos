@@ -205,14 +205,14 @@ def package_manifests():
 def git_swift_paths(checkout, base, *scope):
     for args in (["diff", "--name-only", "-z", base], ["ls-files", "-z", "--others", "--exclude-standard"]):
         command = ["git", "-C", checkout, *args, "--", *scope]
-        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        output = subprocess.check_output(command)
         for path in output.split(b"\0"):
             if path.endswith(b".swift"):
                 yield os.fsdecode(path)
 
 
 def dictator_changed_files(base):
-    pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+    pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
     checkout = os.path.join(ROOT, DICTATOR)
     if not pin or not os.path.exists(os.path.join(checkout, ".git")):
         return set()
@@ -611,7 +611,11 @@ def main(argv):
         layout = subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom", "layout_gate.py"), "--budgets", "--base", base], cwd=ROOT)
         if layout.returncode:
             return layout.returncode
-        arguments += changed_files(base)
+        try:
+            arguments += changed_files(base)
+        except subprocess.CalledProcessError as error:
+            print("tgcheck: cannot list changed Swift files: %s" % error, file=sys.stderr)
+            return 1
         if not arguments and not app:
             print("no changed Swift files")
             return 0
