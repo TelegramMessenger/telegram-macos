@@ -57,19 +57,21 @@ public final class CaptionStreams {
     }
 
     public func open(_ stream: Int64, languages: String, reply: (Bool) -> Void) {
+        reply(openStream(stream, languages: languages))
+    }
+
+    private func openStream(_ stream: Int64, languages: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard let models, languages.utf8.count <= LiveCaptionsXPCInterface.maximumLanguagesLength, streams[stream] != nil || streams.count < LiveCaptionsXPCInterface.maximumStreams else {
-            reply(false)
-            return
+            return false
         }
         let codes = languages.split(separator: ",").map(String.init).filter { models.languages.contains($0) }
         guard !codes.isEmpty, let decoder = models.openDecoder(languages: codes) else {
-            reply(false)
-            return
+            return false
         }
         streams[stream] = Stream(decoder: decoder, queue: DispatchQueue(label: "LiveCaptionsService.stream.\(stream)", qos: .userInitiated))
-        reply(true)
+        return true
     }
 
     public func append(_ stream: Int64, samples: Data, deliver: @escaping (Data) -> Void) {

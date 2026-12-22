@@ -170,6 +170,24 @@ final class CaptionStreamsTests: XCTestCase {
         XCTAssertNil(ordered { streams.decodeOrdered(1, samples: half, reply: $0) }, "a new model closes the streams of the old one")
     }
 
+    func testOpenReplyCanRetryAndFinishTheStream() {
+        XCTAssertNil(load())
+        let finished = expectation(description: "finish from the retry reply")
+        DispatchQueue.global().async { [streams] in
+            streams.open(1, languages: "de") { opened in
+                XCTAssertFalse(opened)
+                streams.open(1, languages: "en") { retried in
+                    XCTAssertTrue(retried)
+                    streams.finishOrdered(1) { result in
+                        XCTAssertEqual(result, Data("commit 0".utf8))
+                        finished.fulfill()
+                    }
+                }
+            }
+        }
+        wait(for: [finished], timeout: 2)
+    }
+
     func testLanguagesAreFilteredAndBounded() {
         XCTAssertNil(load())
         let limit = LiveCaptionsXPCInterface.maximumLanguagesLength
