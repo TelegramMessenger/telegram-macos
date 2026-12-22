@@ -818,7 +818,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
     public func textViewHeightChanged(_ height: CGFloat, animated: Bool) {}
 
     public func textViewEnterPressed(_ event: NSEvent) -> Bool {
-        guard textMutationAllowed, FastSettings.checkSendingAbility(for: event) else { return false }
+        guard textMutationAllowed, FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) else { return false }
         onSubmit?(editable(textView?.string() ?? ""))
         return true
     }

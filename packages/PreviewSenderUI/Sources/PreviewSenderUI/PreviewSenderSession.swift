@@ -2248,7 +2248,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
     func returnKey(event: String, call: LoomCall) {
         guard AttachmentComposer.isFrontmost(hostModal),
-              let currentEvent = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(for: currentEvent),
+              let currentEvent = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(keyCode: currentEvent.keyCode, modifierFlags: currentEvent.modifierFlags.rawValue, isKeyEvent: currentEvent.type == .keyDown || currentEvent.type == .keyUp),
               isReady, !textView.hasMarkedText else { return }
         call.send(event, [.string(currentEvent.modifierFlags.contains(.command) ? "cmdEnter" : "enter")])
     }
@@ -2394,7 +2394,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
     }
 
     private func processEnter(_ event: NSEvent) -> Bool {
-        guard FastSettings.checkSendingAbility(for: event) else { return false }
+        guard FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) else { return false }
         if !textView.hasMarkedText, isReady {
             let via = event.modifierFlags.contains(.command) ? "cmdEnter" : "enter"
             _ = loomView?.handle("enterPressed", [.string(via)])

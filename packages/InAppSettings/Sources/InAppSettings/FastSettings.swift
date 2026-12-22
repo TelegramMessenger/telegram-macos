@@ -1,29 +1,12 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import Postbox
-import ObjcUtils
 import Strings
-import WebKit
 
 public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
-    let domain = CFPreferencesCopyMultiple(nil, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as NSDictionary
     let defaults = UserDefaults.standard
-    let lowercase = UInt8(ascii: "a")...UInt8(ascii: "z")
-    let literal = !prefix.isEmpty && prefix.utf8.allSatisfy { lowercase.contains($0) || $0 == UInt8(ascii: "_") }
-    let keys = domain.keyEnumerator()
-    while let item = keys.nextObject() {
-        guard let stored = item as? NSString else { continue }
-        if literal {
-            guard CFStringGetLength(stored) >= prefix.utf8.count else { continue }
-            let matches = prefix.utf8.enumerated().allSatisfy { index, byte in
-                CFStringGetCharacterAtIndex(stored, index) == UInt16(byte)
-            }
-            guard matches else { continue }
-        }
-        let key = stored as String
-        if key.hasPrefix(prefix) {
-            defaults.removeObject(forKey: key)
-        }
+    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+        defaults.removeObject(forKey: key)
     }
 }
 
@@ -58,6 +41,14 @@ public enum ForceTouchAction: Int32 {
 
 public enum BotPemissionKey: String {
     case contact = "PermissionInlineBotContact"
+}
+
+public struct BotMediaCaptureType: RawRepresentable, Equatable, Sendable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
 }
 
 
@@ -166,8 +157,15 @@ public class FastSettings {
         UserDefaults.standard.synchronize()
     }
     
-    public static func checkSendingAbility(for event:NSEvent) -> Bool {
-        return isEnterAccessObjc(event, sendingType == .cmdEnter)
+    public static func checkSendingAbility(keyCode: UInt16, modifierFlags: UInt, isKeyEvent: Bool = true) -> Bool {
+        guard isKeyEvent, keyCode == 0x24 || keyCode == 0x4C else {
+            return false
+        }
+        if sendingType == .cmdEnter {
+            return (modifierFlags & 0x100000) != 0
+        }
+        let masked = modifierFlags & 0xFFFF0000
+        return masked == 0 || masked == 65536 || masked == 2097152
     }
     
     public static func isChannelMessagesMuted(_ peerId: PeerId) -> Bool {
@@ -222,8 +220,7 @@ public class FastSettings {
         UserDefaults.standard.set(false, forKey: "\(peerId)_\(kConfirmWebApp)")
     }
     
-    @available(macOS 12.0, *)
-    public static func botAccessTo(_ type: WKMediaCaptureType, peerId: PeerId) -> Bool {
+    public static func botAccessTo(_ type: BotMediaCaptureType, peerId: PeerId) -> Bool {
         let value = UserDefaults.standard.value(forKey: "wk2_bot_access_\(type.rawValue)_\(peerId.toInt64())") as? Bool
         
         if let value = value {
@@ -244,8 +241,7 @@ public class FastSettings {
     }
     
     
-    @available(macOS 12.0, *)
-    public static func allowBotAccessTo(_ type: WKMediaCaptureType, peerId: PeerId) {
+    public static func allowBotAccessTo(_ type: BotMediaCaptureType, peerId: PeerId) {
         UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(type.rawValue)_\(peerId.toInt64())")
         UserDefaults.standard.synchronize()
     }
@@ -605,11 +601,21 @@ public class FastSettings {
     }
     
     private static func dismissedRequestIds(_ defaults: UserDefaults, key: String) -> [Int64]? {
-        guard let stored = defaults.object(forKey: key) as? NSArray else { return nil }
+        guard let stored = defaults.array(forKey: key) else { return nil }
         var ids: [Int64] = []
         ids.reserveCapacity(stored.count)
-        for index in 0..<stored.count {
-            guard let number = stored.object(at: index) as? NSNumber, let id = Int64(exactly: number) else { return nil }
+        for item in stored {
+            let id: Int64?
+            if let value = item as? Int64 {
+                id = value
+            } else if let value = item as? Int {
+                id = Int64(exactly: value)
+            } else if let number = item as? NSNumber {
+                id = Int64(exactly: number)
+            } else {
+                id = nil
+            }
+            guard let id else { return nil }
             ids.append(id)
         }
         return ids
@@ -680,10 +686,18 @@ public class FastSettings {
     }
 
     private static func visitDismissedPerks(_ visit: (String) -> Void) -> Int? {
-        guard let stored = UserDefaults.standard.object(forKey: "dismissedPerks") as? NSArray else { return nil }
-        for index in 0..<stored.count {
-            guard let name = stored.object(at: index) as? NSString else { return nil }
-            visit(name as String)
+        guard let stored = UserDefaults.standard.array(forKey: "dismissedPerks") else { return nil }
+        for item in stored {
+            let name: String?
+            if let value = item as? String {
+                name = value
+            } else if let value = item as? NSString {
+                name = value as String
+            } else {
+                name = nil
+            }
+            guard let name else { return nil }
+            visit(name)
         }
         return stored.count
     }

@@ -1052,7 +1052,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.nativeEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.nativeEvent, state == .Edit, FastSettings.checkSendingAbility(keyCode: currentEvent.keyCode, modifierFlags: currentEvent.modifierFlags.rawValue, isKeyEvent: currentEvent.type == .keyDown || currentEvent.type == .keyUp) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }

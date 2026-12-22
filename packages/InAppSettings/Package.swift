@@ -19,7 +19,6 @@ let package = Package(
         .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
         .package(name: "Strings", path: "../Strings"),
-        .package(name: "FoundationUtils", path: "../FoundationUtils"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
@@ -29,7 +28,6 @@ let package = Package(
             dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
                            .product(name: "Postbox", package: "Postbox", condition: nil),
                            .product(name: "Strings", package: "Strings", condition: nil),
-                           .product(name: "ObjcUtils", package: "FoundationUtils", condition: nil),
                            .product(name: "TelegramCore", package: "TelegramCore", condition: nil)]),
         .testTarget(name: "InAppSettingsTests", dependencies: ["InAppSettings", .product(name: "Postbox", package: "Postbox")]),
     ]

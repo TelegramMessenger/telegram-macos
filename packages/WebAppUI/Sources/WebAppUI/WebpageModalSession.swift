@@ -637,7 +637,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let result = OneShot(decisionHandler)
         guard let peer = requestData?.bot else { result.finish(.deny); return }
-        if FastSettings.botAccessTo(type, peerId: peer.id) { result.finish(.grant); return }
+        let captureType = FastSettings.BotMediaCaptureType(rawValue: type.rawValue)
+        if FastSettings.botAccessTo(captureType, peerId: peer.id) { result.finish(.grant); return }
         let runConfirm: () -> Void = { [weak self] in
             let info = webAppAlertInformation { values in
                 switch type {
@@ -651,7 +652,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             LoomAppUI.ask(plain: info, ok: L.webApp.accessAllow, for: window) { answer in
                 guard answer.ok else { result.finish(.deny); return }
                 result.finish(.grant)
-                FastSettings.allowBotAccessTo(type, peerId: peer.id)
+                FastSettings.allowBotAccessTo(captureType, peerId: peer.id)
             }
         }
         let permission: Signal<Bool, NoError>

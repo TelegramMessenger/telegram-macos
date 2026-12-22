@@ -218,7 +218,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         }
         textView.interactions.processEnter = { [weak self] event in
             guard let self, self.textView.interactions.canMutateContent,
-                  self.plainGrowing || FastSettings.checkSendingAbility(for: event) else { return false }
+                  self.plainGrowing || FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) else { return false }
             self.onSubmit?(self.textView.string())
             return true
         }

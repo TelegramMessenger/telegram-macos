@@ -128,7 +128,7 @@ final class StoryInputComposer {
     }
 
     private func enterPressed(_ event: NSEvent) -> Bool {
-        if FastSettings.checkSendingAbility(for: event) {
+        if FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) {
             let text = field.textView.string().trimmed
             if !text.isEmpty, let story, let peerId = story.peerId {
                 arguments?.actions?.sendMessage(peerId, story.storyItem.id)

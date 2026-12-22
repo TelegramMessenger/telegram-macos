@@ -1211,7 +1211,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private func done() { if !handle(usesPageButton ? "primary" : "done", directInput: usesPageButton && Platform.current.input.nativeEvent?.type == .leftMouseUp) { onEvent?("done", []) } }
     private var sendKeyPressed: Bool {
         guard let event = Platform.current.input.nativeEvent, event.type == .keyDown else { return true }
-        return FastSettings.checkSendingAbility(for: event)
+        return FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp)
     }
     open override func returnKeyAction() -> KeyHandlerResult {
         if let hostedReturn { return hostedReturn() }

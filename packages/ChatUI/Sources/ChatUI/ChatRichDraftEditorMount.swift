@@ -104,7 +104,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             paste()
         }
         editor.onReturnKey = { [weak self] in
-            guard let self, let event = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(for: event) else { return false }
+            guard let self, let event = Platform.current.input.nativeEvent, FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) else { return false }
             self.onSend?()
             return true
         }

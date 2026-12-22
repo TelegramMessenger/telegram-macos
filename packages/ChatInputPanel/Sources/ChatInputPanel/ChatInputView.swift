@@ -578,7 +578,7 @@ public final class ChatInputView: NSObject {
                 guard let self, self.chatInteraction.richTextDraft != nil else { return .rejected }
                 let silentResult = self.processRichDraftSilentSendShortcut(event)
                 if silentResult != .rejected { return silentResult }
-                if FastSettings.checkSendingAbility(for: event) {
+                if FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp) {
                     self.chatInteraction.sendMessage(false, nil, self.chatInteraction.presentation.messageEffect)
                     return .invoked
                 }
@@ -645,7 +645,7 @@ public final class ChatInputView: NSObject {
         let plan = ChatInputRootPlanner.shared.resolve("returnKey", [[
             "silent": .bool(silent), "marked": .bool(silent && textView.hasMarkedText), "repeating": .bool(event.isARepeat),
             "silentAvailable": .bool(silent && !event.isARepeat && ChatSilentSendShortcut.isAvailable(for: interaction)),
-            "sendShortcut": .bool(silent || FastSettings.checkSendingAbility(for: event)),
+            "sendShortcut": .bool(silent || FastSettings.checkSendingAbility(keyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue, isKeyEvent: event.type == .keyDown || event.type == .keyUp)),
             "transcribing": .bool(transcription?.isActive == true), "length": .int(length), "limit": .int(Int(interaction.maxInputCharacters)),
             "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(container.hasStagedFiles),
             "forwards": .bool(!interaction.presentation.interfaceState.forwardMessageIds.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
