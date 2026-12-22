@@ -793,7 +793,7 @@ final class ChatExportHtmlWriter {
                 }
                 openQuote = quote
             }
-            html += wrapSegment(piece, entities: active)
+            html += wrapSegment(piece, entities: active, in: text)
         }
         if openQuote != nil {
             html += "</blockquote>"
@@ -801,7 +801,13 @@ final class ChatExportHtmlWriter {
         return html
     }
 
-    private static func wrapSegment(_ raw: String, entities: [MessageTextEntity]) -> String {
+    private static func wrapSegment(_ raw: String, entities: [MessageTextEntity], in text: String) -> String {
+        func whole(_ entity: MessageTextEntity, dropping prefix: String = "") -> String {
+            let ns = text as NSString
+            let lower = max(0, min(ns.length, entity.range.lowerBound))
+            let value = ns.substring(with: NSRange(location: lower, length: max(lower, min(ns.length, entity.range.upperBound)) - lower))
+            return !prefix.isEmpty && value.hasPrefix(prefix) ? String(value.dropFirst(prefix.count)) : value
+        }
         var isPre = false
         var preLanguage: String? = nil
         var isCode = false
@@ -844,23 +850,23 @@ final class ChatExportHtmlWriter {
                     wrap("<a href=\"\(escapeAttribute(href))\">", "</a>")
                 }
             case .Url:
-                if let href = safeHref(normalizeUrl(raw)) {
+                if let href = safeHref(normalizeUrl(whole(entity))) {
                     wrap("<a href=\"\(escapeAttribute(href))\">", "</a>")
                 }
             case .Email:
-                wrap("<a href=\"mailto:\(escapeAttribute(raw))\">", "</a>")
+                wrap("<a href=\"mailto:\(escapeAttribute(whole(entity)))\">", "</a>")
             case .PhoneNumber:
-                wrap("<a href=\"tel:\(escapeAttribute(raw.replacingOccurrences(of: " ", with: "")))\">", "</a>")
+                wrap("<a href=\"tel:\(escapeAttribute(whole(entity).replacingOccurrences(of: " ", with: "")))\">", "</a>")
             case .Mention:
-                let username = raw.hasPrefix("@") ? String(raw.dropFirst()) : raw
+                let username = whole(entity, dropping: "@")
                 wrap("<a href=\"https://t.me/\(escapeAttribute(username))\">", "</a>")
             case .TextMention:
                 wrap("<a onclick=\"return ShowMentionName()\" href=\"#\">", "</a>")
             case .Hashtag:
-                let tag = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+                let tag = whole(entity, dropping: "#")
                 wrap("<a onclick=\"return ShowHashtag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
             case .BotCommand:
-                let command = raw.hasPrefix("/") ? String(raw.dropFirst()) : raw
+                let command = whole(entity, dropping: "/")
                 wrap("<a onclick=\"return ShowBotCommand('\(escapeAttribute(escapeJavaScriptString(command)))')\" href=\"#\">", "</a>")
             default:
                 break
