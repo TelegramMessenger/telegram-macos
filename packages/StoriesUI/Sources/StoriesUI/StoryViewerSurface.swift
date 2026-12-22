@@ -27,6 +27,16 @@ import TelegramMediaResources
 import InputView
 import AppAnalytics
 
+enum StoryStreamBan: Equatable {
+    case block
+    case channel(PeerId)
+
+    init?(_ selection: [Value], storyPeerId: PeerId?, accountPeerId: PeerId) {
+        guard selection.first == .bool(true), let storyPeerId else { return nil }
+        self = storyPeerId == accountPeerId ? .block : .channel(storyPeerId)
+    }
+}
+
 func storiesBundleStickerFile(_ name: String) -> TelegramMediaFile {
     let resource = LocalBundleResource(name: name, ext: "tgs")
     return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
@@ -2009,9 +2019,18 @@ enum StoryViewerLoomLibrary {
                     "options": .list(titles.map { .record(["title": .string($0), "editable": .bool(true)]) }),
                     "selection": .list([.bool(false), .bool(false), .bool(false)]),
                 ]
-                LoomScreens.present("input.options", environment: environment, account: context, for: context.window, state: state, native: ["presentation": darkAppearance]) { [weak interactions = self.interactions] value in
-                    guard let result = value.asList, result.count == 3 else { return }
-                    interactions?.presentation.mediaCall?.call?.deleteMessage(id: message.id, authorId: authorId, reportSpam: result[1] == .bool(true), deleteAll: result[2] == .bool(true))
+                let storyPeerId = interactions.presentation.entryId
+                LoomScreens.present("input.options", environment: environment, account: context, for: context.window, state: state, native: ["presentation": darkAppearance]) { [context, weak interactions = self.interactions] value in
+                    guard let result = value.asList, result.count == 3, let call = interactions?.presentation.mediaCall?.call else { return }
+                    call.deleteMessage(id: message.id, authorId: authorId, reportSpam: result[1] == .bool(true), deleteAll: result[2] == .bool(true))
+                    switch StoryStreamBan(result, storyPeerId: storyPeerId, accountPeerId: context.peerId) {
+                    case .block:
+                        _ = context.engine.privacy.requestUpdatePeerIsBlocked(peerId: authorId, isBlocked: true).startStandalone()
+                    case let .channel(peerId):
+                        _ = context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: authorId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)).startStandalone()
+                    case nil:
+                        break
+                    }
                 }
             } else {
                 interactions.presentation.mediaCall?.call?.deleteMessage(id: message.id, authorId: authorId, reportSpam: false, deleteAll: false)
