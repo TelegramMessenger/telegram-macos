@@ -166,7 +166,7 @@ final class FprintUserVerificationTests: XCTestCase {
         bus.claims.removeFirst()(true)
         bus.starts.removeFirst()(false)
         assertIdle(["unavailable"], calls: ["claim reader", "start", "release"])
-        for (status, result, calls) in [("verify-unknown-error", "failed", ["stop", "release"]), ("verify-something-new", "failed", ["stop", "release"]), ("verify-disconnected", "unavailable", [])] {
+        for (status, result, calls) in [("verify-unknown-error", "failed", ["stop", "release"]), ("verify-something-new", "failed", ["stop", "release"]), ("verify-disconnected", "unavailable", ["stop", "release"])] {
             (results, bus.calls) = ([], [])
             request = beginVerifying()
             bus.send(status)
@@ -180,6 +180,16 @@ final class FprintUserVerificationTests: XCTestCase {
         request = beginVerifying()
         timers.values.first?()
         assertIdle(["failed"], calls: ["claim reader", "start", "stop", "release"])
+        request.cancel()
+    }
+
+    func testADisconnectBeforeTheStartReplyFreesTheReader() {
+        let request = verify()
+        bus.claims.removeFirst()(true)
+        bus.send("verify-disconnected")
+        XCTAssertEqual(results, ["unavailable"])
+        bus.starts.removeFirst()(true)
+        assertIdle(["unavailable"], calls: ["claim reader", "start", "stop", "release"])
         request.cancel()
     }
 
