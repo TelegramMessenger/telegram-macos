@@ -110,7 +110,7 @@ public final class GroupCallSettingsInput {
             "shortcut": settings.pushToTalk.map(pushToTalkKeyNames) ?? .null,
             "noise": .bool(settings.noiseSuppression),
             "permission": permission.map(Value.bool) ?? .null,
-        ])
+        ] as LoomRecord)
     }
 
     private static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
