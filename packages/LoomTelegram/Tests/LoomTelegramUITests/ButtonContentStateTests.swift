@@ -24,28 +24,15 @@ final class ButtonContentStateTests: XCTestCase {
     private static let images: [String: CGImage] = ["a": image(1, 0, 0), "b": image(0, 1, 0), "c": image(0, 0, 1)]
 
     private func makeView(_ source: String, prelude: Bool = true) throws -> LoomView {
-        let doc = prelude ? try LoomCompiler.compile(source, prelude: LoomPrelude.telegram) : try LoomCompiler.compile(source)
         var theme = LoomTheme.light
         theme.images = { ButtonContentStateTests.images[$0] }
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 240, height: 120))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        return try makeButtonTestView(source, windows: &windows, theme: theme, prelude: prelude ? LoomPrelude.telegram : nil)
     }
 
     private func first(_ view: LoomView, _ kind: NodeKind) throws -> Element {
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, $0.kind == kind { found = $0 } }
         return try XCTUnwrap(found)
-    }
-
-    private func mouse(_ type: NSEvent.EventType, at e: Element, in view: LoomView, dx: CGFloat = 0) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.midX + dx, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
     private func contents(_ e: Element) -> CGImage? {

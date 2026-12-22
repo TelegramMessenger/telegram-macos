@@ -3,7 +3,6 @@ import XCTest
 @testable import LoomCore
 @testable import LoomUI
 import LoomCompiler
-import LoomTelegram
 
 final class OverlayTests: XCTestCase {
     private var windows: [NSWindow] = []
@@ -15,26 +14,13 @@ final class OverlayTests: XCTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 240, height: 120))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        try makeButtonTestView(source, windows: &windows)
     }
 
     private func overlay(_ view: LoomView) throws -> Element {
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, $0.kind == .button { found = $0 } }
         return try XCTUnwrap(found)
-    }
-
-    private func mouse(_ type: NSEvent.EventType, at e: Element, in view: LoomView, dx: CGFloat = 0) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.midX + dx, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
     private func background(_ e: Element) -> CGColor? { (e.renderObject as? CALayer)?.backgroundColor }
