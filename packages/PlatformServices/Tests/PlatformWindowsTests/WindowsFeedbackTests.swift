@@ -48,6 +48,8 @@ final class WindowsFeedbackTests: XCTestCase {
     }
 
     private final class SoundHost: WindowsSoundHost {
+        var audible: Set<PlatformSoundOutput> = [.system, .playback]
+        func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
         var beeps = 0
         var systemURLs: [URL] = []
         var names: [String] = []
@@ -78,6 +80,24 @@ final class WindowsFeedbackTests: XCTestCase {
             dataSizes.append(data.count)
             return nextPlayback
         }
+    }
+
+    func testEffectsFollowCurrentSystemRoute() {
+        let host = SoundHost()
+        let sounds: PlatformSounds = WindowsFeedback(cursorHost: CursorHost(), soundHost: host)
+        let file = URL(fileURLWithPath: "/sent.mp3")
+        host.audible = [.playback]
+        sounds.playInterfaceBeep()
+        sounds.playInterfaceEffect(contentsOf: file)
+        XCTAssertEqual(host.beeps, 0)
+        XCTAssertTrue(host.systemURLs.isEmpty)
+        XCTAssertEqual(host.nextPlayback.playCalls, 0)
+        host.audible = [.system]
+        sounds.playInterfaceBeep()
+        sounds.playInterfaceEffect(contentsOf: file)
+        XCTAssertEqual(host.beeps, 1)
+        XCTAssertEqual(host.systemURLs, [file])
+        XCTAssertFalse(sounds.isAudible(.playback))
     }
 
     func testCursorResourceMappingCoversAllShapes() {

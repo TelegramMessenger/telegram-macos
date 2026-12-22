@@ -1,11 +1,11 @@
-import CoreAudio
 import PlatformServices
 import XCTest
-@testable import ChatCore
 
 final class SoundEffectsTests: XCTestCase {
     private final class Sounds: PlatformSounds, PlatformSound {
         let acceptsSystemSounds: Bool
+        var audible: [PlatformSoundOutput] = []
+        func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
         var volume: Float = 1
         var log: [String] = []
 
@@ -20,11 +20,12 @@ final class SoundEffectsTests: XCTestCase {
         func stop() -> Bool { true }
     }
 
-    private let system = kAudioHardwarePropertyDefaultSystemOutputDevice, output = kAudioHardwarePropertyDefaultOutputDevice
+    private let system = PlatformSoundOutput.system, output = PlatformSoundOutput.playback
 
-    private func log(acceptsSystemSounds: Bool, audible: [AudioObjectPropertySelector]) -> [String] {
+    private func log(acceptsSystemSounds: Bool, audible: [PlatformSoundOutput]) -> [String] {
         let sounds = Sounds(acceptsSystemSounds: acceptsSystemSounds)
-        playSoundEffect(contentsOf: URL(fileURLWithPath: "/sent.mp3"), sounds: sounds) { audible.contains($0) }
+        sounds.audible = audible
+        sounds.playInterfaceEffect(contentsOf: URL(fileURLWithPath: "/sent.mp3"))
         return sounds.log
     }
 

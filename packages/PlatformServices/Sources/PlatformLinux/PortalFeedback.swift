@@ -71,6 +71,7 @@ public protocol LinuxSoundPlayback: AnyObject {
 }
 
 public protocol LinuxSoundHost: AnyObject {
+    func isAudible(_ output: PlatformSoundOutput) -> Bool
     func bell()
     func playSystemSound(fileURL: URL) -> Bool
     func makeSound(named name: String) -> LinuxSoundPlayback?
@@ -196,6 +197,10 @@ public final class LinuxFeedback: PlatformCursor, PlatformHaptics, PlatformSound
 
     public func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {
         hapticsHost?.trigger(pattern, performanceTime: performanceTime)
+    }
+
+    public func isAudible(_ output: PlatformSoundOutput) -> Bool {
+        soundHost.isAudible(output)
     }
 
     public func beep() {
