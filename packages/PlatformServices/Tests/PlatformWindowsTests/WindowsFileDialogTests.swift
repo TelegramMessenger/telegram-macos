@@ -152,6 +152,40 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertNil(request.fileName)
     }
 
+    func testUNCShareStartingWithACombiningMarkRoundTrips() {
+        let combining = "\u{301}"
+        let share = combining + "share"
+        let path = "\\\\" + share + "\\dir\\file.txt"
+        let many = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = WindowsFileDialogResponse.chosen([path]).files(for: many).value
+        XCTAssertEqual(urls?.count, 1)
+        XCTAssertNotNil(urls?.first)
+        let folderPicker = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true), host: .modal)
+        let folderURL = WindowsFileDialogResponse.chosen(["\\\\" + share + "\\dir"]).files(for: folderPicker).value?.first
+        XCTAssertNotNil(folderURL)
+        let nextSave = WindowsFileDialogRequest(save: PlatformSavePanelRequest(directoryURL: folderURL), host: .modal)
+        XCTAssertEqual(nextSave.initialDirectory, "\\\\" + share + "\\dir")
+    }
+
+    func testLiteralPercentEscapesSurviveTheRoundTrip() {
+        let path = "C:\\data\\100%file.txt"
+        let one = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
+        let urls = WindowsFileDialogResponse.chosen([path]).files(for: one).value
+        XCTAssertEqual(urls?.count, 1)
+        let folderPicker = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true), host: .modal)
+        let folderURL = WindowsFileDialogResponse.chosen(["C:\\data"]).files(for: folderPicker).value?.first
+        let nextSave = WindowsFileDialogRequest(save: PlatformSavePanelRequest(directoryURL: folderURL), host: .modal)
+        XCTAssertEqual(nextSave.initialDirectory, "C:\\data")
+    }
+
+    func testMixedListWithAMalformedShareIsRejected() {
+        let many = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let good = "C:\\ok\\file.txt"
+        let malformed = "\\\\"
+        let urls = WindowsFileDialogResponse.chosen([good, malformed]).files(for: many).value
+        XCTAssertNil(urls)
+    }
+
     func testResponsesNormalizeExtendedLengthUNCAndUnicodePaths() {
         let one = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
         let many = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)

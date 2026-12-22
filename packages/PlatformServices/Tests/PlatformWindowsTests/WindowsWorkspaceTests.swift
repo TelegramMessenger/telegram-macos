@@ -163,6 +163,15 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(shell.openedFolders, ["C:\\Users\\Alice", "D:\\Media"])
     }
 
+    func testRevealHandlesNetworkSharesWithCombiningMarks() throws {
+        let combining = "\u{301}"
+        let shareURL = try XCTUnwrap(URLComponents(string: "file://%CC%81share/dir/item.bin")?.url)
+        workspace.activateFileViewerSelecting([shareURL])
+        XCTAssertEqual(shell.revealed.count, 1)
+        XCTAssertEqual(shell.revealed[0].folder, "\\\\" + combining + "share\\dir")
+        XCTAssertEqual(shell.revealed[0].paths, ["\\\\" + combining + "share\\dir\\item.bin"])
+    }
+
     func testRecycleValidatesInputsMapsResultsAndPropagatesErrors() throws {
         let file = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/doc.txt"))
         let driveRoot = try XCTUnwrap(URL(string: "file:///C:/"))

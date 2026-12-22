@@ -197,6 +197,48 @@ public struct WindowsFileDialogRequest: Equatable {
     private static let illegalExtensionBytes: Set<UInt8> = Set("<>:\"/\\|?*;".utf8)
 }
 
+
+enum WindowsASCIIStructure {
+    static func hasPrefix(_ string: String, ascii prefix: String) -> Bool {
+        let bytes = Array(prefix.utf8)
+        return Array(string.utf8.prefix(bytes.count)) == bytes
+    }
+
+    static func hasSuffix(_ string: String, ascii suffix: String) -> Bool {
+        let bytes = Array(suffix.utf8)
+        return Array(string.utf8.suffix(bytes.count)) == bytes
+    }
+
+    static func components(_ string: String, separatedBy separator: UInt8, maxSplits: Int = .max) -> [String] {
+        var parts: [String] = []
+        var current: [UInt8] = []
+        var splits = 0
+        for byte in string.utf8 {
+            if byte == separator, splits < maxSplits {
+                parts.append(String(decoding: current, as: UTF8.self))
+                current = []
+                splits += 1
+            } else {
+                current.append(byte)
+            }
+        }
+        parts.append(String(decoding: current, as: UTF8.self))
+        return parts
+    }
+
+    static func dropASCIIPrefix(_ string: String, count: Int) -> String {
+        String(decoding: string.utf8.dropFirst(count), as: UTF8.self)
+    }
+
+    static func lastASCIIPosition(of byte: UInt8, in string: String) -> String.Index? {
+        string.utf8.lastIndex(of: byte)
+    }
+
+    static func replacingASCII(_ string: String, from: UInt8, to: UInt8) -> String {
+        String(decoding: string.utf8.map { $0 == from ? to : $0 }, as: UTF8.self)
+    }
+}
+
 enum WindowsFilePath {
     static func windowsPath(from url: URL) -> String? {
         guard url.isFileURL, url.query == nil, url.fragment == nil,
@@ -204,48 +246,67 @@ enum WindowsFilePath {
               parts.user == nil, parts.password == nil, parts.port == nil,
               !parts.percentEncodedPath.lowercased().contains("%2f"),
               !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
-        var path = parts.path.replacingOccurrences(of: "/", with: "\\")
+        var path = WindowsASCIIStructure.replacingASCII(parts.path, from: 47, to: 92)
         if let host = parts.host, !host.isEmpty,
            !(host.lowercased() == "localhost" && hasDriveRoot(path.dropFirst())) {
             path = "\\\\" + host + path
-        } else if path.hasPrefix("\\"), !path.hasPrefix("\\\\") {
-            path.removeFirst()
+        } else if WindowsASCIIStructure.hasPrefix(path, ascii: "\\"), !WindowsASCIIStructure.hasPrefix(path, ascii: "\\\\") {
+            path = WindowsASCIIStructure.dropASCIIPrefix(path, count: 1)
         }
-        if path.count > 3, path.hasSuffix("\\") {
-            path.removeLast()
+        if path.utf8.count > 3, WindowsASCIIStructure.hasSuffix(path, ascii: "\\") {
+            path = String(decoding: path.utf8.dropLast(), as: UTF8.self)
         }
         return validWindowsPath(path) ? path : nil
     }
 
     static func fileURL(from rawPath: String, isDirectory: Bool) -> URL? {
         guard let path = normalizeReturnedPath(rawPath) else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "file"
-        var normalized = path.replacingOccurrences(of: "\\", with: "/")
-        if normalized.hasPrefix("//") {
-            let unc = normalized.dropFirst(2).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        var normalized = WindowsASCIIStructure.replacingASCII(path, from: 92, to: 47)
+        var authority = ""
+        if WindowsASCIIStructure.hasPrefix(normalized, ascii: "//") {
+            let unc = WindowsASCIIStructure.components(WindowsASCIIStructure.dropASCIIPrefix(normalized, count: 2), separatedBy: 47, maxSplits: 1)
             guard unc.count == 2, !unc[0].isEmpty, !unc[1].isEmpty else { return nil }
-            parts.host = String(unc[0])
-            normalized = "/" + String(unc[1])
+            authority = percentEncodeHost(unc[0])
+            normalized = "/" + unc[1]
         } else {
-            parts.host = ""
             normalized = "/" + normalized
         }
         if isDirectory, !normalized.hasSuffix("/") {
             normalized.append("/")
         }
-        parts.path = normalized
-        return parts.url
+        return URL(string: "file://" + authority + percentEncodePath(normalized))
+    }
+
+    static func percentEncodeHost(_ host: String) -> String {
+        percentEncode(host, allowing: "-._~")
+    }
+
+    static func percentEncodePath(_ path: String) -> String {
+        percentEncode(path, allowing: "-._~!$&'()*+,;=:@/")
+    }
+
+    private static func percentEncode(_ string: String, allowing allowed: String) -> String {
+        let allowedBytes = Set(allowed.utf8)
+        var out = ""
+        for byte in string.utf8 {
+            let alphanumeric = byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+            if alphanumeric || allowedBytes.contains(byte) {
+                out.append(Character(UnicodeScalar(byte)))
+            } else {
+                out.append(String(format: "%%%02X", byte))
+            }
+        }
+        return out
     }
 
     static func normalizeReturnedPath(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.utf16.count < 32_768,
               !raw.utf8.contains(where: { $0 < 32 }) else { return nil }
         var path = raw
-        if path.hasPrefix("\\\\?\\") {
-            let remainder = String(path.dropFirst(4))
-            if remainder.count > 4, remainder.prefix(4).lowercased() == "unc\\" {
-                path = "\\\\" + remainder.dropFirst(4)
+        if WindowsASCIIStructure.hasPrefix(path, ascii: "\\\\?\\") {
+            let remainder = WindowsASCIIStructure.dropASCIIPrefix(path, count: 4)
+            if remainder.utf8.count > 4, String(decoding: remainder.utf8.prefix(4), as: UTF8.self).lowercased() == "unc\\" {
+                path = "\\\\" + WindowsASCIIStructure.dropASCIIPrefix(remainder, count: 4)
             } else {
                 path = remainder
             }
@@ -256,8 +317,8 @@ enum WindowsFilePath {
     static func validWindowsPath(_ path: String) -> Bool {
         guard path.utf16.count < 32_768,
               !path.utf8.contains(where: { $0 < 32 || $0 == 47 }) else { return false }
-        if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
+        if WindowsASCIIStructure.hasPrefix(path, ascii: "\\\\") {
+            let parts = WindowsASCIIStructure.components(WindowsASCIIStructure.dropASCIIPrefix(path, count: 2), separatedBy: 92, maxSplits: 2)
             return parts.count >= 2 && !parts[0].isEmpty && !parts[1].isEmpty && parts[0] != "." && parts[0] != "?"
         }
         return hasDriveRoot(path[...])
@@ -271,9 +332,9 @@ enum WindowsFilePath {
 
 extension WindowsFilePath {
     static func isLocalItem(_ path: String) -> Bool {
-        guard !path.hasPrefix("\\") else { return false }
-        if path.count == 3 { return true }
-        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
+        guard !WindowsASCIIStructure.hasPrefix(path, ascii: "\\") else { return false }
+        if path.utf8.count == 3 { return true }
+        let components = WindowsASCIIStructure.components(WindowsASCIIStructure.dropASCIIPrefix(path, count: 3), separatedBy: 92)
         for component in components {
             guard !component.isEmpty, component.last != ".", component.last != " ",
                   !component.contains(where: { "<>:\"|?*".contains($0) }) else { return false }

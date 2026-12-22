@@ -200,22 +200,23 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func isRecyclable(_ path: String) -> Bool {
-        if path.hasPrefix("\\\\") {
-            return path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false).count >= 3
+        if WindowsASCIIStructure.hasPrefix(path, ascii: "\\\\") {
+            return WindowsASCIIStructure.components(WindowsASCIIStructure.dropASCIIPrefix(path, count: 2), separatedBy: 92).count >= 3
         }
-        return path.count > 3
+        return path.utf8.count > 3
     }
 
     private static func parentFolder(of path: String) -> String? {
-        guard let slash = path.lastIndex(of: "\\") else { return nil }
-        if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false)
+        guard let slash = WindowsASCIIStructure.lastASCIIPosition(of: 92, in: path) else { return nil }
+        if WindowsASCIIStructure.hasPrefix(path, ascii: "\\\\") {
+            let parts = WindowsASCIIStructure.components(WindowsASCIIStructure.dropASCIIPrefix(path, count: 2), separatedBy: 92)
             guard parts.count >= 3 else { return path }
             return String(path[..<slash])
         }
-        let driveRootEnd = path.index(path.startIndex, offsetBy: 3)
-        if slash < driveRootEnd {
-            return String(path[..<driveRootEnd])
+        let driveRootBytes = 3
+        let slashOffset = path.utf8.distance(from: path.utf8.startIndex, to: slash)
+        if slashOffset < driveRootBytes {
+            return String(decoding: path.utf8.prefix(driveRootBytes), as: UTF8.self)
         }
         return String(path[..<slash])
     }
