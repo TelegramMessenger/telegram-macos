@@ -1400,6 +1400,7 @@ $(SRCROOT)/skins/pixel/components/DatePill.loom
 $(SRCROOT)/skins/pixel/components/ServiceBubble.loom
 $(SRCROOT)/skins/pixel/components/TooltipBubble.loom
 $(SRCROOT)/skins/pixel/components/UnreadCount.loom
+$(SRCROOT)/skins/pixel/drawer.loom
 $(SRCROOT)/skins/pixel/icons/Icon_ChannelViews.svg
 $(SRCROOT)/skins/pixel/icons/Icon_ChatActions.svg
 $(SRCROOT)/skins/pixel/icons/Icon_ChatActionsActive.svg
@@ -1415,6 +1416,16 @@ $(SRCROOT)/skins/pixel/icons/Icon_NewMessage.svg
 $(SRCROOT)/skins/pixel/icons/Icon_RecordingVoice.svg
 $(SRCROOT)/skins/pixel/icons/Icon_SearchField.svg
 $(SRCROOT)/skins/pixel/icons/Icon_SendMessage.svg
+$(SRCROOT)/skins/pixel/icons/drawer_calls.svg
+$(SRCROOT)/skins/pixel/icons/drawer_channel.svg
+$(SRCROOT)/skins/pixel/icons/drawer_contacts.svg
+$(SRCROOT)/skins/pixel/icons/drawer_group.svg
+$(SRCROOT)/skins/pixel/icons/drawer_news.svg
+$(SRCROOT)/skins/pixel/icons/drawer_night.svg
+$(SRCROOT)/skins/pixel/icons/drawer_profile.svg
+$(SRCROOT)/skins/pixel/icons/drawer_saved.svg
+$(SRCROOT)/skins/pixel/icons/drawer_settings.svg
+$(SRCROOT)/skins/pixel/icons/drawer_wallet.svg
 $(SRCROOT)/skins/pixel/manifest.json
 $(SRCROOT)/skins/pixel/palette.json
 $(SRCROOT)/skins/pixel/style.json

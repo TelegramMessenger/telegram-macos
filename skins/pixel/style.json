@@ -490,6 +490,7 @@
     "panels": "bar"
   },
   "tabBar": "hidden",
+  "modal": "box",
   "menu": {
     "radius": 0,
     "padding": 5,

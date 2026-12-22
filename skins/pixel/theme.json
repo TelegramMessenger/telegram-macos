@@ -59,5 +59,6 @@
     "settingsAskQuestion": "darkGrayText",
     "settingsBusiness": "darkGrayText",
     "chatActiveReplyMarkup": "grayIcon"
-  }
+  },
+  "slots": {"chatList.leading": "drawer"}
 }

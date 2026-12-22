@@ -1,0 +1,60 @@
+test "drawer uses the navigation allowlist" {
+    tap("profile")
+    expectCall("skin.open", args: ["profile"])
+    tap("news")
+    expectCall("skin.open", args: ["newsFeed"])
+    tap("group")
+    expectCall("skin.open", args: ["group"])
+    tap("channel")
+    expectCall("skin.open", args: ["channel"])
+    tap("contacts")
+    expectCall("skin.open", args: ["contacts"])
+    tap("calls")
+    expectCall("skin.open", args: ["calls"])
+    tap("saved")
+    expectCall("skin.open", args: ["saved"])
+    tap("wallet")
+    expectCall("skin.open", args: ["wallet"])
+    tap("settings")
+    expectCall("skin.open", args: ["settings"])
+}
+test "drawer follows the tdesktop main menu geometry" {
+    expect(element("avatar").frame.x == 26)
+    expect(element("avatar").frame.y == 22)
+    expect(element("avatar").frame.width == 53)
+    expect(element("accountName").frame.x == 29)
+    expect(element("wallet.new").frame.height == 17)
+    expect(element("news.new").frame.height == 17)
+    expect(element("night").frame.y == 565)
+    expect(element("profile").frame.height == 44)
+    expect(element("profile").frame.y == 154)
+    expect(element("group").frame.y == element("profile").frame.y + 44 + 15)
+}
+test "night mode, status and account switching" {
+    tap("night")
+    expectCall("skin.night", count: 1)
+    expect(element("status").frame.x == element("accountName").frame.x + element("accountName").frame.width + 4)
+    tap("status")
+    tap("changeStatus")
+    expectCall("skin.status", count: 2)
+    tap("accounts")
+    tap("account.2")
+    expectCall("skin.switchAccount", args: ["2"])
+}
+
+test "accounts slide above the menu and collapse from the avatar" {
+    tap("accounts")
+    expect(element("account.1").frame.y == 154)
+    expect(element("addAccount").frame.y == 242)
+    expect(element("profile").frame.y == 301)
+    tap("avatar")
+    expect(element("profile").frame.y == 154)
+}
+test "a single account offers only Add Account" {
+    set(data: ["current": "1", "name": "Alex", "accounts": [["name": "Alex", "id": "1"]], "canAdd": true])
+    tap("accounts")
+    expect(element("addAccount").frame.y == 154)
+    expect(element("profile").frame.y == 213)
+    tap("addAccount")
+    expectCall("skin.open", args: ["addAccount"])
+}
