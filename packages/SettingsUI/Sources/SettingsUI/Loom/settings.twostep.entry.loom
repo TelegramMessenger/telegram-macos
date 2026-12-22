@@ -110,7 +110,7 @@ on saved(r) {
                 ui.publish(["settings.twostep", manage(false, true, stage == "email" ? value : "", length), true, false])
                 ui.publish(["settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": length, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code")])
             } else {
-                ui.publish(["settings.twostep", manage(mode == "setupEmail", false, "", 0), true, true])
+                ui.publish(["settings.twostep", manage(mode == "setupEmail" || change, false, "", 0), true, true])
                 ui.success()
             }
         }

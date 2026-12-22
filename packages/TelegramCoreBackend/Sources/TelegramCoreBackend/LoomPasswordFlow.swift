@@ -114,7 +114,9 @@ public final class LoomPasswordFlow {
         case .twoStepReset: run(engine.auth.requestTwoStepPasswordReset(), next: { reply(Self.reset($0)) })
         case .twoStepSetPassword(_, let inputUsesCurrent, let inputHint, let inputEmail):
             let current = inputUsesCurrent && !credentials.current.isEmpty ? credentials.current : nil
-            update(engine.auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: inputEmail)))
+            // An empty email is sent as a new value, nil leaves the recovery email alone.
+            let email = inputUsesCurrent && inputEmail.isEmpty ? nil : inputEmail
+            update(engine.auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: email)))
         case .twoStepSetEmail(_, let inputEmail): update(engine.auth.updateTwoStepVerificationEmail(currentPassword: credentials.current, updatedEmail: inputEmail))
         default: break
         }
