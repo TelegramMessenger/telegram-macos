@@ -1,5 +1,7 @@
 import ImageDecodeXPC
 import AppKit
+import InputDataUI
+import LoomCore
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -15,9 +17,10 @@ final class QrStudioExportSticker {
         self.period = period
     }
 
-    func image(phase: Double, at t: Double) -> CGImage? {
+    func image(group: Int, at time: Double, motion: LoomMotionPlan) -> CGImage? {
         guard !self.frames.isEmpty else { return nil }
-        return self.frames[QrStudioExportMotion.frameIndex(frameCount: self.frames.count, period: self.period, phase: phase, at: t)]
+        let plan = motion("frames", .int(self.frames.count), .double(self.period), .int(group), .int(qrStudioPhaseGroupCount), .double(0), .double(time), .bool(true), .bool(false))
+        return plan["frame"]?.asInt.flatMap { self.frames.indices.contains($0) ? self.frames[$0] : nil }
     }
 }
 
