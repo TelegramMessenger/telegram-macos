@@ -223,6 +223,26 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         XCTAssertFalse(CurrencyAmount(amount: StarsAmount(value: 15, nanos: 0), currency: .stars).fullyFormatted.isEmpty)
     }
 
+    func testCombinedPeersFollowReplacedAndRenamedPeers() {
+        let recent = Promise<[Peer]>([makeUser(1), makeUser(2)])
+        let frequent = Promise<[Peer]>([makeUser(2), makeUser(3)])
+        var received: [[Peer]] = []
+        let disposable = combinedPeers(recent.get(), frequent.get()).start(next: { received.append($0) })
+        defer { disposable.dispose() }
+        func ids(_ peers: [Peer]?) -> [Int64]? { peers?.map { $0.id.id._internalGetInt64Value() } }
+
+        XCTAssertEqual(ids(received.last), [1, 2, 3])
+        recent.set(.single([makeUser(4), makeUser(1)]))
+        XCTAssertEqual(ids(received.last), [4, 1, 2, 3])
+        recent.set(.single([makeUser(5), makeUser(4)]))
+        XCTAssertEqual(ids(received.last), [5, 4, 2, 3])
+        recent.set(.single([makeUser(5, first: "New"), makeUser(4)]))
+        XCTAssertEqual((received.last?.first as? TelegramUser)?.firstName, "New")
+        XCTAssertEqual(received.count, 4)
+        recent.set(.single([makeUser(5, first: "New"), makeUser(4)]))
+        XCTAssertEqual(received.count, 4)
+    }
+
     func testChatListFilterFormattingMessagesAndEntries() {
         let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: .contacts, excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: .init(), excludePeers: [], color: nil)
         let filter = ChatListFilter.filter(id: 2, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: true), emoticon: "💼", data: data)

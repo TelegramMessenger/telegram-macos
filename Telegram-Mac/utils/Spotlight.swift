@@ -7,6 +7,7 @@ import SwiftSignalKit
 import LoomCore
 import LoomAppKit
 import TelegramTheme
+import TelegramUtils
 import TelegramLinks
 import HiddenChats
 
@@ -60,12 +61,11 @@ final class SpotlightContext {
 
         let recently = engine.peers.recentlySearchedPeers()
         |> map { items in items.compactMap { $0.peer.chatMainPeer } }
-        |> distinctUntilChanged(isEqual: { $0.count == $1.count })
         let frequent = engine.peers.recentPeers() |> map { recent -> [Peer] in
             if case let .peers(peers) = recent { return peers }
             return []
         }
-        let peers = combineLatest(recently, frequent) |> map { $0 + $1 } |> distinctUntilChanged(isEqual: { $0.count == $1.count })
+        let peers = combinedPeers(recently, frequent)
         let hiddenPeerIds = HiddenChatsContext.context(for: engine.account).visibility |> map { $0.hiddenPeerIds } |> distinctUntilChanged
         let combinedSpotlight: Signal<(Peer, [Peer], Set<PeerId>), NoError> = combineLatest(queue: .mainQueue(), accountPeer, peers, hiddenPeerIds)
         let mappedSpotlight: Signal<(Peer, [Peer], Data?), NoError> = combinedSpotlight |> map { accountPeer, peers, hiddenPeerIds -> (Peer, [Peer], Data?) in
