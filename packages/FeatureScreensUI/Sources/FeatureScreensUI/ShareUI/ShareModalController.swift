@@ -104,7 +104,7 @@ private final class ShareHost: LoomShareHost {
     init(share: ShareObject, presentation: TelegramPresentationTheme?, origin: AnalyticsContext, completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, forwardJourney: AnalyticsForwardPickerJourney?, shareJourney: AnalyticsShareJourney?) {
         (self.share, self.presentation, self.origin, self.completion, self.resultCompletion) = (share, presentation, origin, completion, resultCompletion)
         let preview = (share as? ShareObjectPrefill)?.previewImage.map { image in LoomChainedImageSource(.exact("share:preview"), fallback: nil) { _, _, _, _, update in update(image, false); return nil } }
-        self.avatars = LoomPeerAvatars.make(account: share.context.account, fallback: preview)
+        self.avatars = LeftSidebar.folderImages(share.context, fallback: preview)
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }

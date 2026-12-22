@@ -17,6 +17,7 @@ meta ready = "ready"
 import share
 import ui
 import navigate
+import actions from "./sidebar.folder.actions.loom"
 
 state collectible = nil
 state autoremove = nil
@@ -79,6 +80,9 @@ func rowStatusColor(row) = (autoremove == nil ? row.statusActive && !row.isSelf 
 func searchPlaceholder() = autoremove == nil ? l10n(placeholderKey) : l10n("ChatList.Add.Placeholder")
 func inDestination() = count(destinations) > 0
 func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
+func folderTabs() = map(foldersData.folders, f => count(f.entities ?? []) == 0
+    ? (f.title ?? l10n("ChatList.Filter.AllChats"))
+    : ["title": f.title, "spans": actions.titleRuns(f.title, f.entities, f.animated)])
 func showFolders() = hasFolders && !inDestination() && query == "" && !(searchFocused && !multipleSelection) && any(foldersData.folders, folder => folder.id != 0)
 func isPicked(row) = count(pickedIds) == 0 ? false
     : row.isCommunity && selectTopics && !canSelectCommunity
@@ -656,7 +660,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                 .onTap { navigate.link(collectible.url) }
         }
         if showFolders() {
-            TabStrip(tabs: map(foldersData.folders, f => f.title ?? l10n("ChatList.Filter.AllChats")), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+            TabStrip(tabs: folderTabs(), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
         } else {
             Separator().fillWidth().id("topSeparator")
         }
