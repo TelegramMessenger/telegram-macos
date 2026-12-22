@@ -968,6 +968,8 @@ final class LinkParsingTests: XCTestCase {
             ("tg://resolve?domain=alice&post=42&comment=7", nil, { if case .comments(_, "alice", 42, 7) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&post=42&thread=10", nil, { if case .comments(_, "alice", 10, 42) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&topic=5&comment=7", nil, { if case .comments(_, "alice", 5, 7) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&post=42&topic=10", nil, { if case .topic(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&topic=5", nil, { if case .topic(_, "alice", 5, nil) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&story=9", nil, { if case .story(_, "alice", 9, nil) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
             ("tg://resolve?phone=12345&profile", nil, { if case .followResolvedName(_, "12345", nil, true, _) = $0 { return true }; return false }),
