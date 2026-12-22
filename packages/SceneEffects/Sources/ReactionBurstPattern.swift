@@ -1,5 +1,7 @@
-import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
+import Foundation
 
 public struct ReactionBurstPattern {
     public struct Sample {

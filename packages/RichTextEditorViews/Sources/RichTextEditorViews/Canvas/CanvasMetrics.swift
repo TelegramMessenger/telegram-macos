@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 @available(macOS 12, *)
 enum CanvasMetrics {

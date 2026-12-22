@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 struct StoryRevealInput: Equatable {
     public enum Phase: Equatable {

@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 enum NewsStickyAvatars {
     static let size: CGFloat = 36
