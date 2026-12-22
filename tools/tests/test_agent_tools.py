@@ -265,6 +265,26 @@ class TgtestTests(unittest.TestCase):
         self.assertIn("MissingTests", output.getvalue())
         run.assert_not_called()
 
+    @mock.patch.object(tgtest, "run_package")
+    def test_invalid_options_stop_before_building(self, run):
+        cases = (
+            ("--workers", []), ("--workers", ["abc"]), ("--workers", ["0"]),
+            ("--workers", ["-1"]), ("--workers", ["--serial"]),
+            ("--package", []), ("--package", [""]), ("--package", ["--serial"]),
+        )
+        for option, values in cases:
+            with self.subTest(option=option, values=values):
+                with contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(tgtest.main([option, *values]), 2)
+                self.assertIn(option, errors.getvalue())
+        run.assert_not_called()
+
+    @mock.patch.object(tgtest, "run_package", return_value=True)
+    def test_valid_options_reach_the_test_plan(self, run):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
+        self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))
+
     def locate(self, *names):
         with mock.patch.object(tgtest, "ROOT", self.root):
             return tgtest.locate(names)

@@ -195,6 +195,16 @@ test "attached panels retain the whole pin above translation even with an inline
         "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": [:]]).pinned == [600, 12, 300, 40])
 }
 
+test "a topic shows the running video chat beside Reopen Topic" {
+    expect(headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 3, "messages": 0, "tags": 0, "importers": 0, "width": 700]).voice)
+    expect(headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 3, "messages": 0, "tags": 0, "importers": 0, "width": 700, "closed": true]).voice)
+    expect(headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 3, "messages": 0, "tags": 0, "importers": 0, "width": 700, "closed": true]).panel == "restart")
+    expect(headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 0, "messages": 0, "tags": 0, "importers": 0, "width": 700, "scheduled": true]).voice)
+    expect(!headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 0, "messages": 0, "tags": 0, "importers": 0, "width": 700]).voice)
+    expect(!headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 3, "messages": 0, "tags": 0, "importers": 0, "width": 700, "joined": true]).voice)
+    expect(!headerPlan(["thread": true, "channel": true, "admin": true, "callData": true, "participants": 3, "messages": 0, "tags": 0, "importers": 0, "width": 700, "preview": true]).voice)
+}
+
 test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(initialPlacement(600, 700, 54, false, 0, ["composer": "bar", "tokens": ["composerHeight": 46]]).input == [0, 654, 600, 46])
     expect(initialPlacement(600, 700, 54, false, 0, [:]).input == [0, 650, 600, 50])

@@ -1,3 +1,4 @@
+import ntpath
 import runpy
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 tgcheck = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))
 changed_files = tgcheck["changed_files"]
@@ -30,6 +31,15 @@ class OptionTests(unittest.TestCase):
             self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
             self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
 
+    def test_other_drive_reports_the_argument_and_continues(self):
+        main = tgcheck["main"]
+        resolve = Mock(return_value=([], None))
+        with patch.dict(main.__globals__, ROOT=r"C:\repo", resolve=resolve), patch("os.path", ntpath):
+            with patch("sys.stderr", new_callable=StringIO) as errors:
+                self.assertEqual(main([r"Z:\Other.swift", "Demo"]), 2)
+                self.assertIn(r"Z:\Other.swift", errors.getvalue())
+        resolve.assert_called_once_with("Demo")
+
     def test_missing_values_stop_before_changed_checks(self):
         main = tgcheck["main"]
         with patch.object(subprocess, "run") as run, patch("sys.stderr", new_callable=StringIO) as errors:
@@ -43,6 +53,27 @@ class OptionTests(unittest.TestCase):
             for option in ("--base=", "--dd=", "--flavour=", "--flavor=", "--bsae=HEAD"):
                 self.assertEqual(main(["--changed", option]), 2)
             run.assert_not_called()
+
+
+class ToolchainTests(unittest.TestCase):
+    def test_unavailable_sdk_stops_before_invoking_swiftc(self):
+        check = tgcheck["typecheck"]
+        target = {"name": "Demo", "package_identity": "demo"}
+        with tempfile.TemporaryDirectory() as root, patch.dict(check.__globals__, sources=lambda _: ["Demo.swift"],
+                                                               pick_dd=lambda *_: (root, [])):
+            for reply in [FileNotFoundError("xcrun"), subprocess.CompletedProcess([], 1, b"partial", b"missing SDK"),
+                          subprocess.CompletedProcess([], 0, b"\n", b"")]:
+                with self.subTest(reply=reply), patch.object(subprocess, "run", side_effect=[reply]) as run:
+                    code, lines = check(target, root, False, False, root)
+                    self.assertEqual(code, 2)
+                    self.assertIn("xcrun", lines[0])
+                    self.assertIn("Demo", lines[0])
+                    run.assert_called_once()
+
+    def test_1013_reports_a_missing_xcrun(self):
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError("xcrun")), patch("sys.stdout", new_callable=StringIO) as out:
+            self.assertEqual(tgcheck["check_1013"](["packages/HLSPlayback"], "scratch"), 2)
+            self.assertIn("cannot run xcrun", out.getvalue())
 
 
 class SourceTests(unittest.TestCase):

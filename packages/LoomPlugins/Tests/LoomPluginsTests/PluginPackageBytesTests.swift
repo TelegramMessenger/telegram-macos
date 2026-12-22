@@ -24,29 +24,20 @@ final class PluginPackageBytesTests: XCTestCase {
          "signature.json": Data("y".utf8), "assets/a.png": pattern(5000), "l10n/en.json": Data()]
     }
 
-    func testDigestsAndCommonCryptoFallbackMatchKnownAnswers() {
+    func testDigestsMatchKnownAnswers() {
         for (size, digest) in Self.knownDigests {
             let data = Self.pattern(size)
             let slice = (Data([9, 9, 9]) + data + Data([9])).dropFirst(3).dropLast()
             XCTAssertEqual(LoomPluginPackage.sha256Hex(data), digest, "size \(size)")
             XCTAssertEqual(LoomPluginPackage.sha256Hex(slice), digest, "slice \(size)")
-            XCTAssertEqual(LoomPluginPackage.commonCryptoSHA256Hex(data), digest, "cc size \(size)")
-            XCTAssertEqual(LoomPluginPackage.commonCryptoSHA256Hex(slice), digest, "cc slice \(size)")
         }
         XCTAssertEqual(LoomPluginPackage.sha256Hex(Data("abc".utf8)), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         XCTAssertEqual(LoomPluginPackage.hash(Self.hashedFiles), Self.knownFilesHash)
         XCTAssertEqual(LoomPluginPackage.hash([:]), Self.knownEmptyHash)
-        XCTAssertEqual(LoomPluginPackage.commonCryptoHash(Self.hashedFiles), Self.knownFilesHash)
-        XCTAssertEqual(LoomPluginPackage.commonCryptoHash([:]), Self.knownEmptyHash)
         var withoutIntegrity = Self.hashedFiles
         withoutIntegrity["integrity.sha256"] = nil
         withoutIntegrity["signature.json"] = nil
         XCTAssertEqual(LoomPluginPackage.hash(withoutIntegrity), Self.knownFilesHash)
-        let whole = Self.pattern(12293)
-        var hash = CommonCryptoSHA256(), offset = 0
-        for size in [0, 1, 4094, 1, 0, 4097, 4100] { hash.update(whole[offset ..< offset + size]); offset += size }
-        XCTAssertEqual(offset, whole.count)
-        XCTAssertEqual(hash.finalize().map { String(format: "%02x", $0) }.joined(), "add90652edf16ff954dfe2dc7ebcb7c9c83a75088d0f9b0f86c05bd205e3e8b9")
     }
 
     private func writeFolder(_ files: [String: Data]) throws -> URL {

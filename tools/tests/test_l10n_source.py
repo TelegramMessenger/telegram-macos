@@ -98,6 +98,20 @@ let visible = L.alert.ok
             [(5, "chat.title")],
         )
 
+    def test_swift_conditional_binding_shadows_l_only_on_success(self):
+        source = """func render(_ item: Model?) {
+    if let L = lookup(item, L.chat.title), L.item.enabled {
+        use(L.item.label)
+    } else {
+        use(L.alert.cancel)
+    }
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(2, "chat.title"), (5, "alert.cancel")],
+        )
+
     def test_swift_guard_binding_shadows_l_for_the_rest_of_the_scope(self):
         source = """func demo(_ x: Int?) {
     guard let L = x else { return }

@@ -311,11 +311,11 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
         if block["heading"] and len(body.strip()) <= len(block["heading"]) + 6:
             continue
         if block["heading"]:
-            slug = github_slug(block["heading"]) or "section"
-            count = used.get(slug, 0)
-            used[slug] = count + 1
-            if count:
-                slug = "%s-%d" % (slug, count)
+            base_slug = slug = github_slug(block["heading"]) or "section"
+            while slug in used:
+                used[base_slug] += 1
+                slug = "%s-%d" % (base_slug, used[base_slug])
+            used[slug] = 0
             section_id = base_id + "/" + slug
             crumbs = [doc_title] + [re.sub(r"`", "", t) for t in block["trail"]] + [re.sub(r"`", "", block["heading"])]
             title = " › ".join(crumbs)
@@ -773,7 +773,11 @@ def resolve_show(index, target):
         paths = show_path_candidates(target_path)
         best = None
         for number, section in enumerate(index.sections):
-            if section[2] in paths and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
+            if section[2] not in paths or section[3] > line:
+                continue
+            if section[3] == line:
+                return number
+            if best is None or section[3] >= index.sections[best][3]:
                 best = number
         if best is not None:
             return best

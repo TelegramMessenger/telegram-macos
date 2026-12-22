@@ -171,7 +171,11 @@ on restoreRect(x, y, width, height, dim, force) {
 on setRect(nx, ny, nw, nh, dim, force) {
     aspect = dim
     let prev = rect(rx, ry, rw, rh)
-    let next = applyRect(rect(nx, ny, nw, nh), "", prev, w, h, dim, force)
+    emit("commitRect", applyRect(rect(nx, ny, nw, nh), "", prev, w, h, dim, force), false)
+}
+
+on commitRect(next, restoring) {
+    if !restoring && crop.savedCrop != nil { crop = [...crop, "savedCrop": nil] }
     let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
     rx = next.x
     ry = next.y
@@ -279,11 +283,7 @@ on placeSquare(W, H) {
 }
 
 on mirrorRect() {
-    let x = w - rx - rw
-    if x != rx {
-        rx = x
-        emit("rectChanged", rx, ry, rw, rh)
-    }
+    emit("commitRect", rect(w - rx - rw, ry, rw, rh), false)
 }
 
 on rotateRect(ox, oy, ow, oh, oldW, oldH, dim) {
@@ -307,37 +307,20 @@ on cropDrag(dx, dy, ended, x, y) {
                 ? rect(drag.ox - (drag.px - ceil(x + dx - 2)), drag.oy - (drag.py - ceil(y + dy - 2)), rw, rh)
                 : resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h))
             let corner = drag.mode == "move" ? "" : drag.mode
-            let next = applyRect(target, corner, prev, w, h, aspect, false)
-            let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
-            rx = next.x
-            ry = next.y
-            rw = next.w
-            rh = next.h
-            if changed {
-                emit("rectChanged", rx, ry, rw, rh)
-            }
+            emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
         }
     }
 }
 
 on cropDoubleTap(x, y) {
     if inside(x - 2, y - 2, rx, ry, rw, rh) {
-        let prev = rect(rx, ry, rw, rh)
-        let next = applyRect(rect(0, 0, w, h), "", prev, w, h, aspect, true)
-        let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
-        rx = next.x
-        ry = next.y
-        rw = next.w
-        rh = next.h
-        if changed {
-            emit("rectChanged", rx, ry, rw, rh)
-        }
+        emit("setRect", 0, 0, w, h, aspect, true)
     }
 }
 
 state sourceWidth = 0
 state sourceHeight = 0
-state fixedSize = nil
+state crop = nil
 state saved = nil
 state rotation = nil
 state mirrored = false
@@ -357,19 +340,26 @@ func refitted(item) {
 }
 func selection() = ["items": items, "selected": selectedItem]
 func status() = ["orientation": rotation, "isHorizontalFlipped": mirrored, "dimensions": aspect,
-    "fixedDimensions": fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
+    "fixedDimensions": crop.fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
 func currentEdit() = [...status(), ...selection(), "rect": rect(rx, ry, rw, rh), "crop": placed,
     "width": pixelWidth(), "height": pixelHeight(), "revision": revision, "undo": undoStack, "redo": redoStack]
 
 on canvasSize(width, height) {
     if width > 8 && height > 8 && sourceWidth > 0 && sourceHeight > 0 {
-        emit("layout", width, height, pixelWidth(), pixelHeight(), initialized && (width != cw || height != ch))
+        let savedCrop = crop.savedCrop
+        let restoring = savedCrop != nil
+        emit("layout", width, height, pixelWidth(), pixelHeight(), initialized && !restoring && (width != cw || height != ch))
+        if restoring {
+            let mx = w / pixelWidth()
+            let my = h / pixelHeight()
+            emit("commitRect", rect(savedCrop.x * mx, savedCrop.y * my, savedCrop.w * mx, savedCrop.h * my), true)
+        }
         if !initialized {
             initialized = true
-            if fixedSize != nil {
-                emit("placeSquare", fixedSize[0], fixedSize[1])
+            if crop.fixedSize != nil {
+                emit("placeSquare", crop.fixedSize[0], crop.fixedSize[1])
                 emit("setRect", placed.x, placed.y, placed.w, placed.h, preset, true)
-            } else {
+            } else if !restoring {
                 let initial = aspect
                 aspect = "none"
                 emit("restoreRect", saved.x ?? 0, saved.y ?? 0, saved.w ?? 0, saved.h ?? 0, initial, false)
@@ -428,7 +418,11 @@ on canvasCommand(command) {
             revision = revision + 1
         }
     } else if command == "save" || command == "openCutout" || command == "openDraw" || command == "copy" {
-        emit("exportRect", pixelWidth(), pixelHeight())
+        if crop.savedCrop != nil {
+            placed = crop.savedCrop
+        } else {
+            emit("exportRect", pixelWidth(), pixelHeight())
+        }
         emit("canvasOutput", command, currentEdit())
     } else if command == "reset" || command == "flip" || command == "rotate" {
         let prior = rect(rx, ry, rw, rh)
@@ -436,7 +430,7 @@ on canvasCommand(command) {
         let oldHeight = h
         if command == "rotate" {
             rotation = nextOrientation(rotation)
-            if fixedSize == nil { aspect = rotatedAspect(aspect) }
+            if crop.fixedSize == nil { aspect = rotatedAspect(aspect) }
         } else if command == "flip" {
             mirrored = !mirrored
             emit("mirrorRect")
@@ -447,7 +441,7 @@ on canvasCommand(command) {
             items = []
             undoStack = []
             redoStack = []
-            aspect = fixedSize == nil ? "none" : preset
+            aspect = crop.fixedSize == nil ? "none" : preset
         }
         emit("layout", cw, ch, pixelWidth(), pixelHeight(), false)
         if command == "rotate" {
@@ -458,7 +452,7 @@ on canvasCommand(command) {
         revision = revision + 1
         emit("statusChanged", status())
         emit("canvasOutput", command, currentEdit())
-    } else if command.setDimensions != nil && fixedSize == nil {
+    } else if command.setDimensions != nil && crop.fixedSize == nil {
         emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
         revision = revision + 1
         emit("statusChanged", status())

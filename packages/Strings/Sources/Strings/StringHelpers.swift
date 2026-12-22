@@ -11,19 +11,14 @@ public extension String {
 
         let tokens:[String] = ["B", "KB", "MB", "GB", "TB"]
 
-        if round {
-            while converted >= 1000 && factor < tokens.count - 1 {
-                converted /= 1000
-                factor += 1
-            }
-        } else {
-            while converted >= 1024.0 && factor < tokens.count - 1 {
-                converted /= 1024.0
-                factor += 1
-            }
+        let base: Double = round ? 1000 : 1024
+        while converted >= base && factor < tokens.count - 1 {
+            converted /= base
+            factor += 1
         }
-
-        if factor == 0 {
+        if factor < tokens.count - 1, Double(String(format: "%.\(afterDot)f", converted)) ?? 0 >= base {
+            converted /= base
+            factor += 1
         }
 
         if ceil(converted) - converted != 0.0 || removeToken || (forceDecimal && factor > 0) {

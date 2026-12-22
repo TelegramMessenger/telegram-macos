@@ -202,6 +202,7 @@ enum WindowsFilePath {
     static func windowsPath(from url: URL) -> String? {
         guard url.isFileURL, url.query == nil, url.fragment == nil,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              parts.user == nil, parts.password == nil, parts.port == nil,
               !parts.percentEncodedPath.lowercased().contains("%2f"),
               !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
         var path = parts.path.replacingOccurrences(of: "/", with: "\\")

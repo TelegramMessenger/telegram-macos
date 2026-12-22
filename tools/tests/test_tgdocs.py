@@ -344,6 +344,20 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_numeric_heading_suffixes_do_not_shadow_other_sections(self):
+        for headings, expected in [
+            (["Run", "Run-1", "Run", "Run"], ["run", "run-1", "run-2", "run-3"]),
+            (["Run", "Run", "Run-1", "Run-1"], ["run", "run-1", "run-1-1", "run-1-2"]),
+        ]:
+            with self.subTest(headings=headings):
+                body = "\n".join("## %s\nStep %d" % (title, i) for i, title in enumerate(headings))
+                sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+                postings, lengths = tgdocs_core.build_postings(sections)
+                index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                           "postings": postings, "lengths": lengths})
+                for i, slug in enumerate(expected):
+                    self.assertEqual(tgdocs_core.resolve_show(index, "doc/" + slug), i)
+
     def test_long_lines_keep_their_tail_and_fit_the_byte_limit(self):
         limit = tgdocs_core.PAGE_BYTES
         for line in ("a" * (2 * limit) + "tail", "猫" * 4000, "x" * (limit - 1) + "🐈end", " " * limit + "end"):
@@ -355,6 +369,18 @@ class TgdocsPageTests(unittest.TestCase):
     def test_long_line_between_short_lines(self):
         line = "x" * tgdocs_core.PAGE_BYTES
         self.assertEqual(tgdocs_core.page_split("before\n" + line + "\nafter"), ["before", line, "after"])
+
+    def test_line_lookup_starts_at_the_first_fragment_of_a_long_line(self):
+        line = "start" + "猫" * tgdocs_core.PAGE_BYTES + "end"
+        sections = tgdocs_core.markdown_sections("before\n" + line + "\nafter", "doc", "test.md", "guide", 1)
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                   "postings": postings, "lengths": lengths})
+        start = tgdocs_core.resolve_show(index, "test.md:2")
+        after = tgdocs_core.resolve_show(index, "test.md:3")
+        self.assertTrue(sections[start]["text"].startswith("start"))
+        self.assertTrue(sections[after]["text"].endswith("end\nafter"))
+        self.assertEqual(tgdocs_core.resolve_show(index, "doc~3"), 2)
 
     def test_blank_lines_at_a_page_boundary_count_once(self):
         for blanks in (1, 2, 3):
@@ -412,6 +438,22 @@ class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
+
+    def test_where_resolves_module_from_equivalent_paths(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            data = {"modules": {name: {"path": "packages/" + name} for name in ("One", "Two")}}
+            for name in data["modules"]:
+                Path(root, "packages", name).mkdir(parents=True)
+            relative = "packages/Two/Example.swift"
+            source = Path(root, relative)
+            source.write_text("struct Example {}\n", encoding="utf-8")
+            for path in (relative, "./" + relative, str(source), "packages/One/../Two/Example.swift"):
+                with self.subTest(path=path):
+                    result = tgdocs_where.where(root, path + ":1", data)
+                    lines = result["sections"][0]["lines"]
+                    self.assertEqual(lines[0], path + ":1  (module Two; tgdocs module Two)")
+                    self.assertIn("1> struct Example {}", lines[1])
 
     def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
         import tgdocs_where

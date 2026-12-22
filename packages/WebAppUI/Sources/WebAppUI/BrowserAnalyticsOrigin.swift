@@ -1,11 +1,10 @@
 import AppAnalytics
 import Foundation
-import ObjectiveC
 import SwiftSignalKit
 import TelegramContext
 import LoomAppKit; import TelegramTheme
 
-private var browserAnalyticsOriginKey: UInt8 = 0
+private enum BrowserAnalyticsOriginKey: LoomControllerAttachmentKey { typealias Value = BrowserAnalyticsOrigin }
 
 final class BrowserAnalyticsOrigin {
     private(set) var context: AnalyticsContext
@@ -37,7 +36,7 @@ final class BrowserAnalyticsOrigin {
     }
 
     func bind(_ controller: LoomScreenHost) {
-        objc_setAssociatedObject(controller, &browserAnalyticsOriginKey, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        controller[attachment: BrowserAnalyticsOriginKey.self] = self
         controller.analyticsContext = context
     }
 

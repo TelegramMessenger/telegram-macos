@@ -298,7 +298,11 @@ def path_result(root, data, query):
     full = os.path.join(root, path)
     if not os.path.exists(full):
         return None
-    module = owner(data, path)
+    try:
+        relative = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
+    except ValueError:
+        relative = ""
+    module = owner(data, relative.replace(os.sep, "/"))
     lines = ["%s%s" % (path, (":" + line) if line else "") + (("  (module %s; tgdocs module %s)" % (module, module)) if module else "")]
     if line and os.path.isfile(full):
         try:

@@ -205,6 +205,33 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(bus.takeCalls(), ["withdraw"])
     }
 
+    func testChangesWhileDisconnectedWaitForTheBus() {
+        publish()
+        _ = bus.takeCalls()
+        bus.handler?(.busLost)
+        publish("Next")
+        controls.setAvailable(.nextTrack)
+        XCTAssertEqual(bus.takeCalls(), [])
+        XCTAssertEqual(send(.next), [])
+        bus.handler?(.busAvailable)
+        XCTAssertEqual(bus.takeCalls(), ["export"])
+        XCTAssertEqual(bus.player?.metadata.title, "Next")
+        XCTAssertEqual(send(.next), [.nextTrack])
+    }
+
+    func testReleaseWithdrawsAnActiveOrPendingExport() {
+        for immediate in [true, false] {
+            let bus = FakeBus()
+            bus.acceptsAtOnce = immediate
+            var owner: MprisMediaControls? = MprisMediaControls(bus: bus)
+            owner?.publish(PlatformNowPlaying(title: "Song", kind: .audio, state: .playing, duration: 60, elapsed: 0, rate: 1))
+            owner = nil
+            bus.replies.first?(true)
+            XCTAssertEqual(bus.takeCalls(), ["export", "withdraw"])
+            XCTAssertNil(bus.handler)
+        }
+    }
+
     func testReleasingTheControlsStopsListening() {
         XCTAssertNotNil(bus.handler)
         controls = nil

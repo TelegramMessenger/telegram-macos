@@ -49,6 +49,23 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertEqual(["w", "h", "rx", "ry", "rw", "rh"].map { host.view.runtime.value(of: $0)?.asInt }, [392, 262, 40, 50, 120, 90])
     }
 
+    func testCropCanvasScalesTheSavedPixelCropToItsSize() throws {
+        let image = try XCTUnwrap(CGContext(data: nil, width: 600, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
+        data.selectedPixelRect = CGRect(x: 300, y: 200, width: 300, height: 200)
+        let host = try surface(image, data)
+        for (name, expected) in [("rx", 196.0), ("ry", 131), ("rw", 196), ("rh", 131)] {
+            XCTAssertEqual(try XCTUnwrap(host.view.runtime.value(of: name)?.asFiniteDouble), expected, accuracy: 0.001, name)
+        }
+    }
+
+    func testChangingTheSelectionClearsTheSavedPixelCrop() {
+        var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))
+        data.selectedPixelRect = CGRect(x: 300, y: 200, width: 300, height: 200)
+        data.selectedRect = CGRect(x: 40, y: 50, width: 120, height: 90)
+        XCTAssertNil(data.selectedPixelRect)
+    }
+
     func testCanvasRasterizesRotationAndCropWithTransparentPixels() throws {
         let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         ctx.clear(CGRect(x: 0, y: 0, width: 40, height: 20))

@@ -39,7 +39,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     @discardableResult
     public func open(_ url: URL) -> Bool {
         if url.isFileURL {
-            guard let path = Self.windowsPath(from: url) else { return false }
+            guard let path = WindowsFilePath.windowsPath(from: url) else { return false }
             return shell.openFile(path)
         }
         guard let uri = Self.validExternalURI(from: url) else { return false }
@@ -65,7 +65,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         var seenFiles: [String: Set<String>] = [:]
 
         for url in urls {
-            guard let path = Self.windowsPath(from: url),
+            guard let path = WindowsFilePath.windowsPath(from: url),
                   let folder = Self.parentFolder(of: path) else { continue }
             let folderKey = folder.lowercased()
             if canonicalFolders[folderKey] == nil {
@@ -95,7 +95,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         var pairs: [(url: URL, path: String)] = []
         pairs.reserveCapacity(urls.count)
         for url in urls {
-            guard let path = Self.windowsPath(from: url), Self.isRecyclable(path) else {
+            guard let path = WindowsFilePath.windowsPath(from: url), Self.isRecyclable(path) else {
                 if let completion { deliver { completion([:], WindowsWorkspaceError.invalidPath) } }
                 return
             }
@@ -154,24 +154,6 @@ public final class WindowsWorkspace: PlatformWorkspace {
         }
     }
 
-    private static func windowsPath(from url: URL) -> String? {
-        guard url.isFileURL, url.query == nil, url.fragment == nil,
-              let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              !parts.percentEncodedPath.lowercased().contains("%2f"),
-              !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
-        var path = parts.path
-        if let host = parts.host, !host.isEmpty, host.lowercased() != "localhost" {
-            path = "//" + host + path
-        } else if path.hasPrefix("/"), !path.hasPrefix("//") {
-            path.removeFirst()
-        }
-        path = path.replacingOccurrences(of: "/", with: "\\")
-        if path.count > 3, path.hasSuffix("\\") {
-            path.removeLast()
-        }
-        return validWindowsPath(path) ? path : nil
-    }
-
     private static func normalizeWindowsPath(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.utf16.count < 32_768,
               !raw.utf8.contains(where: { $0 < 32 }) else { return nil }
@@ -187,18 +169,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         if path.count > 3, path.hasSuffix("\\") {
             path.removeLast()
         }
-        return validWindowsPath(path) ? path : nil
-    }
-
-    private static func validWindowsPath(_ path: String) -> Bool {
-        guard path.utf16.count < 32_768,
-              !path.utf8.contains(where: { $0 < 32 || $0 == 47 }) else { return false }
-        if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
-            return parts.count >= 2 && !parts[0].isEmpty && !parts[1].isEmpty && parts[0] != "." && parts[0] != "?"
-        }
-        let prefix = Array(path.utf8.prefix(3))
-        return prefix.count == 3 && (65...90).contains(prefix[0] & 0xdf) && prefix[1] == 58 && prefix[2] == 92
+        return WindowsFilePath.validWindowsPath(path) ? path : nil
     }
 
     private static func isRecyclable(_ path: String) -> Bool {
