@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2299 | Legend | 401 | 0 | 10 |
 | 2 🥈 | [@idkemty](https://github.com/idkemty) | 2259 | Legend | 91 | 12 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1294 | Legend | 77 | 11 | 3 |
+| 4 | [@null-nick](https://github.com/null-nick) | 1297 | Legend | 77 | 11 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
@@ -73,12 +73,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 32 | Newcomer | 5 | 0 | 10 |
 | 37 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 38 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 39 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 40 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 41 | [@Zhelobov](https://github.com/Zhelobov) | 25 | Newcomer | 6 | 0 | – |
-| 42 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
-| 43 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
-| 44 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 21 | Newcomer | 7 | 0 | – |
+| 39 | [@Zhelobov](https://github.com/Zhelobov) | 28 | Newcomer | 6 | 0 | 3 |
+| 40 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
+| 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 24 | Newcomer | 7 | 0 | 3 |
+| 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
+| 44 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 45 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 21 | Newcomer | 7 | 0 | – |
 | 46 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 47 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
@@ -117,3 +117,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 81 | [@apolovenckov](https://github.com/apolovenckov) | 3 | Newcomer | 1 | 0 | – |
 | 82 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
+| 83 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 3 | Newcomer | 1 | 0 | – |
