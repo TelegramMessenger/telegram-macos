@@ -28,6 +28,14 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
+    func testDimensionLabelsAreNotDayCounts() {
+        XCTAssertTrue(matched("2D animation in 3D.").isEmpty)
+        XCTAssertEqual(matched("💡 Скинь 3D-модель через 5 минут"), ["через 5 минут"])
+        for text in ["2d", "in 3d", "3 D", "3 days", "in 2 DAYS", "13D"] {
+            XCTAssertEqual(matched(text), [text], text)
+        }
+    }
+
     func testGermanSpanishAndUzbekUnitsAreStillDetected() {
         XCTAssertEqual(matched("in 3 Stunden"), ["in 3 Stunden"])
         XCTAssertEqual(matched("in 2 Std."), ["in 2 Std."])
