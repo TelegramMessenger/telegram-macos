@@ -107,6 +107,21 @@ test "typing sets the query, and clearing the search empties the bound field" {
     expect(searchText == "")
 }
 
+test "folder tabs preserve custom emoji, the animation setting and plain titles" {
+    set(hasFolders: true, foldersData: ["ready": true, "folders": [
+        ["id": 0], ["id": 1, "title": "Work", "entities": []],
+        ["id": 2, "title": "Hi😀🎉!", "entities": [["offset": 2, "length": 2, "fileId": "101"], ["offset": 4, "length": 2, "fileId": "202"]], "animated": true],
+        ["id": 3, "title": "😀", "entities": [["offset": 0, "length": 2, "fileId": "101"]], "animated": false]
+    ]])
+    expect(folderTabs()[0] == "All Chats" && folderTabs()[1] == "Work")
+    expect(folderTabs()[2].title == "Hi😀🎉!")
+    expect(folderTabs()[2].spans[0].text == "Hi" && folderTabs()[2].spans[3].text == "!")
+    expect(folderTabs()[2].spans[1].emoji == "101" && folderTabs()[2].spans[2].emoji == "202")
+    expect(folderTabs()[3].spans[0].emoji == "101:still")
+    tap("tab.folders.3")
+    expect(folderId == 3)
+}
+
 test "the first available folder replaces a stale selection" {
     set(folderId: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
     handle("change", args: ["foldersData"])

@@ -123,20 +123,20 @@ public final class LeftSidebar {
     private var editIconName = ""
     private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?
     public var ready: Signal<Bool, NoError> { firstRows.get() |> take(1) }
-    public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, frame: NSRect) {
-        guard let loom = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let pipeline = LoomImagePipeline()
-        let fallback = (context as? LoomUIContextProviding)?.loomImages
-        pipeline.inlineMediaFactory = { [weak context] id, size, tint in
+    static func folderImages(_ context: any AccountContextProtocol, fallback: LoomImageSource?) -> any LoomPeerAvatarSource {
+        let images = LoomPeerAvatars.make(account: context.account, fallback: fallback)
+        images.inlineEmoji = { [weak context] id, size, tint in
             guard let context else { return nil }
             let still = id.hasSuffix(":still")
-            let file = still ? String(id.dropLast(":still".count)) : id
-            return LoomAnimatedEmoji.make(file, size: size, tint: tint, context: context, animated: !still)
-                ?? fallback?.inlineMedia(id, size: size, tint: tint)
+            return LoomAnimatedEmoji.make(still ? String(id.dropLast(":still".count)) : id, size: size, tint: tint, context: context, animated: !still)
         }
-        let images = LoomPickedImages(limit: 1, fallback: pipeline)
+        return images
+    }
+    public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, frame: NSRect) {
+        guard let provider = context as? LoomUIContextProviding else { return nil }
+        let images = LoomPickedImages(limit: 1, fallback: Self.folderImages(context, fallback: provider.loomImages))
         session.environment = environment
-        guard let screen = LoomScreens.make(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, images: images) as? LoomScreenController else { return nil }
+        guard let screen = LoomScreens.make(.bundled(id: "sidebar.folders", bundle: .module), environment: provider.loomUI, account: context as AnyObject, images: images) as? LoomScreenController else { return nil }
         self.controller = screen
         _ = screen.hostObject("foldersSidebar") { session }
         screen._frameRect = frame

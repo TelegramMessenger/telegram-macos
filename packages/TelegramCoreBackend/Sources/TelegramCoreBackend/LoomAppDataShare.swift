@@ -160,8 +160,8 @@ final class LoomShareSession {
                 var map: [Int32: ChatListFilter] = [:]
                 let records: [Value] = tabs.map { tab in
                     let id = host.shareFilterId(tab); map[id] = tab
-                    if case let .filter(_, title, _, _) = tab { return .record(["id": .int(Int(id)), "title": .string(title.text)]) }
-                    return .record(["id": .int(Int(id))])
+                    guard case let .filter(_, title, _, _) = tab else { return .record(["id": .int(Int(id))]) }
+                    return .record(["id": .int(Int(id)), "title": .string(title.text), "entities": self.hooks.entityRecords(title.entities, [:]), "animated": .bool(title.enableAnimations)])
                 }
                 if map[0] == nil { map[0] = .allChats }
                 self.filtersById = map
