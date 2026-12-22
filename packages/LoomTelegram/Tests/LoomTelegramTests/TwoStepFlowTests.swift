@@ -397,6 +397,11 @@ final class TwoStepFlowTests: XCTestCase {
         XCTAssertEqual(Array(calls.suffix(2)), ["show settings.twostep root=true animated=true", "success"])
         XCTAssertEqual(field(shown.last, "hasSecureValues"), .bool(true))
         XCTAssertEqual(field(shown.last, "emailSet"), .bool(false))
+        let withEmail = try runtime("settings.twostep.entry", ["mode": .string("change"), "stage": .string("hint"), "change": .bool(true)], libraries)
+        XCTAssertTrue(withEmail.handle("done"))
+        replies["setPassword"]?(.record(["error": .string(""), "result": .string("password"), "pendingEmail": .null]))
+        drain()
+        XCTAssertEqual(field(shown.last, "emailSet"), .bool(true))
 
         let email = try runtime("settings.twostep.entry", ["mode": .string("setupEmail"), "stage": .string("email"), "change": .bool(true)], libraries)
         XCTAssertTrue(email.handle("appear"))
