@@ -16,3 +16,28 @@ test "interface scale reserves both increase keys, decrease and reset" {
     expect(refusal("shift+cmd+Equal") != "" && refusal("cmd+Minus") != "" && refusal("cmd+Zero") != "")
     expect(refusal("shift+cmd+Minus") == "")
 }
+
+test "reset after a swap waits for a decision before reclaiming the default" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+K"], ["id": "quick_search", "key": "shift+cmd+F"]], "custom": [], "commands": []])
+    tap("reset:quick_search")
+    expectCall("app.setShortcuts", count: 0)
+    expectCall("ui.choose", count: 1)
+    handle("conflictChosen", args: [1])
+    expectCall("app.setShortcuts", args: [[], []], count: 1)
+}
+
+test "reset from the menu asks before removing a custom command's shortcut" {
+    set(stored: ["overrides": [["id": "quick_search", "key": ""]], "custom": [["command": "show_settings", "key": "cmd+K"]], "commands": stored.commands])
+    handle("rowMenu", args: ["quick_search"])
+    expectCall("app.setShortcuts", count: 0)
+    expectCall("ui.confirm", count: 1)
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", args: [[], []], count: 1)
+}
+
+test "reset leaves another scope using the same key alone" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"], ["id": "toggle_camera", "key": "ctrl+opt+V"]], "custom": [], "commands": []])
+    tap("reset:toggle_camera")
+    expectCall("ui.choose", count: 0)
+    expectCall("app.setShortcuts", args: [[["id": "global_search", "key": "cmd+E"]], []], count: 1)
+}
