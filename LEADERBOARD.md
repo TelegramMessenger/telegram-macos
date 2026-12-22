@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2253 | Legend | 89 | 12 | – |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2156 | Legend | 359 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
@@ -63,8 +63,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 29 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
-| 30 | [@polikhronidi](https://github.com/polikhronidi) | 35 | Newcomer | 6 | 0 | 3 |
+| 29 | [@polikhronidi](https://github.com/polikhronidi) | 38 | Newcomer | 6 | 0 | 6 |
+| 30 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
 | 31 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 32 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 33 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
