@@ -46,8 +46,10 @@ on change(name) {
     if name == "data" && !antispamBusy { localAntispam = nil }
 }
 on done() {
-    editing = !editing
-    bar = doneBar(editing, data.creator)
+    if data.creator || editing {
+        editing = !editing
+        bar = doneBar(editing, data.creator)
+    }
 }
 on open(id) {
     if id == "events" { channelAdmins.eventLog(peerId) }
