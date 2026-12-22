@@ -64,9 +64,10 @@ def _skip_string(text, start):
     raise ManifestError(f"unterminated string at {start}")
 
 
+DIRECTIVE_LEXEME = re.compile(r"(?P<space>[ \t\r\n]+)|(?P<line>//[^\n]*)|(?P<block>/\*)|(?P<string>\")|(?P<raw>#+\")|(?P<pound>#[A-Za-z_][A-Za-z0-9_]*)")
 LEXEME = re.compile(
-    r"(?P<space>[ \t\r\n]+)|(?P<line>//[^\n]*)|(?P<block>/\*)|(?P<string>\")|(?P<raw>#+\")|(?P<pound>#[A-Za-z_][A-Za-z0-9_]*)"
-    r"|(?P<ident>\$[0-9]+|[A-Za-z_][A-Za-z0-9_]*)|(?P<number>[0-9][0-9_]*(?:\.[0-9][0-9_]*)?)"
+    DIRECTIVE_LEXEME.pattern
+    + r"|(?P<ident>\$[0-9]+|[A-Za-z_][A-Za-z0-9_]*)|(?P<number>[0-9][0-9_]*(?:\.[0-9][0-9_]*)?)"
     r"|(?P<punct>" + "|".join(re.escape(p) for p in PUNCTUATION) + r")")
 
 
@@ -87,15 +88,18 @@ def _skip_block_comment(text, i):
     return i
 
 
-def tokenize(text):
+def tokenize(text, *, directives_only=False):
     tokens = []
     i = 0
     n = len(text)
-    match = LEXEME.match
+    match = DIRECTIVE_LEXEME.search if directives_only else LEXEME.match
     while i < n:
         m = match(text, i)
         if m is None:
+            if directives_only:
+                break
             raise ManifestError(f"unexpected character {text[i]!r} at {i}")
+        i = m.start()
         kind = m.lastgroup
         if kind == "space" or kind == "line":
             i = m.end()
@@ -103,7 +107,8 @@ def tokenize(text):
             i = _skip_block_comment(text, i)
         elif kind == "string":
             end, value, interpolated = _skip_string(text, i)
-            tokens.append(Token("istring" if interpolated else "string", value, i, end))
+            if not directives_only:
+                tokens.append(Token("istring" if interpolated else "string", value, i, end))
             i = end
         elif kind == "raw":
             hashes = m.group(0)[:-1]
@@ -114,7 +119,8 @@ def tokenize(text):
             if end < 0:
                 raise ManifestError(f"unterminated raw string at {i}")
             value = text[opening:end]
-            tokens.append(Token("istring" if "\\" + hashes + "(" in value else "string", value, i, end + len(closing)))
+            if not directives_only:
+                tokens.append(Token("istring" if "\\" + hashes + "(" in value else "string", value, i, end + len(closing)))
             i = end + len(closing)
         else:
             tokens.append(Token(kind, m.group(0), i, m.end()))
@@ -685,13 +691,16 @@ def _blank(line):
 
 
 def macos_branches(text):
+    if "#" not in text:
+        return text
+    directives = {t.start for t in tokenize(text, directives_only=True) if t.kind == "pound"}
     result = []
     stack = []
     active = True
     offset = 0
     for line in text.splitlines(keepends=True):
         match = _DIRECTIVE.match(line)
-        if match is None:
+        if match is None or offset + line.index("#") not in directives:
             result.append(line if active else _blank(line))
             offset += len(line)
             continue

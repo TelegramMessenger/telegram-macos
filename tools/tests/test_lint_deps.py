@@ -158,6 +158,26 @@ let last = "kept"
         self.assertEqual(env["other"], "mac")
         self.assertEqual(env["last"], "kept")
 
+    def test_manifest_directives_inside_block_comments_are_ignored(self):
+        env = evaluate('''/* example
+/* nested */
+#if DEBUG
+*/
+#if os(Linux)
+let π = 3
+#else
+let name = "mac"
+#endif
+''')
+        self.assertEqual(env["name"], "mac")
+
+    def test_manifest_directives_inside_multiline_strings_are_literal(self):
+        for hashes in ("", "##"):
+            with self.subTest(hashes=hashes):
+                literal = '"""\n#if os(Linux)\nexample\n#endif\n"""'
+                env = evaluate(f'let sample = {hashes}{literal}{hashes}\n')
+                self.assertEqual(env["sample"], "\n#if os(Linux)\nexample\n#endif\n")
+
     def test_trailing_comments_on_os_conditions(self):
         env = evaluate('''#if !os(macOS) // other platforms
 let name = "other"
