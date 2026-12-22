@@ -1,3 +1,4 @@
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -35,4 +36,14 @@ public func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
 
 public func notificationBelongs(_ userInfo: [AnyHashable: Any], to peerIds: Set<PeerId>, accountId: AccountRecordId) -> Bool {
     userInfo["accountId"] as? Int64 == accountId.int64 && notificationPeerId(userInfo).map(peerIds.contains) ?? false
+}
+
+public func readNotificationIdentifiers(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [String] {
+    notifications.filter { notification in
+        guard notification.userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: notification.userInfo, for: "reply"), let message = transaction.getMessage(id), message.flags.contains(.Incoming) else { return false }
+        if let threadId = message.threadId, let thread = transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+            return id.namespace == Namespaces.Message.Cloud && id.id <= thread.maxIncomingReadId
+        }
+        return transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead(message.index) ?? false
+    }.map(\.identifier)
 }

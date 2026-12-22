@@ -1,3 +1,4 @@
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -7,6 +8,44 @@ import XCTest
 final class NotificationPresentationTests: XCTestCase {
     private func story(_ id: Int64, _ stamp: Int32, _ unseen: Bool = true) -> EngineStorySubscriptions.Item {
         EngineStorySubscriptions.Item(peer: .user(testUser(id, first: "Alice", last: "Smith")), hasUnseen: unseen, hasUnseenCloseFriends: false, hasLiveItems: false, hasPending: false, storyCount: 1, unseenCount: unseen ? 1 : 0, lastTimestamp: stamp)
+    }
+
+    func testRemotelyReadNotificationsAreSelectedPerChatAndTopic() throws {
+        initializeAccountManagement()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32)))
+        let salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
+        let opened = openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: .init(forceEncryptionIfNoSet: false, key: key, salt: salt), timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
+        let chat = testPeerId(Namespaces.Peer.CloudUser, 1), bot = testPeerId(Namespaces.Peer.CloudUser, 2)
+        let account = AccountRecordId(rawValue: 1)
+        let result = opened |> mapToSignal { opened -> Signal<[String], NoError> in
+            guard case let .postbox(postbox) = opened else { return .complete() }
+            return postbox.transaction { transaction -> [String] in
+                let messages: [(String, PeerId, Int32, Int64?, StoreMessageFlags)] = [("chat read", chat, 10, nil, [.Incoming]), ("chat unread", chat, 11, nil, [.Incoming]), ("own", chat, 9, nil, []), ("topic read", bot, 120, 100, [.Incoming]), ("other topic unread", bot, 115, 101, [.Incoming])]
+                _ = transaction.addMessages(messages.map { _, peerId, id, threadId, flags in
+                    StoreMessage(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: [], media: [])
+                }, location: .Random)
+                transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 10, maxOutgoingReadId: 0, maxKnownId: 11, count: 1, markedUnread: false)]])
+                for (threadId, readId) in [(Int64(100), Int32(120)), (101, 0)] {
+                    let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: bot, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: readId, maxKnownMessageId: 120, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                    guard let entry = CodableEntry(data) else { continue }
+                    transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+                }
+                let delivered: [PlatformDeliveredNotification] = [Int64(1), 2].flatMap { accountId in
+                    messages.map { name, peerId, id, _, _ in
+                        PlatformDeliveredNotification(identifier: "\(accountId) \(name)", userInfo: ["accountId": accountId, "reply.message.id": id, "reply.message.namespace": Namespaces.Message.Cloud, "reply.peer.namespace": peerId.namespace._internalGetInt32Value(), "reply.peer.id": peerId.id._internalGetInt64Value()])
+                    }
+                }
+                return readNotificationIdentifiers(delivered, accountId: account, transaction: transaction)
+            }
+        }
+        let done = expectation(description: "Select read notifications")
+        var identifiers: [String] = []
+        let request = (result |> take(1) |> deliverOnMainQueue).start(next: { identifiers = $0; done.fulfill() })
+        defer { request.dispose() }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(identifiers, ["1 chat read", "1 topic read"])
     }
 
     func testBatchPreparationStreamIsolationAndSettings() {
