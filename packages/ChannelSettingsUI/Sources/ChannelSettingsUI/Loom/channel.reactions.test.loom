@@ -121,3 +121,16 @@ test "a paid-only channel keeps stars and an empty selection disables reactions"
     expect(!state("enabled"))
     expect(selected() == ["10"])
 }
+
+test "a channel with only paid reactions does not select the other reactions" {
+    set(allowed: "empty", paid: true, paidId: "90", available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    expect(state("enabled"))
+    expect(selected() == ["90"])
+    handle("primary")
+    expectCall("peers.setReactions", args: ["100", ["allowed": "empty", "maxReactionCount": reactionLimit(), "starsAllowed": true]], count: 1)
+    set(initialized: false, paid: false)
+    handle("change", args: ["available"])
+    expect(!state("enabled"))
+    expect(selected() == ["10"])
+}
