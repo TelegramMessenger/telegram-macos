@@ -124,6 +124,22 @@ let package = Package(name: "X", targets: [.target(name: "X", dependencies: list
             with self.subTest(text=text), self.assertRaises(ManifestError):
                 evaluate(text)
 
+    def test_portable_package_mutations_are_checked_only_in_reachable_branches(self):
+        manifest = '''let package = Package(name: "Loom", targets: [.target(name: "Desktop")])
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+if portableOnly {
+    package.targets = package.targets.filter { portableTargets.contains($0.name) }
+    package.targets.append(.testTarget(name: "PortableTests"))
+    package.products = package.products.filter { portableTargets.contains($0.name) }
+}
+'''
+        targets = evaluate(manifest)["package"].arg("targets").values()
+        self.assertEqual([target.arg("name") for target in targets], ["Desktop"])
+        for condition in ("true", "unknown"):
+            for mutation in ("package.targets = []", "package.products = []", 'package.targets.append(.target(name: "X"))'):
+                with self.subTest(condition=condition, mutation=mutation), self.assertRaises(ManifestError):
+                    evaluate(f"if {condition} {{ {mutation} }}")
+
     def test_os_conditions_keep_the_macos_branch(self):
         env = evaluate('''let first = "kept"
 #if !os(macOS)
