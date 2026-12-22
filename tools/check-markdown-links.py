@@ -17,8 +17,9 @@ TARGET_PART_RE = re.compile(r"(?:\\.|[^\\()\s])+")
 LINK_END_RE = re.compile(
     r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^\\()])*\)))?[ \t]*\)"""
 )
-OPEN_TAG_RE = re.compile(
-    r"<!--(?:[^-]|-(?!-))*-->|"
+HTML_DELIMITERS = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}
+INLINE_HTML_RE = re.compile(
+    r"<![A-Z]+[ \t][^>]*>|"
     r"<[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>|"
     r"<[a-zA-Z][a-zA-Z0-9-]*"
     r"""(?:[ \t]+[a-zA-Z_:][a-zA-Z0-9_:.-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^ \t"'=<>`]+))?)*"""
@@ -86,6 +87,18 @@ def link_destination(
     return (tail.end(), target) if tail else None
 
 
+def inline_html_end(line: str, start: int, unclosed: set[str]) -> int:
+    for prefix, suffix in HTML_DELIMITERS.items():
+        if prefix not in unclosed and line.startswith(prefix, start):
+            end = line.find(suffix, start + 2)
+            if end != -1:
+                return end + len(suffix)
+            unclosed.add(prefix)
+            return start
+    tag = INLINE_HTML_RE.match(line, start)
+    return tag.end() if tag else start
+
+
 def inline_spans(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int, str]]]:
     positions_by_width: dict[int, list[int]] = {}
     for run in BACKTICK_RUN_RE.finditer(line):
@@ -97,13 +110,13 @@ def inline_spans(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int,
     code: list[tuple[int, int]] = []
     links: list[tuple[int, int, str]] = []
     labels: list[int] = []
+    unclosed_html: set[str] = set()
     skip_until = 0
     for token in INLINE_TOKEN_RE.finditer(line):
         if token.start() < skip_until:
             continue
         if token[0] == "<":
-            if tag := OPEN_TAG_RE.match(line, token.start()):
-                skip_until = tag.end()
+            skip_until = inline_html_end(line, token.start(), unclosed_html)
         elif token[0] == "[":
             labels.append(len(links))
         elif token[0] == "]" and labels:
