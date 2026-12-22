@@ -917,6 +917,18 @@ test "gift upgrades require a balance and a paid form unless prepaid" {
     expect(upgradeCharge(["mode": "giftUpgrade", "upgradePricing": ["stars": 25]]) == 25)
 }
 
+test "the upgrade balance check uses the price on the pay button" {
+    set(data: ["mode": "upgrade", "hasUpgradeForm": true, "upgradePricing": ["stars": 500, "now": 300, "last": 100, "next": [["date": 200, "stars": 500], ["date": 400, "stars": 250]]]])
+    set(starFunds: ["available": true, "balance": 249])
+    handle("upgrade")
+    expectCall("navigate.buyStars", args: [250])
+    expectCall("gifts.upgrade", count: 0)
+    set(starFunds: ["available": true, "balance": 300])
+    handle("upgrade")
+    expectCall("navigate.buyStars", count: 1)
+    expectCall("gifts.upgrade", count: 1)
+}
+
 test "a gift upgrade sends the selected name and comment preference" {
     fixture("upgrade-comment")
     expect(keepOriginalInfo)

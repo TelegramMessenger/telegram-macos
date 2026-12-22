@@ -439,7 +439,9 @@ on primary() {
     }
 }
 
-func upgradeCharge(d) = d.mode == "giftUpgrade" || (d.mode == "upgrade" && d.hasUpgradeForm && (d.upgradePricing.prepaidStars ?? 0) <= 0) ? d.upgradePricing.stars : nil
+func upgradeCharge(d) = d.mode == "giftUpgrade" ? d.upgradePricing.stars
+    : d.mode == "upgrade" && d.hasUpgradeForm && (d.upgradePricing.prepaidStars ?? 0) <= 0 && d.upgradePricing.stars != nil ? upgradePrice(d.upgradePricing)
+    : nil
 
 on upgrade() {
     let cost = upgradeCharge(data)
