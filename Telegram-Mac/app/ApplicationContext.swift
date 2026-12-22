@@ -782,7 +782,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         ChatController.binding(context.bindings.rootNavigation().controller)?.canShowEntertainmentSidebar == true
     }
 
-    func isEntertainmentSidebarAvailable(in window: NSWindow?) -> Bool {
+    func isEntertainmentSidebarAvailable(in window: AnyObject?) -> Bool {
         window === self.window && canShowEntertainmentInCurrentChat && canFitEntertainment
     }
     private var canFitEntertainment: Bool {
@@ -798,7 +798,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         return entertainmentSidebar
     }
 
-    func isEntertainmentSidebarVisible(in window: NSWindow?) -> Bool {
+    func isEntertainmentSidebarVisible(in window: AnyObject?) -> Bool {
         window === self.window && infoPane == nil && selectedSidebar is EntertainmentSidebarPane
     }
 

@@ -1,4 +1,3 @@
-import Cocoa
 import LoomTelegramAPI
 import LoomAppKit
 import Postbox

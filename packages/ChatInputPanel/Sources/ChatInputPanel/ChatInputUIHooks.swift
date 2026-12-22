@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import ChatCore
 import InputView
@@ -91,16 +91,16 @@ public struct ChatInputUIHooks {
     public let makeEntertainmentsPopover: (ChatInteraction) -> LoomScreenHost
     public let wallet: Any?
     public let highlightRichTextSyntax: (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void
-    public let isEntertainmentSidebarAvailable: (NSWindow?) -> Bool
-    public let isEntertainmentSidebarVisible: (NSWindow?) -> Bool
+    public let isEntertainmentSidebarAvailable: (AnyObject?) -> Bool
+    public let isEntertainmentSidebarVisible: (AnyObject?) -> Bool
     public let updateEntertainmentSidebar: (Bool) -> Void
 
     public init(makeEntertainmentsPopover: @escaping (ChatInteraction) -> LoomScreenHost,
                 wallet: Any?,
                 highlightRichTextSyntax: @escaping (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void,
-                isEntertainmentSidebarAvailable: @escaping (NSWindow?) -> Bool,
+                isEntertainmentSidebarAvailable: @escaping (AnyObject?) -> Bool,
                 updateEntertainmentSidebar: @escaping (Bool) -> Void,
-                isEntertainmentSidebarVisible: @escaping (NSWindow?) -> Bool = { _ in false }) {
+                isEntertainmentSidebarVisible: @escaping (AnyObject?) -> Bool = { _ in false }) {
         self.makeEntertainmentsPopover = makeEntertainmentsPopover
         self.wallet = wallet
         self.highlightRichTextSyntax = highlightRichTextSyntax
