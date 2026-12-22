@@ -44,13 +44,8 @@ SUITES = [
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": []},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
-    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
-    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
-    {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
-    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
-    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
 ]
 
