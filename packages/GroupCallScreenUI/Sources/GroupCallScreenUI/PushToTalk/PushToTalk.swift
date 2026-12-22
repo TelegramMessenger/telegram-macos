@@ -234,6 +234,7 @@ final class PushToTalk {
     private let monitor: KeyboardGlobalHandler
     private let spaceMonitor: KeyboardGlobalHandler
     private let spaceEvent = PushToTalkValue(keyCodes: [KeyboardKey.Space.rawValue], otherMouse: [], modifierFlags: [], string: "⎵")
+    private var coordinator = PushToTalkCoordinator()
     private var isSpeaking = false
 
     init(settings: Signal<VoiceCallSettings, NoError>, monitor: KeyboardGlobalHandler, spaceMonitor: KeyboardGlobalHandler) {
@@ -244,21 +245,33 @@ final class PushToTalk {
         }))
     }
 
-    private func configure(_ handler: KeyboardGlobalHandler, mode: VoiceChatInputMode, event: PushToTalkValue?) {
+    private enum HoldSource: Int {
+        case binding
+        case space
+    }
+
+    private func configure(_ handler: KeyboardGlobalHandler, mode: VoiceChatInputMode, event: PushToTalkValue?, source: HoldSource) {
         guard let event, mode != .none else { return handler.setHandler(nil, nil) }
         handler.setHandler(event) { [weak self] change in
-            if mode == .pushToTalk {
-                self?.process(change)
-            } else if case .ended(_, isCancelled: false) = change {
-                self?.update(.toggle)
+            self?.receive(change, mode: mode, source: source)
+        }
+    }
+
+    private func receive(_ change: PushToTalkHold.Change, mode: VoiceChatInputMode, source: HoldSource) {
+        if mode == .pushToTalk {
+            if let change = coordinator.apply(change, from: source.rawValue) {
+                process(change)
             }
+        } else if case .ended(_, isCancelled: false) = change {
+            update(.toggle)
         }
     }
 
     private func updateSettings(_ settings: VoiceCallSettings) {
         stopSpeaking()
-        configure(monitor, mode: settings.mode, event: settings.pushToTalk)
-        configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent)
+        coordinator.reset()
+        configure(monitor, mode: settings.mode, event: settings.pushToTalk, source: .binding)
+        configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent, source: .space)
     }
 
     private func process(_ change: PushToTalkHold.Change) {
