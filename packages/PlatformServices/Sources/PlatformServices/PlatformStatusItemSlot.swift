@@ -10,13 +10,16 @@ public final class PlatformStatusItemSlot {
         self.make = make
     }
 
-    public func show(_ shown: Bool) {
+    @discardableResult
+    public func show(_ shown: Bool) -> Bool {
         if shown {
-            if item == nil { item = make() }
-        } else {
-            item?.remove()
-            item = nil
+            guard item == nil else { return false }
+            item = make()
+            return item != nil
         }
+        item?.remove()
+        item = nil
+        return false
     }
 
     deinit {

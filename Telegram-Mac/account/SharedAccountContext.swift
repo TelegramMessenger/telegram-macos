@@ -208,7 +208,7 @@ class SharedAccountContext: NSObject {
         }
         _ = (baseAppSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { settings in
             _ = self._baseSettings.swap(settings)
-            self.menuBarItem.show(settings.statusBar)
+            if self.menuBarItem.show(settings.statusBar) { self.updateStatusBarMenuItem() }
             forceUpdateStatusBarIconByDockTile(sharedContext: self)
             self.syncLiquidGlassWithLite()
         })
