@@ -327,6 +327,25 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertEqual(result["kinds"], ["path"])
             self.assertEqual(result["sections"][0]["lines"][2].strip(), "2> second")
 
+    def test_search_invalid_options(self):
+        invalid = [[], ["abc"], ["-1"], ["--limit", "2"]]
+        for option, cases in (("--limit", invalid + [["0"]]), ("--budget", invalid)):
+            for args in cases:
+                with self.subTest(option=option, args=args):
+                    command = [sys.executable, str(TGDOCS), "search", "flow", "--json", option, *args]
+                    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(option, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
+    def test_search_options(self):
+        value = self.run_json("search", "--limit", "1", "flow test", "--budget", "8")
+        self.assertEqual(len(value["hits"]), 1)
+        self.assertIn("clipped", value["top"]["text"])
+        value = self.run_json("flow test", "--budget", "0")
+        self.assertTrue(value["top"]["text"].startswith("\n… (clipped"))
+
     def test_search_json_shape(self):
         value = self.run_json("search", "flow test")
         self.assertTrue(value["hits"])
