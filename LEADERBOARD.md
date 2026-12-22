@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2214 | Legend | 76 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2060 | Legend | 327 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2063 | Legend | 328 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -89,15 +89,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@xOrb1t](https://github.com/xOrb1t) | 9 | Newcomer | 3 | 0 | – |
 | 53 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 9 | Newcomer | 3 | 0 | – |
 | 54 | [@ludislav](https://github.com/ludislav) | 9 | Newcomer | 3 | 0 | – |
-| 55 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
-| 56 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
-| 57 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
-| 58 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
-| 59 | [@niikmynick](https://github.com/niikmynick) | 6 | Newcomer | 2 | 0 | – |
-| 60 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
-| 61 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
-| 62 | [@tazhate](https://github.com/tazhate) | 6 | Newcomer | 2 | 0 | – |
-| 63 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 6 | Newcomer | 2 | 0 | – |
+| 55 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 9 | Newcomer | 3 | 0 | – |
+| 56 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
+| 57 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
+| 58 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
+| 59 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
+| 60 | [@niikmynick](https://github.com/niikmynick) | 6 | Newcomer | 2 | 0 | – |
+| 61 | [@LDY55](https://github.com/LDY55) | 6 | Newcomer | 2 | 0 | – |
+| 62 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 6 | Newcomer | 2 | 0 | – |
+| 63 | [@tazhate](https://github.com/tazhate) | 6 | Newcomer | 2 | 0 | – |
 | 64 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 65 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
 | 66 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
