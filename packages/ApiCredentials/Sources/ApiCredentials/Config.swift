@@ -8,14 +8,8 @@ public final class ApiEnvironment {
         return ProcessInfo.processInfo.environment["TELEGRAM_API_HASH"] ?? ""
     }
     
-    public static var bundleId: String {
-        return "ru.keepcoder.Telegram"
-    }
-    public static var teamId: String {
-        return "6N38VWS5BX"
-    }
-    
-    
+    public static var bundleId: String { return "ru.keepcoder.Telegram" }
+    public static var teamId: String { return "6N38VWS5BX" }
     
     private static let groupContainerLock = NSLock()
     private static var resolvedGroupContainer: URL?
@@ -52,7 +46,11 @@ public final class ApiEnvironment {
         groupContainerLock.lock()
         defer { groupContainerLock.unlock() }
         if resolvedGroupContainer == nil {
+            #if canImport(Darwin)
             resolvedGroupContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+            #else
+            resolvedGroupContainer = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent(group, isDirectory: true)
+            #endif
         }
         return resolvedGroupContainer
     }
