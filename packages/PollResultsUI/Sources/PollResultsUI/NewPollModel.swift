@@ -175,8 +175,8 @@ struct NewPollState: Equatable {
         guard let option = options.first else {
             return nil
         }
-        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium)
-        let text = input.inputText.trimmed
+        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState().trimmed.textInputState()
+        let text = input.inputText
         if text.isEmpty {
             return nil
         }
@@ -203,8 +203,9 @@ struct NewPollState: Equatable {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
-            if !option.text.trimmed.isEmpty {
-                pollOptions.append(TelegramMediaPollOption(text: option.text.trimmed, entities: option.textState.textInputState().messageTextEntities(), opaqueIdentifier: "\(i)".data(using: .utf8)!, media: option.media?.media, date: nil, addedBy: accountPeerId))
+            let input = option.textState.trimmed.textInputState()
+            if !input.inputText.isEmpty {
+                pollOptions.append(TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: "\(i)".data(using: .utf8)!, media: option.media?.media, date: nil, addedBy: accountPeerId))
                 if option.selected {
                     answers = [pollOptions.last!.opaqueIdentifier]
                 }
@@ -230,13 +231,14 @@ struct NewPollState: Equatable {
             }
         }
 
+        let question = textState.trimmed.textInputState()
         let effectiveCountries: [String] = self.limitByCountry ? self.countries : []
         return TelegramMediaPoll(
             pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: arc4random64()),
             publicity: mode.publicity,
             kind: mode.kind,
-            text: title.trimmed,
-            textEntities: self.textState.textInputState().messageTextEntities(),
+            text: question.inputText,
+            textEntities: question.messageTextEntities(),
             options: pollOptions,
             correctAnswers: answers,
             results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
