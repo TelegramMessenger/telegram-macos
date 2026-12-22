@@ -105,3 +105,14 @@ test "the saved expiry stays fixed and reselecting it is not an edit" {
     handle("datePicked", args: [1765886700])
     expect(edits(false, never()).expireDate == 1765886700)
 }
+
+test "the expiry date follows the Telegram language" {
+    set(clock: 1709952000, expires: 3600)
+    set(appLocale: ["language": "en"])
+    expect(contains(element("expiry").text, formatDate(1709955600, "dateTime", "en")))
+    set(appLocale: ["language": "ru"])
+    expect(contains(element("expiry").text, formatDate(1709955600, "dateTime", "ru")))
+    expect(!contains(element("expiry").text, formatDate(1709955600, "dateTime", "en")))
+    set(appLocale: nil)
+    expect(expiryText() == formatDate(1709955600, "dateTime"))
+}
