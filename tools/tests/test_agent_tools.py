@@ -255,7 +255,7 @@ class TgtestTests(unittest.TestCase):
     def test_valid_options_reach_the_test_plan(self, run):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
-        self.assertEqual(run.call_args.args[:5], (self.package, ["PanelTests"], 3, True, True))
+        self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))
 
     def locate(self, *names):
         with mock.patch.object(tgtest, "ROOT", self.root):
