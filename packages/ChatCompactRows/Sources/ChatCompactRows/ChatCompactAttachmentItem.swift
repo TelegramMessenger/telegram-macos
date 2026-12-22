@@ -19,7 +19,6 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import Colors
 import InputView
-import Quartz.ImageKit
 
 public final class ChatCompactAttachmentParameters: ChatMediaGalleryParameters {
     public struct Voice {
@@ -169,7 +168,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         return .file
     }
 
-    public static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatCompactAttachmentItem? {
+    public static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatCompactAttachmentItem? {
         guard let media = eligibleMedia(entry, interaction: interaction),
               case let .MessageEntry(message, _, read, _, type, _, _) = entry,
               let file = message.media.first as? TelegramMediaFile else { return nil }
@@ -239,7 +238,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         return ChatHostSelectableText(host: layout.host, value: source, interactions: TextViewInteractions(), mayItems: false, alwaysStaticItems: true)
     }
 
-    private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                   attachment: Message, file: TelegramMediaFile, media: Media, isRead: Bool, itemType: ChatItemType) {
         let context = interaction.interactionContext
         let bubbled = entry.renderType == .bubble
@@ -568,7 +567,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
 
     private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? layout.caption?.menuText }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard !context.isFrozen else { return .single([]) }
         return ChatCompactRowsHooks.shared.chatMenuItems(attachment, entry, captionMenuText.map { ($0, nil) }, chatInteraction)
     }

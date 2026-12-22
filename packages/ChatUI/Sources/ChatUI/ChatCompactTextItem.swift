@@ -16,7 +16,7 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import Colors; import FoundationUtils
 import InputView
-import Quartz.ImageKit
+import Foundation
 import InputDataUI
 
 final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
@@ -146,7 +146,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private var singleLineBodyMinWidth: CGFloat?
     private var selecting: Bool { isList && chatInteraction.presentation.selectionState != nil }
 
-    init?(_ initialSize: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
+    init?(_ initialSize: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
         let context = interaction.interactionContext
         guard case let .MessageEntry(message, _, isRead, renderType, entryItemType, _, _) = entry else { return nil }
         let isList = renderType == .list
@@ -557,7 +557,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                         .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
-                grouped.measure(NSMakeSize(maxWidth, min(maxWidth, 320.0)), spacing: 2.0)
+                grouped.measure(CGSize(width: maxWidth, height: min(maxWidth, 320.0)), spacing: 2.0)
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
