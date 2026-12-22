@@ -1,3 +1,4 @@
+import ntpath
 import runpy
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 tgcheck = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))
 changed_files = tgcheck["changed_files"]
@@ -20,6 +21,15 @@ def git(root, *args):
 
 
 class OptionTests(unittest.TestCase):
+    def test_other_drive_reports_the_argument_and_continues(self):
+        main = tgcheck["main"]
+        resolve = Mock(return_value=([], None))
+        with patch.dict(main.__globals__, ROOT=r"C:\repo", resolve=resolve), patch("os.path", ntpath):
+            with patch("sys.stderr", new_callable=StringIO) as errors:
+                self.assertEqual(main([r"Z:\Other.swift", "Demo"]), 2)
+                self.assertIn(r"Z:\Other.swift", errors.getvalue())
+        resolve.assert_called_once_with("Demo")
+
     def test_missing_values_stop_before_changed_checks(self):
         main = tgcheck["main"]
         with patch.object(subprocess, "run") as run, patch("sys.stderr", new_callable=StringIO) as errors:
