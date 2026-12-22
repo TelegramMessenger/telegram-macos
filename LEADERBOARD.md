@@ -37,8 +37,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 280 | Regular | 11 | 0 |
 | 4 | [@c1osed1](https://github.com/c1osed1) | 186 | Regular | 5 | 1 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 148 | Contributor | 4 | 1 |
-| 6 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
-| 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
+| 6 | [@almostpriyansh](https://github.com/almostpriyansh) | 121 | Contributor | 5 | 0 |
+| 7 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
 | 8 | [@null-nick](https://github.com/null-nick) | 88 | Contributor | 2 | 1 |
 | 9 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 10 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
