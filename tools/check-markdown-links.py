@@ -215,6 +215,8 @@ def main() -> int:
                 files.extend(sorted(full.rglob("*.md")))
             elif full.is_file():
                 files.append(full)
+            else:
+                parser.error(f"not a file or directory: {p}")
     else:
         files = default_files(root)
 
