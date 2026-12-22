@@ -1,5 +1,4 @@
 import Cocoa
-import simd
 
 final class ChatNeuralMask {
     let width: Int
