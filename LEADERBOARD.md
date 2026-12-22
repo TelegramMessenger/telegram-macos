@@ -81,7 +81,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 44 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 45 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
 | 46 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 18 | Newcomer | 6 | 0 | – |
-| 47 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 15 | Newcomer | 5 | 0 | – |
+| 47 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 18 | Newcomer | 6 | 0 | – |
 | 48 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 49 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 50 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
