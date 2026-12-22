@@ -1,6 +1,7 @@
 import XCTest
 @testable import LiveCaptionsCore
 @testable import LiveCaptions
+import LiveCaptionsStreams
 
 func littleEndianFloats(_ data: Data) -> [Float] {
     let bytes = [UInt8](data)
@@ -22,6 +23,15 @@ final class CaptionRecognizerTests: XCTestCase {
         }
         XCTAssertEqual(CaptionEvent.decodeList(Data("[]".utf8)), [])
         XCTAssertEqual(CaptionEvent.decodeList(Data("not json".utf8)), [])
+    }
+
+    func testTruncatedModelsAreRefusedByTheLibrary() {
+        for bytes in [[0], Array("TZF7".utf8), Array("TZF7".utf8) + [UInt8](repeating: 0, count: 64)] as [[UInt8]] {
+            XCTAssertThrowsError(try CaptionModels(recognizer: bytes, voiceDetector: bytes, threads: 1)) { error in
+                guard case let CaptionRecognizerError.loadFailed(reason) = error else { return XCTFail("\(error)") }
+                XCTAssertFalse(reason.isEmpty)
+            }
+        }
     }
 
     func testCorpusMatchesTheReferenceService() throws {
