@@ -3,7 +3,7 @@
 import PackageDescription
 
 let albumTargets: [Target] = [
-    .target(name: "AlbumGeometry", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+    .target(name: "AlbumGeometry"),
     .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
 ]
 
@@ -13,7 +13,6 @@ let package = Package(
     products: [.library(name: "ChatCore", targets: ["ChatCore"])],
     dependencies: [
         .package(path: "../Loom"),
-        .package(path: "../PlatformServices"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"), .package(path: "../SharedCore"),
         .package(path: "../AppAnalytics"), .package(path: "../TelegramMedia"), .package(path: "../ChatHistoryModel"),
@@ -44,7 +43,7 @@ let package = Package(
 )
 #else
 let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
-                      dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
+                      targets: albumTargets + [
     .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
 ])
 #endif

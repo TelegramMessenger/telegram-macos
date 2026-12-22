@@ -53,7 +53,7 @@ final class ChatAlbumGridTests: XCTestCase {
         for (ratios, preview, scale, size, cells) in cases {
             let grid = ChatAlbumGrid(sizes: ratios.map { CGSize(width: $0 * 100, height: 100) }, maxSize: CGSize(width: 302, height: 300), spacing: 2, preview: preview, scale: scale)
             XCTAssertEqual([grid.size.width, grid.size.height], size)
-            XCTAssertEqual(grid.cells.map { [$0.layoutFrame.minX, $0.layoutFrame.minY, $0.layoutFrame.width, $0.layoutFrame.height, CGFloat($0.positionFlags.rawValue)] }, cells)
+            XCTAssertEqual(grid.cells.map { [$0.layoutFrame.minX, $0.layoutFrame.minY, $0.layoutFrame.width, $0.layoutFrame.height, CGFloat($0.corners.rawValue)] }, cells)
         }
     }
 }

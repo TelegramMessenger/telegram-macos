@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 
 private struct GroupedLayoutAttempt {
     let lineCounts:[Int]
@@ -7,10 +6,22 @@ private struct GroupedLayoutAttempt {
 }
 
 public struct ChatAlbumGrid {
+    public struct Corners: OptionSet, Hashable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+
+        public static let topLeft = Corners(rawValue: 1)
+        public static let topRight = Corners(rawValue: 2)
+        public static let bottomLeft = Corners(rawValue: 4)
+        public static let bottomRight = Corners(rawValue: 8)
+        static let top: Corners = [.topLeft, .topRight]
+        static let bottom: Corners = [.bottomLeft, .bottomRight]
+    }
+
     public struct Cell {
         public let aspectRatio: CGFloat
         public var layoutFrame: CGRect = .zero
-        public var positionFlags: PlatformCorners = []
+        public var corners: Corners = []
 
         public init(size: CGSize, preview: Bool) {
             let ratio = size.width / size.height
@@ -32,9 +43,9 @@ public struct ChatAlbumGrid {
             return
         }
         var photos = sizes.map { Cell(size: $0, preview: preview) }
-        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: PlatformCorners) {
+        func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: Corners) {
             photos[index].layoutFrame = CGRect(x: x, y: y, width: width, height: height)
-            photos[index].positionFlags = corners
+            photos[index].corners = corners
         }
 
         if sizes.count == 1 {
@@ -153,7 +164,7 @@ public struct ChatAlbumGrid {
                     var x: CGFloat = 0.0
 
                     for k in 0 ..< count {
-                        var corners: PlatformCorners = []
+                        var corners: Corners = []
                         if i == 0 {
                             if k == 0 { corners.insert(.topLeft) }
                             if k == count - 1 { corners.insert(.topRight) }

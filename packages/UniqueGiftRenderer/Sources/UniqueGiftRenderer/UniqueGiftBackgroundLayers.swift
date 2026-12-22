@@ -19,13 +19,13 @@ public struct UniqueGiftBackgroundLayers: Equatable {
     public let fill: UInt32?
     public let gradients: [UniqueGiftGradientLayer]
 
-    public init(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, hasGlyph: Bool) {
+    public init(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, hasGlyph: Bool, placeholder: Bool = false) {
         let bounds = CGRect(origin: .zero, size: geometry.size)
         var gradients: [UniqueGiftGradientLayer] = []
-        if !geometry.patternOnly {
+        if !placeholder && !geometry.patternOnly {
             gradients.append(UniqueGiftGradientLayer(ellipse: geometry.gradientEllipse, clip: geometry.gradientFrame.intersection(bounds), stops: [UniqueGiftGradientStop(rgb: colors.center, alpha: 1.0, location: 0.0), UniqueGiftGradientStop(rgb: colors.edge, alpha: 1.0, location: 1.0)], glyphMask: nil))
         }
-        if hasGlyph {
+        if !placeholder && hasGlyph {
             let tintFrame = geometry.patternTintFrame
             let tintEllipse = UniqueGiftEllipse(center: geometry.patternCenter, radii: CGSize(width: tintFrame.size.width / 2.0, height: tintFrame.size.height / 2.0))
             let glyphMask = geometry.patternItems().filter { $0.frame.intersects(bounds) }

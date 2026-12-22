@@ -4,6 +4,7 @@ import ImageIO
 import BoundedMemory
 import ImageDecodeCore
 import ImageDecodeNative
+import ImageDecodeValidation
 
 final class ImageDecodePDFResources {
     private static let flateFactor = 1032

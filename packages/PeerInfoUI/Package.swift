@@ -1,8 +1,10 @@
 // swift-tools-version:5.9
-
 import PackageDescription
-import Foundation
-
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HostedRows", "../HostedRows"),
@@ -30,20 +32,19 @@ let deps: [(String, String)] = [
 let package = Package(
     name: "PeerInfoUI",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "PeerInfoUI", targets: ["PeerInfoUI"]),
-    ],
-    dependencies: [
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    products: portableOnly ? [] : [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"])],
+    dependencies: portableOnly ? [] : [
+        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
+    ] + (portableOnly ? [] : [
         .target(
             name: "PeerInfoUI",
             dependencies: [
-                .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "PeerInfoLayout", .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -70,5 +71,5 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/PeerInfoUITests"),
-    ]
+    ])
 )
