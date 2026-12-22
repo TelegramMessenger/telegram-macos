@@ -91,13 +91,17 @@ final class ChatExportSession {
     }
 }
 
+func exportBannerAction(_ session: AnyObject, present: @escaping (AnyObject) -> Void) -> (String, [Value]) -> Void {
+    return { event, _ in
+        if event == "showProgress" { present(session) }
+    }
+}
+
 private func presentExportHeader(on navigation: LoomNavigationHost, context: any AccountContextProtocol, session: AnyObject, bannerUpdates: MetaDisposable, current: Value, updates: Signal<Value, NoError>) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI,
           let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session is FullExportSession), "data": current]),
           let banner = screen.view.element(id: "banner") else { return }
-    screen.onEvent = { [weak session] event, _ in
-        if event == "showProgress", let session { _ = presentRunningExport(session) }
-    }
+    screen.onEvent = exportBannerAction(session) { _ = presentRunningExport($0) }
     bannerUpdates.set((updates |> deliverOnMainQueue).start(next: { [weak screen] in screen?.view.runtime.set("data", $0) }))
     let height = screen.view.rect(of: banner).height
     navigation.headerOwners[.additional] = screen
