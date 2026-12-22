@@ -44,3 +44,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@kremnyi](https://github.com/kremnyi) | 75 | Contributor | 3 | 0 |
 | 11 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 12 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
+| 13 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
