@@ -231,6 +231,8 @@ class RuleTests(unittest.TestCase):
         result = repo.analyze()
         self.assertIn(("Feature", "Base"), found(result, "undeclared"))
         self.assertTrue(result["details"][("undeclared", "Feature", "Base")]["transitive"])
+        self.assertEqual(result["details"][("undeclared", "Feature", "Base")]["file"],
+                         "packages/Feature/Sources/Feature/Feature.swift")
 
     def test_undeclared_member_suggests_shared_core(self):
         self.core()
@@ -417,6 +419,7 @@ class FixUnusedTests(unittest.TestCase):
         repo = self.repo
         directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
         code, out = repo.run("--fix-unused")
+        self.assertIn("--- a/packages/Feature/Package.swift\n+++ b/packages/Feature/Package.swift", out)
         self.assertIn('-    ("Other", "../Other"),', out)
         text = (directory / "Package.swift").read_text()
         self.assertNotIn("Other", text)
