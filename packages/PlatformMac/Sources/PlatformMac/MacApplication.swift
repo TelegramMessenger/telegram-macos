@@ -111,6 +111,8 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return application?.isHidden ?? false
     }
 
+    var keyWindow: AnyObject? { application?.keyWindow }
+
     func activate(ignoringOtherApps: Bool) {
         application?.activate(ignoringOtherApps: ignoringOtherApps)
     }

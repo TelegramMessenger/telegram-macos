@@ -34,6 +34,7 @@ public protocol PlatformApplication: AnyObject {
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
     var isActive: Bool { get }
     var isHidden: Bool { get }
+    var keyWindow: AnyObject? { get }
     func activate(ignoringOtherApps: Bool)
     func activateCooperatively()
     func hide()

@@ -27,6 +27,10 @@ public func bestWindow(_ accountContext: any AccountContextProtocol, _ controlle
     controller?.window ?? accountContext.window
 }
 
+public func keyWindow(or fallback: Window) -> Window {
+    (Platform.current.application.keyWindow as? Window) ?? fallback
+}
+
 extension ResolvePeerResult: @retroactive ValueEquatable {
     public var result: EnginePeer? {
         if case let .result(peer) = self { return peer }

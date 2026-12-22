@@ -1089,8 +1089,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             return
         }
         guard let context = chats?.context, let pickChat = AIAssistantChatContents.pickChat else { return }
-        let window = (NSApp.keyWindow as? Window) ?? context.window
-        pickChat(context, window) { [weak self] peerId in self?.compose(id, in: peerId) }
+        pickChat(context, keyWindow(or: context.window)) { [weak self] peerId in self?.compose(id, in: peerId) }
     }
 
     public func showsAuthor(_ message: Message) -> Bool {
@@ -3113,8 +3112,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard let data, String(data: data.makeData(), encoding: .utf8) == AIAssistantChatContents.sendToChatData else { return false }
         let id = recordId(messageId)
         if !canSendToCompanion {
-            if let object = forwardObject([messageId]), let window = (NSApp.keyWindow as? Window) ?? chats?.context.window {
-                LoomScreens.present("share.modal", context: object.context, native: ["share": object], window: window)
+            if let object = forwardObject([messageId]) {
+                LoomScreens.present("share.modal", context: object.context, native: ["share": object], window: keyWindow(or: object.context.window))
             }
             return true
         }
