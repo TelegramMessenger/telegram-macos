@@ -6,7 +6,7 @@ enum AIDuckBubblePace: Equatable {
     case paused
 
     static let calmRate: Double = 40
-    static let settle: CFTimeInterval = 0.3
+    static let settle: TimeInterval = 0.3
 
     static func select(calm: Bool, active: Bool) -> AIDuckBubblePace {
         guard calm else {
@@ -38,7 +38,7 @@ enum AIDuckBubblePace: Equatable {
 
 struct AIDuckBubblePacer {
     private(set) var pace: AIDuckBubblePace = .full
-    private(set) var calmSince: CFTimeInterval?
+    private(set) var calmSince: TimeInterval?
 
     mutating func wake() -> Bool {
         calmSince = nil
@@ -49,7 +49,7 @@ struct AIDuckBubblePacer {
         return true
     }
 
-    mutating func update(calm: Bool, active: Bool, now: CFTimeInterval) -> AIDuckBubblePace? {
+    mutating func update(calm: Bool, active: Bool, now: TimeInterval) -> AIDuckBubblePace? {
         let wanted: AIDuckBubblePace
         if calm {
             let since = calmSince ?? now
