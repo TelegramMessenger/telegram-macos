@@ -146,6 +146,13 @@ test "folder badge tint follows selection or unmuted unread counts" {
     expect(folderBadgeFill(["matchesSelection": false, "hasUnmutedUnread": false]) == "#abcdef")
 }
 
+test "folder labels announce the full unread count only when positive" {
+    expect(folderLabel(["title": "Work"]) == "Work")
+    expect(folderLabel(["title": "Work", "unreadCount": 0]) == "Work")
+    expect(folderLabel(["title": "Work", "unreadCount": 1]) == "Work, 1 unread message")
+    expect(folderLabel(withBadge(["title": "Work", "unreadCount": 1234])) == "Work, 1234 unread messages")
+}
+
 test "folder badges are the compact unread count measured in medium 12" {
     handle("folders", args: [[["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "unreadCount": 1234, "matchesSelection": true, "isAgents": false],
         ["id": "12", "title": "Home", "spans": [["text": "Home"]], "titleWidth": 36, "titleHeight": 16, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
