@@ -1,4 +1,5 @@
 import Foundation
+import DocumentMessages
 import DocumentRecords
 
 enum DocumentWallpaperWire {

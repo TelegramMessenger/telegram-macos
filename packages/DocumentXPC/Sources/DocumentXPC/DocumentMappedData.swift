@@ -1,5 +1,6 @@
 import Foundation
 import DocumentNative
+import DocumentMessages
 import DocumentRecords
 
 public struct DocumentMappedData {
@@ -16,8 +17,6 @@ public struct DocumentMappedData {
     }
 
     public static func isValid(_ data: NSData, offset: Int, count: Int) -> Bool {
-        let page = Int(getpagesize())
-        guard offset >= 0, offset < page, count > 0, count <= DocumentLimits.maximumPixelBytes else { return false }
-        return data.length == (offset + count + page - 1) & ~(page - 1)
+        DocumentPixelMapping.isValid(length: data.length, offset: offset, count: count, page: Int(getpagesize()))
     }
 }

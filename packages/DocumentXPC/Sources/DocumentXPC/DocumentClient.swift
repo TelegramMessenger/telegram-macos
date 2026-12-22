@@ -3,6 +3,7 @@ import IOSurface
 import CommonCrypto
 import BoundedMemory
 import DocumentNative
+import DocumentMessages
 import DocumentRecords
 
 public final class DocumentCancellation {
@@ -654,7 +655,7 @@ public final class DocumentClient {
         if let recognitionClient { return recognitionClient.recognize(image: image, mode: mode, progress: progress, completion: completion) }
         guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4)) else { return reject { completion(nil) } }
         return submit(.vision(image, mode), cost: image.width * image.height * 4 + Self.pixelDigestScratchBytes(image), progress: progress) { reply, _, _ in
-            guard let values = DocumentWire.decode([DocumentRecognition].self, data: reply), values.count <= DocumentLimits.maximumObservations, values.allSatisfy(\.isValid), values.reduce(0, { $0 + $1.text.utf16.count }) <= DocumentLimits.maximumTextUnits else { return (reply == nil, { completion(nil) }) }
+            guard let values = reply.flatMap(DocumentRecordWire.decodeRecognitions) else { return (reply == nil, { completion(nil) }) }
             return (true, { completion(values) })
         }
     }

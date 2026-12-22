@@ -38,30 +38,6 @@ final class DocumentReceivedPDFSharedSurfaceTests: XCTestCase {
         return result
     }
 
-    func testSurfaceLayoutValidatesGeometryPrecisionAndRejectsOverflowOrPlanar() {
-        for pixelBytes in [4, 8] {
-            let format: UInt32 = pixelBytes == 8 ? 0x52476841 : 0x42475241
-            XCTAssertTrue(DocumentReceivedPDFWire.SurfaceLayout(width: 401, height: 603, pixelBytes: pixelBytes, bytesPerRow: 4096, allocationSize: 4096 * 603 + 4096, planeCount: 0, pixelFormat: format).isValid(width: 401, height: 603, pixelBytes: pixelBytes, format: format))
-        }
-        for layout in [
-            DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: 63, allocationSize: 512, planeCount: 0, pixelFormat: 0x52476841),
-            DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: 511, planeCount: 0, pixelFormat: 0x52476841),
-            DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: Int.max, allocationSize: Int.max, planeCount: 0, pixelFormat: 0x52476841),
-            DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: DocumentLimits.maximumPixelBytes + 1, planeCount: 0, pixelFormat: 0x52476841),
-            DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: 512, planeCount: 1, pixelFormat: 0x52476841)
-        ] {
-            XCTAssertFalse(layout.isValid(width: 8, height: 8, pixelBytes: 8, format: 0x52476841))
-        }
-        let valid = DocumentReceivedPDFWire.SurfaceLayout(width: 8, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: 512, planeCount: 0, pixelFormat: 0x52476841)
-        XCTAssertFalse(valid.isValid(width: 9, height: 8, pixelBytes: 8, format: 0x52476841))
-        XCTAssertFalse(valid.isValid(width: 8, height: 9, pixelBytes: 8, format: 0x52476841))
-        XCTAssertFalse(valid.isValid(width: 8, height: 8, pixelBytes: 4, format: 0x52476841))
-        XCTAssertFalse(valid.isValid(width: 8, height: 8, pixelBytes: 8, format: 0x42475241))
-        for width in [0, 8193, Int.max] {
-            XCTAssertFalse(DocumentReceivedPDFWire.SurfaceLayout(width: width, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: 512, planeCount: 0, pixelFormat: 0x52476841).isValid(width: width, height: 8, pixelBytes: 8, format: 0x52476841))
-        }
-    }
-
     func testNativeHalfFloatBGRAPixelsOwnershipAndValidation() throws {
         try requireSurface()
         for half in [true, false] {

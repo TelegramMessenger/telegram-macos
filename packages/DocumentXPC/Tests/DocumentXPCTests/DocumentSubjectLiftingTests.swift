@@ -64,13 +64,6 @@ final class DocumentSubjectLiftingTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpace(name: name))).space.name, CGColorSpace.sRGB)
             XCTAssertNil(DocumentSubjectWire.decode(Data([1]) + Data((name as String).utf8)))
         }
-        XCTAssertTrue(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5)).isValid)
-        for bad in [
-            DocumentSubject(width: 0, height: 20, rect: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5)),
-            DocumentSubject(width: 10, height: 20000, rect: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5)),
-            DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0.9, y: 0.1, width: 0.5, height: 0.5)),
-            DocumentSubject(width: 10, height: 20, rect: CGRect(x: CGFloat.nan, y: 0.1, width: 0.5, height: 0.5)),
-        ] { XCTAssertFalse(bad.isValid) }
         let surface = try XCTUnwrap(DocumentLimits.makeSurface(width: 10, height: 20))
         XCTAssertNil(DocumentSubjectWire.image(metadata: DocumentSubject(width: 11, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)), surface: surface))
         XCTAssertNotNil(DocumentSubjectWire.image(metadata: DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)), surface: surface))

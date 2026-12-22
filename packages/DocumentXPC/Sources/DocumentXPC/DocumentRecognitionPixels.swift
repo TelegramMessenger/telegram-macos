@@ -1,4 +1,5 @@
 import QuartzCore
+import DocumentMessages
 import DocumentRecords
 
 public enum DocumentRecognitionPixels {
@@ -16,6 +17,6 @@ public enum DocumentRecognitionPixels {
     }
 
     public static func valid(_ pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int) -> Bool {
-        DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow) && bytesPerRow == width * 4 && DocumentMappedData.isValid(pixels, offset: offset, count: bytesPerRow * height)
+        DocumentPixelMapping.isValid(length: pixels.length, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, page: Int(getpagesize()))
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import IOSurface
 import BoundedMemory
+import DocumentMessages
 @_exported import DocumentRecords
 
 @objc public protocol DocumentServiceXPC {
@@ -40,10 +41,6 @@ public enum DocumentTextFormat: Int32, Codable {
     case outgoingMarkdown
 }
 
-public enum DocumentRecognitionMode: Int32 {
-    case text = 1, qr, textAndQR
-}
-
 public struct DocumentWarmupParts: OptionSet {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
@@ -57,7 +54,6 @@ public struct DocumentWarmupParts: OptionSet {
 
 extension DocumentLimits {
     public static let bundleName = "DocumentService.xpc"
-    public static let maximumObservations = 4096
     public static let maximumVectorPixels = 16 * 1024 * 1024
     public static let maximumPendingBytes = 512 * 1024 * 1024
     public static let maximumQueued = 16
@@ -130,8 +126,7 @@ public enum DocumentWire {
         if #available(macOS 12.0, *), let value = value as? DocumentMarkdownText { return DocumentMarkdownWire.encode(value) }
         if #available(macOS 12.0, *), let value = value as? DocumentPreparedMarkdown { return DocumentPreparedMarkdownWire.encode(value) }
         if let value = value as? DocumentContact { return DocumentContactWire.encode(value) }
-        guard let data = try? JSONEncoder().encode(value), data.count <= DocumentLimits.maximumReplyBytes else { return nil }
-        return data
+        return DocumentRecordWire.encode(value)
     }
 
     public static func decode<T: Decodable>(_ type: T.Type, data: Data?) -> T? {
@@ -145,27 +140,7 @@ public enum DocumentWire {
         if #available(macOS 12.0, *), type == DocumentMarkdownText.self { return DocumentMarkdownWire.decode(data) as? T }
         if #available(macOS 12.0, *), type == DocumentPreparedMarkdown.self { return DocumentPreparedMarkdownWire.decode(data) as? T }
         if type == DocumentContact.self { return DocumentContactWire.decode(data) as? T }
-        return try? JSONDecoder().decode(type, from: data)
-    }
-}
-
-public struct DocumentPDFMetadata: Codable {
-    public let text: String
-    public let pageCount: Int
-    public let pageSize: CGSize
-    public let renderedSize: CGSize
-    public let imageSize: CGSize
-
-    public init(text: String, pageCount: Int, pageSize: CGSize, renderedSize: CGSize? = nil, imageSize: CGSize? = nil) {
-        self.text = text
-        self.pageCount = pageCount
-        self.pageSize = pageSize
-        self.renderedSize = renderedSize ?? pageSize
-        self.imageSize = imageSize ?? renderedSize ?? pageSize
-    }
-
-    public var isValid: Bool {
-        imageSize.width.isFinite && imageSize.height.isFinite && imageSize.width > 0 && imageSize.height > 0 && imageSize.width <= 1000000 && imageSize.height <= 1000000 && text.utf16.count <= DocumentLimits.maximumTextUnits && pageCount > 0 && pageCount <= 100000 && pageSize.width.isFinite && pageSize.height.isFinite && pageSize.width > 0 && pageSize.height > 0 && pageSize.width <= 1000000 && pageSize.height <= 1000000 && renderedSize.width.isFinite && renderedSize.height.isFinite && renderedSize.width > 0 && renderedSize.height > 0 && renderedSize.width <= 8192 && renderedSize.height <= 8192
+        return DocumentRecordWire.decode(type, data: data)
     }
 }
 
@@ -173,30 +148,4 @@ public struct DocumentPDFPage {
     public let imageSize: CGSize
     public let image: CGImage
     public let pageCount: Int
-}
-
-public struct DocumentRecognition: Codable {
-    public enum Kind: String, Codable { case text, qr }
-    public let kind: Kind
-    public let text: String
-    public let topLeft: CGPoint
-    public let topRight: CGPoint
-    public let bottomLeft: CGPoint
-    public let bottomRight: CGPoint
-    public let boundingBox: CGRect
-
-    public init(kind: Kind, text: String, topLeft: CGPoint, topRight: CGPoint, bottomLeft: CGPoint, bottomRight: CGPoint, boundingBox: CGRect) {
-        self.kind = kind
-        self.text = text
-        self.topLeft = topLeft
-        self.topRight = topRight
-        self.bottomLeft = bottomLeft
-        self.bottomRight = bottomRight
-        self.boundingBox = boundingBox
-    }
-
-    public var isValid: Bool {
-        let values = [topLeft.x, topLeft.y, topRight.x, topRight.y, bottomLeft.x, bottomLeft.y, bottomRight.x, bottomRight.y, boundingBox.minX, boundingBox.minY, boundingBox.maxX, boundingBox.maxY]
-        return text.utf16.count <= DocumentLimits.maximumTextUnits && values.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 } && boundingBox.width >= 0 && boundingBox.height >= 0
-    }
 }
