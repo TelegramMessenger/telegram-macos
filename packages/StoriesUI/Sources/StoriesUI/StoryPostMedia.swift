@@ -90,7 +90,7 @@ public final class StoryPostMedia: LoomScreenLibrary {
         (screen.images, screen.presentation) = (images, presentation)
         screen.state.merge([
             "session": .string(source.key), "mode": .string(mode),
-            "batchCaptions": .list(batchCaptions.map { $0.map(Value.string) ?? .null }),
+            "batchCaptions": .list(batchCaptions.map(Value.string)),
             "previewAuthor": preview.map { .record(storySender($0.peer)) } ?? .null,
             "previewImage": .string(preview?.item == nil ? "" : LoomMediaImages.name("storyPrivacy")),
         ]) { $1 }
@@ -117,9 +117,9 @@ public final class StoryPostMedia: LoomScreenLibrary {
         }
     }
 
-    private var batchCaptions: [String?] {
+    private var batchCaptions: [String] {
         guard case let .create(submission) = reason else { return [] }
-        return submission.captions
+        return submission.captions.map(\.string)
     }
 
     private func images(preview: (peer: EnginePeer, item: LoomMediaImages.Item?)?) -> any LoomPeerAvatarSource {
@@ -207,8 +207,9 @@ public final class StoryPostMedia: LoomScreenLibrary {
                 let prepared = inputs.compactMap { $0 }
                 guard prepared.count == media.count else { return nil }
                 return prepared.enumerated().map { index, input in
-                    let text = index == 0 ? caption.inputText : (media[index].caption ?? "")
-                    let existingEntities = index == 0 ? caption.messageTextEntities() : []
+                    let source = index == 0 ? caption : submission.captions[index].textInputState()
+                    let text = source.inputText
+                    let existingEntities = source.messageTextEntities()
                     let mentions = generateTextEntities(text, enabledTypes: [.mention]).filter { mention in
                         StoryCaptionMention.isWholeUsername(in: text, range: mention.range)
                             && !existingEntities.contains { $0.range.overlaps(mention.range) }
