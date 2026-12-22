@@ -6,6 +6,12 @@ The people who contribute the most will be thanked by name in the app's About sc
 
 S covers a focused change, M spans a few related types and L needs integration and failure-path tests. A **taken** task already has a contributor. Three areas are **in progress by maintainers** and outside these tasks. Leave the platform host type replacing `NSView` in signatures, screen factories and hooks, and `*ModalController` functions to them.
 
+**Before claiming a task:** Check the linked issue and its pull requests. The status column can lag behind what has landed in `loom`.
+
+Examples of implementations merged into `loom`: 01 ([#666](https://github.com/TelegramMessenger/telegram-macos/pull/666)), 05 ([#792](https://github.com/TelegramMessenger/telegram-macos/pull/792)), 07 ([#785](https://github.com/TelegramMessenger/telegram-macos/pull/785)), 13 ([#663](https://github.com/TelegramMessenger/telegram-macos/pull/663)), 14 ([#664](https://github.com/TelegramMessenger/telegram-macos/pull/664)).
+
+A merge does not imply that the issue is closed or that every acceptance check was run. For task 07, the PR did not report testing a click after a real display change or comparing the restored position after reopening.
+
 | ID | Title | Area | Size | Status | Issue |
 | --- | --- | --- | --- | --- | --- |
 | 01 | [Parse color literals without NSColor](#task-01) | Theme colors | S | open | [#623](https://github.com/TelegramMessenger/telegram-macos/issues/623) |
