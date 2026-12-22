@@ -53,3 +53,18 @@ func callVideoMetrics(displayAspect aspect: CGFloat) -> CallVideo.VideoMetrics? 
 func nativeCallVideoDisplayAspect(reported: CGFloat, fallback: CGFloat) -> CGFloat {
     reported.isFinite && reported > 0 ? reported : fallback
 }
+
+struct CallVideoPlayback {
+    var received = false
+    private var rendered = false
+
+    func wantsFrames(shown: Bool, playing: Bool, optimized: Bool) -> Bool {
+        !optimized || !received || (shown && playing)
+    }
+
+    mutating func shouldRender(shown: Bool, playing: Bool, hasOutput: Bool, optimized: Bool) -> Bool {
+        guard !optimized || (shown && (playing || (!rendered && hasOutput))) else { return false }
+        if hasOutput { rendered = true }
+        return true
+    }
+}

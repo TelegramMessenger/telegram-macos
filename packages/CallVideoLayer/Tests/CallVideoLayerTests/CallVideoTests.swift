@@ -54,4 +54,23 @@ final class CallVideoTests: XCTestCase {
         let aspect = nativeCallVideoDisplayAspect(reported: .infinity, fallback: 0.75)
         XCTAssertEqual(callVideoMetrics(displayAspect: aspect)?.resolution, CGSize(width: 750, height: 1000))
     }
+
+    func testHiddenStreamWaitsForOneFrameThenRendersItOnceWhilePaused() {
+        var state = CallVideoPlayback()
+        XCTAssertTrue(state.wantsFrames(shown: false, playing: false, optimized: true))
+        state.received = true
+        XCTAssertFalse(state.wantsFrames(shown: false, playing: true, optimized: true))
+        XCTAssertFalse(state.shouldRender(shown: false, playing: true, hasOutput: true, optimized: true))
+        XCTAssertFalse(state.shouldRender(shown: true, playing: false, hasOutput: false, optimized: true))
+        XCTAssertTrue(state.shouldRender(shown: true, playing: false, hasOutput: true, optimized: true))
+        XCTAssertFalse(state.shouldRender(shown: true, playing: false, hasOutput: true, optimized: true))
+        XCTAssertTrue(state.wantsFrames(shown: true, playing: true, optimized: true))
+        XCTAssertTrue(state.shouldRender(shown: true, playing: true, hasOutput: true, optimized: true))
+    }
+
+    func testLegacyRenderingDoesNotGateHiddenStreams() {
+        var state = CallVideoPlayback()
+        XCTAssertTrue(state.wantsFrames(shown: false, playing: false, optimized: false))
+        XCTAssertTrue(state.shouldRender(shown: false, playing: false, hasOutput: false, optimized: false))
+    }
 }

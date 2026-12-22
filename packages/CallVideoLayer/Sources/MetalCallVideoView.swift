@@ -10,8 +10,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     private let videoLayer = PrivateCallVideoLayer()
     private var layout: CallVideoRenderLayout?
     private var listener: Disposable?
-    private var hasReceivedFrame = false
-    private var hasRenderedFrame = false
+    private var playback = CallVideoPlayback()
     private var isShown = false
     var isCovered = false {
         didSet { if oldValue != isCovered { visibilityChanged() } }
@@ -24,8 +23,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             if oldValue !== video {
                 listener?.dispose()
                 listener = nil
-                hasReceivedFrame = false
-                hasRenderedFrame = false
+                playback = CallVideoPlayback()
             }
             if video == nil { clearVideo() }
             updateSubscription()
@@ -74,8 +72,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private var isPlaying: Bool { !isPaused && !isCovered }
-    private var awaitsFirstFrame: Bool { !hasReceivedFrame }
-    private var wantsFrames: Bool { !CallVideoTuning.isOptimized || awaitsFirstFrame || (isShown && isPlaying) }
+    private var wantsFrames: Bool { playback.wantsFrames(shown: isShown, playing: isPlaying, optimized: CallVideoTuning.isOptimized) }
 
     private func visibilityChanged() {
         updateSubscription()
@@ -105,7 +102,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
             videoLayer.video = output
             videoMetrics = output.frame.metrics
-            hasReceivedFrame = true
+            playback.received = true
         } else {
             clearVideo()
             videoMetrics = nil
@@ -133,8 +130,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private func renderIfVisible() {
-        guard !CallVideoTuning.isOptimized || (isShown && (isPlaying || (!hasRenderedFrame && videoLayer.video != nil))) else { return }
-        if videoLayer.video != nil { hasRenderedFrame = true }
+        guard playback.shouldRender(shown: isShown, playing: isPlaying, hasOutput: videoLayer.video != nil, optimized: CallVideoTuning.isOptimized) else { return }
         videoLayer.setNeedsUpdate()
     }
 

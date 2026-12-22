@@ -44,14 +44,10 @@ extension CallVideoFrame {
         let shownOrientation = deviceRelativeOrientation ?? orientation
         let rotationAngle: Float
         switch shownOrientation {
-        case .rotation0:
-            rotationAngle = 0.0
-        case .rotation90:
-            rotationAngle = Float.pi * 0.5
-        case .rotation180:
-            rotationAngle = Float.pi
-        case .rotation270:
-            rotationAngle = Float.pi * 3.0 / 2.0
+        case .rotation0: rotationAngle = 0.0
+        case .rotation90: rotationAngle = Float.pi * 0.5
+        case .rotation180: rotationAngle = Float.pi
+        case .rotation270: rotationAngle = Float.pi * 3.0 / 2.0
         }
         
         let isMirrored = mirrorHorizontally || mirrorVertically
@@ -59,12 +55,8 @@ extension CallVideoFrame {
         if isMirrored && shownOrientation != orientation {
             mirrorDirection = shownOrientation == .rotation90 || shownOrientation == .rotation270 ? .vertical : .horizontal
         } else {
-            if mirrorHorizontally {
-                mirrorDirection.insert(.horizontal)
-            }
-            if mirrorVertically {
-                mirrorDirection.insert(.vertical)
-            }
+            if mirrorHorizontally { mirrorDirection.insert(.horizontal) }
+            if mirrorVertically { mirrorDirection.insert(.vertical) }
         }
         self.init(pixelLayout: pixelLayout, rotationAngle: rotationAngle, followsDeviceOrientation: deviceRelativeOrientation != nil, mirrorDirection: mirrorDirection, sourceId: isMirrored ? 1 : 0)
     }
@@ -148,9 +140,7 @@ private final class AdaptedCallVideoSource: VideoSource {
             guard let layout = CallVideoFrame.I420Layout(width: buffer.width, height: buffer.height),
                   layout.luma.covers(count: buffer.y.count, stride: buffer.strideY),
                   layout.chroma.covers(count: buffer.u.count, stride: buffer.strideU),
-                  layout.chroma.covers(count: buffer.v.count, stride: buffer.strideV) else {
-                return nil
-            }
+                  layout.chroma.covers(count: buffer.v.count, stride: buffer.strideV) else { return nil }
             if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
                 self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
             }
@@ -162,9 +152,7 @@ private final class AdaptedCallVideoSource: VideoSource {
                 print("kCVReturnWouldExceedAllocationThreshold, dropping frame")
                 return nil
             }
-            guard let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, layout: layout, pixelBuffer: pixelBuffer) else {
-                return nil
-            }
+            guard let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, layout: layout, pixelBuffer: pixelBuffer) else { return nil }
             return pixelBuffer
         }
     }
