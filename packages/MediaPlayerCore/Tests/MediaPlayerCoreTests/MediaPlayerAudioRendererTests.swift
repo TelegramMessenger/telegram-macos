@@ -1,4 +1,7 @@
 import CoreMedia
+import Postbox
+import SwiftSignalKit
+import TelegramCore
 import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
@@ -16,6 +19,143 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
             restarts.append(restart)
             sizes.append(data.count)
         }
+    }
+
+    private final class EndedAudio: MediaPlayerTrackFrameBuffer {
+        let duration = CMTime(value: 60, timescale: 1)
+        let rotationAngle = 0.0
+        let aspect = 1.0
+        let hasFrames = false
+        let hasFailed = false
+        var statusUpdated: () -> Void = {}
+        var onStatus: () -> Void = {}
+
+        func takeFrame() -> MediaTrackFrameResult { .finished }
+        func status(at timestamp: Double) -> MediaTrackFrameBufferStatus {
+            onStatus()
+            return .finished(at: 60)
+        }
+    }
+
+    private func makePlayer(queue: Queue) throws -> MediaPlayerContext {
+        initializeAccountManagement()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let encryption = ValueBoxEncryptionParameters(
+            forceEncryptionIfNoSet: false,
+            key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),
+            salt: try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
+        )
+        let opened = expectation(description: "Opened temporary storage")
+        var storage: Postbox?
+        let setup = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
+            |> deliverOnMainQueue).start(next: { result in
+                if case let .postbox(postbox) = result {
+                    storage = postbox
+                    opened.fulfill()
+                }
+            })
+        wait(for: [opened], timeout: 15)
+        setup.dispose()
+        let postbox = try XCTUnwrap(storage)
+        var player: MediaPlayerContext!
+        queue.sync {
+            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, isSeekable: true, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
+        }
+        return player
+    }
+
+    private func finishSeek(_ player: MediaPlayerContext, with audio: EndedAudio, at time: CMTime = .zero) {
+        player.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: audio, videoBuffer: nil), extraDecodedVideoFrames: [], timestamp: time))
+    }
+
+    private func settledRate(_ renderer: MediaPlayerAudioRenderer) -> Double {
+        let settled = DispatchSemaphore(value: 0)
+        renderer.isOutputRunning { _ in settled.signal() }
+        XCTAssertEqual(settled.wait(timeout: .now() + 4), .success)
+        return CMTimebaseGetRate(renderer.audioTimebase)
+    }
+
+    private func tick(_ audio: EndedAudio, _ renderer: MediaPlayerAudioRenderer, at rate: Double) -> XCTestExpectation {
+        let ticked = expectation(description: "Renderer clock reached the player at \(rate)")
+        ticked.assertForOverFulfill = false
+        audio.onStatus = {
+            if CMTimebaseGetRate(renderer.audioTimebase) == rate { ticked.fulfill() }
+        }
+        return ticked
+    }
+
+    func testPlayerStartsOneRendererPerAudioSession() throws {
+        let queue = Queue()
+        var player: MediaPlayerContext! = try makePlayer(queue: queue)
+        defer { queue.sync { player = nil } }
+        var first: MediaPlayerAudioRenderer!
+        queue.sync {
+            player.play()
+            first = player.audioRenderer?.renderer
+        }
+        let renderer = try XCTUnwrap(first)
+        XCTAssertEqual(settledRate(renderer), 0)
+
+        let opening = EndedAudio()
+        let playing = tick(opening, renderer, at: 1)
+        queue.sync { finishSeek(player, with: opening) }
+        wait(for: [playing], timeout: 4)
+        queue.sync { XCTAssertTrue(player.audioRenderer?.renderer === renderer) }
+
+        var faster: XCTestExpectation!
+        queue.sync {
+            faster = tick(opening, renderer, at: 2)
+            player.setBaseRate(2)
+        }
+        wait(for: [faster], timeout: 4)
+
+        let sought = EndedAudio()
+        let resumed = tick(sought, renderer, at: 2)
+        queue.sync {
+            player.seek(timestamp: 5)
+            finishSeek(player, with: sought, at: CMTime(value: 5, timescale: 1))
+        }
+        wait(for: [resumed], timeout: 4)
+        XCTAssertGreaterThanOrEqual(CMTimebaseGetTime(renderer.audioTimebase).seconds, 5)
+
+        queue.sync {
+            XCTAssertTrue(player.audioRenderer?.renderer === renderer)
+            player.setSoundEnabled(false)
+            finishSeek(player, with: EndedAudio())
+            XCTAssertNil(player.audioRenderer)
+            player.pause(lostAudioSession: false)
+            player.setSoundEnabled(true)
+            XCTAssertNil(player.audioRenderer)
+            finishSeek(player, with: EndedAudio())
+            guard let restored = player.audioRenderer?.renderer else { return XCTFail("Missing renderer after seek") }
+            XCTAssertFalse(restored === renderer)
+            XCTAssertEqual(settledRate(restored), 0)
+        }
+        XCTAssertFalse(outputRunning(renderer))
+    }
+
+    func testQueuedRendererCallbackDoesNotRetainClosedPlayer() throws {
+        let queue = Queue()
+        let audio = EndedAudio()
+        var player: MediaPlayerContext! = try makePlayer(queue: queue)
+        let released = { [weak player] in player == nil }
+        var renderer: MediaPlayerAudioRenderer!
+        queue.sync {
+            player.play()
+            renderer = player.audioRenderer?.renderer
+        }
+        let playing = tick(audio, try XCTUnwrap(renderer), at: 1)
+        queue.sync { finishSeek(player, with: audio) }
+        wait(for: [playing], timeout: 4)
+        queue.sync {
+            renderer.setBaseRate(2)
+            XCTAssertEqual(settledRate(renderer), 2)
+            audio.onStatus = { XCTFail("Tick after close") }
+            player = nil
+            XCTAssertTrue(released())
+        }
+        queue.sync {}
     }
 
     private func makeRenderer(_ tap: Tap) -> MediaPlayerAudioRenderer {
@@ -171,7 +311,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         try XCTSkipUnless(outputRunning(renderer), "Audio output is unavailable")
         XCTAssertEqual(anchored.wait(timeout: .now() + 3), .success)
         let drained = expectation(description: "Completed pending reads")
-        renderer.volume { _ in
+        renderer.isOutputRunning { _ in
             resume.signal()
             queue.sync {}
             drained.fulfill()
@@ -383,7 +523,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
                 pending = false
                 return .frame(current)
             }
-            renderer.volume { _ in
+            renderer.isOutputRunning { _ in
                 XCTAssertEqual(tap.indices, [7 * 44100])
                 XCTAssertEqual(tap.restarts, [true])
                 drained.fulfill()
@@ -403,7 +543,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
             return .finished
         }
         renderer.endRequestingFrames()
-        renderer.volume { _ in ended.fulfill() }
+        renderer.isOutputRunning { _ in ended.fulfill() }
         wait(for: [ended], timeout: 2)
         queue.resume()
         queue.sync {}
@@ -424,10 +564,10 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
                 XCTFail("Read after close")
                 return .finished
             }
-            witness.volume { _ in ready.fulfill() }
+            witness.isOutputRunning { _ in ready.fulfill() }
             wait(for: [ready], timeout: 2)
         }
-        witness.volume { _ in closed.fulfill() }
+        witness.isOutputRunning { _ in closed.fulfill() }
         wait(for: [closed], timeout: 2)
         XCTAssertNil(retained)
         queue.resume()

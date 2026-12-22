@@ -129,7 +129,7 @@ func mediaPlayerLimitingStatus(video: MediaTrackFrameBufferStatus?, audio: Media
     }
 }
 
-private final class MediaPlayerContext {
+final class MediaPlayerContext {
     private let queue: Queue
     
     private let postbox: Postbox
@@ -156,7 +156,7 @@ private final class MediaPlayerContext {
         }
     }
     private let audioFeatureTap: (any MediaPlayerAudioTap)?
-    private var audioRenderer: MediaPlayerAudioRendererContext?
+    private(set) var audioRenderer: MediaPlayerAudioRendererContext?
     private var forceAudioToSpeaker = false
     fileprivate let videoRenderer: VideoPlayerProxy
     
@@ -275,7 +275,7 @@ private final class MediaPlayerContext {
         self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
     }
 
-    fileprivate func seek(timestamp: Double, play: Bool? = nil) {
+    func seek(timestamp: Double, play: Bool? = nil) {
         assert(self.queue.isCurrent())
 
         if let play {
@@ -382,7 +382,28 @@ private final class MediaPlayerContext {
         }))
     }
     
-    fileprivate func seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult) {
+    private func startAudioRenderer() -> MediaPlayerAudioRenderer {
+        let queue = self.queue
+        let renderer = MediaPlayerAudioRenderer(playAndRecord: self.playAndRecord, forceAudioToSpeaker: self.forceAudioToSpeaker, baseRate: self.baseRate, volume: self.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: { [weak self] in
+            queue.async {
+                self?.tick()
+            }
+        }, audioPaused: { [weak self] in
+            queue.async {
+                guard let self else { return }
+                if self.enableSound {
+                    self.pause(lostAudioSession: true)
+                } else {
+                    self.seek(timestamp: 0.0, action: .play)
+                }
+            }
+        })
+        self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
+        self.audioRenderer?.start()
+        return renderer
+    }
+
+    func seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult) {
         if traceEvents {
             print("seekingCompleted at \(CMTimeGetSeconds(seekResult.timestamp))")
         }
@@ -414,26 +435,7 @@ private final class MediaPlayerContext {
                 renderer = currentRenderer.renderer
                 self.videoRenderer.flush()
             } else {
-                let queue = self.queue
-                renderer = MediaPlayerAudioRenderer(playAndRecord: self.playAndRecord, forceAudioToSpeaker: self.forceAudioToSpeaker, baseRate: self.baseRate, volume: self.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: { [weak self] in
-                    queue.async {
-                        if let strongSelf = self {
-                            strongSelf.tick()
-                        }
-                    }
-                    }, audioPaused: { [weak self] in
-                        queue.async {
-                            if let strongSelf = self {
-                                if strongSelf.enableSound {
-                                    strongSelf.pause(lostAudioSession: true)
-                                } else {
-                                    strongSelf.seek(timestamp: 0.0, action: .play)
-                                }
-                            }
-                        }
-                })
-                self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-                self.audioRenderer?.start()
+                renderer = self.startAudioRenderer()
             }
             
             controlTimebase = MediaPlayerControlTimebase(audioTimebase: renderer.audioTimebase)
@@ -497,7 +499,7 @@ private final class MediaPlayerContext {
         }
     }
 
-    fileprivate func play(initialTimestamp: Double = 0.0) {
+    func play(initialTimestamp: Double = 0.0) {
         assert(self.queue.isCurrent())
         self.pausedForVisibility = false
         
@@ -506,26 +508,7 @@ private final class MediaPlayerContext {
             self.stoppedAtEnd = false
             self.lastStatusUpdateTimestamp = nil
             if self.enableSound {
-                let queue = self.queue
-                let renderer = MediaPlayerAudioRenderer( playAndRecord: self.playAndRecord, forceAudioToSpeaker: self.forceAudioToSpeaker, baseRate: self.baseRate, volume: self.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: { [weak self] in
-                    queue.async {
-                        if let strongSelf = self {
-                            strongSelf.tick()
-                        }
-                    }
-                    }, audioPaused: { [weak self] in
-                        queue.async {
-                            if let strongSelf = self {
-                                if strongSelf.enableSound {
-                                    strongSelf.pause(lostAudioSession: true)
-                                } else {
-                                    strongSelf.seek(timestamp: 0.0, action: .play)
-                                }
-                            }
-                        }
-                })
-                self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-                self.audioRenderer?.start()
+                _ = self.startAudioRenderer()
             }
             self.seek(timestamp: initialTimestamp, action: .play)
         case .seeking:
@@ -590,7 +573,7 @@ private final class MediaPlayerContext {
         
     }
     
-    fileprivate func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
+    func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
         assert(self.queue.isCurrent())
         if let playAndRecord { self.playAndRecord = playAndRecord }
         if case .empty = state {
@@ -606,7 +589,7 @@ private final class MediaPlayerContext {
         self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
     }
 
-    fileprivate func setBaseRate(_ baseRate: Double) {
+    func setBaseRate(_ baseRate: Double) {
         let changed = self.baseRate != baseRate
         self.baseRate = baseRate
         if changed { self.refreshPendingSeekStatus() }
@@ -615,7 +598,7 @@ private final class MediaPlayerContext {
         self.audioRenderer?.renderer.setBaseRate(baseRate)
     }
     
-    fileprivate func pause(lostAudioSession: Bool, forVisibility: Bool = false) {
+    func pause(lostAudioSession: Bool, forVisibility: Bool = false) {
         assert(self.queue.isCurrent())
         self.pausedForVisibility = forVisibility
         
