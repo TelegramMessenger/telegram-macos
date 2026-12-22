@@ -303,3 +303,11 @@ test "multiple choice polls still wait for option uploads" {
     handle("primary")
     expectCall("messages.rewritePoll", count: 1)
 }
+
+test "closing a quiz with only an explanation asks before discarding" {
+    handle("toggleQuiz")
+    handle("fieldInput", args: ["explanation", "Because A", []])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
