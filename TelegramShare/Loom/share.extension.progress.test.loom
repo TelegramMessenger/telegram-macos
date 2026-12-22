@@ -1,0 +1,10 @@
+test "a failed send replaces the progress with an error" {
+    handle("updateProgress", args: [1.0])
+    expect(element("uploadLabel").exists && element("progressTrack").exists)
+    expect(!element("failedLabel").exists)
+    handle("fail")
+    expect(element("failedLabel").exists)
+    expect(!element("uploadAnimation").exists && !element("uploadLabel").exists && !element("progressTrack").exists)
+    tap("cancel")
+    expectEvent("cancel")
+}
