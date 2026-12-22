@@ -165,6 +165,7 @@
   "CodeHighlightXPC -> ContentDigest": "Names highlight cache entries by the SHA-256 of the code without CommonCrypto",
   "DocumentXPC -> ContentDigest": "Keys contact card previews by the SHA-256 of the card without CommonCrypto",
   "LocalAnimations -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
+  "LoomPlugins -> ContentDigest": "Hashes plugin package bytes and bot authentication codes with SHA-256 without CommonCrypto",
   "LoomStore -> ContentDigest": "Derives store namespace ids with SHA-256 without CommonCrypto",
   "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
   "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
