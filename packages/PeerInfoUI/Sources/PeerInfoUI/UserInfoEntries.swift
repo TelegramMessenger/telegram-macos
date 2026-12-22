@@ -705,12 +705,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
         guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
-            let calendar = Calendar.current
-            let day = calendar.component(.day, from: date)
-            let month = calendar.component(.month, from: date)
-            let year = calendar.component(.year, from: date)
-
-            _ = peerInfoWork(context.engine.peers.suggestBirthday(peerId: peerId, birthday: .init(day: Int32(day), month: Int32(month), year: Int32(year))), work: pendingWork, window: context.window).startStandalone(error: { error in
+            _ = peerInfoWork(context.engine.peers.suggestBirthday(peerId: peerId, birthday: date.birthday), work: pendingWork, window: context.window).startStandalone(error: { error in
                 switch error {
                 case .generic:
                     notice("error", [])
