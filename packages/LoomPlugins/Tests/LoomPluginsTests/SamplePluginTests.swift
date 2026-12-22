@@ -13,6 +13,36 @@ final class SamplePluginTests: PluginArchiveTestCase {
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
 
+    func testTerminalKeepsTheOpenedChatWhenTheMenuChatJoinsTheList() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("terminal", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .loading)
+        let composer = FakeComposerBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        runtime.composerBackend = { composer }
+        let (_, page, _) = try openPluginTestPage(runtime, directoryPrefix: "loom-sample-", theme: .dark,
+                                                  context: .page(LoomPluginPeer(namespace: 0, id: 8)))
+        let view = page.surface.pluginView
+        func chats(_ entries: [(id: String, title: String)]) -> Value {
+            .record(["items": .list(entries.map { entry in
+                .record(["peerId": .string(entry.id), "title": .string(entry.title),
+                         "peer": .record(["title": .string(entry.title)]), "unreadCount": .int(0)])
+            })])
+        }
+        view.publish("chats", chats([("peer:0:7", "Alice")]))
+        XCTAssertTrue(view.handle("composerCommand", [.string("/open Alice")], directInput: true))
+        view.updateNow()
+        XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
+
+        view.publish("chats", chats([("peer:0:8", "Bob"), ("peer:0:7", "Alice")]))
+        XCTAssertTrue(view.handle("change", [.string("chats")]))
+        view.updateNow()
+        XCTAssertEqual(view.runtime.value(of: "active"), .string("peer:0:7"))
+        XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
+    }
+
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
         for slug in slugs {
