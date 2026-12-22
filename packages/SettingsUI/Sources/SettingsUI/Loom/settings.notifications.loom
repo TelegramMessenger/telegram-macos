@@ -56,7 +56,7 @@ func categoryDetail(id, count, value) {
 
 on categoryToggle(id) {
     if id == "reactions" {
-        notifications.setReactions(categoryOn(id) ? "nobody" : "everyone")
+        notifications.setReactions(categoryOn(id) ? "nobody" : "contacts")
     } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
         let count = id == "stories" ? storyExceptions() : exceptionCount(id)
         let previous = categoryOn(id)
