@@ -128,6 +128,9 @@ func eventLogServiceRow(size: NSSize, entry: ChannelAdminEventLogEntry, isGroup:
         case let .toggleSignatures(v): service("signatures", v)
         case .participantLeave: service("leave")
         case .participantJoin: service("join")
+        case let .participantInvite(new):
+            let member = new.peer._asPeer()
+            service("invited", detail: markdownValues.insert(member.displayTitle), second: (member.displayTitle, peerInfoLink(member.id, false)))
         case let .updateSlowmode(_, v): service("slowMode", detail: v.flatMap { $0 != 0 ? autoremoveLocalized(Int($0)) : nil } ?? "")
         case .startGroupCall: service("startCall")
         case .endGroupCall: service("endCall")
