@@ -78,6 +78,7 @@ on zonePicked(id) {
     emit("edited")
 }
 on done() {
+    if !hours.ready || !changed { return }
     let s = schedule()
     if s == "invalid" {
         ui.info(l10n("Business.Hours.IntersectionError"))
