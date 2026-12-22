@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WidgetEngineXPC
+import WidgetEngineContract
 
 struct WidgetValidatorDiagnosticsTests {
     private typealias Wire = WidgetValidatorXPCInterface

@@ -117,17 +117,7 @@ final class ValidatorHardeningTests: XCTestCase {
         XCTAssertEqual(ops.map(\.id), [13, 12]); XCTAssertEqual(ops.map { $0.canvas?.words ?? [] }, [Self.fillRect(4).words, Self.fillRect(6).words])
     }
 
-    func testReplyBudgetClampingAndForgedServiceRefusal() {
-        XCTAssertFalse(RemoteWidgetValidator.replyFits(WidgetValidatorReply(text: String(repeating: "x", count: 8 << 20)), requestBytes: 1024))
-        XCTAssertTrue(RemoteWidgetValidator.replyFits(WidgetValidatorReply(text: String(repeating: "x", count: 1 << 20)), requestBytes: 1024))
-        XCTAssertTrue(RemoteWidgetValidator.replyFits(WidgetValidatorReply(text: String(repeating: "x", count: 12 << 20)), requestBytes: 4 << 20))
-        XCTAssertEqual([RemoteWidgetValidator.clampedNodes(-5), RemoteWidgetValidator.clampedNodes(Int.max), RemoteWidgetValidator.clampedNodes(12)], [0, WidgetValidatorXPCInterface.maxNodes, 12])
-        XCTAssertNil(RemoteWidgetValidator.clampedCpuMs(.nan, elapsedMs: 5))
-        XCTAssertNil(RemoteWidgetValidator.clampedCpuMs(-1, elapsedMs: 5))
-        XCTAssertNil(RemoteWidgetValidator.clampedCpuMs(.infinity, elapsedMs: 5))
-        XCTAssertEqual(RemoteWidgetValidator.clampedCpuMs(1e9, elapsedMs: 5), 5)
-        XCTAssertEqual(RemoteWidgetValidator.clampedCpuMs(2, elapsedMs: 5), 2)
-
+    func testForgedServiceRefusal() {
         let forger = StubValidatorService(reply: WidgetValidatorReply(text: "[{\"op\":\"el\"}]],\"x\":[", nodes: Int.max, cpuMs: 1e12))
         defer { forger.invalidate() }
         var kinds: [String] = [], charged: Double = 0, batch: TrustedValidator.RenderBatch?, nodes = 0

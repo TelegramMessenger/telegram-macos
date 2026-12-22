@@ -191,8 +191,21 @@ let package = Package(
             ]),
 
         .target(
+            name: "WidgetEngineContract",
+            dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+            path: "Sources/WidgetEngineContract"),
+        .target(
+            name: "WidgetEngineCore",
+            dependencies: ["WidgetEngineContract"],
+            path: "Sources/WidgetEngineCore"),
+        .testTarget(
+            name: "WidgetEngineCoreTests",
+            dependencies: ["WidgetEngineContract", "WidgetEngineCore"],
+            path: "Tests/WidgetEngineCoreTests"),
+        .target(
             name: "WidgetEngineXPC",
             dependencies: [
+                "WidgetEngineContract",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -203,6 +216,7 @@ let package = Package(
         .target(
             name: "WidgetEngineServer",
             dependencies: [
+                "WidgetEngineCore",
                 "WidgetEngineXPC",
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -225,6 +239,7 @@ let package = Package(
         .target(
             name: "WidgetServiceServer",
             dependencies: [
+                "WidgetEngineCore",
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
                 .product(name: "WidgetRenderCore", package: "WidgetRenderXPC"),

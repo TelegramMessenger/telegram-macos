@@ -1,5 +1,5 @@
 import Foundation
-import LoomWireBytes
+@_exported import WidgetEngineContract
 import WidgetSandbox
 
 @objc public protocol WidgetEngineServiceXPC {
@@ -50,7 +50,7 @@ import WidgetSandbox
     func died(_ reason: String)
 }
 
-public enum WidgetEngineXPCInterface {
+extension WidgetEngineXPCInterface {
     public static let bundleName = "WidgetService.xpc"
     public static let openTimeout: TimeInterval = 15
     public static let closeTimeout: TimeInterval = 15
@@ -63,35 +63,8 @@ public enum WidgetEngineXPCInterface {
         return NSXPCInterface(with: WidgetEngineClientXPC.self)
     }
 
-    public static func encode(doubles: [Double]) -> Data {
-        var bytes = Data(capacity: doubles.count * 8)
-        for value in doubles { LoomWireBytes.append(value.bitPattern, to: &bytes) }
-        return bytes
-    }
-
-    public static func decode(doubles data: Data, max: Int) -> [Double]? {
-        guard data.count % 8 == 0, data.count / 8 <= max else { return nil }
-        var result: [Double] = []
-        result.reserveCapacity(data.count / 8)
-        for offset in stride(from: data.startIndex, to: data.endIndex, by: 8) {
-            let value = Double(bitPattern: LoomWireBytes.word(data, at: offset, as: UInt64.self))
-            guard value.isFinite else { return nil }
-            result.append(value)
-        }
-        return result
-    }
-
     public static func strings(_ dictionary: NSDictionary) -> [String: String]? {
-        guard dictionary.count <= 4096, let strings = dictionary as? [String: String],
-              strings.allSatisfy({ $0.key.utf8.count <= 4096 && $0.value.utf8.count <= 1 << 20 }) else { return nil }
+        guard dictionary.count <= maxParams, let strings = dictionary as? [String: String], admits(params: strings) else { return nil }
         return strings
-    }
-
-    public static func encode(features: Set<String>) -> String {
-        return Array(features).sorted().joined(separator: ",")
-    }
-
-    public static func decode(features: String) -> Set<String> {
-        return Set(features.split(separator: ",").map(String.init).filter { !$0.isEmpty })
     }
 }

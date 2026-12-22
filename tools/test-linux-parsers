@@ -17,6 +17,7 @@ SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 
 SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
+    {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},

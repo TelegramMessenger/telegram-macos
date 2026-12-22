@@ -251,32 +251,14 @@ final class WidgetEngineXPCTests: XCTestCase {
         channel.close()
     }
 
-    func testStartConfigWireHelpersReplyFuzzingAndRemoteValidator() {
+    func testStartConfigWireThemeParamsAndRemoteValidator() {
         var config = SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")
         config.innerWidth = -1
         let archived = try? NSKeyedArchiver.archivedData(withRootObject: SandboxConfigWire(config), requiringSecureCoding: true)
         XCTAssertNil(archived.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: SandboxConfigWire.self, from: $0) })
 
-        XCTAssertEqual(WidgetEngineXPCInterface.decode(features: WidgetEngineXPCInterface.encode(features: ["b", "a"])), ["a", "b"])
-        XCTAssertEqual(WidgetEngineXPCInterface.decode(doubles: WidgetEngineXPCInterface.encode(doubles: [1, 2.5]), max: 4), [1, 2.5])
-        XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: Data([1, 2, 3]), max: 4))
-        XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: Data(count: 80), max: 4))
-        XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: WidgetEngineXPCInterface.encode(doubles: [.infinity]), max: 1))
-        XCTAssertEqual(WidgetEngineXPCInterface.decode(doubles: (Data([0]) + WidgetEngineXPCInterface.encode(doubles: [2.5])).dropFirst(), max: 1), [2.5])
         XCTAssertEqual(WidgetEngineXPCInterface.strings(["a": "b"] as NSDictionary), ["a": "b"])
         XCTAssertNil(WidgetEngineXPCInterface.strings(["a": 1] as NSDictionary))
-
-        let value = WidgetValidatorReply(text: "é🙂", nodes: 24, stopped: "limit", cpuMs: 1.25, diagnostics: [["test", "details"]])
-        let bytes = WidgetValidatorXPCInterface.encode(value)
-        XCTAssertEqual(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: (Data([1, 2, 3]) + bytes).dropFirst(3), max: bytes.count), value)
-        for end in 0 ..< bytes.count { XCTAssertNil(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: bytes.prefix(end), max: bytes.count)) }
-        XCTAssertNil(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: bytes + Data([0]), max: bytes.count + 1))
-        for i in bytes.indices {
-            var mutation = bytes; mutation[i] ^= 0xff
-            if let reply = WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: mutation, max: bytes.count) {
-                XCTAssertEqual(WidgetValidatorXPCInterface.encode(reply), mutation)
-            }
-        }
 
         final class Delegate: NSObject, NSXPCListenerDelegate {
             func listener(_ listener: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
