@@ -2,6 +2,7 @@ import SwiftSignalKit
 import Accelerate
 import CoreMedia
 import AVFoundation
+import VideoThumbnailTiming
 
 private func videoEditorThumbnailSize(_ size: CGSize) -> CGSize? {
     let size = size.multipliedByScreenScale()
