@@ -637,7 +637,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var hostedReturn, hostedEscape: (() -> KeyHandlerResult)?
     public var hostedSwipeAllowed: (() -> Bool)?
     public var hostedTopInset: (() -> CGFloat)?
-    public var hostedTextInputResponder: (() -> NSResponder?)?
+    public var hostedTextInputResponder: (() -> LoomFocusTarget?)?
     func boundState(_ key: String) -> Value? { meta[key]?.asString.flatMap(slotValue) }
     private var navigationOptions: LoomRecord {
         if case let .record(options)? = boundState("navigationOptionsState") { return options }
