@@ -46,8 +46,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@letmehateu](https://github.com/letmehateu) | 301 | Core | 16 | 2 | – |
 | 10 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 11 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
-| 12 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 13 | [@vedma1337](https://github.com/vedma1337) | 218 | Regular | 20 | 0 | – |
+| 12 | [@vedma1337](https://github.com/vedma1337) | 243 | Regular | 21 | 0 | – |
+| 13 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 14 | [@synt2x](https://github.com/synt2x) | 174 | Regular | 14 | 0 | 3 |
 | 15 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
 | 16 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
@@ -74,8 +74,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 38 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 39 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 40 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
-| 41 | [@Zhelobov](https://github.com/Zhelobov) | 22 | Newcomer | 5 | 0 | – |
+| 40 | [@Zhelobov](https://github.com/Zhelobov) | 25 | Newcomer | 6 | 0 | – |
+| 41 | [@Stolasbaby](https://github.com/Stolasbaby) | 22 | Newcomer | 4 | 0 | 3 |
 | 42 | [@zetgame123](https://github.com/zetgame123) | 21 | Newcomer | 7 | 0 | – |
 | 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 21 | Newcomer | 7 | 0 | – |
 | 44 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 21 | Newcomer | 7 | 0 | – |
