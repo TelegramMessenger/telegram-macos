@@ -305,14 +305,16 @@ private func parseWebAction(_ string: String, urlString: String, options: InAppL
         return .sendGrams(link: urlString, data: parseSendGramsLink(urlVars(with: string).0))
     }
     if let slash = string.firstIndex(of: "/"), let route = webSlugRoutes[String(string[..<slash])] {
-        let slug = string[string.index(after: slash)...]
+        let rest = string[string.index(after: slash)...]
+        let slug = rest.hasSuffix("/") ? rest.dropLast() : rest
         guard options.hasContext, !slug.contains("/") else {
             return route.externalFallback ? .external(link: urlString, false) : nil
         }
         return route.build(urlString, String(slug))
     }
     if let value = dropPrefix(string, "joinchat/") {
-        return options.hasOpenInfo && options.hasContext ? .joinchat(link: urlString, value) : nil
+        let hash = value.hasSuffix("/") ? String(value.dropLast()) : value
+        return options.hasOpenInfo && options.hasContext ? .joinchat(link: urlString, hash) : nil
     }
     if let value = dropPrefix(string, "addstickers/") {
         return options.hasContext ? .stickerPack(link: urlString, .stickers(value), peerId: options.peerId) : nil
