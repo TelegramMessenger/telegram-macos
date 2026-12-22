@@ -154,7 +154,7 @@ private func parseQueryChatAction(
             action = .joinVoiceChat(value)
             break loop
         case "attach":
-            action = .attachBot(value, isResolve ? vars["startattach"] : nil, splitPlusList(vars["attach"]) ?? splitPlusList(vars["choose"]))
+            action = .attachBot(value, vars["startattach"], splitPlusList(vars["attach"]) ?? splitPlusList(vars["choose"]))
             break loop
         case "appname" where isResolve:
             action = .makeWebview(appname: value, command: vars["startapp"])
@@ -371,8 +371,8 @@ private func parseWebSingleSegment(_ string: String, urlString: String, options:
 
     if let startapp = vars["startapp"] {
         action = .makeWebview(appname: "", command: startapp)
-    } else if vars["startattach"] != nil || empty.contains("startattach") {
-        action = .attachBot(username, vars["startattach"], splitPlusList(vars["choose"]) ?? splitPlusList(vars["attach"]))
+    } else if vars["attach"] == nil, vars["startattach"] != nil || empty.contains("startattach") {
+        action = .attachBot(username, vars["startattach"], splitPlusList(vars["choose"]))
     } else if components.contains("livestream") {
         action = .joinVoiceChat(nil)
     } else if components.contains("direct") {

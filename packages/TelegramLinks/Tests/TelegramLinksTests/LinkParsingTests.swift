@@ -188,6 +188,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/c/5", username: "alice", action: .album(album: 5, mode: .gifts))
     }
 
+    func testAttachLinksOpenTheNamedBotWithItsParameter() {
+        for link in ["https://t.me/alice?attach=bot&startattach=foo", "tg://resolve?domain=alice&attach=bot&startattach=foo"] {
+            assertPeer(link, username: "alice", action: .attachBot("bot", "foo", ["bot"]))
+        }
+        assertPeer("https://t.me/+1112223333?attach=bot&startattach=foo", username: "1112223333", action: .attachBot("bot", "foo", ["bot"]))
+        assertPeer("https://t.me/alice?attach=bot&startattach", username: "alice", action: .attachBot("bot", nil, ["bot"]))
+    }
+
     func testSourceMessageTimecodesAndPollOptions() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7)
