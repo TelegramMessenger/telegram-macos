@@ -264,6 +264,25 @@ class LoomBindingsTests(unittest.TestCase):
             self.assertNotIn(b"\r\n", raw)
             self.assertIn("public enum LoomAppDataRead", raw.decode("utf-8"))
 
+    def test_app_data_uses_swift_string_literals(self):
+        function = {
+            "name": "open", "appData": "openSection", "kind": "action", "handler": "section",
+            "parameters": ["focus"], "parameterTypes": ["string"], "optional": 1,
+            "defaults": ['Café 🦋 "test" \\(name)\n\b\f\x1f\x7f'],
+            "rules": {"focus": ["首页", "Назад"]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            catalog = Path(tmp) / "TelegramLibraries.json"
+            output = Path(tmp) / "AppData.swift"
+            catalog.write_text(json.dumps([{"name": "demo", "functions": [function]}]), encoding="utf-8")
+            subprocess.run(
+                [sys.executable, "-B", str(TOOLS / "loom-bindings"), "--app-data", str(catalog), str(output)],
+                check=True,
+            )
+            text = output.read_text(encoding="utf-8")
+            self.assertIn(r'.string("Café 🦋 \"test\" \\(name)\n\u{8}\u{c}\u{1f}\u{7f}")', text)
+            self.assertIn('.choices(["首页", "Назад"])', text)
+
     def test_gen_and_check_emit_posix_paths_and_lf_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
