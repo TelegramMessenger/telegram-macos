@@ -255,7 +255,7 @@ private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> 
     let parts = host.components(separatedBy: ".")
     guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return normalized }
     var rewritten = "https://t.me/\(parts[0])"
-    for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/")] {
+    for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/"), (host + "?", "?")] {
         let range = url.range(of: needle)
         if range.location != NSNotFound {
             rewritten += prefix + url.substring(with: NSMakeRange(NSMaxRange(range), url.length - NSMaxRange(range)))

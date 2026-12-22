@@ -57,6 +57,14 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testSubdomainLinkKeepsItsQueryWithoutASlash() {
+        guard case let .followResolvedName(_, username, _, _, action) = parse("https://somebot.t.me?start=ref"),
+              case .start("ref", _) = action else {
+            return XCTFail("Lost the start parameter")
+        }
+        XCTAssertEqual(username, "somebot")
+    }
+
     func testTelegramDomainsAndSubdomains() {
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             assertPeer("https://\(domain)/alice/42", username: "alice", post: 42)
