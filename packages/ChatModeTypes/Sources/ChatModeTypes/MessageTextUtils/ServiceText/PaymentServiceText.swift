@@ -37,7 +37,7 @@ extension ServiceTextContext {
         case let .prizeStars(amount, _, _, _, _):
             text = L.chatService.starsPrize(authorName, L.channelBoost.boosterStars(Int(amount)))
         case let .paidMessagesRefunded(_, stars):
-            text = paidMessagesRefundedServiceText(stars: stars, peerName: authorName, authorName: authorName,
+            text = paidMessagesRefundedServiceText(stars: stars, peerName: peer.compactDisplayTitle, authorName: authorName,
                                                     sentByAccount: authorId == accountPeerId)
         case let .paidMessagesPriceEdited(stars, _):
             text = paidMessagesPriceServiceText(stars: stars, authorName: authorName, sentByAccount: authorId == accountPeerId)
