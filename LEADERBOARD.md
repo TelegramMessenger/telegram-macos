@@ -48,10 +48,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 13 | [@akamevsworld](https://github.com/akamevsworld) | 355 | Core | 12 | 0 | 195 |
-| 14 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
-| 15 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
-| 16 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
-| 17 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 289 | Regular | 7 | 1 | 163 |
+| 14 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 339 | Core | 8 | 2 | 163 |
+| 15 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
+| 17 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 18 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 270 | Regular | 8 | 2 | 80 |
 | 19 | [@atvrd](https://github.com/atvrd) | 257 | Regular | 20 | 0 | 3 |
 | 20 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
@@ -76,7 +76,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@elaylama](https://github.com/elaylama) | 122 | Contributor | 8 | 1 | – |
 | 40 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 41 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 42 | [@Asofwar](https://github.com/Asofwar) | 106 | Contributor | 4 | 0 | 28 |
+| 42 | [@Asofwar](https://github.com/Asofwar) | 112 | Contributor | 4 | 0 | 34 |
 | 43 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
 | 44 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 45 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
