@@ -1,7 +1,7 @@
 import pathlib
 import struct
 
-package = pathlib.Path(__file__).resolve().parent
+package = pathlib.Path(__file__).resolve().parents[2]
 data = (package.parent.parent / "submodules/libprisma/libprisma/grammars.dat").read_bytes()
 offset = 0
 
@@ -44,7 +44,7 @@ for _ in range(uint16()):
     uint16()
 assert offset == len(data)
 assert all(name.isascii() and all(character.isalnum() or character in "-+_#" for character in name) for name in languages)
-destination = package / "Sources/CodeHighlightXPC/CodeHighlightLanguages.swift"
+destination = package / "Sources/CodeHighlightCore/CodeHighlightLanguages.swift"
 destination.write_text(
     "import Foundation\n\nenum CodeHighlightLanguages {\n    static let supported: Set<String> = [\n"
     + "".join('        "' + name + '",\n' for name in sorted(languages))

@@ -4,6 +4,7 @@ import Security
 import Darwin
 import CodeHighlightXPC
 import CodeHighlightBootstrap
+import CodeHighlightTokenizerCore
 
 public final class CodeHighlightService: NSObject, NSXPCListenerDelegate {
     public static func run() -> Never {

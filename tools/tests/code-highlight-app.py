@@ -9,7 +9,7 @@ repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
 bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/CodeSyntax.swift").read_text()
 apply = bridge[bridge.index("    public typealias Highlight"):]
-protocol = (repo / "packages/TelegramXPC/Sources/CodeHighlightXPC/CodeHighlightProtocol.swift").read_text()
+protocol = (repo / "packages/TelegramXPC/Sources/CodeHighlightCore/CodeHighlightSpan.swift").read_text()
 kinds = protocol[protocol.index("public enum CodeHighlightTokenKind"):protocol.index("public enum CodeHighlightLimits")]
 palette = bridge[bridge.index("public final class SyntaxterTheme"):bridge.index("public final class CodeSyntax")]
 source = "import Cocoa\nimport CoreText\n" + kinds + palette + "\nfinal class CodeSyntax {\n" + apply + "\n" + r'''
