@@ -47,11 +47,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 12 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 | – |
-| 14 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
-| 15 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
-| 16 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 17 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
-| 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 50 | Contributor | 1 | 1 | – |
+| 14 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 75 | Contributor | 2 | 1 | – |
+| 15 | [@oviron](https://github.com/oviron) | 73 | Contributor | 4 | 0 | – |
+| 16 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
+| 17 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 18 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
 | 19 | [@sozidatel](https://github.com/sozidatel) | 50 | Contributor | 5 | 0 | – |
 | 20 | [@atvrd](https://github.com/atvrd) | 30 | Newcomer | 3 | 0 | – |
 | 21 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
