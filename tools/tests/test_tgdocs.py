@@ -189,6 +189,28 @@ def summary(rows):
     }
 
 
+class TgdocsRecipeRankingTests(unittest.TestCase):
+    def test_matching_recipe_survives_the_general_candidate_limit(self):
+        def section(doc_id, kind, title, text):
+            return dict(id=doc_id, title=title, path=doc_id + ".md", line=1,
+                        kind=kind, prior=1, text=text, keys="")
+
+        sections = [section("guide/%d" % i, "guide", "Restart", "Restart the app.") for i in range(401)]
+        sections.append(section("how/recover", "recipe", "Recover a session", "Restart the service."))
+        sections.append(section("how/install", "recipe", "Install a package", "Build a package."))
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                   "postings": postings, "lengths": lengths})
+
+        def hits(kinds):
+            ranked, _ = tgdocs_core.score_sections(index, "restart", kinds=kinds, limit=4)
+            return [index.sections[doc][0] for _, doc in ranked]
+
+        self.assertEqual([doc.split("/")[0] for doc in hits(None)], ["guide"] * 4)
+        self.assertEqual(hits(("recipe",)), ["how/recover"])
+        self.assertEqual(hits(("library",)), [])
+
+
 class TgdocsEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
