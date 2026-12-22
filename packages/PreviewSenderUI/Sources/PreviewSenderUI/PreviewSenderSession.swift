@@ -257,9 +257,7 @@ private func previewPlaceholderResource(color: NSColor) -> TelegramMediaResource
 
 func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
     let dir = NSTemporaryDirectory() + "tg_temp_archive_\(id)_\(UInt(bitPattern: files.hashValue))"
-    if (try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: false)) != nil {
-        for url in files { try? FileManager.default.copyItem(atPath: url.path, toPath: dir + "/" + url.lastPathComponent) }
-    }
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     return ArchiverSenderContainer(path: dir, files: files)
 }
 
@@ -466,9 +464,22 @@ final class PreviewSenderArchiveReadiness {
     private let disposable = MetaDisposable()
     private var ready: [MediaResourceId: Bool] = [:]
 
-    func observe(_ resources: [LocalFileArchiveMediaResource]) {
+    func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = []) {
         let ids = resources.map { $0.id }
-        disposable.set((combineLatest(resources.map { PreviewSenderChatHooks.shared.archiveResourceReady($0) }) |> deliverOnMainQueue).start(next: { [weak self] statuses in
+        let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
+        disposable.set((rendered |> mapToSignal { _ in
+            combineLatest(resources.map { resource -> Signal<Bool, NoError> in
+                for url in files {
+                    let copy = resource.path + "/" + url.lastPathComponent
+                    guard !FileManager.default.fileExists(atPath: copy) else { continue }
+                    do { try FileManager.default.copyItem(atPath: url.path, toPath: copy) } catch {
+                        try? FileManager.default.removeItem(atPath: copy)
+                        return .single(false)
+                    }
+                }
+                return PreviewSenderChatHooks.shared.archiveResourceReady(resource)
+            })
+        } |> deliverOnMainQueue).start(next: { [weak self] statuses in
             guard let self else { return }
             self.ready.removeAll()
             for i in 0 ..< ids.count {
@@ -1049,7 +1060,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.id == resource.id }) {
             cachedArchiveResources.append(resource)
         }
-        archiveReadiness.observe(archiveResources)
+        archiveReadiness.observe(archiveResources, files: state.mode == .archive ? mediaState.urls : [])
 
         sendingState = state
         let isPreparing = senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
