@@ -450,6 +450,26 @@ class TgdocsCommandTests(unittest.TestCase):
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 
+    def test_new_package_readme_invalidates_cached_module_and_search_index(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root:
+            package = Path(root, "packages/Example")
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text('let package = Package(name: "Example")')
+            Path(root, "Telegram-Mac/packages-integration/hooks").mkdir(parents=True)
+            Path(root, "tools").mkdir()
+            with patch.multiple(tgdocs_core, ROOT=root, CACHE_DIR=os.path.join(root, ".cache"), _modules_cache=None, _index=None):
+                index = tgdocs_core.build_index()
+                modules = tgdocs_core.modules_data()
+                self.assertTrue(tgdocs_core.signature_fresh(index["signature"]))
+                (package / "README.md").write_text("# Example\n\nPortable sample.\n")
+                self.assertFalse(tgdocs_core.signature_fresh(modules["signature"]))
+                self.assertFalse(tgdocs_core.signature_fresh(index["signature"]))
+                tgdocs_core._modules_cache = None
+                refreshed = tgdocs_core.load_index()
+                self.assertIsNotNone(refreshed.section("packages/Example/README"))
+                self.assertEqual(tgdocs_core.modules_data()["modules"]["Example"]["readme"], "packages/Example/README.md")
+
     def test_every_recipe_path_exists(self):
         import tgdocs_lint
         problems = tgdocs_lint.lint(str(ROOT), ["docs/HOW_TO.md", "docs/ARCHITECTURE.md", "docs/FINDING_CODE.md", "docs/CRASH_REPORTS.md", "AGENTS.md", "docs/START_HERE.md", "docs/PORTING_FROM_IOS.md"])
