@@ -90,7 +90,7 @@ func installGroupCallScreenUIHooks() {
                 _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedMode(mode) }.start()
             case let .noise(enabled):
                 _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedNoiseSuppression(enabled) }.start()
-            case let .captions(enabled): input.captions?.setEnabled(enabled)
+            case let .captions(enabled): input.captions?.setEnabled(enabled, remember: true)
             case .resetLink: call.resetListenerLink()
             }
         }, end: { call.sharedContext.endGroupCall(terminate: true) })
