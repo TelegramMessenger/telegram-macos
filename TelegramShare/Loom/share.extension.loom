@@ -33,7 +33,12 @@ func listRows() {
     let found = showsSaved() ? filter(items.rows, r => r.id != items.saved.id) : items.rows
     let title = sectionTitle(found)
     let section = title == "" ? [] : [["id": "section:" + (items.mode == "search" ? "recent" : items.mode + ":" + items.id), "kind": "section", "title": title]]
-    return saved + section + found
+    return saved + section + (items.mode == "forum" || items.mode == "monoforum" ? topicRows(found) : found)
+}
+func topicRows(rows) {
+    let term = lower(query)
+    let topics = map(rows, row => [...row, "title": row.topicTitle ?? row.title])
+    return term == "" ? topics : filter(topics, row => contains(lower(row.title), term))
 }
 func hasDivider(rows, index) = index < count(rows) - 1 || index == 0 && items.mode == "search" && showsSaved()
 func findRow(id) = first(listRows(), r => r.id == id)
@@ -242,12 +247,12 @@ ZStack(alignment: .topLeading) {
         }.background(.card).fillWidth().id("topBar")
 
         ScrollView {
+            let rows = listRows()
             if items.loading {
                 LoadingState().id("loading")
-            } else if items.ready && count(listRows()) == 0 {
+            } else if items.ready && count(rows) == 0 {
                 EmptyState(icon: "icon.emptySearch").id("empty")
             } else {
-                let rows = listRows()
                 List(spacing: 0) {
                     for row, index in rows key row.id {
                         if row.kind == "section" {
