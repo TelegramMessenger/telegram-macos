@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import XCTest
 import LoomCompiler
 import LoomUI
@@ -95,6 +96,17 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let items = urls.map { url -> NSPasteboardItem in let item = NSPasteboardItem(); item.setString(url.absoluteString, forType: .fileURL); return item }
         XCTAssertTrue(native.writeObjects(items)); XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), urls); XCTAssertTrue(pasteboard.pasteboardItems.allSatisfy { $0.types.contains(.fileURL) }); XCTAssertFalse(pasteboard.canReadImage)
     }
+    func testADownloadedFileIsQuarantinedForTelegram() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("report #1 \(UUID()).pdf")
+        try Data("pdf".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        Platform.current.workspace.markDownloaded(file)
+        let properties = try XCTUnwrap(URL(fileURLWithPath: file.path).resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties)
+        XCTAssertEqual(properties[kLSQuarantineAgentNameKey as String] as? String, "Telegram")
+        XCTAssertEqual(properties[kLSQuarantineTypeKey as String] as? String, kLSQuarantineTypeOtherDownload as String)
+        XCTAssertEqual(try Data(contentsOf: file), Data("pdf".utf8))
+    }
+
     func testNativeDropItemPreservesCustomTypesAndEscapedFileURL() {
         let item = NSPasteboardItem(), url = URL(fileURLWithPath: "/tmp/one two#three")
         let custom = PlatformPasteboardType("org.telegram.platform-services.drag")

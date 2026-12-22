@@ -185,7 +185,7 @@ public struct SaveMediaDestination {
         } else {
             try manager.moveItem(at: temporary, to: self.url)
         }
-        FileQuarantine.mark(self.url.path)
+        Platform.current.workspace.markDownloaded(self.url)
     }
 }
 

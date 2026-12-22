@@ -33,6 +33,7 @@ public protocol PlatformWorkspace: AnyObject {
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage?
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
+    func markDownloaded(_ file: URL)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
 }

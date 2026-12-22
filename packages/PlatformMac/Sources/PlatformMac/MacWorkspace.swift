@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import IOKit.ps
 import PlatformServices
 
@@ -57,6 +58,21 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
         workspace.recycle(urls, completionHandler: { moved, error in completion?(moved, error) })
+    }
+
+    func markDownloaded(_ file: URL) {
+        var file = URL(fileURLWithPath: file.path)
+        var properties: [String: Any] = [
+            kLSQuarantineAgentNameKey as String: "Telegram",
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
+            kLSQuarantineTimeStampKey as String: Date()
+        ]
+        if let bundle = Bundle.main.bundleIdentifier {
+            properties[kLSQuarantineAgentBundleIdentifierKey as String] = bundle
+        }
+        var values = URLResourceValues()
+        values.quarantineProperties = properties
+        try? file.setResourceValues(values)
     }
 
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {

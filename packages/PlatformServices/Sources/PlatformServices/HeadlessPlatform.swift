@@ -72,6 +72,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { return nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], CocoaError(.featureUnsupported)) }
+    func markDownloaded(_ file: URL) {}
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
 
