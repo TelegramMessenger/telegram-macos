@@ -67,6 +67,36 @@ test "a swipe fades the title row out and the back button in" {
     expect(element("header-back").exists && element("header-back").frame.y == 50 && element("header-forum").exists)
 }
 
+test "a forum swipe releases the hit targets of the faded header" {
+    handle("configure", args: [["mode": "plain", "short": true, "single": true, "swipe": true, "servers": true]])
+    set(metrics: ["width": 320, "height": 220, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["forum": true, "proxy": true])
+    set(swipe: 0)
+    expect(!element("header-compose").exists && !element("header-proxy").exists)
+    expect(element("header-more").frame.x == 280 && element("header-back").exists)
+    tap("header-more")
+    expectEvent("menu", args: ["more"], count: 1)
+    tap("forum-header-profile")
+    expectEvent("profile", count: 1)
+    set(swipe: 0.5)
+    expect(element("header-more").exists && element("header-back").exists)
+    expect(element("header-compose").frame.x == 276 && element("header-proxy").frame.x == 246)
+    set(swipe: 1)
+    expect(!element("header-forum").exists && !element("header-back").exists)
+    tap("header-compose")
+    expectEvent("menu", args: ["compose"], count: 1)
+    tap("header-proxy")
+    expectEvent("activate", args: ["proxy"], count: 1)
+}
+
+test "inline community controls stay active when the title row fades out" {
+    handle("configure", args: [["mode": "community", "single": true, "swipe": true]])
+    set(swipe: 0)
+    expect(element("header-back").frame.y == 50 && element("header-community").frame.y == 50)
+    tap("header-community")
+    expectEvent("menu", args: ["community"], count: 1)
+}
+
 test "a full forum puts its title over the header and its back button beside search" {
     handle("configure", args: [["mode": "forum", "full": true, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
