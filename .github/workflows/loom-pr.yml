@@ -8,6 +8,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [loom]
+    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/BLOCKED_CONTRIBUTORS']
 
 permissions:
   contents: read
@@ -37,8 +38,6 @@ jobs:
     if: github.event_name == 'push' || github.event.action != 'labeled' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      looms: ${{ steps.looms.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,9 +51,6 @@ jobs:
             [ $try = 4 ] && exit 1
             sleep $((try * 10))
           done
-      - id: looms
-        name: Count changed Loom documents
-        run: echo "count=$(git diff --name-only --diff-filter=d origin/loom HEAD -- '*.loom' | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
       - name: Lints
         run: |
           python3 -I - <<'PY'
@@ -113,8 +109,7 @@ jobs:
           git diff --exit-code --ignore-submodules=dirty
 
   loom:
-    needs: lint
-    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.lint.outputs.looms || '0') != '0') }}
+    if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -130,19 +125,25 @@ jobs:
             [ $try = 4 ] && exit 1
             sleep $((try * 10))
           done
-      - id: loom
+      - &looms
+        id: loom
         name: Changed Loom documents
         run: |
           git diff --name-only --diff-filter=d -z origin/loom HEAD -- '*.loom' > "$RUNNER_TEMP/looms"
+          echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/looms" | wc -c | tr -d ' ')" >> "$GITHUB_OUTPUT"
           paths="packages/Loom packages/LoomStore packages/LoomTelegram packages/LoomTelegramCLI packages/LoomCompilerXPC packages/LoomTelegramAPI packages/BoundedInflate tools/loom tools/loom-bindings tools/loom_app_data.py"
           echo "key=loom-cli-$(xcodebuild -version | shasum | cut -c1-8)-$(git ls-tree HEAD $paths | shasum -a 256 | cut -c1-20)" >> "$GITHUB_OUTPUT"
-      - id: cli
+      - &cli
+        id: cli
+        if: github.event_name == 'push' || steps.loom.outputs.count != '0'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/LoomTelegram/.build/devtools
           key: ${{ steps.loom.outputs.key }}
           restore-keys: loom-cli-
-      - name: Compile changed Loom documents
+      - &compile
+        name: Compile changed Loom documents
+        if: ${{ !cancelled() && steps.loom.outcome == 'success' && (github.event_name == 'push' || steps.loom.outputs.count != '0') }}
         run: |
           time tools/loom/loom --print-bin-path
           python3 -I - "$RUNNER_TEMP/looms" <<'PY'
@@ -266,12 +267,14 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           fail-on-cache-miss: true
       - &unpack
+        id: unpack
         name: Unpack native libraries
         run: |
           tar -xf "$NATIVE/native.tar"
           rm "$NATIVE/native.tar"
       - &tests
         name: Build and test packages
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           python3 -I - <<'PY'
           import glob, json, os, pathlib, re, subprocess, sys, time
@@ -358,31 +361,6 @@ jobs:
           path: ${{ env.SPM }}
           key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
 
-  test:
-    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'run-ci')
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      # Caches first: without them this job stops in seconds and frees the runner.
-      - *key
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.NATIVE }}
-          key: ${{ steps.key.outputs.key }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SPM }}
-          key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
-          restore-keys: spm-${{ steps.key.outputs.key }}-
-      - *sources
-      - *unpack
-      - *tests
-
   warm-app:
     if: github.event_name == 'push'
     needs: native
@@ -407,7 +385,9 @@ jobs:
           key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
           restore-keys: app-${{ steps.key.outputs.key }}-
       - &dates
+        id: dates
         name: Date files by content
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           # Xcode compares dates. A checkout makes every file new, which would rebuild
           # everything, so a file's date is its content hash: same content, same date.
@@ -426,16 +406,19 @@ jobs:
               date(path, os.readlink(path).encode() if os.path.islink(path) else open(path, "rb").read())
           with concurrent.futures.ThreadPoolExecutor(8) as pool:
               list(pool.map(one, files, chunksize=200))
-          parents = set()
+          # A folder's date covers its tracked names only, so build leftovers do not matter.
+          parents = {}
           for path in files:
-              while (path := os.path.dirname(path)) and path not in parents:
-                  parents.add(path)
-          for path in parents:
-              date(path, "\0".join(sorted(os.listdir(path))).encode())
+              while (folder := os.path.dirname(path)) and os.path.basename(path) not in parents.setdefault(folder, set()):
+                  parents[folder].add(os.path.basename(path))
+                  path = folder
+          for path, names in parents.items():
+              date(path, "\0".join(sorted(names)).encode())
           print(len(files), "files,", len(parents), "folders")
           PY
       - &app
         name: Build the app
+        if: ${{ !cancelled() && steps.dates.outcome == 'success' }}
         run: |
           bash scripts/prepare-share-loom.sh
           code=0
@@ -453,8 +436,11 @@ jobs:
           path: ${{ env.DD }}
           key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
 
-  app:
-    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'run-ci')
+  # One macOS job per pull request, and only after the lints: these runners are scarce.
+  # Each check runs even if the one before it failed, so an author sees every problem at once.
+  checks:
+    needs: lint
+    if: github.event_name == 'pull_request'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
@@ -475,7 +461,16 @@ jobs:
           key: app-${{ steps.key.outputs.key }}-${{ github.sha }}
           restore-keys: app-${{ steps.key.outputs.key }}-
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SPM }}
+          key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
+          restore-keys: spm-${{ steps.key.outputs.key }}-
       - *sources
       - *unpack
+      - *looms
+      - *cli
+      - *compile
+      - *tests
       - *dates
       - *app
