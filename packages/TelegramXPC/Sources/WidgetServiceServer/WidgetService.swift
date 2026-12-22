@@ -1,4 +1,5 @@
 import Foundation
+import WidgetEngineCore
 import WidgetEngineXPC
 import WidgetEngineServer
 import WidgetRenderCore
@@ -90,10 +91,7 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
     public func decodePayload(_ payload: Data, gzipOnly: Bool, reply: @escaping (String?) -> Void) {
         guard !service.engines.requiresSandbox || WidgetEngineSandbox.isSandboxed,
               !payload.isEmpty, payload.count <= WidgetPayloadDecoder.maximumBytes else { reply(nil); return }
-        lock.lock()
-        let available = !ended && role == nil
-        lock.unlock()
-        guard available else { reply(nil); return }
+        guard binding.isUnbound else { reply(nil); return }
         Self.payloadLock.lock()
         let admitted = Self.payloadCount < 64 && Self.payloadBytes <= 64 * 1024 * 1024 - payload.count
         if admitted { Self.payloadCount += 1; Self.payloadBytes += payload.count }
@@ -115,85 +113,63 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
         case validator
     }
 
-    private enum Role {
+    private enum Role: WidgetSessionRole {
         case engine(NSObject & WidgetEngineServiceXPC, () -> Void)
         case render(NSObject & WidgetRenderServiceXPC, () -> Void)
         case validator(WidgetValidatorSession)
+
+        var kind: Kind {
+            switch self {
+            case .engine: return .engine
+            case .render: return .render
+            case .validator: return .validator
+            }
+        }
+
+        func close() {
+            switch self {
+            case .engine(_, let close), .render(_, let close): close()
+            case .validator(let session): session.close()
+            }
+        }
     }
 
     private unowned let service: WidgetService
     public private(set) weak var connection: NSXPCConnection?
-    private let lock = NSLock()
-    private var role: Role?
-    private var ended = false
+    private let binding = WidgetSessionBinding<Role>()
 
     init(service: WidgetService, connection: NSXPCConnection) {
         self.service = service
         self.connection = connection
     }
 
-    var kind: Kind? {
-        lock.lock()
-        defer { lock.unlock() }
-        switch role {
-        case .engine: return .engine
-        case .render: return .render
-        case .validator: return .validator
-        case nil: return nil
-        }
-    }
+    var kind: Kind? { binding.current?.kind }
 
-    func end() {
-        lock.lock()
-        let role = ended ? nil : self.role
-        ended = true
-        lock.unlock()
-        switch role {
-        case .engine(_, let close): close()
-        case .render(_, let close): close()
-        case .validator(let session): session.close()
-        case nil: break
-        }
-    }
-
-    private func reject() {
-        connection?.invalidate()
-    }
+    func end() { binding.end() }
 
     private func bind(_ kind: Kind) -> Role? {
-        lock.lock()
-        if ended {
-            lock.unlock()
+        switch binding.bind(kind, make: { connection.map { make(kind, for: $0) } }) {
+        case .bound(let role):
+            return role
+        case .conflict:
+            connection?.invalidate()
+            return nil
+        case .ended:
             return nil
         }
-        if let role {
-            lock.unlock()
-            switch (role, kind) {
-            case (.engine, .engine), (.render, .render), (.validator, .validator):
-                return role
-            default:
-                reject()
-                return nil
-            }
-        }
-        guard let connection else {
-            lock.unlock()
-            return nil
-        }
-        let made: Role
+    }
+
+    private func make(_ kind: Kind, for connection: NSXPCConnection) -> Role {
         switch kind {
         case .engine:
             let session = service.engines.engineSession(for: connection)
-            made = .engine(session.session, session.close)
+            return .engine(session.session, session.close)
         case .render:
             let session = service.renders.renderSession(for: connection)
-            made = .render(session.session, session.close)
+            return .render(session.session, session.close)
         case .validator:
-            made = .validator(service.engines.validatorSession(for: connection))
+            return .validator(service.engines.validatorSession(for: connection))
         }
-        role = made
-        lock.unlock()
-        return made
     }
 
     private var engine: WidgetEngineServiceXPC? {
@@ -212,10 +188,7 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
     }
 
     public func setVisible(_ visible: Bool) {
-        lock.lock()
-        let role = ended ? nil : self.role
-        lock.unlock()
-        switch role {
+        switch binding.current {
         case .engine(let session, _): session.setVisible(visible)
         case .render(let session, _): session.setVisible(visible)
         case .validator, nil: break

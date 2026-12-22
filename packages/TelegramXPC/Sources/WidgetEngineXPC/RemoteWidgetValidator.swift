@@ -177,9 +177,9 @@ final class RemoteWidgetValidator: WidgetValidator {
         for diagnostic in reply.diagnostics.prefix(WidgetValidatorXPCInterface.maxDiagnostics) where diagnostic.count == 2 {
             onDiag(String(diagnostic[0].prefix(64)), String(diagnostic[1].prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)))
         }
-        lastNodes = Self.clampedNodes(reply.nodes)
+        lastNodes = WidgetValidatorXPCInterface.clampedNodes(reply.nodes)
         lastStopped = reply.stopped.map { String($0.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)) }
-        if let ms = Self.clampedCpuMs(reply.cpuMs, elapsedMs: elapsedMs) {
+        if let ms = WidgetValidatorXPCInterface.clampedCpuMs(reply.cpuMs, elapsedMs: elapsedMs) {
             cpuSink?(ms)
         }
         return reply
@@ -275,7 +275,7 @@ final class RemoteWidgetValidator: WidgetValidator {
         let canvasData = canvas.isEmpty ? nil : SandboxRemoteCoding.encode(canvas: canvas)
         let request = WidgetValidatorRequest(call: .ops, text: json, flag: typed, canvas: canvasData)
         let reply = call(request)
-        guard RemoteWidgetValidator.replyFits(reply, requestBytes: json.utf8.count + (canvasData?.count ?? 0)) else {
+        guard WidgetValidatorXPCInterface.replyFits(reply, requestBytes: json.utf8.count + (canvasData?.count ?? 0)) else {
             violation("the widget validator answered with more than its request allows")
             return .empty
         }
@@ -291,21 +291,11 @@ final class RemoteWidgetValidator: WidgetValidator {
         let canvasData = canvas.isEmpty ? nil : SandboxRemoteCoding.encode(canvas: canvas)
         let request = WidgetValidatorRequest(call: .binary, flag: typed, words: encoded.words, strings: encoded.strings, canvas: canvasData)
         let reply = call(request)
-        guard RemoteWidgetValidator.replyFits(reply, requestBytes: encoded.words.count + encoded.strings.count + (canvasData?.count ?? 0)) else {
+        guard WidgetValidatorXPCInterface.replyFits(reply, requestBytes: encoded.words.count + encoded.strings.count + (canvasData?.count ?? 0)) else {
             violation("the widget validator answered with more than its request allows")
             return .empty
         }
         return batch(reply, canvas: canvas, placeholders: nil, typed: typed)
-    }
-
-    static let replyGrowth = 4
-    static let replySlack = (2 << 20) + (64 << 10)
-
-    static func replyFits(_ reply: WidgetValidatorReply?, requestBytes: Int) -> Bool {
-        guard let text = reply?.text else {
-            return true
-        }
-        return text.utf8.count <= requestBytes * replyGrowth + replySlack
     }
 
     var nodeCount: Int {
@@ -361,17 +351,6 @@ final class RemoteWidgetValidator: WidgetValidator {
 extension RemoteWidgetValidator {
     struct ReplyViolation: Error, Equatable {
         let reason: String
-    }
-
-    static func clampedNodes(_ nodes: Int) -> Int {
-        return min(max(0, nodes), WidgetValidatorXPCInterface.maxNodes)
-    }
-
-    static func clampedCpuMs(_ cpuMs: Double, elapsedMs: Double) -> Double? {
-        guard cpuMs.isFinite, cpuMs > 0, elapsedMs.isFinite, elapsedMs > 0 else {
-            return nil
-        }
-        return min(cpuMs, elapsedMs, 60_000)
     }
 
     private static func json(_ text: String) -> Value? {

@@ -1,22 +1,17 @@
 import Foundation
 import WidgetSandbox
 import WidgetSandboxProtocol
+import WidgetEngineCore
 import WidgetEngineXPC
 import LiteHTML
 
 public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
     static let defaultIconResolver: WidgetAssetResolver = { LHImages.iconPNGDataURL($0) }
     static var iconResolver: WidgetAssetResolver = defaultIconResolver
-    private let lock = NSLock()
-    private var validator: TrustedValidator?
-    private var diagnostics: [[String]] = []
-    private var cpuMs: Double = 0
+    private let core = WidgetValidatorCore<TrustedValidatorRunner>()
     private let sandboxed: Bool
     private let resources: SandboxResources
     private let requiredBackend: QuickJSBackend?
-    private var closed = false
-    private var strict = false
-    private var ownedThread: JSThread?
 
     init(sandboxed: Bool, resources: SandboxResources, requiredBackend: QuickJSBackend?) {
         self.sandboxed = sandboxed
@@ -24,47 +19,7 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
         self.requiredBackend = requiredBackend
     }
 
-    deinit { ownedThread?.stop() }
-
-    private var current: TrustedValidator? {
-        lock.lock()
-        defer { lock.unlock() }
-        return closed ? nil : validator
-    }
-
-    public func close() {
-        lock.lock()
-        closed = true
-        validator = nil
-        let thread = ownedThread
-        ownedThread = nil
-        lock.unlock()
-        thread?.stop()
-    }
-
-    private func record(_ kind: String, _ detail: String) {
-        lock.lock()
-        if diagnostics.count < WidgetValidatorXPCInterface.maxDiagnostics {
-            diagnostics.append([String(kind.prefix(64)), String(detail.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes))])
-        }
-        lock.unlock()
-    }
-
-    private func charge(_ ms: Double) {
-        lock.lock()
-        cpuMs += ms
-        lock.unlock()
-    }
-
-    private func drain() -> (diagnostics: [[String]], cpuMs: Double) {
-        lock.lock()
-        defer {
-            diagnostics.removeAll()
-            cpuMs = 0
-            lock.unlock()
-        }
-        return (diagnostics, cpuMs)
-    }
+    public func close() { core.close() }
 
     public func validatorOpen(theme: String, shared: Bool, icons: Bool, reply: @escaping (String?) -> Void) {
         guard sandboxed else {
@@ -73,128 +28,110 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
         if let requiredBackend, QuickJSBackend.validatorDefault != requiredBackend {
             return reply("the widget validator service runs only \(requiredBackend.rawValue)")
         }
-        lock.lock()
-        guard validator == nil, !closed else {
-            lock.unlock()
-            return reply("the widget validator is already open")
-        }
+        reply(core.open { [core] in
+            TrustedValidatorRunner(theme: theme, shared: shared, icons: icons, resources: resources,
+                                   record: { [weak core] in core?.record($0, $1) }, charge: { [weak core] in core?.charge($0) })
+        })
+    }
+
+    public func validatorSend(_ request: Data) { core.send(request) }
+
+    public func validatorCall(_ request: Data, reply: @escaping (Data) -> Void) { reply(core.call(request)) }
+}
+
+private final class TrustedValidatorRunner: WidgetValidatorRunner {
+    private let validator: TrustedValidator
+    private let icons: Bool
+    private let charge: (Double) -> Void
+    private let lock = NSLock()
+    private var strict = false
+    private var ownedThread: JSThread?
+
+    init(theme: String, shared: Bool, icons: Bool, resources: SandboxResources, record: @escaping (String, String) -> Void, charge: @escaping (Double) -> Void) {
         let thread = shared ? TrustedValidator.sharedThreadForNextValidator() : JSThread(name: "widget.validator.service")
         thread.operationWatchdog = { WidgetNativeWatchdog.shared.begin() }
         #if DEBUG
         thread.async { WidgetParseProbe.markServiceThread() }
         #endif
-        let made = TrustedValidator.background(theme: String(theme.prefix(16)), resources: resources, thread: thread) { [weak self] kind, detail in
-            self?.record(kind, detail)
-        }
-        validator = made
+        validator = TrustedValidator.background(theme: String(theme.prefix(16)), resources: resources, thread: thread, onDiag: record)
+        self.icons = icons
+        self.charge = charge
         if !shared { ownedThread = thread }
+    }
+
+    deinit { ownedThread?.stop() }
+
+    var nodeCount: Int { validator.nodeCount }
+    var stopped: String? { validator.stopped }
+
+    func begin() {
+        validator.setCpuSink(charge)
+        validator.setAssetResolver(icons ? WidgetValidatorSession.iconResolver : nil)
+    }
+
+    func close() {
+        lock.lock()
+        let thread = ownedThread
+        ownedThread = nil
         lock.unlock()
-        made.setCpuSink { [weak self] ms in self?.charge(ms) }
-        made.setAssetResolver(icons ? Self.iconResolver : nil)
-        reply(nil)
-    }
-
-    private func applyOneWay(_ request: WidgetValidatorRequest, to validator: TrustedValidator) -> Bool {
-        switch request.call {
-        case .policy:
-            if let policy = request.text.flatMap(SandboxPolicy.init(rawValue:)) {
-                validator.setPolicy(policy)
-                lock.lock()
-                strict = policy == .strict
-                lock.unlock()
-            }
-            return true
-        case .nativeScrolling:
-            validator.setNativeScrolling(request.flag == true)
-            return true
-        case .nativeModel:
-            validator.useNativeModel(request.flag == true)
-            return true
-        case .warm:
-            let texts = request.texts ?? []
-            validator.perform { validator.warmStylesheets(texts) }
-            return true
-        case .collectGarbage:
-            validator.collectGarbage()
-            return true
-        case .icons:
-            validator.setAssetResolver(request.flag == true ? Self.iconResolver : nil)
-            return true
-        case .markLoaded:
-            validator.markLoaded()
-            return true
-        default:
-            return false
-        }
-    }
-
-    public func validatorSend(_ request: Data) {
-        guard let validator = current, let request = WidgetValidatorXPCInterface.decode(WidgetValidatorRequest.self, from: request, max: WidgetValidatorXPCInterface.maxRequestBytes) else {
-            return
-        }
-        if !applyOneWay(request, to: validator) {
-            record("protocol-violation", "\(request.call.rawValue) needs an answer")
-        }
-    }
-
-    public func validatorCall(_ request: Data, reply: @escaping (Data) -> Void) {
-        guard let validator = current else {
-            return reply(WidgetValidatorXPCInterface.encode(WidgetValidatorReply(stopped: "the widget validator is not open")))
-        }
-        guard let request = WidgetValidatorXPCInterface.decode(WidgetValidatorRequest.self, from: request, max: WidgetValidatorXPCInterface.maxRequestBytes) else {
-            return reply(WidgetValidatorXPCInterface.encode(WidgetValidatorReply(stopped: "unreadable widget validator request")))
-        }
-        var answer = WidgetValidatorReply()
-        switch request.call {
-        case .reset:
-            validator.reset(theme: String((request.text ?? "light").prefix(16)))
-            lock.lock()
-            strict = false
-            lock.unlock()
-            validator.setCpuSink { [weak self] ms in self?.charge(ms) }
-        case .setTheme:
-            answer.text = validator.setTheme(String((request.text ?? "light").prefix(16)))
-        case .ops:
-            let canvas = request.canvas.flatMap(SandboxRemoteCoding.decodeCanvas) ?? [:]
-            let typed = request.flag == true
-            answer = Self.reply(validator.processOpsForRenderer(request.text ?? "[]", canvas: canvas, typed: typed), canvas: canvas, strict: isStrict)
-        case .binary:
-            guard let words = request.words, let strings = request.strings, let payload = SandboxRemoteCoding.decodeBinary(words: words, strings: strings) else {
-                record("protocol-violation", "malformed binary ops for the validator")
-                break
-            }
-            let canvas = request.canvas.flatMap(SandboxRemoteCoding.decodeCanvas) ?? [:]
-            answer = Self.reply(validator.processBinary(payload, canvas: canvas, typed: request.flag == true), canvas: canvas, strict: isStrict)
-        case .query:
-            answer.text = validator.validateQuery(request.text ?? "")
-        case .queryForRenderer:
-            answer.text = validator.validateQueryForRenderer(request.text ?? "")
-        case .rewriteMediaQuery:
-            answer.text = validator.rewriteMediaQuery(request.text ?? "")
-        case .listen:
-            answer.text = validator.validateListen(request.text ?? "[]")
-        case .preventDefault:
-            answer.text = validator.validatePreventDefault(request.text ?? "[]")
-        case .anim:
-            answer.text = validator.validateAnim(request.text ?? "[]")
-        case .markLoaded, .warm, .policy, .nativeScrolling, .nativeModel, .collectGarbage, .icons:
-            _ = applyOneWay(request, to: validator)
-        }
-        answer.nodes = validator.nodeCount
-        answer.stopped = validator.stopped
-        let drained = drain()
-        answer.diagnostics = drained.diagnostics
-        answer.cpuMs = drained.cpuMs
-        reply(WidgetValidatorXPCInterface.encode(answer))
+        thread?.stop()
     }
 
     private var isStrict: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return strict
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return strict
+        }
+        set {
+            lock.lock()
+            strict = newValue
+            lock.unlock()
+        }
     }
 
-    static func reply(_ batch: TrustedValidator.RenderBatch, canvas: [Int: WidgetCanvasBatch], strict: Bool) -> WidgetValidatorReply {
+    func apply(_ request: WidgetValidatorRequest) {
+        switch request.call {
+        case .policy:
+            guard let policy = request.text.flatMap(SandboxPolicy.init(rawValue:)) else { return }
+            validator.setPolicy(policy)
+            isStrict = policy == .strict
+        case .nativeScrolling: validator.setNativeScrolling(request.flag == true)
+        case .nativeModel: validator.useNativeModel(request.flag == true)
+        case .warm: validator.perform { [validator] in validator.warmStylesheets(request.texts ?? []) }
+        case .collectGarbage: validator.collectGarbage()
+        case .icons: validator.setAssetResolver(request.flag == true ? WidgetValidatorSession.iconResolver : nil)
+        case .markLoaded: validator.markLoaded()
+        default: break
+        }
+    }
+
+    func answer(_ request: WidgetValidatorRequest) -> WidgetValidatorReply? {
+        switch request.call {
+        case .reset:
+            validator.reset(theme: String((request.text ?? "light").prefix(16)))
+            isStrict = false
+            validator.setCpuSink(charge)
+            return WidgetValidatorReply()
+        case .setTheme: return WidgetValidatorReply(text: validator.setTheme(String((request.text ?? "light").prefix(16))))
+        case .ops:
+            let canvas = request.canvas.flatMap(SandboxRemoteCoding.decodeCanvas) ?? [:]
+            return Self.reply(validator.processOpsForRenderer(request.text ?? "[]", canvas: canvas, typed: request.flag == true), canvas: canvas, strict: isStrict)
+        case .binary:
+            guard let words = request.words, let strings = request.strings, let payload = SandboxRemoteCoding.decodeBinary(words: words, strings: strings) else { return nil }
+            let canvas = request.canvas.flatMap(SandboxRemoteCoding.decodeCanvas) ?? [:]
+            return Self.reply(validator.processBinary(payload, canvas: canvas, typed: request.flag == true), canvas: canvas, strict: isStrict)
+        case .query: return WidgetValidatorReply(text: validator.validateQuery(request.text ?? ""))
+        case .queryForRenderer: return WidgetValidatorReply(text: validator.validateQueryForRenderer(request.text ?? ""))
+        case .rewriteMediaQuery: return WidgetValidatorReply(text: validator.rewriteMediaQuery(request.text ?? ""))
+        case .listen: return WidgetValidatorReply(text: validator.validateListen(request.text ?? "[]"))
+        case .preventDefault: return WidgetValidatorReply(text: validator.validatePreventDefault(request.text ?? "[]"))
+        case .anim: return WidgetValidatorReply(text: validator.validateAnim(request.text ?? "[]"))
+        default: return nil
+        }
+    }
+
+    private static func reply(_ batch: TrustedValidator.RenderBatch, canvas: [Int: WidgetCanvasBatch], strict: Bool) -> WidgetValidatorReply {
         switch batch {
         case .empty:
             return WidgetValidatorReply()
@@ -208,7 +145,7 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
         }
     }
 
-    static func canvasKeys(_ ops: [WidgetOp], canvas: [Int: WidgetCanvasBatch], strict: Bool) -> [Int]? {
+    private static func canvasKeys(_ ops: [WidgetOp], canvas: [Int: WidgetCanvasBatch], strict: Bool) -> [Int]? {
         guard !ops.isEmpty, ops.count <= canvas.count else {
             return nil
         }

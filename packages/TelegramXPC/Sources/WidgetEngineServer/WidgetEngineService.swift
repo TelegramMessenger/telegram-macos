@@ -5,6 +5,7 @@ import Security
 import WidgetSandbox
 import WidgetSandboxProtocol
 import WidgetSandboxNova
+import WidgetEngineCore
 import WidgetEngineXPC
 
 public final class WidgetEngineService: NSObject, NSXPCListenerDelegate {
@@ -81,160 +82,96 @@ public final class WidgetEngineService: NSObject, NSXPCListenerDelegate {
     }
 }
 
+extension SandboxRemoteServer: WidgetEngineRunner {
+    package func apply(_ message: WidgetEngineMessage<SandboxConfig>) {
+        switch message {
+        case .prewarm: prewarm()
+        case let .start(html, config): start(html: html, config: config)
+        case let .event(json): event(json)
+        case let .activationEvent(json, gesture): activationEvent(json, gesture: gesture)
+        case let .frame(time): frame(time)
+        case let .viewport(width, height, dpr): viewport(innerWidth: width, innerHeight: height, dpr: dpr)
+        case let .resize(json): resize(json)
+        case let .theme(name, params): theme(name, params: params)
+        case let .contentSafeArea(values): if let area = SandboxRemoteCoding.safeArea(values) { contentSafeArea(area) }
+        case let .data(chat, shared): setData(WidgetData(chatData: chat, publicData: shared))
+        case let .visible(visible): setVisible(visible)
+        case .press(began: true): pressBegan()
+        case .press(began: false): pressEnded()
+        case let .stop(reason): stop(reason: reason)
+        case let .answer(id, answered, result, failure):
+            guard let outcome = SandboxRemoteCoding.outcome(answered: answered, result: result, failure: failure) else { return }
+            answer(request: id, outcome: outcome)
+        case .collectGarbage: collectGarbage()
+        }
+    }
+}
+
 final class WidgetEngineSession: NSObject, WidgetEngineServiceXPC {
-    private let lock = NSLock()
-    private var server: SandboxRemoteServer?
+    private let core: WidgetEngineCore<SandboxRemoteServer>
     private let sink: ProxySink
-    private let sandboxed: Bool
     private let resources: SandboxResources
-    private let requiredBackend: QuickJSBackend?
-    private var priorityHold: (() -> Void)?
 
     init(connection: NSXPCConnection, sandboxed: Bool, resources: SandboxResources, requiredBackend: QuickJSBackend?) {
         self.sink = ProxySink(connection: connection)
-        self.sandboxed = sandboxed
         self.resources = resources
-        self.requiredBackend = requiredBackend
+        self.core = WidgetEngineCore(sandboxed: sandboxed, requiredBackend: requiredBackend?.rawValue)
     }
 
-    private var current: SandboxRemoteServer? {
-        lock.lock()
-        defer { lock.unlock() }
-        return server
-    }
+    func close() { core.close() }
 
-    func close() {
-        lock.lock()
-        let server = self.server
-        self.server = nil
-        let hold = priorityHold
-        priorityHold = nil
-        lock.unlock()
-        server?.close()
-        hold?()
-    }
+    var holdsPriority: Bool { core.holdsPriority }
 
-    var holdsPriority: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return priorityHold != nil
-    }
-
-    func holdPriority(_ reply: @escaping () -> Void) {
-        lock.lock()
-        let previous = priorityHold
-        priorityHold = reply
-        lock.unlock()
-        previous?()
-    }
+    func holdPriority(_ reply: @escaping () -> Void) { core.holdPriority(reply) }
 
     func ping(_ reply: @escaping (Int32) -> Void) {
         reply(ProcessInfo.processInfo.processIdentifier)
     }
 
-    func releasePriority() {
-        lock.lock()
-        let hold = priorityHold
-        priorityHold = nil
-        lock.unlock()
-        hold?()
-    }
+    func releasePriority() { core.releasePriority() }
 
     func open(features: String, backend: String, reply: @escaping (String?) -> Void) {
-        guard features.utf8.count <= 4096, backend.utf8.count <= 64 else { return reply("invalid widget options") }
-        guard sandboxed else {
-            reply("the widget engine service is not sandboxed")
-            return
-        }
-        guard let backend = QuickJSBackend(rawValue: backend) else {
-            reply("unknown widget engine backend")
-            return
-        }
-        if let requiredBackend, backend != requiredBackend {
-            reply("the widget engine service runs only \(requiredBackend.rawValue)")
-            return
-        }
-        lock.lock()
-        if let server, server.engine.backend != backend {
-            lock.unlock()
-            reply("the widget engine backend is already set")
-            return
-        }
-        if server == nil {
-            let made = SandboxRemoteServer(sink: sink, features: WidgetEngineXPCInterface.decode(features: features), resources: resources, backend: backend)
+        reply(core.open(features: features, backend: backend) { (features, backend: QuickJSBackend) in
+            let made = SandboxRemoteServer(sink: sink, features: features, resources: resources, backend: backend)
             made.engine.queue.operationWatchdog = { WidgetNativeWatchdog.shared.begin() }
-            server = made
-        }
-        lock.unlock()
-        reply(nil)
+            return made
+        })
     }
 
-    func prewarm() { current?.prewarm() }
+    func prewarm() { core.send(.prewarm) }
 
     func start(html: String, config: SandboxConfigWire) {
-        let decoded = config.config
-        guard html.utf8.count <= 4 << 20 else {
-            sink.remoteDied("invalid widget start options")
-            return
-        }
-        guard let server = current else {
-            sink.remoteDiag(kind: "engine-service", detail: "start before open")
-            return
-        }
-        server.start(html: html, config: decoded)
-    }
-
-    func event(_ json: String) { if json.utf8.count <= 1 << 20 { current?.event(json) } }
-    func activationEvent(_ json: String, gesture: Int) { if json.utf8.count <= 1 << 20 { current?.activationEvent(json, gesture: gesture) } }
-    func frame(_ time: Double) { if time.isFinite { current?.frame(time) } }
-    func viewport(width: Double, height: Double, dpr: Double) {
-        guard width.isFinite, height.isFinite, dpr.isFinite, width > 0, width <= 4096, height > 0, height <= 16384, dpr >= 1, dpr <= 4 else { return }
-        current?.viewport(innerWidth: width, innerHeight: height, dpr: dpr)
-    }
-    func resize(_ json: String) { if json.utf8.count <= 1 << 20 { current?.resize(json) } }
-    func theme(_ theme: String, params: NSDictionary) {
-        guard theme.utf8.count <= 64, let params = WidgetEngineXPCInterface.strings(params) else { return }
-        current?.theme(theme, params: params)
-    }
-
-    func contentSafeArea(_ area: Data) {
-        guard let values = WidgetEngineXPCInterface.decode(doubles: area, max: 6), let area = SandboxRemoteCoding.safeArea(values) else { return }
-        current?.contentSafeArea(area)
-    }
-
-    func setData(chatData: String?, publicData: String?) {
-        guard (chatData?.utf8.count ?? 0) <= 1 << 20, (publicData?.utf8.count ?? 0) <= 1 << 20 else { return }
-        current?.setData(WidgetData(chatData: chatData, publicData: publicData))
-    }
-
-    func setVisible(_ visible: Bool) { current?.setVisible(visible) }
-
-    func press(began: Bool) {
-        if began {
-            current?.pressBegan()
-        } else {
-            current?.pressEnded()
+        switch core.send(.start(html: html, config: config.config)) {
+        case .invalid: sink.remoteDied("invalid widget start options")
+        case .notOpen: sink.remoteDiag(kind: "engine-service", detail: "start before open")
+        case nil: break
         }
     }
 
-    func stop(_ reason: String) { if reason.utf8.count <= 4096 { current?.stop(reason: reason) } }
-
-    func answer(request id: Int, answered: Bool, result: String?, failure: String?) {
-        guard (failure?.utf8.count ?? 0) <= 64, let outcome = SandboxRemoteCoding.outcome(answered: answered, result: result, failure: failure) else { return }
-        current?.answer(request: id, outcome: outcome)
-    }
+    func event(_ json: String) { core.send(.event(json)) }
+    func activationEvent(_ json: String, gesture: Int) { core.send(.activationEvent(json, gesture: gesture)) }
+    func frame(_ time: Double) { core.send(.frame(time)) }
+    func viewport(width: Double, height: Double, dpr: Double) { core.send(.viewport(width: width, height: height, dpr: dpr)) }
+    func resize(_ json: String) { core.send(.resize(json)) }
+    func theme(_ theme: String, params: NSDictionary) { if let params = WidgetEngineXPCInterface.strings(params) { core.send(.theme(theme, params: params)) } }
+    func contentSafeArea(_ area: Data) { if let values = WidgetEngineXPCInterface.decode(doubles: area, max: 6) { core.send(.contentSafeArea(values)) } }
+    func setData(chatData: String?, publicData: String?) { core.send(.data(chat: chatData, public: publicData)) }
+    func setVisible(_ visible: Bool) { core.send(.visible(visible)) }
+    func press(began: Bool) { core.send(.press(began: began)) }
+    func stop(_ reason: String) { core.send(.stop(reason)) }
+    func answer(request id: Int, answered: Bool, result: String?, failure: String?) { core.send(.answer(request: id, answered: answered, result: result, failure: failure)) }
 
     func morph(_ html: String, reply: @escaping (Bool) -> Void) {
-        guard html.utf8.count <= 4 << 20, let server = current else { return reply(false) }
+        guard let server = core.engine(for: .morph(html)) else { return reply(false) }
         server.morph(html: html, completion: reply)
     }
 
     func evaluate(_ code: String, reply: @escaping (String?) -> Void) {
-        guard code.utf8.count <= 1 << 20, let server = current else { return reply(nil) }
+        guard let server = core.engine(for: .evaluate(code)) else { return reply(nil) }
         server.evaluateTrusted(code, completion: reply)
     }
 
-    func collectGarbage() { current?.collectGarbage() }
+    func collectGarbage() { core.send(.collectGarbage) }
 }
 
 final class ProxySink: SandboxRemoteSink {
