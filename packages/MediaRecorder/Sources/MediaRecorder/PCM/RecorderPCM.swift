@@ -32,15 +32,15 @@ func recorderUpsampledPCM16(_ bytes: [UInt8], sampleRate: Int32) -> [UInt8] {
         output[outputIndex] = UInt8(truncatingIfNeeded: first)
         output[outputIndex + 1] = UInt8(truncatingIfNeeded: first >> 8)
         if ratio == 3 {
-            let second = UInt16(bitPattern: current / 3 + next / 3 * 2)
-            let third = UInt16(bitPattern: current / 3 * 2 + next / 3)
+            let second = UInt16(bitPattern: Int16((2 * Int32(current) + Int32(next)) / 3))
+            let third = UInt16(bitPattern: Int16((Int32(current) + 2 * Int32(next)) / 3))
             output[outputIndex + 2] = UInt8(truncatingIfNeeded: second)
             output[outputIndex + 3] = UInt8(truncatingIfNeeded: second >> 8)
             output[outputIndex + 4] = UInt8(truncatingIfNeeded: third)
             output[outputIndex + 5] = UInt8(truncatingIfNeeded: third >> 8)
             outputIndex += 6
         } else {
-            let second = UInt16(bitPattern: current / 2 + next / 2)
+            let second = UInt16(bitPattern: Int16((Int32(current) + Int32(next)) / 2))
             output[outputIndex + 2] = UInt8(truncatingIfNeeded: second)
             output[outputIndex + 3] = UInt8(truncatingIfNeeded: second >> 8)
             outputIndex += 4

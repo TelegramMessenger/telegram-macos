@@ -14,20 +14,20 @@ final class RecorderPCMTests: XCTestCase {
         return stride(from: 0, to: bytes.count - 1, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
     }
 
-    func testUpsamplingFrom16kMatchesTheBaseRecorderOutput() {
+    func testUpsamplingFrom16kInterpolatesInSampleOrder() {
         let output = recorderUpsampledPCM16(self.bytes([1000, -2000, 32767, -32768, 7]), sampleRate: 16000)
-        XCTAssertEqual(self.samples(output), [1000, -999, 0, -2000, 21178, 9590, 32767, -10922, 10922, -32768, -10918, -21842, 7, 6, 6])
+        XCTAssertEqual(self.samples(output), [1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918, 7, 7, 7])
     }
 
-    func testUpsamplingFrom24kMatchesTheBaseRecorderOutput() {
+    func testUpsamplingFrom24kInterpolatesTheMidpoint() {
         let output = recorderUpsampledPCM16(self.bytes([1000, -2000, 32767, -32768, 7]), sampleRate: 24000)
-        XCTAssertEqual(self.samples(output), [1000, -500, -2000, 15383, 32767, -1, -32768, -16381, 7, 6])
+        XCTAssertEqual(self.samples(output), [1000, -500, -2000, 15383, 32767, 0, -32768, -16380, 7, 7])
     }
 
     func testUpsamplingHandlesEmptyOddAndUnchangedRates() {
         XCTAssertEqual(recorderUpsampledPCM16([], sampleRate: 16000), [])
         XCTAssertEqual(recorderUpsampledPCM16([0x10], sampleRate: 24000), [])
-        XCTAssertEqual(self.samples(recorderUpsampledPCM16(self.bytes([5]) + [0x7f], sampleRate: 24000)), [5, 4])
+        XCTAssertEqual(self.samples(recorderUpsampledPCM16(self.bytes([5]) + [0x7f], sampleRate: 24000)), [5, 5])
         XCTAssertEqual(recorderUpsampledPCM16([1, 2, 3], sampleRate: 48000), [1, 2, 3])
         let large = self.bytes((0 ..< 100_000).map { Int16(truncatingIfNeeded: $0 &* 37) })
         XCTAssertEqual(recorderUpsampledPCM16(large, sampleRate: 16000).count, large.count * 3)
