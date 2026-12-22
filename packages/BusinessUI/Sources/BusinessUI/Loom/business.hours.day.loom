@@ -59,7 +59,7 @@ SettingsPage(sections: [
                     RowSeparator()
                     LinkRow(title: l10n("Business.Hours.Set.ClosingTime"), id: "to.\(hour.id)", value: formatTime(hour.to)).onTap { emit("edit", hour.id) }
                     RowSeparator()
-                    ActionRow(title: l10n("Business.Hours.Set.Remove"), id: "remove.\(hour.id)", color: "red").onTap { day["hours"] = filter(day.hours, h => h.id != hour.id) }
+                    ActionRow(title: l10n("Business.Hours.Set.Remove"), id: "remove.\(hour.id)", color: "red").onTap { day["hours"] = filter(day.hours, h => h.id != hour.id); ui.publish(day) }
                 }
             }
         } else {

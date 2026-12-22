@@ -26,4 +26,7 @@ test "every edit publishes the day to the hours page" {
     expectCall("ui.pickTimeRange", count: 1)
     handle("picked", args: [600, 480])
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 480, "to": 600]]]], count: 1)
+    handle("add")
+    tap("remove.0")
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 1, "from": 601, "to": 1141]]]], count: 1)
 }
