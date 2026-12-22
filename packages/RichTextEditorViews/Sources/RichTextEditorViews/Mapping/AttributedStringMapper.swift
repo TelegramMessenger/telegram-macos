@@ -4,6 +4,19 @@ import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
+public extension RichTextButtonMetrics {
+    var inlineFontWeight: NSFont.Weight {
+        get { inlineWeightOverride.map(NSFont.Weight.init(rawValue:)) ?? .medium }
+        set { inlineWeightOverride = newValue == .medium ? nil : newValue.rawValue }
+    }
+
+    var blockFontWeight: NSFont.Weight {
+        get { blockWeightOverride.map(NSFont.Weight.init(rawValue:)) ?? .semibold }
+        set { blockWeightOverride = newValue == .semibold ? nil : newValue.rawValue }
+    }
+}
+
+@available(macOS 12, *)
 extension NSAttributedString.Key {
     static let rtInlineCode = NSAttributedString.Key("RTInlineCode")
 
