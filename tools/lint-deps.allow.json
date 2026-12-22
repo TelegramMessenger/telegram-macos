@@ -160,5 +160,13 @@
   "InputView -> Colors": "InputView uses NSColor helpers from Colors",
   "InputView -> ColorEquality": "InputView compares NSColor values using ColorEquality",
   "LoomAppKit -> PlatformMac": "LoomAppKit re-exports PlatformMac and PlatformLoom through SharedCore after LoomNative deletion",
-  "LoomNative -> LoomAppKit": "1-line SharedCore shim solely for submodules/telegram-ios@83ace77975 (MediaPlayer/MetalEngine) until telegram-ios drops import LoomNative"
+  "LoomNative -> LoomAppKit": "1-line SharedCore shim solely for submodules/telegram-ios@83ace77975 (MediaPlayer/MetalEngine) until telegram-ios drops import LoomNative",
+  "CodeHighlightXPC -> ContentDigest": "Names highlight cache entries by the SHA-256 of the code without CommonCrypto",
+  "DocumentXPC -> ContentDigest": "Keys contact card previews by the SHA-256 of the card without CommonCrypto",
+  "LocalAnimations -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
+  "LoomStore -> ContentDigest": "Derives store namespace ids with SHA-256 without CommonCrypto",
+  "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
+  "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
+  "WidgetEngineXPC -> ContentDigest": "Remembers failing widget pages by the SHA-256 of their HTML without CommonCrypto",
+  "loomc-telegram -> ContentDigest": "Writes the SHA-256 of the skin layers and the prelude into the compiled package without CommonCrypto"
 }

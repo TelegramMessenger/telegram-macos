@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "LoomWidgets", targets: ["LoomWidgets"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
     ],
@@ -16,6 +17,7 @@ let package = Package(
         .target(
             name: "LoomWidgets",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),

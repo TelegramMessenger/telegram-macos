@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 
 final class WidgetEngineRecovery {
     enum Work { case engine, native }
@@ -113,10 +113,7 @@ final class WidgetEngineRecovery {
     }
 
     private static func digest(_ html: String) -> Data {
-        var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        let bytes = Array(html.utf8)
-        _ = CC_SHA256(bytes, CC_LONG(bytes.count), &result)
-        return Data(result)
+        Data(SHA256Digest.hash(Array(html.utf8)))
     }
 }
 

@@ -1,4 +1,4 @@
-import CommonCrypto
+import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerServer
@@ -139,9 +139,7 @@ enum SkinTools {
     }
 
     static func sha256(_ data: Data) -> String {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(Array(data), CC_LONG(data.count), &digest)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
     private static func usage() -> Int32 {

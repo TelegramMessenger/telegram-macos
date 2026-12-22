@@ -17,6 +17,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 
 SUITES = [
+    {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
