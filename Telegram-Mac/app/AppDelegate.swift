@@ -885,10 +885,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
-        }, applyMaxReadIndexInteractively: { [weak self] index in
-            if let context = self?.currentApplicationContext?.context {
-                _ = context.engine.messages.applyMaxReadIndexInteractively(index: index).start()
-            }
         })
     }
 
