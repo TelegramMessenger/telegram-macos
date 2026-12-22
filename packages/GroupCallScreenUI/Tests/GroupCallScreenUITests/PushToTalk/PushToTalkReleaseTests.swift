@@ -78,6 +78,36 @@ final class PushToTalkReleaseTests: XCTestCase {
         XCTAssertEqual(changes, [.began, .ended(space, isCancelled: false)])
     }
 
+    func testOverlappingBindingAndSpaceHoldsStaySpeakingUntilBothRelease() {
+        let spaceHandler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
+        let settings = VoiceCallSettings.defaultSettings
+            .withUpdatedMode(.pushToTalk)
+            .withUpdatedPushToTalk(PushToTalkValue(keyCodes: [0], otherMouse: [], modifierFlags: [], string: ""))
+        let source = ValuePromise<VoiceCallSettings>()
+        source.set(settings)
+        var updates: [PushToTalkEvent] = []
+        let pushToTalk = PushToTalk(settings: source.get(), monitor: handler, spaceMonitor: spaceHandler)
+        pushToTalk.update = { updates.append($0) }
+
+        func pressSpace(_ type: NSEvent.EventType) {
+            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
+            spaceHandler.process(event)
+        }
+
+        press(.keyDown, 0)
+        pressSpace(.keyDown)
+        XCTAssertEqual(updates, [.speaking])
+
+        press(.keyUp, 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+        XCTAssertEqual(updates, [.speaking])
+
+        pressSpace(.keyUp)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+        XCTAssertEqual(updates, [.speaking, .waiting])
+        _ = pushToTalk
+    }
+
     func testHoldEndsOnceInBothModes() {
         func settings(_ mode: VoiceChatInputMode, _ key: UInt16) -> VoiceCallSettings {
             VoiceCallSettings.defaultSettings.withUpdatedMode(mode).withUpdatedPushToTalk(.init(keyCodes: [key], otherMouse: [], modifierFlags: [], string: ""))

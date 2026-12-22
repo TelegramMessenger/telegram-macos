@@ -64,3 +64,32 @@ struct PushToTalkHold {
             && binding.modifierFlags.allSatisfy(held.modifierFlags.contains)
     }
 }
+
+struct PushToTalkCoordinator {
+    private var activeSources: Set<Int> = []
+
+    var isActive: Bool {
+        !activeSources.isEmpty
+    }
+
+    mutating func reset() {
+        activeSources.removeAll()
+    }
+
+    mutating func apply(_ change: PushToTalkHold.Change, from source: Int) -> PushToTalkHold.Change? {
+        switch change {
+        case .began:
+            let wasIdle = activeSources.isEmpty
+            activeSources.insert(source)
+            return wasIdle ? .began : nil
+        case let .ended(value, isCancelled):
+            guard activeSources.remove(source) != nil else {
+                return nil
+            }
+            guard activeSources.isEmpty else {
+                return nil
+            }
+            return .ended(value, isCancelled: isCancelled)
+        }
+    }
+}
