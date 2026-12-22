@@ -65,12 +65,7 @@ final class AIFloatingBubbleHostTests: XCTestCase {
     func testDeformationKeepsTheBubbleCenterFixed() throws {
         let (bubble, content, _) = try makeBubble()
         let layer = try XCTUnwrap(content.layer)
-        bubble.deform { size in
-            CGAffineTransform(translationX: -size.width / 2, y: -size.height / 2)
-                .concatenating(CGAffineTransform(rotationAngle: 0.5))
-                .concatenating(CGAffineTransform(scaleX: 1.3, y: 0.8))
-                .concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2))
-        }
+        bubble.deform((angle: 0.5, along: 1.3, across: 0.8))
         let transform = CATransform3DGetAffineTransform(layer.sublayerTransform)
         let anchor = CGPoint(x: layer.anchorPoint.x * content.bounds.width, y: layer.anchorPoint.y * content.bounds.height)
         let center = CGPoint(x: content.bounds.midX - anchor.x, y: content.bounds.midY - anchor.y)
