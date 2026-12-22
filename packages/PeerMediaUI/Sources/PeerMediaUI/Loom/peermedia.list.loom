@@ -225,7 +225,11 @@ func linkDirectory(rows) {
     return map(items, (row, i) => row.kind == "link" ? sharedLink(row, i == 0 ? nil : items[i - 1].postedAt) : row)
 }
 
-func matchesPage(link, pageURL) = pageURL != nil && (link.url == pageURL || link.webURL == pageURL)
+func pageAddress(url) {
+    let page = split(url, "#")[0]
+    return regexExtract(page, "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
+}
+func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || pageAddress(link.url) == pageAddress(pageURL))
 
 func openSharedLink(row, tapped) {
     let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)

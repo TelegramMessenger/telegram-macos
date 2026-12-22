@@ -343,3 +343,24 @@ test "an Instant View article does not take over other links in the message" {
     tap("link_article_0")
     expectCall("ui.publish", args: [["action": "messageAction", "id": "article", "choice": "select"]], count: 1)
 }
+
+test "an Instant View article opens from other ways to write its own link" {
+    set(data: ["selecting": false, "rows": [
+        ["id": "article", "kind": "link", "thumb": "", "instant": true, "pageURL": "https://example.org/article", "links": [
+            ["id": 0, "url": "example.org/article", "webURL": nil],
+            ["id": 1, "url": "https://example.org/article#part", "webURL": "https://example.org/article#part"],
+            ["id": 2, "url": "http://example.org/article/", "webURL": "http://example.org/article/"],
+            ["id": 3, "url": "https://example.org/article/two", "webURL": "https://example.org/article/two"],
+            ["id": 4, "url": "https://example.org/article?page=2", "webURL": "https://example.org/article?page=2"]
+        ]]
+    ]])
+    tap("link_article_0")
+    tap("link_article_1")
+    tap("link_article_2")
+    expectCall("ui.publish", args: [["action": "instant", "id": "article"]], count: 3)
+    tap("link_article_3")
+    expectCall("navigate.link", args: ["https://example.org/article/two"], count: 1)
+    tap("link_article_4")
+    expectCall("navigate.link", args: ["https://example.org/article?page=2"], count: 1)
+    expectCall("ui.publish", args: [["action": "instant", "id": "article"]], count: 3)
+}
