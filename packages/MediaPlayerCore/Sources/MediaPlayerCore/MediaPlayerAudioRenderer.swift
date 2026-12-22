@@ -6,6 +6,12 @@ import TelegramCore
 import TelegramMediaPlayer
 import ObjcUtils
 
+public func perceptualAudioGain(for volume: Float) -> Float {
+    guard volume.isFinite else { return 0 }
+    let level = min(max(volume, 0), 1)
+    return level * level * level
+}
+
 private enum AudioPlayerRendererState {
     case paused
     case playing(rate: Double, didSetRate: Bool)
@@ -494,7 +500,7 @@ private final class AudioPlayerRendererContext {
                 return
             }
             
-            AudioUnitSetParameter(outputAudioUnit, kHALOutputParam_Volume, kAudioUnitScope_Output, kOutputBus, max(min(1, volume), 0), 0)
+            AudioUnitSetParameter(outputAudioUnit, kHALOutputParam_Volume, kAudioUnitScope_Output, kOutputBus, perceptualAudioGain(for: volume), 0)
                         
 //            guard AudioUnitSetParameter(outputAudioUnit, kHALOutputParam_Volume, kAudioUnitScope_Output, kOutputBus, 0.1, 0) == noErr else {
 //                return
@@ -520,9 +526,9 @@ private final class AudioPlayerRendererContext {
     
     func setVolume(_ volume: Float)  {
         assert(audioPlayerRendererQueue.isCurrent())
-        self.volume = max(min(1, volume), 0)
+        self.volume = volume
         if let outputAudioUnit = outputAudioUnit {
-            AudioUnitSetParameter(outputAudioUnit, kHALOutputParam_Volume, kAudioUnitScope_Output, kOutputBus, self.volume, 0)
+            AudioUnitSetParameter(outputAudioUnit, kHALOutputParam_Volume, kAudioUnitScope_Output, kOutputBus, perceptualAudioGain(for: self.volume), 0)
            
         }
     }

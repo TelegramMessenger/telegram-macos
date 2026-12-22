@@ -37,6 +37,16 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         }
     }
 
+    func testVolumeFollowsACubicGainCurve() {
+        XCTAssertEqual(perceptualAudioGain(for: 0), 0)
+        XCTAssertEqual(perceptualAudioGain(for: 0.5), 0.125, accuracy: 0.0001)
+        XCTAssertEqual(perceptualAudioGain(for: 1), 1)
+        XCTAssertEqual(perceptualAudioGain(for: -1), 0)
+        XCTAssertEqual(perceptualAudioGain(for: 2), 1)
+        XCTAssertEqual(perceptualAudioGain(for: .nan), 0)
+        XCTAssertEqual(perceptualAudioGain(for: .infinity), 0)
+    }
+
     private func makePlayer(queue: Queue) throws -> MediaPlayerContext {
         initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
