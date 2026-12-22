@@ -551,9 +551,12 @@ func profileUserChanges(d) {
     let last = d.last == d.originalLast ? nil : d.last
     let note = !d.bot && d.noteChanged
     let rename = first != nil || last != nil
-    return ["invalid": first == "", "changed": rename || note, "note": note,
-        "first": d.bot || !rename ? first : first ?? d.contactFirst ?? "",
-        "last": d.bot || !rename ? last : last ?? d.originalLast ?? ""]
+    let given = first ?? d.contactFirst ?? ""
+    let family = last ?? d.originalLast ?? ""
+    let lone = !d.bot && rename && given == ""
+    return ["invalid": first == "" || lone && family == "", "changed": rename || note, "note": note,
+        "first": d.bot || !rename ? first : lone ? family : given,
+        "last": d.bot || !rename ? last : lone ? "" : family]
 }
 
 on userChanges(data) { result = profileUserChanges(data) }

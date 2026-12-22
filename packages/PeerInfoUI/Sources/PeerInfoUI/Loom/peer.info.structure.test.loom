@@ -2694,6 +2694,13 @@ test "Contact edits submit both name fields together and note edits separately" 
     expect(result.invalid)
 }
 
+test "A contact with only a last name never sends an empty first name" {
+    handle("userChanges", args: [["originalFirst": "", "first": "", "originalLast": "Smith", "last": "Jones", "noteChanged": false]])
+    expect(result.changed && !result.invalid && result.first == "Jones" && result.last == "")
+    handle("userChanges", args: [["originalFirst": "", "first": "", "originalLast": "Smith", "last": "", "noteChanged": false]])
+    expect(result.invalid)
+}
+
 test "Bot edits and channel edits send only changed fields" {
     handle("userChanges", args: [["bot": true, "first": "Helper", "originalFirst": "Helper", "originalLast": "About", "last": "", "noteChanged": true]])
     expect(result.changed && !result.invalid && result.first == nil && result.last == "" && !result.note)
