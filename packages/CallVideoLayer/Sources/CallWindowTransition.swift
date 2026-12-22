@@ -106,7 +106,7 @@ public final class CallWindowSource {
     }
 }
 
-public final class CallWindowTransition {
+extension CallWindowTransition {
     private static let snapshotMaxSide: CGFloat = 72
     private static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
 
@@ -118,14 +118,7 @@ public final class CallWindowTransition {
         }
     }
 
-    private let overlay: LoomOverlayWindow
-    private weak var content: NSView?
-
-    private init(overlay: LoomOverlayWindow) {
-        self.overlay = overlay
-    }
-
-    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> CallWindowTransition? {
+    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> LoomOverlayWindow? {
         let frame = window.frame
         guard !LoomOverlayWindow.reducesMotion(), let document, let screenFrame = LoomOverlayWindow.screenFrame(spanning: [rect ?? frame, frame], margin: 100) else {
             return nil
@@ -147,7 +140,7 @@ public final class CallWindowTransition {
         ]
         let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
         overlay.window.appearance = window.appearance
-        return CallWindowTransition(overlay: overlay)
+        return overlay
     }
 
     private static func hex(_ color: PlatformColor) -> String {
@@ -170,18 +163,21 @@ public final class CallWindowTransition {
         }
         let sourceRect = source?.screenRect
         let source = sourceRect != nil ? source : nil
-        guard let transition = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
+        guard let overlay = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
             content.removeFromSuperview()
             attach()
             LoomWindowPop.show(window, content: content)
             completion?()
             return nil
         }
-        let overlay = transition.overlay
-        transition.content = content
         source?.window?.disableScreenUpdatesUntilFlush()
         overlay.show(above: nil, takesKey: true)
-        overlay.borrow(content, into: "content") {
+        let transition = begin(animate: { done in
+            overlay.borrow(content, into: "content", completion: done)
+        }, cancel: {
+            overlay.release(content)
+            overlay.close()
+        }) {
             window.disableScreenUpdatesUntilFlush()
             overlay.release(content)
             attach()
@@ -194,7 +190,7 @@ public final class CallWindowTransition {
             overlay.finish()
             completion?()
         }
-        source?.follow("sourceControl", of: overlay)
+        if transition != nil { source?.follow("sourceControl", of: overlay) }
         return transition
     }
 
@@ -210,11 +206,10 @@ public final class CallWindowTransition {
             completion?()
             return
         }
-        guard let source, let rect = source.screenRect, let transition = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
+        guard let source, let rect = source.screenRect, let overlay = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
             LoomWindowPop.hide(window, content: content, completion: completion)
             return
         }
-        let overlay = transition.overlay
         overlay.show(above: window)
         overlay.borrow(content, into: "content") {
             overlay.release(content)
@@ -225,11 +220,4 @@ public final class CallWindowTransition {
         window.orderOut(nil)
     }
 
-    public func cancel() {
-        if let content = self.content {
-            self.overlay.release(content)
-        }
-        self.content = nil
-        self.overlay.close()
-    }
 }

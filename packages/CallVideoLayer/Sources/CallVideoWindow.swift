@@ -74,3 +74,29 @@ public final class CallVideoWindow: CallVideo {
 extension PlatformWindowState {
     var showsCallVideo: Bool { isVisible && !isMinimized }
 }
+
+public final class CallWindowTransition {
+    private var cancellation: (() -> Void)?
+
+    private init(cancel: @escaping () -> Void) {
+        cancellation = cancel
+    }
+
+    @discardableResult
+    public static func begin(animate: (@escaping () -> Void) -> Void, cancel: @escaping () -> Void,
+                             completion: @escaping () -> Void) -> CallWindowTransition? {
+        let transition = CallWindowTransition(cancel: cancel)
+        animate {
+            guard transition.cancellation != nil else { return }
+            transition.cancellation = nil
+            completion()
+        }
+        return transition.cancellation == nil ? nil : transition
+    }
+
+    public func cancel() {
+        let stop = cancellation
+        cancellation = nil
+        stop?()
+    }
+}

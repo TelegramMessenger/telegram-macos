@@ -95,6 +95,33 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertEqual(stops, 1)
     }
 
+    func testCancellingOpeningIgnoresReentrantAndLateCompletion() throws {
+        var done: (() -> Void)?
+        var events: [String] = []
+        let transition = try XCTUnwrap(CallWindowTransition.begin(animate: { done = $0 }, cancel: {
+            events.append("release")
+            done?()
+        }, completion: { events.append("attach") }))
+        transition.cancel()
+        transition.cancel()
+        done?()
+        XCTAssertEqual(events, ["release"])
+    }
+
+    func testWindowOpeningCompletesOnlyOnce() throws {
+        var done: (() -> Void)?
+        var attached = 0
+        let transition = try XCTUnwrap(CallWindowTransition.begin(animate: { done = $0 }, cancel: {
+            XCTFail("Cancelled a completed transition")
+        }, completion: { attached += 1 }))
+        done?()
+        done?()
+        transition.cancel()
+        XCTAssertEqual(attached, 1)
+        XCTAssertNil(CallWindowTransition.begin(animate: { $0() }, cancel: {}, completion: { attached += 1 }))
+        XCTAssertEqual(attached, 2)
+    }
+
     func testPresentationLifecycle() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
