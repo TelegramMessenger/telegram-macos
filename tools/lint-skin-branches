@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,8 +40,11 @@ SKIN_LAYER = (
 
 
 def files():
-    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, text=True, check=True).stdout
-    for path in listed.splitlines():
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, check=True).stdout
+    for raw in listed.split(b"\0"):
+        if not raw:
+            continue
+        path = os.fsdecode(raw)
         if path.startswith(("packages/Loom/", "skins/", "docs/")) or path.startswith(SKIN_LAYER):
             continue
         if path.endswith((".test.loom", ".mock.loom")) or "/Tests/" in path:
