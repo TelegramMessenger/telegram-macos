@@ -23,8 +23,9 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             if oldValue !== video {
                 subscription.stop()
                 playback = CallVideoPlayback()
+                clearVideo()
+                videoMetrics = nil
             }
-            if video == nil { clearVideo() }
             updateSubscription(redraw: false)
         }
     }
@@ -102,12 +103,13 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         if let output {
             updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
             videoLayer.video = output
-            videoMetrics = output.frame.metrics
             playback.received = true
+            videoMetrics = output.frame.metrics
         } else {
             clearVideo()
             videoMetrics = nil
         }
+        guard videoLayer.video === output else { return }
         updateBlurVisibility()
         notifyFirstFrameIfReady()
         renderIfVisible()
