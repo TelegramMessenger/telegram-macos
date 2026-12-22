@@ -26,4 +26,19 @@ final class InstantPageTaskListTests: XCTestCase {
             XCTAssertEqual(source.lists, [.list(ordered ? [.null, .null] : [])])
         }
     }
+
+    func testTaskItemsSpeakTheirState() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: Data(contentsOf: url), limits: .bundled)
+        for ordered in [false, true] {
+            let doc = built(ordered: ordered).document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black)
+            let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), initialState: ["doc": .record(LoomRecord(doc))], lazy: false, trust: .app)
+            _ = runtime.flush()
+            var spoken: [String] = []
+            runtime.root.forEachDescendant { element in
+                if element.style.accessibilityRole == "staticText", !element.style.accessibilityLabel.isEmpty { spoken.append(element.style.accessibilityLabel) }
+            }
+            XCTAssertEqual(spoken, ["VoiceOver.Common.Checked", "VoiceOver.Common.Unchecked"])
+        }
+    }
 }

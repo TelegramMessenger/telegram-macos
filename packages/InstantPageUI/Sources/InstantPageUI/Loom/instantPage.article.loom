@@ -631,6 +631,7 @@ component ArticleBlock(b) {
                     foreground: doc.colors.checkboxForeground, outline: doc.colors.checklistBorder)
                     .frame(width: b.ordered ? b.markerWidth : 18, alignment: .topLeading)
                     .margin(trailing: b.ordered ? 12 : 2)
+                    .accessibility(l10n(b.checked ? "VoiceOver.Common.Checked" : "VoiceOver.Common.Unchecked"), role: "staticText")
             } else if b.ordered {
                 ArticleListNumber(text: listNumbers(doc.lists[b.list])[b.item], size: font.size, ink: font.color, design: fontDesign(font, false))
                     .frame(width: b.markerWidth)
