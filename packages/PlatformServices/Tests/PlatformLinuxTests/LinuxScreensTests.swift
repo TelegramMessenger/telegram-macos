@@ -62,6 +62,27 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(LinuxDisplayLayout([primary, left]), layout)
     }
 
+    func testNonZeroPrimaryOriginIsNormalizedToZeroZero() {
+        let left = LinuxMonitor(
+            name: "LEFT",
+            geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080),
+            workArea: LinuxRect(x: 0, y: 24, width: 1920, height: 1056)
+        )
+        let right = LinuxMonitor(
+            name: "RIGHT",
+            geometry: LinuxRect(x: 1920, y: 200, width: 2560, height: 1440),
+            workArea: LinuxRect(x: 1920, y: 240, width: 2560, height: 1400),
+            isPrimary: true
+        )
+        let layout = LinuxDisplayLayout([left, right])
+
+        XCTAssertEqual(layout.screens.count, 2)
+        XCTAssertEqual(layout.screens[0].frame, CGRect(x: 0, y: 0, width: 2560, height: 1440))
+        XCTAssertEqual(layout.screens[0].visibleFrame, CGRect(x: 0, y: 0, width: 2560, height: 1400))
+        XCTAssertEqual(layout.screens[1].frame, CGRect(x: -1920, y: 560, width: 1920, height: 1080))
+        XCTAssertEqual(layout.screens[1].visibleFrame, CGRect(x: -1920, y: 560, width: 1920, height: 1056))
+    }
+
     func testDisplayIDsStayStableAndUniqueForDuplicateNames() {
         let first = LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), isPrimary: true)
         let second = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))

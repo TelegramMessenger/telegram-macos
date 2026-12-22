@@ -59,11 +59,12 @@ public struct LinuxDisplayLayout: Equatable {
     public init(_ monitors: [LinuxMonitor]) {
         let active = LinuxDisplayLayout.ordered(monitors.filter { !$0.geometry.isEmpty })
         let ids = LinuxDisplayLayout.displayIDs(active)
-        let primaryHeight = active.first?.geometry.height ?? 0
+        let primaryX = active.first?.geometry.x ?? 0
+        let primaryBottom = active.first.map { $0.geometry.y + $0.geometry.height } ?? 0
         self.screens = active.indices.map { index in
             let monitor = active[index]
-            let frame = LinuxDisplayLayout.flip(monitor.geometry, primaryHeight: primaryHeight)
-            let visible = LinuxDisplayLayout.flip(monitor.workArea, primaryHeight: primaryHeight)
+            let frame = LinuxDisplayLayout.flip(monitor.geometry, primaryX: primaryX, primaryBottom: primaryBottom)
+            let visible = LinuxDisplayLayout.flip(monitor.workArea, primaryX: primaryX, primaryBottom: primaryBottom)
             return PlatformScreen(
                 displayID: ids[index],
                 frame: frame,
@@ -74,10 +75,10 @@ public struct LinuxDisplayLayout: Equatable {
         }
     }
 
-    private static func flip(_ rect: LinuxRect, primaryHeight: Double) -> CGRect {
+    private static func flip(_ rect: LinuxRect, primaryX: Double, primaryBottom: Double) -> CGRect {
         CGRect(
-            x: rect.x,
-            y: primaryHeight - (rect.y + rect.height),
+            x: rect.x - primaryX,
+            y: primaryBottom - (rect.y + rect.height),
             width: rect.width,
             height: rect.height
         )
