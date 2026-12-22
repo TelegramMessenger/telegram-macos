@@ -24,18 +24,32 @@ final class GroupCallsConfig {
 }
 
 struct GroupCallVideoRequest: Equatable {
-    typealias Quality = PresentationGroupCallRequestedVideo.Quality
+    let peerId: PeerId
+    let endpointId: String
+    let isScreencast, isLocal: Bool
+    let minimum, maximum: PresentationGroupCallRequestedVideo.Quality
+    let modes: [GroupCallActiveVideo.Mode]
 
-    let minVideo, maxVideo, minPresentation, maxPresentation: Quality
-
-    static func parse(_ value: Value) -> (PeerId, GroupCallVideoRequest)? {
-        guard case let .record(fields) = value, let id = fields["id"]?.asString.flatMap(Int64.init),
-              let minVideo = quality(fields["minVideo"]), let maxVideo = quality(fields["maxVideo"]),
-              let minPresentation = quality(fields["minPresentation"]), let maxPresentation = quality(fields["maxPresentation"]) else { return nil }
-        return (PeerId(id), .init(minVideo: minVideo, maxVideo: maxVideo, minPresentation: minPresentation, maxPresentation: maxPresentation))
+    init?(_ value: Value) {
+        guard case let .record(fields) = value, let id = fields["peerId"]?.asString.flatMap(Int64.init),
+              let endpointId = fields["endpoint"]?.asString, let modes = fields["modes"]?.asList,
+              let minimum = Self.quality(fields["minimum"]), let maximum = Self.quality(fields["maximum"]) else { return nil }
+        peerId = PeerId(id)
+        self.endpointId = endpointId
+        isScreencast = fields["screencast"]?.isTruthy == true
+        isLocal = fields["local"]?.isTruthy == true
+        self.minimum = minimum
+        self.maximum = maximum
+        self.modes = modes.compactMap { $0.asString.flatMap(GroupCallActiveVideo.Mode.init) }
     }
 
-    private static func quality(_ value: Value?) -> Quality? {
+    func channel(in participants: [GroupCallParticipantsContext.Participant]) -> PresentationGroupCallRequestedVideo? {
+        guard !isLocal, let sender = participants.first(where: { $0.id == .peer(peerId) }) else { return nil }
+        let channel = isScreencast ? sender.requestedPresentationVideoChannel(minQuality: minimum, maxQuality: maximum) : sender.requestedVideoChannel(minQuality: minimum, maxQuality: maximum)
+        return channel?.endpointId == endpointId ? channel : nil
+    }
+
+    private static func quality(_ value: Value?) -> PresentationGroupCallRequestedVideo.Quality? {
         switch value?.asString {
         case "full": .full
         case "medium": .medium

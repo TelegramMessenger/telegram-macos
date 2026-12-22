@@ -74,14 +74,20 @@ func preferredQuality(tile) {
 
 func hasEndpoint(member, endpoint) = member.video == endpoint || member.presentation == endpoint
 
-func videoRequest(member, tile, onlyRemote, dominant, stream) {
+func requestedVideo(member, endpoint, screencast, minimum, maximum, stream) = [
+    "peerId": member.id, "endpoint": endpoint, "screencast": screencast, "local": member.local == true,
+    "minimum": minimum, "maximum": maximum, "modes": stream && endpoint == "unified" ? ["main"] : ["list", "main"],
+]
+
+func memberVideos(member, tile, onlyRemote, dominant, stream) {
     let minVideo = stream ? "full" : "thumbnail"
     let maxVideo = stream ? "full" : (dominant != nil ?
         (hasEndpoint(member, dominant) ? "full" : "thumbnail") :
         (onlyRemote ? "full" : preferredQuality(tile)))
     let maxPresentation = maxVideo == "medium" ? "full" : maxVideo
     let minPresentation = maxPresentation == "full" ? "full" : "thumbnail"
-    return ["id": member.id, "minVideo": minVideo, "maxVideo": maxVideo, "minPresentation": minPresentation, "maxPresentation": maxPresentation]
+    return (member.video != nil && member.sendsVideo ? [requestedVideo(member, member.video, false, minVideo, maxVideo, stream)] : [])
+        + (member.presentation != nil && member.sendsPresentation ? [requestedVideo(member, member.presentation, true, minPresentation, maxPresentation, stream)] : [])
 }
 
 func videoRequests(width, height, context, fullscreen, members, candidate, stream) {
@@ -90,5 +96,5 @@ func videoRequests(width, height, context, fullscreen, members, candidate, strea
     let bounds = videoBounds(width, height, context)
     let tiles = stream || onlyRemote || dominant != nil ? [] :
         videoTiles(count(members), bounds.w, bounds.h, fullscreen, nil)
-    return map(members, (member, index) => videoRequest(member, tiles[index], onlyRemote, dominant, stream))
+    return reduce(members, [], (videos, member, index) => videos + memberVideos(member, tiles[index], onlyRemote, dominant, stream))
 }

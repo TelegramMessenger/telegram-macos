@@ -726,6 +726,26 @@ test "the peer menu offers pin, mute and removal by role" {
 }
 
 
+test "the peer menu orders its actions by role and mute state" {
+    set(menuMember: ["title": "Ada", "about": "", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": false, "hasScreencast": false, "videoPinned": false, "screencastPinned": false, "canManageCall": false, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), [:])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("muteForMe", "Mute For Me", "menu_mute")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("muteForMe", "Mute For Me", "menu_speaker_muted")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true, "canUnmute": false])), 2, 9) == [["separator": true], peerMenuRow("muteForMe", "Mute For Me", "menu_speaker_muted")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true, "mutedByYou": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("unmuteForMe", "Unmute For Me", "menu_speaker")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false])), 2, 9) == [["separator": true], peerMenuRow("unmutePeer", "Allow To Speak", "menu_voice"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0]])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true, "canUnmute": false])), 2, 9) == [])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true, "canUnmute": false, "hasChatPeer": false])), 2, 9) == [["separator": true], peerMenuDanger("removeFromCall", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false, "isChannel": true])), 2, 9) == [["separator": true], peerMenuRow("unmutePeer", "Allow To Speak", "menu_voice")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isStream": true, "hasVideo": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0]])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false, "isSelf": true, "raisedHand": true, "hasVideo": true, "hasScreencast": true, "screencastPinned": true])), 2, 9) == [["separator": true], peerMenuRow("lowerHand", "Cancel request to speak", "menu_unblock"), peerMenuRow("pinVideo", "Pin Video", "menu_pin"), peerMenuRow("unpinScreencast", "Unpin Screencast", "menu_sharescreen_slash")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "hasState": false, "invite": "none"])), 2, 9) == [])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "hasState": false, "invite": "connecting"])), 2, 9) == [["separator": true], peerMenuDanger("removeFromCall", "Remove", "menu_delete")])
+}
+
 test "the removal prompt uses the group and channel copy and removes only after agreement" {
     fixture("live-facts")
     handle("peerMenuPicked", args: ["remove", "101"])
@@ -4688,20 +4708,70 @@ test "quality thresholds, cameras and presentations keep their separate min and 
     expect(preferredQuality(["w": 120, "h": 160.5]) == "medium")
     expect(preferredQuality(["w": 500, "h": 300]) == "medium")
     expect(preferredQuality(["w": 300, "h": 500.5]) == "full")
-    expect(videoRequests(640, 580, [:], false, [
-        ["id": "a", "video": "camera-a"], ["id": "b", "presentation": "screen-b"],
-    ], nil, false)[0] == ["id": "a", "minVideo": "thumbnail", "maxVideo": "medium", "minPresentation": "full", "maxPresentation": "full"])
-    expect(videoRequests(640, 580, [:], false, [
-        ["video": "camera-a", "local": true], ["id": "b", "presentation": "screen-b"],
-    ], nil, false)[0].maxVideo == "full")
-    expect(videoRequests(640, 580, [:], false, [
-        ["id": "a", "video": "camera-a"], ["id": "b", "presentation": "screen-b"],
-    ], "missing", false)[0].maxVideo == "medium")
-    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a"], ["id": "b", "presentation": "screen-b"]], "screen-b", false)[0] == ["id": "a", "minVideo": "thumbnail", "maxVideo": "thumbnail", "minPresentation": "thumbnail", "maxPresentation": "thumbnail"])
-    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a"], ["id": "b", "presentation": "screen-b"]], "screen-b", false)[1] == ["id": "b", "minVideo": "thumbnail", "maxVideo": "full", "minPresentation": "full", "maxPresentation": "full"])
-    expect(videoRequests(640, 580, [:], false, [
-        ["id": "a", "video": "camera-a"], ["id": "b", "presentation": "screen-b"],
-    ], "screen-b", true)[0] == ["id": "a", "minVideo": "full", "maxVideo": "full", "minPresentation": "full", "maxPresentation": "full"])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], nil, false) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "medium", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], "missing", false) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "medium", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], "screen-b", false) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "thumbnail", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], "camera-a", false) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "thumbnail", "maximum": "thumbnail", "modes": ["list", "main"]],
+    ])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], "screen-b", true) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ])
+    expect(videoRequests(640, 580, [:], false, [["id": "a", "local": true, "video": "camera-a", "sendsVideo": true], ["id": "b", "presentation": "screen-b", "sendsPresentation": true]], nil, false) == [
+        ["peerId": "a", "endpoint": "camera-a", "screencast": false, "local": true, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "b", "endpoint": "screen-b", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ])
+}
+
+test "every endpoint that sends video is requested once, the own ones only while they are shared" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [mergeRecord(state("call").participants[0], ["camera": "ada", "screen": "slides"]), state("call").participants[1]]]))
+    handle("change", args: ["call"])
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "101", "endpoint": "ada", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "101", "endpoint": "slides", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ]]])
+    set(call: mergeRecord(state("call"), ["participants": [state("call").participants[0], mergeRecord(state("call").participants[1], ["camera": "mine"])], "activeVideos": [["endpoint": "slides", "mode": "main", "order": 0]], "hasVideo": true, "presentationEndpoint": "own"]))
+    handle("change", args: ["call"])
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "101", "endpoint": "ada", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "101", "endpoint": "slides", "screencast": true, "local": false, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "100", "endpoint": "mine", "screencast": false, "local": true, "minimum": "thumbnail", "maximum": "thumbnail", "modes": ["list", "main"]],
+    ]]])
+    set(call: mergeRecord(state("call"), ["participants": [mergeRecord(state("call").participants[0], ["camera": nil, "screen": nil]), state("call").participants[1]], "activeVideos": [], "hasVideo": false, "hasScreencast": true]))
+    handle("change", args: ["call"])
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "100", "endpoint": "own", "screencast": true, "local": true, "minimum": "full", "maximum": "full", "modes": ["list", "main"]],
+    ]]])
+    set(call: mergeRecord(state("call"), ["participants": [mergeRecord(state("call").participants[0], ["camera": "silent", "audioSource": nil]), mergeRecord(state("call").participants[1], ["camera": "unified"])], "hasScreencast": false, "presentationEndpoint": nil, "isStream": true]))
+    handle("change", args: ["call"])
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "100", "endpoint": "unified", "screencast": false, "local": true, "minimum": "full", "maximum": "full", "modes": ["main"]],
+    ]]])
+}
+
+test "twenty-five senders get twenty-five different requests" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "1", "camera": "c1", "audioSource": 1], ["peerId": "2", "camera": "c2", "audioSource": 2], ["peerId": "3", "camera": "c3", "audioSource": 3], ["peerId": "4", "camera": "c4", "audioSource": 4], ["peerId": "5", "camera": "c5", "audioSource": 5],
+        ["peerId": "6", "camera": "c6", "audioSource": 6], ["peerId": "7", "camera": "c7", "audioSource": 7], ["peerId": "8", "camera": "c8", "audioSource": 8], ["peerId": "9", "camera": "c9", "audioSource": 9], ["peerId": "10", "camera": "c10", "audioSource": 10],
+        ["peerId": "11", "camera": "c11", "audioSource": 11], ["peerId": "12", "camera": "c12", "audioSource": 12], ["peerId": "13", "camera": "c13", "audioSource": 13], ["peerId": "14", "camera": "c14", "audioSource": 14], ["peerId": "15", "camera": "c15", "audioSource": 15],
+        ["peerId": "16", "camera": "c16", "audioSource": 16], ["peerId": "17", "camera": "c17", "audioSource": 17], ["peerId": "18", "camera": "c18", "audioSource": 18], ["peerId": "19", "camera": "c19", "audioSource": 19], ["peerId": "20", "camera": "c20", "audioSource": 20],
+        ["peerId": "21", "camera": "c21", "audioSource": 21], ["peerId": "22", "camera": "c22", "audioSource": 22], ["peerId": "23", "camera": "c23", "audioSource": 23], ["peerId": "24", "camera": "c24", "audioSource": 24], ["peerId": "25", "camera": "c25", "audioSource": 25],
+    ]]))
+    expect(count(videoRequests(640, 580, [:], false, videoRequesters(state("call")), nil, false)) == 25)
+    expect(count(unique(videoRequests(640, 580, [:], false, videoRequesters(state("call")), nil, false))) == 25)
 }
 
 test "new remote presentations pin in roster order and respect exclusions" {
