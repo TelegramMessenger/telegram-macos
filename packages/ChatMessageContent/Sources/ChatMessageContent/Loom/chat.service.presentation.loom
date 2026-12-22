@@ -7,7 +7,8 @@ func durationLabel(seconds) {
         : seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600))
         : seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400))
         : weeks < 4 ? l10nPlural("Timer.Weeks", weeks)
-        : l10nPlural("Timer.Months", floor(weeks / 4))
+        : seconds < 31104000 ? l10nPlural("Timer.Months", floor(weeks / 4))
+        : l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
 }
 
 func timerText(f) {
