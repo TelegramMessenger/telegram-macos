@@ -96,9 +96,12 @@ public struct DesktopNotificationStore {
         return Update(commands: leftover ? [.close(pending.replaces)] : [])
     }
 
-    public mutating func removePending(identifiers: [String]) {
+    @discardableResult
+    public mutating func removePending(identifiers: [String]) -> [UInt64] {
         let identifiers = Set(identifiers)
+        let removed = tickets.filter { identifiers.contains($0.value.identifier) }.keys.sorted()
         pendingRecords = pendingRecords.filter { !identifiers.contains($0.key.identifier) }
+        return removed
     }
 
     public mutating func removeDelivered(identifiers: [String]) -> Update {

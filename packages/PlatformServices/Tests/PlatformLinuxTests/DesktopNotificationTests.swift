@@ -66,7 +66,7 @@ final class DesktopNotificationTests: XCTestCase {
     func testRemovalBeforeDeliveryClosesTheLateNotification() {
         var log = Log(capabilities: full)
         log.post("m1")
-        log.store.removePending(identifiers: ["m1"])
+        XCTAssertEqual(log.store.removePending(identifiers: ["m1"]), [1])
         XCTAssertEqual(log.pending, [])
         log.acknowledge(1, id: 30)
         XCTAssertEqual(log.commands.last, "close 30")
