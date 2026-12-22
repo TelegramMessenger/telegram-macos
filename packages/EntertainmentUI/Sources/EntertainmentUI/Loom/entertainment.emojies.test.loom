@@ -21,6 +21,27 @@ test "pack moves and developer actions preserve their arguments" {
     expectCall("emojiPanel.exportSetAsset", args: ["saveAll", "42"])
 }
 
+test "the emoji pack of a group is not removed or reordered with the installed packs" {
+    set(data: ["ready": true, "mode": "emoji", "packs": [["id": "7", "kind": "group", "items": [["id": "1_7"]]], ["id": "10", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "20", "kind": "installed", "items": [["id": "1_2"]]]]])
+    expect(count(installedTabs()) == 2 && installedTabs()[0].id == "10")
+    menu("pack_7")
+    expectCall("ui.menu", count: 0)
+    menu("pack_10")
+    expectCall("ui.menu", count: 1)
+    handle("movePack", args: [1, 0])
+    expectCall("stickers.reorder", args: ["emoji", ["20", "10"]])
+}
+
+test "moving a pack keeps the place of installed packs that have no tab of their own" {
+    set(data: ["ready": true, "mode": "emoji", "packs": [["id": "7", "kind": "group", "items": [["id": "1_7"]]], ["id": "10", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "7", "kind": "installed", "items": [["id": "1_7"]]], ["id": "15", "kind": "installed", "items": []], ["id": "20", "kind": "installed", "items": [["id": "1_2"]]]]])
+    menu("pack_7")
+    expectCall("ui.menu", count: 1)
+    handle("movePack", args: [1, 0])
+    expectCall("stickers.reorder", args: ["emoji", ["20", "10", "7", "15"]])
+}
+
 test "duration formatting matches the previous Swift display across unit boundaries" {
     set(data: ["mode": "status", "expirationDate": 123456 + 59, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 59 SECONDS")

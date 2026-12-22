@@ -97,7 +97,9 @@ func hasRecentTab() = data.mode == "status" ? count(data.recentStatus) > 0 || co
     : reactionMode() ? count(data.recentReactions) > 0 || count(data.topReactions) > 0
     : data.mode != "messageEffects"
 func hasSegmentsTab() = data.mode == "emoji" || data.mode == "stories"
-func installedTabs() = filterEq(packTabs(), "isInstalled", true)
+func groupTabs() = filterEq(packTabs(), "isGroup", true)
+func installedTabs() = filter(packTabs(), tab => tab.isInstalled && !tab.isGroup)
+func installedIds() = map(filterEq(data.packs, "kind", "installed"), "id")
 func featuredTabs() = filterEq(packTabs(), "isInstalled", false)
 func packRequiresPremium(pack) = packs.requiresPremium(pack, data.mode, data.userIsPremium, data.ignorePremium)
 func packTabBadge(tab) = packRequiresPremium(tab) ? "lock" : tab.isInstalled ? "" : "plus"
@@ -337,9 +339,10 @@ on selectPackTab(packId) {
 func reordered(items, from, to) = from < to ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items)) : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
 
 on movePack(from, to) {
-    let tabs = installedTabs()
-    if from != to && from >= 0 && to >= 0 && from < count(tabs) && to < count(tabs) {
-        stickers.reorder("emoji", map(reordered(tabs, from, to), "id"))
+    let ids = installedIds()
+    let shown = map(installedTabs(), "id")
+    if from != to && from >= 0 && to >= 0 && from < count(shown) && to < count(shown) {
+        stickers.reorder("emoji", reordered(ids, indexOf(ids, shown[from]), indexOf(ids, shown[to])))
     }
 }
 
@@ -583,6 +586,9 @@ component TabsBar(footer) {
                         .accessibility(l10n("VoiceOver.Common.Emoji"), role: "radioButton", value: "0")
                         .onTap { emit("selectSegmentsTab") }
                 }
+            }
+            for tab in groupTabs() key tab.id {
+                PackTabButton(tab: tab, removable: contains(installedIds(), tab.id))
             }
             for tab in installedTabs() key tab.id {
                 PackTabButton(tab: tab, removable: true)

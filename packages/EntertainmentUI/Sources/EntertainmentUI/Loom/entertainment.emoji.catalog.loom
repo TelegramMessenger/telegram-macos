@@ -86,7 +86,7 @@ func packTabMedia(pack, topic) = pack.cover != nil ? pack.cover
     : pack.hasCover == true || count(pack.items) > 0 ? "emojiesTab:top:" + pack.id + ":" + topic : ""
 func packTabTint(mode, customTint) = customTint ?? (mode == "emoji" ? "text" : "accent")
 func packTabs(entries, mode, customTint) = map(entries, entry => [
-    "id": entry.id, "title": entry.pack.title ?? "", "isInstalled": packIsInstalled(entry.pack), "hasPremium": entry.pack.hasPremium == true,
+    "id": entry.id, "title": entry.pack.title ?? "", "isInstalled": packIsInstalled(entry.pack), "isGroup": entry.pack.kind == "group", "hasPremium": entry.pack.hasPremium == true,
     "archive": entry.pack.emojiPack == false, "tint": packTabTint(mode, customTint),
     "media": packTabMedia(entry.pack, mode == "forumTopic" || mode == "backgroundIcon" ? "1" : "0")
 ])
