@@ -4,10 +4,31 @@ import PlatformWindows
 import XCTest
 
 final class WindowsInputTests: XCTestCase {
+    private final class FakeWindow: PlatformWindow {
+        let isKeyWindow = true
+        let canBecomeKey = true
+        let windowNumber = 7
+        let backingScaleFactor: CGFloat = 2
+        let visibleScreenFrame: CGRect? = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let contentHost: PlatformHost? = nil
+        let pointerLocation: CGPoint = .zero
+        let isExposed = true
+        func hasFocus(in host: PlatformHost) -> Bool { false }
+        func orderFrontRegardless() {}
+        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
+        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
+        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
+        func host(at point: CGPoint) -> PlatformHost? { nil }
+    }
+
     private final class FakeHost: WindowsInputHost {
         var currentEvent: WindowsInputEvent?
         var mouseLocation: CGPoint = .zero
         var pressedMouseButtons: Int = 0
+        var keyboardLanguages: [String] = []
+        var keyboardLanguage: String?
+        var keyboardSelectionDidChange = Notification.Name("WindowsInputTests.keyboardSelectionDidChange")
+        var idleTime: TimeInterval = 0
         var posted: [(event: WindowsInputEvent, atStart: Bool)] = []
 
         func postEvent(_ event: WindowsInputEvent, atStart: Bool) {
@@ -47,6 +68,62 @@ final class WindowsInputTests: XCTestCase {
         XCTAssertEqual(copy.windowsModifiers, .shift)
         XCTAssertEqual(copy.location, CGPoint(x: 1, y: 2))
         XCTAssertEqual(copy.buttonCount, 1)
+    }
+
+    func testEventCarriesPlatformMetadata() {
+        let window = FakeWindow()
+        let event = WindowsInputEvent(typeMask: keyDown, kind: .keyDown, timestamp: 12.5, hostWindow: window, clickCount: -1, stage: -2, isARepeat: true, characters: "\r", charactersIgnoringModifiers: "\r", scrollingDeltaX: .nan, scrollingDeltaY: 2.5, hasPreciseScrollingDeltas: true, keyCode: 28, keyPress: 0x24, modifiers: .control, location: CGPoint(x: 3, y: 4), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .ended, deltaX: .infinity, deltaY: -4)
+        XCTAssertEqual(event.kind, .keyDown)
+        XCTAssertEqual(event.timestamp, 12.5)
+        XCTAssertTrue(event.hostWindow === window)
+        XCTAssertEqual(event.clickCount, 0)
+        XCTAssertEqual(event.stage, 0)
+        XCTAssertTrue(event.isARepeat)
+        XCTAssertEqual(event.characters, "\r")
+        XCTAssertEqual(event.scrollingDeltaX, 0)
+        XCTAssertEqual(event.scrollingDeltaY, 2.5)
+        XCTAssertTrue(event.hasPreciseScrollingDeltas)
+        XCTAssertEqual(event.keyPress, 0x24)
+        XCTAssertEqual(event.modifiers, .control)
+        XCTAssertEqual(event.scrollPhase, .began)
+        XCTAssertEqual(event.momentumScrollPhase, .ended)
+        XCTAssertEqual(event.deltaX, 0)
+        XCTAssertEqual(event.deltaY, -4)
+    }
+
+    func testKindMasksUseThePortableEventBitLayout() {
+        XCTAssertEqual(WindowsInputEvent.mask(for: .mouseDown), 1 << 1)
+        XCTAssertEqual(WindowsInputEvent.mask(for: .keyDown), 1 << 10)
+        XCTAssertEqual(WindowsInputEvent.mask(for: .scroll), 1 << 22)
+        XCTAssertEqual(WindowsInputEvent.mask(for: .otherMouseDragged), 1 << 27)
+        XCTAssertEqual(WindowsInputEvent.mask(for: .pressure), 1 << 34)
+        XCTAssertEqual(WindowsInputEvent.mask(for: .other), 0)
+    }
+
+    func testKeyboardAndIdlePropertiesForwardToHost() {
+        let host = FakeHost()
+        let input = WindowsInput(host: host)
+        host.keyboardLanguages = ["en", "ru"]
+        host.keyboardLanguage = "ru"
+        host.idleTime = 4.5
+        XCTAssertEqual(input.keyboardLanguages, ["en", "ru"])
+        XCTAssertEqual(input.keyboardLanguage, "ru")
+        XCTAssertEqual(input.keyboardSelectionDidChange, host.keyboardSelectionDidChange)
+        XCTAssertEqual(input.idleTime, 4.5)
+        host.idleTime = .nan
+        XCTAssertEqual(input.idleTime, 0)
+    }
+
+    func testPointerEventCarriesKindWindowAndPortableMask() {
+        let input = WindowsInput(host: FakeHost())
+        let window = FakeWindow()
+        let event = input.pointerEvent(.mouseDown, at: CGPoint(x: 9, y: 10), in: window) as? WindowsInputEvent
+        XCTAssertEqual(event?.kind, .mouseDown)
+        XCTAssertEqual(event?.typeMask, WindowsInputEvent.mask(for: .mouseDown))
+        XCTAssertTrue(event?.hostWindow === window)
+        XCTAssertEqual(event?.locationInWindow, CGPoint(x: 9, y: 10))
+        XCTAssertEqual(event?.clickCount, 1)
+        XCTAssertEqual(event?.timestamp.isFinite, true)
     }
 
     func testCurrentEventAndPostEventForwardToHost() {
