@@ -112,6 +112,25 @@ let visible = L.alert.ok
             [(2, "chat.title"), (5, "alert.cancel")],
         )
 
+    def test_swift_guard_uses_outer_l_in_initializer_and_else(self):
+        source = """func render() -> Label {
+    guard let L = makeItem(L.demo.title),
+          let tag = choose({ L.row.value }) else {
+        return L.demo.fallback
+    }
+    use(L.row.value)
+    return tag
+}
+func nested(_ L: Item, _ x: Item?) -> Label {
+    guard let L = x else { return L.row.value }
+    return L.row.value
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(2, "demo.title"), (4, "demo.fallback")],
+        )
+
     def test_swift_guard_binding_shadows_l_for_the_rest_of_the_scope(self):
         source = """func demo(_ x: Int?) {
     guard let L = x else { return }

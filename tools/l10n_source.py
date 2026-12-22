@@ -666,7 +666,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
-        conditional_starts = set()
+        conditional_starts = {}
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
@@ -694,17 +694,22 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if kind == "symbol":
                 text = token.text
                 if index in conditional_starts:
-                    conditional_shadows.append((brace_depth, scopes[-1].get("L")))
+                    conditional_shadows.append((brace_depth, scopes[-1].get("L"), conditional_starts[index]))
                     scopes[-1]["L"] = shadowed_l
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
                     while conditional_shadows and conditional_shadows[-1][0] == brace_depth - 1:
-                        previous = conditional_shadows.pop()[1]
+                        _, previous, condition = conditional_shadows[-1]
+                        if condition == "guard" and not _words(tokens, index - 1, "else"):
+                            break
+                        conditional_shadows.pop()
+                        # A guard keeps the binding after the statement. Its else body sees the outer L.
+                        restored = scopes[-1] if condition == "guard" else scopes[-2]
                         if previous is None:
-                            scopes[-2].pop("L", None)
+                            restored.pop("L", None)
                         else:
-                            scopes[-2]["L"] = previous
+                            restored["L"] = previous
                     if index in parameter_shadows or (
                         _words(tokens, index + 1, "L", "in") if loom
                         else _closure_shadows_l(tokens, index + 1, balanced)
@@ -750,7 +755,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 continue
             scope = scopes[-1]
             if text == "for" and _loop_binds_l(tokens, index, balanced):
-                conditional_shadows.append((brace_depth, scope.get("L")))
+                conditional_shadows.append((brace_depth, scope.get("L"), "for"))
                 scope["L"] = shadowed_l
                 continue
             if text not in interesting and text not in scope:
@@ -758,8 +763,9 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
-                    if _conditional_binding(tokens, index) in ("if", "while"):
-                        conditional_starts.add(_conditional_binding_end(tokens, index + 2, balanced))
+                    condition = _conditional_binding(tokens, index)
+                    if condition:
+                        conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
                         continue
                     scope[alias] = shadowed_l
                 else:
