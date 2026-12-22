@@ -797,7 +797,15 @@ def command_show(args, as_json):
         sys.stderr.write("usage: tgdocs show <id|path[:line]> [page]\n")
         return 2
     target = args[0]
-    page = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
+    page = 1
+    if len(args) > 1:
+        try:
+            page = int(args[1]) if args[1].isdecimal() else 0
+        except ValueError:
+            page = 0
+        if page < 1:
+            sys.stderr.write("tgdocs show: page requires a positive decimal integer\n")
+            return 2
     index = load_index()
     if target.startswith("module/"):
         return command_module([target[7:]], as_json)
