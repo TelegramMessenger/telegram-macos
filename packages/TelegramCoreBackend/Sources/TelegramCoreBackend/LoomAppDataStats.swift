@@ -328,12 +328,12 @@ extension LoomAppDataAccountBackend {
             let loading: Value = .record(["ready": false, "forwards": .list([]), "charts": .list(["interactions", "reactions"].map { id in
                 .record(["id": .string(id), "chart": charts.skeleton(id, seriesCount: 2)])
             })])
-            let content = combineLatest(stats, ready, views) |> mapToSignal { stats, ready, views -> Signal<(Value, Value, [Value])?, NoError> in
+            let content = combineLatest(stats, ready, views) |> mapToSignal { stats, ready, views -> Signal<(Value, Int, [Value])?, NoError> in
                 guard let stats, ready else { return .single(nil) }
                 let message = stats as? MessageStats, delta = stats.interactionsGraphDelta
                 let graphs = combineLatest(Self.postGraph(stats.interactionsGraph, x: delta * 1000, load: load), Self.postGraph(stats.reactionsGraph, x: delta, load: load)
                 ) |> deliverOnMainQueue
-                return graphs |> map { interactions, reactions -> (Value, Value, [Value])? in
+                return graphs |> map { interactions, reactions -> (Value, Int, [Value])? in
                     var rows: [Value] = []
                     for (graphId, graph, kind, delta) in [("interactions", interactions, LoomAppDataChartStore.Kind.twoAxisStep, Optional(delta)), ("reactions", reactions, .bars, nil)] {
                         guard let graph else { continue }
@@ -341,12 +341,12 @@ extension LoomAppDataAccountBackend {
                         if let delta { fields["delta"] = .int(Int(delta)) }
                         rows.append(.record(LoomRecord(fields)))
                     }
-                    return (.int(message?.views ?? views?.views ?? 0), .int(message?.forwards ?? views?.shares ?? 0), rows)
+                    return (.int(message?.views ?? views?.views ?? 0), message?.forwards ?? views?.shares ?? 0, rows)
                 }
             }
             var stored = Set<PeerId>()
             let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
-                guard let (views, privateShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
+                guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
                 var ids = Set<String>(), peers: [Peer] = [], rows: [Value] = []
                 for forward in forwards.forwards {
                     let row = Self.forwardRecord(forward, avatarName: avatarName)
@@ -360,7 +360,7 @@ extension LoomAppDataAccountBackend {
                         updatePeersCustom(transaction: transaction, peers: unseen, update: { _, updated in updated })
                     }.startStandalone()
                 }
-                return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": privateShares,
+                return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(max(0, totalShares - Int(forwards.count))),
                     "charts": .list(chartRows), "forwards": .list(rows),
                 ]), native: peers)
             }
@@ -385,14 +385,14 @@ extension LoomAppDataAccountBackend {
         case let .story(peer, _): return [peer._asPeer()]
         }
     }
-    private static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward, avatarName: (PeerId) -> String) -> (id: String, peer: Peer?, value: Value) {
+    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward, avatarName: (PeerId) -> String) -> (id: String, peer: Peer?, value: Value) {
         let id: String, peer: Peer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
         var live = false
         switch forward {
         case let .message(message):
             let post = message._asMessage()
             (id, peer) = ("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", post.effectiveAuthor)
-            (timestamp, views, shares) = (message.timestamp, post.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0, 0)
+            (timestamp, views, shares) = (message.timestamp, post.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0, post.attributes.lazy.compactMap { ($0 as? ForwardCountMessageAttribute)?.count }.first ?? 0)
             reactions = post.attributes.lazy.compactMap { $0 as? ReactionsMessageAttribute }.first?.reactions.reduce(0) { $0 + Int($1.count) } ?? 0
             kind = "message"
         case let .story(author, story):
