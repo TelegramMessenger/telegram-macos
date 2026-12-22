@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 18 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 19 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 20 | [@Alkury](https://github.com/Alkury) | 189 | Regular | 12 | 2 | – |
-| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 187 | Regular | 38 | 0 | – |
+| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 190 | Regular | 39 | 0 | – |
+| 21 | [@Alkury](https://github.com/Alkury) | 189 | Regular | 12 | 2 | – |
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 179 | Regular | 27 | 1 | – |
 | 24 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
