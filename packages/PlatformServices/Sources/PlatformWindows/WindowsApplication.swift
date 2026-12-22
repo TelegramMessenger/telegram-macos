@@ -1,20 +1,14 @@
 import Foundation
 import PlatformServices
 
-public enum WindowsTaskbarFlash: Equatable {
-    case times(Int)
-    case untilForeground
-
-    static let brief = WindowsTaskbarFlash.times(3)
-}
-
 public protocol WindowsApplicationHost: AnyObject {
     func run(_ application: WindowsApplication)
     func quit()
     func dispatchModalEvent(for window: AnyObject) -> Bool
     func sendAction(named name: String, from sender: AnyObject?) -> Bool
     func activate(force: Bool) -> Bool
-    func flashTaskbar(_ flash: WindowsTaskbarFlash)
+    @discardableResult func flashTaskbar(critical: Bool) -> Int
+    func cancelTaskbarFlash(_ request: Int)
     func hide()
     func setActivationPolicy(_ policy: PlatformActivationPolicy)
     var badge: String? { get set }
@@ -28,11 +22,6 @@ public protocol WindowsApplicationHost: AnyObject {
     func windowState(_ window: AnyObject) -> PlatformWindowState
     func windowHit(at point: CGPoint) -> PlatformWindowHit?
     func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
-    func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
-    func relaunchAfterExit() throws
-    var deviceModelName: String { get }
-    func keepDisplayAwake(reason: String) -> PlatformObservation?
-    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
 public final class WindowsApplication: PlatformApplication {
@@ -40,7 +29,7 @@ public final class WindowsApplication: PlatformApplication {
     private let center: NotificationCenter
     private var terminating = false
     private var modalResults: [Int?] = []
-    private var attentionRequests = 0
+    private var attentionRequest: Int?
     public private(set) var isRunning = false
     public private(set) var isActive = false
     public private(set) var isHidden = false
@@ -79,7 +68,11 @@ public final class WindowsApplication: PlatformApplication {
         host.quit()
     }
 
-    public func sessionWillEnd() { terminate() }
+    public func sessionWillEnd() {
+        guard isRunning, !terminating else { return }
+        terminating = true
+        post(.willTerminate)
+    }
 
     private var updating = false
     private var pending: (active: Bool, hidden: Bool)?
@@ -104,6 +97,7 @@ public final class WindowsApplication: PlatformApplication {
             }
             if !terminating, next.active && !isActive {
                 isActive = true
+                cancelAttention()
                 post(.didBecomeActive)
             }
         }
@@ -143,19 +137,28 @@ public final class WindowsApplication: PlatformApplication {
         host.observeWindow(window, events: events, handler: handler)
     }
 
-    public func activate(ignoringOtherApps: Bool) { bringToFront(force: ignoringOtherApps) }
-    public func activateCooperatively() { bringToFront(force: false) }
-    private func bringToFront(force: Bool) {
-        if !host.activate(force: force) { host.flashTaskbar(.brief) }
+    public func activate(ignoringOtherApps: Bool) {
+        if host.activate(force: ignoringOtherApps) {
+            cancelAttention()
+        } else {
+            host.flashTaskbar(critical: false)
+        }
     }
+    public func activateCooperatively() { activate(ignoringOtherApps: false) }
     public func hide() { host.hide() }
     public func setActivationPolicy(_ policy: PlatformActivationPolicy) { host.setActivationPolicy(policy) }
     @discardableResult public func requestUserAttention(_ request: PlatformAttentionRequest) -> Int {
-        guard !isActive else { return 0 }
-        host.flashTaskbar(request == .critical ? .untilForeground : .brief)
-        attentionRequests += 1
-        return attentionRequests
+        let id = host.flashTaskbar(critical: request == .critical)
+        if request == .critical { attentionRequest = id }
+        return id
     }
+
+    private func cancelAttention() {
+        guard let request = attentionRequest else { return }
+        attentionRequest = nil
+        host.cancelTaskbarFlash(request)
+    }
+
     @discardableResult public func sendAction(named name: String, from sender: AnyObject?) -> Bool {
         guard !name.isEmpty, !name.utf8.contains(0) else { return false }
         return host.sendAction(named: name, from: sender)
@@ -173,11 +176,4 @@ public final class WindowsApplication: PlatformApplication {
     public var effectiveAppearance: PlatformAppearance { host.effectiveAppearance }
     public var accentColor: PlatformDeviceRGBA? { host.accentColor }
     public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { host.observeAppearance(handler) }
-    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
-    public func relaunchAfterExit() throws { try host.relaunchAfterExit() }
-    public var deviceModelName: String { host.deviceModelName }
-    public func keepDisplayAwake(reason: String) -> PlatformObservation? { host.keepDisplayAwake(reason: reason) }
-    public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
-        host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
-    }
 }
