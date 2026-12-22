@@ -279,7 +279,8 @@ final class StoryStreamMessages {
             "author": message.author.map { .string($0._asPeer().displayTitle) } ?? .null,
             "hasText": .bool(!(text?.string ?? "").trimmingTrailingSpaces().isEmpty),
             "full": .bool(target.full),
-            "admin": .bool(presentation.entryId == message.author?.id),
+            "admin": .bool(presentation.mediaCall?.state?.canManageCall == true),
+            "ownStory": .bool(presentation.entryId == context.peerId),
             "account": .bool(message.author?.id == context.peerId),
             "sendAs": .bool(presentation.mediaCall?.state?.sendAs.contains { $0.peer.id == message.author?.id } == true)
         ])
@@ -298,8 +299,6 @@ final class StoryStreamMessages {
                     }
                     arguments?.actions?.notice("linkCopied")
                 }
-            case "report":
-                arguments?.actions?.reportMessage()
             case "delete", "deleteMine":
                 arguments?.actions?.deleteMessage(message, action.text == "deleteMine")
             default:

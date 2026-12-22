@@ -40,14 +40,13 @@ test "Media links show the URL as a disabled row" {
 test "Stream actions distinguish admin, own, send-as and partial messages" {
     handle("message", args: [["author": "Ada", "hasText": true, "admin": true, "account": false, "sendAs": false, "full": true]])
     expect(state("items")[0].custom == "avatar" && state("items")[1].title == "Ada")
-    expect(count(state("items")) == 7)
+    expect(count(state("items")) == 6)
     expect(state("items")[1].id == "profile")
     expect(state("items")[2].separator)
     expect(state("items")[3].id == "copy")
-    expect(state("items")[4].id == "report")
-    expect(state("items")[5].separator)
-    expect(state("items")[6].id == "delete")
-    expect(state("items")[6].destructive)
+    expect(state("items")[4].separator)
+    expect(state("items")[5].id == "delete")
+    expect(state("items")[5].destructive)
     handle("message", args: [["author": "Bob", "hasText": false, "admin": true, "account": false, "sendAs": true, "full": true]])
     expect(count(state("items")) == 4)
     expect(state("items")[1].id == "profile")
@@ -57,4 +56,12 @@ test "Stream actions distinguish admin, own, send-as and partial messages" {
     expect(state("items")[5].id == "deleteMine")
     handle("message", args: [["author": nil, "hasText": true, "admin": true, "account": false, "sendAs": false, "full": false]])
     expect(count(state("items")) == 1 && state("items")[0].id == "copy")
+}
+
+test "Stream owner can moderate other comments without call admin rights" {
+    handle("message", args: [["author": "Ada", "hasText": false, "admin": false, "ownStory": true, "account": false, "sendAs": false, "full": true]])
+    expect(count(state("items")) == 4)
+    expect(state("items")[3].id == "delete")
+    handle("message", args: [["author": "Ada", "hasText": false, "admin": false, "ownStory": false, "account": false, "sendAs": false, "full": true]])
+    expect(count(state("items")) == 2 && state("items")[1].id == "profile")
 }

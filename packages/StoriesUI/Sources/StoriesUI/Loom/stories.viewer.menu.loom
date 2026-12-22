@@ -36,13 +36,12 @@ on area(data) {
 
 on message(data) {
     let mine = data.account || data.sendAs
+    let admin = data.admin || data.ownStory
     let author = data.author != nil ? [["custom": "avatar"], ["title": data.author, "id": "profile", "icon": "menu_open_profile"]] : []
     let copy = data.hasText ? [["title": l10n("Text.CopyText"), "id": "copy", "icon": "menu_copy"]] : []
-    let report = data.full && data.admin && !mine ? [["title": l10n("ReportReason.Report"), "id": "report", "icon": "menu_report"]] : []
-    let remove = data.full && (mine || data.admin) ? [["title": l10n("Message.Context.Delete"), "id": mine ? "deleteMine" : "delete", "destructive": true, "icon": "menu_delete"]] : []
-    let actions = copy + report
-    items = author + (count(author) > 0 && count(actions) > 0 ? [["separator": true]] : []) + actions
-        + (count(author) + count(actions) > 0 && count(remove) > 0 ? [["separator": true]] : []) + remove
+    let remove = data.full && (mine || admin) ? [["title": l10n("Message.Context.Delete"), "id": mine ? "deleteMine" : "delete", "destructive": true, "icon": "menu_delete"]] : []
+    items = author + (count(author) > 0 && count(copy) > 0 ? [["separator": true]] : []) + copy
+        + (count(author) + count(copy) > 0 && count(remove) > 0 ? [["separator": true]] : []) + remove
 }
 
 VStack {}
