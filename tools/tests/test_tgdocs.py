@@ -355,7 +355,7 @@ class TgdocsCommandTests(unittest.TestCase):
         cases = [
             ("utf8.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-8"), "second"),
             ("le.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-16"), "second"),
-            ("be.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), "second"),
+            ("be.txt", b"\xfe\xff" + "first\r\nsecond\r\n".encode("utf-16-be"), "second"),
             ("blank.txt", "first\nsecond\n".encode("utf-16-le"), ""),
             ("blankbe.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), ""),
         ]
@@ -373,7 +373,8 @@ class TgdocsCommandTests(unittest.TestCase):
                 path.write_bytes(data)
                 result = tgdocs_where.path_result(root, {"modules": {}}, "%s:2" % name)
                 lines = result[0]["lines"]
-                self.assertTrue(any(("2> " + text) in line for line in lines), lines)
+                self.assertEqual(lines[2], "    2> " + text)
+                self.assertNotIn("\r", "\n".join(lines))
                 self.assertNotIn("\x00", "\n".join(lines))
                 if "utf8" not in name:
                     self.assertTrue(any("first" in line for line in lines), lines)
