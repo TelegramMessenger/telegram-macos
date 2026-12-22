@@ -204,13 +204,13 @@ enum WindowsFilePath {
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
               !parts.percentEncodedPath.lowercased().contains("%2f"),
               !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
-        var path = parts.path
-        if let host = parts.host, !host.isEmpty {
-            path = "//" + host + path
-        } else if path.hasPrefix("/"), !path.hasPrefix("//") {
+        var path = parts.path.replacingOccurrences(of: "/", with: "\\")
+        if let host = parts.host, !host.isEmpty,
+           !(host.lowercased() == "localhost" && hasDriveRoot(path.dropFirst())) {
+            path = "\\\\" + host + path
+        } else if path.hasPrefix("\\"), !path.hasPrefix("\\\\") {
             path.removeFirst()
         }
-        path = path.replacingOccurrences(of: "/", with: "\\")
         if path.count > 3, path.hasSuffix("\\") {
             path.removeLast()
         }
@@ -260,6 +260,10 @@ enum WindowsFilePath {
             let parts = path.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
             return parts.count >= 2 && !parts[0].isEmpty && !parts[1].isEmpty && parts[0] != "." && parts[0] != "?"
         }
+        return hasDriveRoot(path[...])
+    }
+
+    private static func hasDriveRoot(_ path: Substring) -> Bool {
         let prefix = Array(path.utf8.prefix(3))
         return prefix.count == 3 && (65...90).contains(prefix[0] & 0xdf) && prefix[1] == 58 && prefix[2] == 92
     }
