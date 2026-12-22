@@ -20,6 +20,15 @@ final class LinkParsingTests: XCTestCase {
     }
 
 
+    func testAddressedLinksIncludeEveryTelegramHostWithoutScheme() {
+        for value in ["t.me/durov", "telegram.me/durov", "telegram.dog/+inviteHash", "Telegram.Me/joinchat/inviteHash", "https://telegram.me/durov", "tg://resolve?domain=durov", "@durov"] {
+            XCTAssertTrue(isAddressedTelegramLink(value), value)
+        }
+        for value in ["durov", "telegram.me.example.com/durov", "/start", "#telegram", ""] {
+            XCTAssertFalse(isAddressedTelegramLink(value), value)
+        }
+    }
+
     func testBotInvitationLinks() {
         for value in ["https://t.me/botinvite/Some_Bot", "t.me/botinvite/Some_Bot", "tg://botinvite?username=Some_Bot"] {
             guard case let .botInvite(_, username) = parse(value) else {

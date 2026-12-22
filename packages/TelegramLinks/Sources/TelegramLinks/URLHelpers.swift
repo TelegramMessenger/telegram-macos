@@ -45,6 +45,10 @@ public func normalizedTelegramLinkQuery(_ url: String) -> String {
     return url.replacingCharacters(in: separator, with: "?")
 }
 
+public func isAddressedTelegramLink(_ link: String) -> Bool {
+    URLComponents(string: link)?.scheme != nil || link.hasPrefix("@") || telegram_me.contains { link.lowercased().hasPrefix($0) }
+}
+
 public func proxySettings(from url:String) -> (ProxyServerSettings?, Bool) {
     if let settings = webProxySettings(from: url) {
         return (settings, true)
