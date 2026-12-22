@@ -143,7 +143,7 @@ def candidate_files(root, paths=None):
     if paths is None:
         command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
     else:
-        selected = selected_paths(root, paths)
+        selected = [path for path in selected_paths(root, paths) if os.path.isfile(os.path.join(root, path))]
         if not selected:
             return []
         command += ["--"] + selected

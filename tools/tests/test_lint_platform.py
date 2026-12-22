@@ -155,6 +155,20 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertFalse(any(use["path"] == extra for use in filtered))
         self.assertFalse(any(use["path"] == feature for use in filtered))
 
+    def test_path_filter_does_not_descend_into_a_replaced_file(self):
+        path = "packages/Feature/Sources/Feature/Feature.swift"
+        nested = path + "/Nested.swift"
+        subprocess.run(["git", "-C", self.root, "add", "--", path], check=True)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        os.remove(os.path.join(self.root, path))
+        self.write(nested, FEATURE)
+        self.assertEqual(lint.candidate_files(self.root), [nested])
+        self.assertEqual(lint.candidate_files(self.root, [path]), [])
+        self.assertEqual(lint.candidate_files(self.root, [path, nested]), [nested])
+        code, output = self.run_lint("--json", "--paths", path)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output)["fixed"], 5)
+
     def test_path_filter_reads_only_the_selected_file(self):
         first = "packages/Feature/Sources/Feature/Feature.swift"
         second = "packages/Feature/Sources/Feature/Other.swift"
