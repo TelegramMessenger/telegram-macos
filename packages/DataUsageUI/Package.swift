@@ -29,6 +29,7 @@ let package = Package(
             name: "DataUsageUI",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/DataUsageUI",

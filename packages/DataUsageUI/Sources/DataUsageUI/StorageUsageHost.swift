@@ -1,5 +1,6 @@
 import AppAnalytics
-import Cocoa
+import Foundation
+import LoomGeometry
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
@@ -43,7 +44,14 @@ final class StorageUsagePager {
         page.isEmbeddedPage = true; page.scrollElasticity = .none
         page.pageExternalScroll = { [weak outer, weak page] event in
             guard let outer, let page else { return false }
-            return StorageUsageSegmentsControl.handOff(event, page: page, outer: outer)
+            let topInset: CGFloat = 64
+            guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
+            let top = view.absoluteFrame(pane).minY, inner = page.pageOffset.y
+            if top <= topInset + 0.5 || inner > 0 {
+                guard Platform.current.input.scrollingDeltaY(for: event) > 0, inner <= 0 else { return false }
+                outer.pageScroll(toY: outer.pageOffset.y + top - topInset); outer.pageScrollWheel(with: event); return true
+            }
+            outer.pageScrollWheel(with: event); return true
         }
         pages[tab] = page
         return page
@@ -120,27 +128,17 @@ final class StorageUsageMediaBridge {
 }
 
 private final class StorageUsageSegmentsControl: LoomNativePlaybackControl {
-    private static let topInset: CGFloat = 64
     private let page: LoomScreenController, shown: (Bool) -> Void
     private var playable = false
-    var view: NSView { page.view }
+    lazy var view = page.view
     var playsInBackgroundWindow: Bool { true }
     init(page: LoomScreenController, shown: @escaping (Bool) -> Void) { (self.page, self.shown) = (page, shown) }
     deinit { if playable { shown(false) } }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
     func setPlayable(_ playable: Bool) { guard playable != self.playable else { return }; self.playable = playable; shown(playable) }
-    static func handOff(_ event: NSEvent, page: LoomScreenController, outer: LoomScreenController) -> Bool {
-        guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
-        let top = view.absoluteFrame(pane).minY, inner = page.pageOffset.y
-        if top <= topInset + 0.5 || inner > 0 {
-            guard event.scrollingDeltaY > 0, inner <= 0 else { return false }
-            outer.pageScroll(toY: outer.pageOffset.y + top - topInset); outer.pageScrollWheel(with: event); return true
-        }
-        outer.pageScrollWheel(with: event); return true
-    }
 }
 private final class StorageUsageInstantVideo: LoomHostedLayer {
-    let layer = CALayer(), playsMedia = true, playbackVisibleAncestorID: String?
+    let layer = LoomLayerHostSlot(plane: .content, name: "storageVideo").layer, playsMedia = true, playbackVisibleAncestorID: String?
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>
     private var playable = false, data: AVGifData?, size: CGSize = .zero
@@ -180,7 +178,7 @@ public enum StorageUsageLoomImages {
         var images: [String: () -> CGImage?] = [:]
         for (category, id) in loomIds {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
-            images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
+            images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: .init(rgb: category.colorRGB), backgroundColor: .white) }
         }
         images["icon.storageUsage.privateChats"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
         images["icon.storageUsage.groups"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }

@@ -1,4 +1,4 @@
-import QuartzCore
+import LoomGeometry
 import TelegramTheme
 import LoomAppKit
 
@@ -39,8 +39,8 @@ public enum NetworkUsageLoomImages {
             images["icon.networkUsage." + category.rawValue] = { flipRows(category.icon) }
             images["icon.networkUsage.particle." + category.rawValue] = { category.particle }
         }
-        images["icon.networkUsage.sent"] = { TelegramVectorIcons.named("Icon_Bytes_Sent")?.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)]) }
-        images["icon.networkUsage.received"] = { TelegramVectorIcons.named("Icon_Bytes_Received")?.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)]) }
+        images["icon.networkUsage.sent"] = { TelegramVectorIcons.named("Icon_Bytes_Sent").flatMap { Platform.current.workspace.iconImage($0, scale: System.backingScale) } }
+        images["icon.networkUsage.received"] = { TelegramVectorIcons.named("Icon_Bytes_Received").flatMap { Platform.current.workspace.iconImage($0, scale: System.backingScale) } }
         images["icon.networkUsage.chevronUp"] = { icons[.general_chevron_up] }
         images["icon.networkUsage.chevronDown"] = { icons[.general_chevron_down] }
         images["icon.networkUsage.clearedCheck"] = { TelegramThemeHooks.shared.image(.iconStorageClearedCheck).precomposed(colors.greenUI) }

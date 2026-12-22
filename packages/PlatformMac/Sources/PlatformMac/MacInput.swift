@@ -8,6 +8,10 @@ extension NSEvent: PlatformInputEvent {
 }
 
 public extension PlatformInput {
+    func scrollingDeltaY(for event: PlatformInputEvent) -> CGFloat {
+        (event as? NSEvent)?.scrollingDeltaY ?? 0
+    }
+
     var nativeEvent: NSEvent? { currentEvent as? NSEvent }
 
     func monitorLocal(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) -> PlatformObservation? {
