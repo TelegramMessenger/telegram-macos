@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,18 @@ def totals(data):
 
 
 class ScanTests(unittest.TestCase):
+    def test_git_column_setting_does_not_change_findings_or_source_text(self):
+        repo = Repo(self)
+        path = "packages/FeatureUI/Sources/FeatureUI/Settings.swift"
+        repo.write(path, FEATURE + "    showModalProgress()\n")
+        modal = runpy.run_path(str(TOOLS / "lint-modal-progress"))["scan"]
+        repo.git("config", "grep.column", "false")
+        expected = lint.scan(repo.root)
+        self.assertTrue(any(use.get("class") == "BadgeView" for use in expected))
+        repo.git("config", "grep.column", "true")
+        self.assertEqual(lint.scan(repo.root), expected)
+        self.assertEqual(modal(repo.root)[path]["showModalProgress"][0][1], "showModalProgress()")
+
     def test_counts_every_pattern_through_the_superclass_chain(self):
         repo = Repo(self)
         repo.write("packages/FeatureUI/Sources/FeatureUI/Settings.swift", FEATURE)

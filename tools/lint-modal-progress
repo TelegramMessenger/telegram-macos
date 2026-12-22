@@ -49,7 +49,7 @@ def linted(path):
 
 
 def scan(root):
-    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-column", "--no-color", "-F"]
     for needle in sorted({p.needle for p in PATTERNS}):
         command += ["-e", needle]
     command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + ["*.loom"] + [":!" + e for e in EXCLUDED]
