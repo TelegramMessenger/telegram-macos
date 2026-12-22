@@ -143,3 +143,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 106 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 107 | [@Asofwar](https://github.com/Asofwar) | 3 | Newcomer | 1 | 0 | – |
 | 108 | [@markovvii](https://github.com/markovvii) | 3 | Newcomer | 1 | 0 | – |
+| 109 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 3 | Newcomer | 1 | 0 | – |
