@@ -4,19 +4,47 @@ test "Overlapping hours merge and the Sunday shift carries into Monday" {
     expect(result.open && result.next == nil)
     expect(result.business[0].intervals == [["start": 80, "end": 270]])
     expect(result.business[6].intervals == [["start": 1430, "end": 60]])
-    expect(result.local[6].intervals == [["start": 50, "end": 120]])
+    expect(result.local[0].intervals == [["start": 50, "end": 120], ["start": 140, "end": 330]])
+    expect(result.local[6].kind == "closed")
 }
 
 test "The next opening wraps the week and selects minutes, hours, or a symbolic date" {
     handle("schedule", args: [["today": 6, "weekMinute": 10065, "localOffset": -120, "local": true,
         "intervals": [["start": 10, "end": 90], ["start": 120, "end": 240]]]])
     expect(!result.open && result.next == 25 && result.openingSeconds == nil)
-    expect(result.local[0].intervals == [["start": 1330, "end": 1410], ["start": 0, "end": 120]])
+    expect(result.local[6].intervals == [["start": 1330, "end": 1410]])
+    expect(result.local[0].intervals == [["start": 0, "end": 120]])
     handle("presentation", args: [result, ["10": "12:10 AM", "90": "1:30 AM", "120": "2:00 AM", "240": "4:00 AM",
         "1330": "10:10 PM", "1410": "11:30 PM", "0": "12:00 AM"], nil])
     expect(result.today == "Opens in 25 minutes" && result.status == "Closed" && result.zone == "local time")
-    expect(result.days[0] == ["day": "Monday", "hours": ["10:10 PM - 11:30 PM", "12:00 AM - 2:00 AM"]])
+    expect(result.days[0] == ["day": "Monday", "hours": ["12:00 AM - 2:00 AM"]])
     expect(result.accessibility == "Closed, Opens in 25 minutes")
+}
+
+test "Local hours move to the local weekday" {
+    handle("schedule", args: [["today": 4, "weekMinute": 4 * 1440 + 960, "localOffset": -840, "local": true,
+        "intervals": [["start": 540, "end": 1080], ["start": 1980, "end": 2520], ["start": 3420, "end": 3960],
+            ["start": 4860, "end": 5400], ["start": 6300, "end": 6840]]]])
+    expect(result.open && result.today == 3)
+    expect(result.local[6].intervals == [["start": 1140, "end": 240]])
+    expect(result.local[3].intervals == [["start": 1140, "end": 240]])
+    expect(result.local[4].kind == "closed" && result.local[5].kind == "closed")
+
+    handle("schedule", args: [["today": 0, "weekMinute": 60, "localOffset": -840, "local": true,
+        "intervals": [["start": 540, "end": 1080], ["start": 1980, "end": 2520], ["start": 3420, "end": 3960],
+            ["start": 4860, "end": 5400], ["start": 6300, "end": 6840]]]])
+    expect(!result.open && result.today == 6)
+
+    handle("schedule", args: [["today": 0, "weekMinute": 60, "localOffset": -840, "local": false,
+        "intervals": [["start": 540, "end": 1080], ["start": 1980, "end": 2520], ["start": 3420, "end": 3960],
+            ["start": 4860, "end": 5400], ["start": 6300, "end": 6840]]]])
+    expect(result.today == 0 && result.business[0].intervals == [["start": 540, "end": 1080]])
+}
+
+test "A single full day keeps its real local opening and closing times" {
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 330, "local": true,
+        "intervals": [["start": 0, "end": 1440]]]])
+    expect(result.local[0] == ["kind": "intervals", "intervals": [["start": 330, "end": 330]]])
 }
 
 test "Consecutive full days never advertise a timezone toggle" {
