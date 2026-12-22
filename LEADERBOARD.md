@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 25 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 26 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 149 | Contributor | 17 | 1 | – |
+| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 152 | Regular | 18 | 1 | – |
 | 28 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 29 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 30 | [@tazhate](https://github.com/tazhate) | 144 | Contributor | 47 | 0 | 3 |
