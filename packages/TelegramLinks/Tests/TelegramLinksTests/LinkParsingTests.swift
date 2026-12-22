@@ -877,6 +877,10 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(escape(with: "a%20b", addPercent: false), "a b")
         XCTAssertEqual(normalizeURLScheme("TG://resolve?domain=Alice"), "tg://resolve?domain=Alice")
         XCTAssertEqual(explicitUrl("example.com"), "https://example.com")
+        XCTAssertEqual(explicitUrl("httpbin.org/get"), "https://httpbin.org/get")
+        XCTAssertEqual(explicitUrl("http-server.dev"), "https://http-server.dev")
+        XCTAssertEqual(explicitUrl("http://example.com"), "http://example.com")
+        XCTAssertEqual(explicitUrl("https://example.com"), "https://example.com")
         XCTAssertEqual(urlWithoutScheme(from: URL(string: "https://example.com/path?q=1#part")!)?.url, "example.com/path?q=1#part")
     }
 

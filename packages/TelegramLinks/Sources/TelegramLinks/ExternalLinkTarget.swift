@@ -17,7 +17,7 @@ public struct ExternalLinkTarget {
             if !normalized.hasPrefix("mailto:") {
                 normalized = "mailto:" + normalized
             }
-        } else if !normalized.hasPrefix("http") && !normalized.hasPrefix("ftp") {
+        } else if !normalized.hasPrefix("http://") && !normalized.hasPrefix("https://") && !normalized.hasPrefix("ftp://") {
             if let range = normalized.range(of: "://") {
                 if normalized.utf16.count > 10, range.lowerBound > normalized.index(normalized.startIndex, offsetBy: 10) {
                     normalized = "http://" + normalized
