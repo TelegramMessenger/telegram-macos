@@ -198,6 +198,41 @@ final class LinuxStatusItemTests: XCTestCase {
         XCTAssertTrue(item.isAvailable)
     }
 
+    func testInputRequiresAnActiveRegistration() {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        var actions: [String] = []
+        item.onActivate = { actions.append("primary") }
+        item.onSecondaryActivate = { actions.append("secondary") }
+        item.onMenuAction = { actions.append($0) }
+
+        func sendInput() {
+            bus.send(.activated)
+            bus.send(.secondaryActivated)
+            bus.send(.menuItem("open"))
+        }
+
+        sendInput()
+        bus.acceptLast()
+        bus.send(.watcherLost)
+        sendInput()
+        bus.send(.watcherAvailable)
+        sendInput()
+        XCTAssertTrue(actions.isEmpty)
+        bus.acceptLast()
+        withExtendedLifetime(item) { sendInput() }
+        XCTAssertEqual(actions, ["primary", "secondary", "open"])
+    }
+
+    func testDeinitRemovesRegistrationOnce() {
+        let bus = Bus()
+        var item: LinuxStatusItem? = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        bus.acceptLast()
+        XCTAssertEqual(item?.isAvailable, true)
+        item = nil
+        XCTAssertEqual(bus.removes, 1)
+    }
+
     func testRepeatedRemovalUnregistersOnceAndIgnoresEvents() {
         let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())

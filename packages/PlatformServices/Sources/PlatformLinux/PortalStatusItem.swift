@@ -61,7 +61,7 @@ public final class LinuxStatusItem: PlatformStatusItem {
     }
 
     deinit {
-        observation?.cancel()
+        remove()
     }
 
     public var isAvailable: Bool {
@@ -157,18 +157,12 @@ public final class LinuxStatusItem: PlatformStatusItem {
     private func handle(_ event: StatusNotifierEvent) {
         switch event {
         case .activated:
-            lock.lock()
-            let active = !removed
-            lock.unlock()
-            if active { onActivate?() }
+            if isAvailable { onActivate?() }
         case .secondaryActivated:
-            lock.lock()
-            let active = !removed
-            lock.unlock()
-            if active { onSecondaryActivate?() }
+            if isAvailable { onSecondaryActivate?() }
         case let .menuItem(id):
             lock.lock()
-            let item = removed ? nil : findItem(id, in: menu)
+            let item = registered.flatMap { findItem(id, in: $0.menu) }
             lock.unlock()
             if let item = item, item.isEnabled, !item.isSeparator {
                 onMenuAction?(id)
