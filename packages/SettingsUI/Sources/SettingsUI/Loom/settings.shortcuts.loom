@@ -26,7 +26,7 @@ func keysOf(action) {
     return o == nil ? action.keys : (o.key == "" ? [] : [o.key])
 }
 func isChanged(action) = overrideOf(action.id) != nil
-func holderOf(text, action) = find(catalog.actions, a => a.id != action.id && catalog.scopesOverlap(a.scope, action.scope) && contains(keysOf(a), text))
+func holderOf(text, scope, except) = find(catalog.actions, a => a.id != except && catalog.scopesOverlap(a.scope, scope) && contains(keysOf(a), text))
 func withKey(list, id, key) = filter(list, o => o.id != id) + [["id": id, "key": key]]
 func withoutKey(list, id) = filter(list, o => o.id != id)
 func overridesWith(list, action, key) = action.keys == [key] ? withoutKey(list, action.id) : withKey(list, action.id, key)
@@ -77,13 +77,18 @@ func assign(action, key) {
 }
 
 func requestKey(action, text) {
-    let other = holderOf(text, action)
+    let other = holderOf(text, action.scope, action.id)
     let otherCustom = customHolderOf(text, action.scope, "")
+    let previous = first(keysOf(action))
     if other == nil && otherCustom == nil {
         stopRecording()
         assign(action, text)
     } else if other != nil && !other.editable {
         notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
+    } else if other != nil && previous != nil && (holderOf(previous, other.scope, action.id) != nil || customHolderOf(previous, other.scope, "") != nil) {
+        stopRecording()
+        conflict = ["target": "action", "id": action.id, "holder": "action", "holderId": other.id, "key": text]
+        askToReplace(text, l10n(other.title), l10n(action.title))
     } else if other != nil {
         stopRecording()
         conflict = ["id": action.id, "other": other.id, "key": text]
@@ -198,7 +203,7 @@ func recorded(text) {
         let plain = count(catalog.modifiersOf(text)) == 0
         let key = catalog.keyOf(text)
         let reason = refusal(text)
-        let other = find(catalog.actions, a => catalog.scopesOverlap(a.scope, scope) && contains(keysOf(a), text))
+        let other = holderOf(text, scope, "")
         let otherCustom = customHolderOf(text, scope, id)
         if text != "" && plain && key == "Escape" {
             stopRecording()
