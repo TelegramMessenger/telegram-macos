@@ -5,7 +5,7 @@ import LoomUI
 
 public enum ThemeInk: String, CaseIterable {
     case avatar = "theme.avatar-backdrop"
-    case avatarBackground = "theme.avatar-background"
+    case avatarStill = "theme.avatar-still"
     case editorButton = "theme.editor-button"
     case collectible = "theme.collectible-canvas"
     case bubble = "theme.message-bubble"

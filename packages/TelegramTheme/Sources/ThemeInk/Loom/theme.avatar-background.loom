@@ -1,7 +1,0 @@
-import colors from "telegram:colors"
-meta artwork = "AvatarBackground"
-
-state stops = []
-state side = 0
-
-AvatarBackground(colors: map(stops, rgb => colors.filteredHex(rgb, nil)), side: side)

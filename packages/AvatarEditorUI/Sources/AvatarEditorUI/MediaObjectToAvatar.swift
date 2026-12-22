@@ -11,7 +11,6 @@ import LottiePlayer
 import TelegramMediaImages
 import TelegramMedia
 import TelegramContext
-import LoomUI
 
 private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<CGImage, NoError> {
     signal |> filter { $0.data.fullSizeComplete } |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { value in
@@ -152,7 +151,7 @@ private final class StickerToMp4Context {
                 return .failed
             }
             previousFrame = rendered
-            guard let pixelBuffer = avatarPixelBuffer(from: image, zoom: self.zoom, offset: self.offset, background: background) else { return .failed }
+            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background), let pixelBuffer = avatarPixelBuffer(still) else { return .failed }
             self.status = .converting(sample.progress)
             return .frame(pixelBuffer, sample.time)
         }, completed: { [weak self] path in
@@ -404,7 +403,8 @@ public final class MediaObjectToAvatar {
     }
 
     private func generate() -> Signal<Result, NoError> {
-        guard avatarDrawingFrame(size: CGSize(width: 640, height: 640), zoom: self.object.foreground.zoom, offset: self.object.foreground.offset) != nil else {
+        let foreground = self.object.foreground
+        guard foreground.zoom.isFinite, foreground.zoom > 0, foreground.offset.x.isFinite, foreground.offset.y.isFinite else {
             return .single(.init(status: .failed, result: nil))
         }
         let background: Signal<CGImage, NoError>
@@ -451,19 +451,7 @@ public final class MediaObjectToAvatar {
             stickerToMp4.start()
         case let .emoji(text, fontSize):
             signal = background |> mapToSignal { value in
-                let emoji = avatarDrawingImage(size: CGSize(width: 640, height: 640), flipped: true) { size, ctx in
-                    ctx.setFillColor(.white)
-                    ctx.fill(size.bounds)
-                    
-                    ctx.draw(value, in: size.bounds)
-                    let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .avatar(fontSize), color: .white), alignment: .center)
-                    let rect = size.bounds.focus(layout.size).offsetBy(dx: 0, dy: 4)
-                    if !System.supportsTransparentFontDrawing { ctx.setFillColor(.white); ctx.fill(rect) }
-                    let filter = presentation.contentFilter
-                    layout.drawFirstLine(in: ctx, at: rect.origin, filter: filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA))
-                    return true
-                }
-                guard let emoji else { return .single(.init(status: .failed, result: nil)) }
+                guard let emoji = avatarMonogramImage(text, size: fontSize, background: value) else { return .single(.init(status: .failed, result: nil)) }
                 return .single(.init(status: nil, result: .image(NSImage(cgImage: emoji, size: emoji.size))))
             }
             

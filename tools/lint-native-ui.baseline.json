@@ -1,5 +1,5 @@
 {
-  "total": 673,
+  "total": 670,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -10,7 +10,7 @@
     "menu-alert-popover": 0,
     "appkit-import": 590,
     "appkit-value": 0,
-    "cg-drawing": 83
+    "cg-drawing": 80
   },
   "files": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarArtwork.swift": {"cg-drawing": 3},
@@ -41,7 +41,6 @@
     "packages/AuthUI/Sources/AuthUI/AuthController.swift": {"appkit-import": 1},
     "packages/AuthUI/Sources/AuthUI/AuthFieldLoomControl.swift": {"appkit-import": 1},
     "packages/AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneFieldLoomControl.swift": {"appkit-import": 1},
-    "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarImageRendering.swift": {"cg-drawing": 3},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarPatternLoomImages.swift": {"appkit-import": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoImagePreparation.swift": {"appkit-import": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/MakeAvatarVideo.swift": {"appkit-import": 1},

@@ -20,11 +20,17 @@ component AvatarBackground(colors, side, radius = 0, pattern = "") {
 component AvatarPreviewDisc() {
     Rect().background("listBackground").frame(width: 150, height: 150).cornerRadius(75)
 }
-component AvatarPreviewMonogram(text) {
-    Text(text).font(size: 80, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).accessibility(role: "staticText")
+component AvatarPreviewMonogram(text, size = 80, still = false) {
+    Text(text).font(size: size, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).smoothFonts(still).accessibility(role: "staticText")
 }
-component AvatarPreviewSticker(source, width, height) {
-    ZStack { Media(source).frame(width: width, height: height).accessibility(role: "none") }.frame(width: width, height: height)
+component AvatarPreviewSticker(source, width, height, still = false) {
+    ZStack {
+        if still {
+            Image(source).contentMode("stretch").frame(width: width, height: height).accessibility(role: "none")
+        } else {
+            Media(source).frame(width: width, height: height).accessibility(role: "none")
+        }
+    }.frame(width: width, height: height)
 }
 component AvatarZoom(value) {
     Slider(value, min: 0, max: 1, lineWidth: 4)

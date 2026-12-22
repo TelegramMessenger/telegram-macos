@@ -10059,15 +10059,15 @@
     },
     "AvatarPreviewMonogram": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The white initials shown as the avatar preview's foreground.",
-      "parameters": ["text"],
+      "summary": "The white initials shown as the avatar foreground in the preview and the exported still.",
+      "parameters": ["text", "size = 80", "still = false"],
       "events": {}, "ids": [], "roles": ["staticText"], "sizes": {},
       "sample": "text: \"AB\""
     },
     "AvatarPreviewSticker": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The sticker or emoji shown as the avatar preview's foreground, fitted to its size.",
-      "parameters": ["source", "width", "height"],
+      "summary": "The sticker or emoji shown as the avatar foreground, fitted to its size; still draws one decoded frame for the export.",
+      "parameters": ["source", "width", "height", "still = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "source: \"lottie:star_currency_new:still\", width: 120, height: 120"
     },
