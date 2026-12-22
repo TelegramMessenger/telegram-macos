@@ -100,3 +100,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@zetgame123](https://github.com/zetgame123) | 3 | Newcomer | 1 | 0 | – |
 | 64 | [@ludislav](https://github.com/ludislav) | 3 | Newcomer | 1 | 0 | – |
 | 65 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 3 | Newcomer | 1 | 0 | – |
+| 66 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
