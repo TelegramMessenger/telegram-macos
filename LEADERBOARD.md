@@ -62,10 +62,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
 | 26 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 27 | [@polikhronidi](https://github.com/polikhronidi) | 13 | Newcomer | 2 | 0 | – |
-| 28 | [@MAKSIM496](https://github.com/MAKSIM496) | 12 | Newcomer | 4 | 0 | – |
-| 29 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 30 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 31 | [@Scvairy](https://github.com/Scvairy) | 10 | Newcomer | 1 | 0 | – |
+| 28 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 29 | [@MAKSIM496](https://github.com/MAKSIM496) | 12 | Newcomer | 4 | 0 | – |
+| 30 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 31 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 32 | [@null00x](https://github.com/null00x) | 9 | Newcomer | 3 | 0 | – |
 | 33 | [@Alkury](https://github.com/Alkury) | 9 | Newcomer | 3 | 0 | – |
 | 34 | [@v0id-core](https://github.com/v0id-core) | 9 | Newcomer | 3 | 0 | – |
