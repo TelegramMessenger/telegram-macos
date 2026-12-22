@@ -23,14 +23,13 @@ def linted(path):
 
 
 def scan():
-    command = ["git", "-C", ROOT, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-c", "-E",
-               r"LoomScreenRegistry\s*\.\s*(register|registerScreen)\s*\(", "--"] + [r + "*.swift" for r in ROOTS]
+    command = ["git", "-C", ROOT, "grep", "--untracked", "-I", "-l", "-z", "-F",
+               "LoomScreenRegistry", "--"] + [r + "*.swift" for r in ROOTS]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 1):
         raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
     counts = {}
-    for line in result.stdout.decode("utf-8", "replace").splitlines():
-        path, _, _ = line.rpartition(":")
+    for path in result.stdout.decode("utf-8", "replace").split("\0"):
         if not linted(path):
             continue
         with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
