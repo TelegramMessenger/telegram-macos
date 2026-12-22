@@ -27,6 +27,9 @@ public struct DesktopNotificationStore {
         let replaces: UInt32
         let call: DesktopNotificationCall
         let notification: PlatformDeliveredNotification
+        var replacementClosed = false
+
+        var liveReplacement: UInt32 { replacementClosed ? 0 : replaces }
     }
 
     private struct Delivered {
@@ -55,7 +58,7 @@ public struct DesktopNotificationStore {
     public mutating func post(_ request: PlatformNotificationRequest, call: DesktopNotificationCall) -> Update {
         let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
-        let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.replaces ?? 0
+        let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.liveReplacement ?? 0
         lastTicket += 1
         tickets[lastTicket] = key
         pendingRecords[key] = Pending(ticket: lastTicket, replaces: replaces, call: call, notification: notification)
@@ -73,7 +76,8 @@ public struct DesktopNotificationStore {
                 return Update(commands: isCurrent || wasClosed ? [] : [.close(id)])
             }
             pendingRecords[key] = nil
-            deliveredRecords[key] = wasClosed ? nil : Delivered(ticket: ticket, id: id, call: pending.call, notification: pending.notification)
+            let closed = wasClosed || (pending.replacementClosed && pending.replaces == id)
+            deliveredRecords[key] = closed ? nil : Delivered(ticket: ticket, id: id, call: pending.call, notification: pending.notification)
             return Update(events: [.delivered(pending.notification)])
         }
         if let delivered = deliveredRecords[key], delivered.id == id {
@@ -88,7 +92,7 @@ public struct DesktopNotificationStore {
         defer { forgetEarlyClosesWhenIdle() }
         guard let pending = pendingRecords[key], pending.ticket == ticket else { return Update() }
         pendingRecords[key] = nil
-        let leftover = pending.replaces != 0 && deliveredRecords[key] == nil
+        let leftover = pending.liveReplacement != 0 && deliveredRecords[key] == nil
         return Update(commands: leftover ? [.close(pending.replaces)] : [])
     }
 
@@ -104,9 +108,12 @@ public struct DesktopNotificationStore {
     }
 
     public mutating func closed(id: UInt32) {
-        if let key = key(for: id) {
+        guard id != 0 else { return }
+        if let key = key(for: id) ?? pendingRecords.first(where: { $0.value.replaces == id })?.key {
             deliveredRecords[key] = nil
-        } else if !tickets.isEmpty, !pendingRecords.values.contains(where: { $0.replaces == id }) {
+            // The daemon can close the replacement under the old ID before Notify replies.
+            if pendingRecords[key]?.replaces == id { pendingRecords[key]?.replacementClosed = true }
+        } else if !tickets.isEmpty {
             closedEarly.insert(id)
         }
     }

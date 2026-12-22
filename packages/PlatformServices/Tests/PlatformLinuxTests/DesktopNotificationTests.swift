@@ -163,6 +163,21 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.delivered + log.pending, [])
     }
 
+    func testClosingTheOldIDKeepsAReplacementWithANewID() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.store.closed(id: 30)
+        log.acknowledge(2, id: 31)
+        XCTAssertEqual(log.delivered, ["m1/1"])
+        log.post("m1")
+        XCTAssertEqual(log.commands.last, "notify 3 replaces 31")
+        log.store.closed(id: 31)
+        log.post("m1")
+        XCTAssertEqual(log.commands.last, "notify 4 replaces 0")
+    }
+
     func testAFailedPostLeavesNoRecord() {
         var log = Log(capabilities: full)
         log.post("m1")

@@ -153,6 +153,29 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
 
+    func testClosingAReplacementBeforeItsAcknowledgementKeepsItClosed() {
+        post("m1")
+        daemon.holdsReplies = true
+        post("m1", title: "updated")
+        XCTAssertEqual(daemon.shown, [1: "updated"])
+        daemon.close(id: 1)
+        daemon.answer(0)
+        XCTAssertEqual(delivered() + pending(), [])
+        daemon.emit(.invoked(1, action: "default"))
+        XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m1/1"])
+    }
+
+    func testStaleAcknowledgementCannotReopenAClosedReplacement() {
+        post("m1")
+        daemon.holdsReplies = true
+        post("m1", title: "second")
+        post("m1", title: "third")
+        daemon.close(id: 1)
+        daemon.answer(0)
+        daemon.answer(1)
+        XCTAssertEqual(delivered() + pending(), [])
+    }
+
     func testReleasingTheCenterStopsObserving() {
         var owner: DesktopNotificationCenter? = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() })
         XCTAssertNotNil(owner)
