@@ -42,8 +42,10 @@ public struct SHA256Digest {
 
     public mutating func update(_ bytes: [UInt8]) {
         #if canImport(CommonCrypto)
-        bytes.withUnsafeBufferPointer { buffer in
-            stride(from: 0, to: bytes.count, by: Int(UInt32.max)).forEach { _ = CC_SHA256_Update(&context, buffer.baseAddress!.advanced(by: $0), CC_LONG(min(bytes.count - $0, Int(UInt32.max)))) }
+        if bytes.count <= Int(UInt32.max) { _ = CC_SHA256_Update(&context, bytes, CC_LONG(bytes.count)); return }
+        stride(from: 0, to: bytes.count, by: Int(UInt32.max)).forEach { start in
+            let end = start > bytes.count - Int(UInt32.max) ? bytes.count : start + Int(UInt32.max), chunk = Array(bytes[start..<end])
+            _ = CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
         }
         #else
         length &+= UInt64(bytes.count)
