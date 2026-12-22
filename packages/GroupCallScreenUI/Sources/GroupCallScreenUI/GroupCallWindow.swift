@@ -13,8 +13,8 @@ func makeGroupWindow(isStream: Bool) -> Window {
     var rect = NSRect(origin: NSPoint(x: 100, y: 100), size: size)
     if let screen = Platform.current.screens.main {
         rect.origin = NSPoint(
-            x: floorToScreenPixels(System.backingScale, (screen.frame.width - size.width) / 2),
-            y: floorToScreenPixels(System.backingScale, (screen.frame.height - size.height) / 2)
+            x: screen.frame.minX + floorToScreenPixels(System.backingScale, (screen.frame.width - size.width) / 2),
+            y: screen.frame.minY + floorToScreenPixels(System.backingScale, (screen.frame.height - size.height) / 2)
         )
     }
     let window = Window(contentRect: rect, styleMask: [.fullSizeContentView, .borderless, .miniaturizable, .closable, .titled, .resizable], backing: .buffered, defer: true)
