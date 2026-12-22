@@ -152,6 +152,20 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(send(.seek(offset: 60_000_000)), [])
     }
 
+    func testRelativeSeekUsesTheAdvertisedMicroseconds() {
+        controls.setAvailable([.nextTrack, .seek])
+        publish(duration: 60.3, elapsed: 57.1)
+        XCTAssertEqual(send(.seek(offset: 3_200_000)), [.seek(60.3)])
+        XCTAssertEqual(send(.seek(offset: 3_200_001)), [.nextTrack])
+        publish(duration: 10, elapsed: 4.0000004)
+        XCTAssertEqual(controls.position, 4_000_000)
+        XCTAssertEqual(send(.seek(offset: 6_000_000)), [.seek(10)])
+        XCTAssertEqual(send(.seek(offset: -4_000_000)), [.seek(0)])
+        controls.setAvailable(.seek)
+        XCTAssertEqual(send(.seek(offset: 6_000_000)), [.seek(10)])
+        XCTAssertEqual(send(.seek(offset: 6_000_001)), [])
+    }
+
     func testSetPositionIgnoresOldTracksAndPositionsOutsideTheTrack() {
         controls.setAvailable(.seek)
         publish()
