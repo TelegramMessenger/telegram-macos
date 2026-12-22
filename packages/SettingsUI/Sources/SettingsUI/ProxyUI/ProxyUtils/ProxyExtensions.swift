@@ -9,6 +9,12 @@ public extension ProxySettings {
     }
 }
 
+private func proxyLinkValue(_ value: String) -> String {
+    var allowed = CharacterSet.alphanumerics
+    allowed.insert(charactersIn: "-._~")
+    return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+}
+
 public extension ProxyServerSettings {
     var link: String {
         let prefix: String = switch self.connection {
@@ -27,10 +33,10 @@ public extension ProxyServerSettings {
             link += "&secret=\((secret as NSData).hexString)"
         case let .socks5(username, password):
             if let username = username {
-                link += "&user=\(username)"
+                link += "&user=\(proxyLinkValue(username))"
             }
             if let password = password {
-                link += "&pass=\(password)"
+                link += "&pass=\(proxyLinkValue(password))"
             }
         case .web:
             break
