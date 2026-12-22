@@ -40,6 +40,18 @@ final class PlatformStatusItemSlotTests: XCTestCase {
         XCTAssertEqual(recorder.events, ["create 1", "remove 1"])
     }
 
+    func testOnlyANewItemAsksForSetup() {
+        let recorder = Recorder()
+        let slot = recorder.slot()
+        XCTAssertTrue(slot.show(true))
+        XCTAssertFalse(slot.show(true))
+        XCTAssertFalse(slot.show(false))
+        XCTAssertTrue(slot.show(true))
+        recorder.supported = false
+        XCTAssertFalse(slot.show(false))
+        XCTAssertFalse(slot.show(true))
+    }
+
     func testTeardownWhileShownRemovesTheItem() {
         let recorder = Recorder()
         var slot: PlatformStatusItemSlot? = recorder.slot()
