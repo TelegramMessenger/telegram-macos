@@ -138,7 +138,8 @@ func transactionButton(m) {
         : g.hasSender ? "Star.Transaction.StarGift.Channel.DisplayOnMyPage" : "Star.Transaction.StarGift.DisplayOnMyPage"
     return !canChangeGift(m) ? done
         : managesGift(m) && g.canUpgrade ? ["key": (g.upgradeStars ?? 0) > 0 ? "Star.Transaction.Button.UpgradeFree" : "Star.Transaction.Button.Upgrade", "action": "upgrade"]
-        : managesGift(m) ? ["key": profileKey, "action": convertibleAmount(m) != nil ? "displayOnMyPage" : "done"]
+        : managesGift(m) && (!g.converted || g.fromProfile) ? ["key": profileKey, "action": m.hasReference ? "displayOnMyPage" : "done"]
+        : managesGift(m) ? done
         : g.hash != nil && g.canUpgrade ? ["key": "Star.Transaction.Button.GiftUpgrade", "action": g.generic.upgradeStars != nil ? "giftUpgrade" : "done"]
         : done
 }

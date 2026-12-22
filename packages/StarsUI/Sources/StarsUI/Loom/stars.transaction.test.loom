@@ -200,3 +200,26 @@ test "a gift badge opens the recipient catalog with its full peer id" {
     expectCall("ui.modal", args: ["stars.gifting", ["recipient": "9007199254740993"], ""])
     expectCall("ui.done", count: 1)
 }
+
+test "the profile button of a gift without a Stars value changes its visibility" {
+    set(model: ["purpose": "starGift", "txId": "", "hasReference": true, "value": 50, "accountId": "1", "transactionPeer": ["id": "1"], "gift": ["saved": false, "converted": false, "upgraded": false, "canUpgrade": false]])
+    handle("change", args: ["model"])
+    expect(state("tx").buttonTitleKey == "Star.Transaction.StarGift.DisplayOnMyPage")
+    handle("action")
+    expectCall("gifts.toggleSaved", count: 1)
+}
+
+test "a converted gift offers only OK" {
+    set(model: ["purpose": "starGift", "txId": "", "hasReference": true, "value": 50, "accountId": "1", "transactionPeer": ["id": "1"], "gift": ["convertStars": 50, "saved": false, "converted": true, "upgraded": false, "canUpgrade": false]])
+    handle("change", args: ["model"])
+    expect(state("tx").buttonTitleKey == "Modal.Done")
+    expect(!state("tx").showProfileFooter)
+}
+
+test "the profile button of a profile gift without a Stars value changes its visibility" {
+    set(model: ["purpose": "starGift", "txId": "", "hasReference": true, "value": 50, "accountId": "1", "transactionPeer": ["id": "1"], "gift": ["convertStars": 0, "saved": true, "converted": true, "fromProfile": true, "upgraded": false, "canUpgrade": false]])
+    handle("change", args: ["model"])
+    expect(state("tx").buttonTitleKey == "Star.Transaction.StarGift.HideFromMyPage")
+    handle("action")
+    expectCall("gifts.toggleSaved", count: 1)
+}
