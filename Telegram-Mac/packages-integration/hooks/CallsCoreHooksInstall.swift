@@ -8,6 +8,7 @@ import CallsUI
 import CallVideoLayer
 import LoomCore
 import LoomUI
+import PlatformMac
 
 func installCallsCoreUIHooks() {
     installCallsCoreHooks(.init(presentScreenCapturePicker: { devices, microIsOff, context, select in
@@ -63,6 +64,12 @@ extension AccountContextProtocol {
             preconditionFailure("call packages are always driven by a concrete AccountContext")
         }
         return value
+    }
+}
+
+extension SharedAccountContext {
+    func updateStatusBarImage(_ image: PlatformApplicationIcon?) {
+        updateStatusBarImage(image?.nativeImage)
     }
 }
 

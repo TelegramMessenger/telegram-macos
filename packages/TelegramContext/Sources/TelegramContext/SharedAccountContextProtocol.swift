@@ -1,5 +1,5 @@
 import Foundation
-import AppKit
+import PlatformServices
 import LoomAppKit
 import Postbox
 import SwiftSignalKit
@@ -25,6 +25,12 @@ public protocol SharedAccountContextProtocol: AnyObject {
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
     func endCurrentCall() -> Signal<Bool, NoError>
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError>
-    func updateStatusBarImage(_ image: NSImage?) -> Void
+    func updateStatusBarImage(_ image: PlatformApplicationIcon?) -> Void
     #endif
 }
+
+#if !SHARE
+public extension SharedAccountContextProtocol {
+    func updateStatusBarImage(_ image: PlatformApplicationIcon?) {}
+}
+#endif

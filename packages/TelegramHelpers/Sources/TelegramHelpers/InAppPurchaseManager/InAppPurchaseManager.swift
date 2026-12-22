@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import StoreKit
+import PlatformMac
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -146,7 +147,7 @@ public final class InAppPurchaseManager: NSObject {
     }
     
     public func buyProduct(_ product: Product, quantity: Int32 = 1, purpose: AppStoreTransactionPurpose) -> Signal<PurchaseState, PurchaseError> {
-        if !self.canMakePayments {
+        guard self.canMakePayments, let storeProduct = product.skProduct as? SKProduct else {
             return .fail(.cantMakePayments)
         }
                 
@@ -156,7 +157,7 @@ public final class InAppPurchaseManager: NSObject {
         
         let purpose = PendingInAppPurchaseState.Purpose(appStorePurpose: purpose)
         
-        let payment = SKMutablePayment(product: product.skProduct)
+        let payment = SKMutablePayment(product: storeProduct)
         payment.applicationUsername = accountPeerId
         payment.quantity = Int(quantity)
         self.environment.paymentQueue.add(payment)

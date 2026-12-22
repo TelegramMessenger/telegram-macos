@@ -1,6 +1,6 @@
 import Foundation
 import Strings
-import StoreKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import CurrencyFormat
@@ -13,9 +13,9 @@ public final class InAppPurchaseProduct: ValueEquatable {
         return numberFormatter
     }()
     
-    public let skProduct: SKProduct
+    public let skProduct: PlatformStoreProduct
     
-    public init(skProduct: SKProduct) {
+    public init(skProduct: PlatformStoreProduct) {
         self.skProduct = skProduct
     }
     
@@ -24,18 +24,9 @@ public final class InAppPurchaseProduct: ValueEquatable {
     }
     
     public var isSubscription: Bool {
-        if #available(macOS 10.14, *) {
-            return self.skProduct.subscriptionGroupIdentifier != nil
-        } else {
-            if #available(macOS 10.13.2, *) {
-                return self.skProduct.subscriptionPeriod != nil
-            } else {
-                let id = self.skProduct.productIdentifier
-                return id.hasSuffix(".monthly") || id.hasSuffix(".annual") || id.hasSuffix(".semiannual")
-            }
-        }
+        return self.skProduct.isSubscription
     }
-    
+
     public var price: String {
         return self.numberFormatter.string(from: self.skProduct.price) ?? ""
     }
