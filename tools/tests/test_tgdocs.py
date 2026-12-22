@@ -334,6 +334,16 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertIn(key, value["hits"][0])
         self.assertLessEqual(len(value["top"]["text"].encode()), tgdocs_core.DEFAULT_BUDGET + 200)
 
+    def test_search_rejects_invalid_limit_and_budget_before_loading_index(self):
+        import contextlib
+        import io
+        for args in (["linux", "--limit", "abc"], ["linux", "--budget", "abc", "--json"], ["linux", "--limit"], ["linux", "--limit", "0"], ["linux", "--budget", "-1"]):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(tgdocs_core.command_search(args, True), 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertTrue(err.getvalue())
+
     def test_show_pages(self):
         value = self.run_json("show", "STATE_MACHINES")
         self.assertLessEqual(len(value["text"].encode()), tgdocs_core.PAGE_BYTES + 200)
