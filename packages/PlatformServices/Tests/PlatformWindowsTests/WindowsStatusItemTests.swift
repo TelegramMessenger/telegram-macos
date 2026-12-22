@@ -11,6 +11,7 @@ final class WindowsStatusItemTests: XCTestCase {
         var removedIDs: [UInt32] = []
         var observers: [(WindowsTrayEvent) -> Void] = []
         var cancelledObservations = 0
+        var eventOnObserve: WindowsTrayEvent?
 
         func add(_ item: WindowsTrayIconDescriptor, reply: @escaping (Bool) -> Void) {
             additions.append(item)
@@ -27,6 +28,7 @@ final class WindowsStatusItemTests: XCTestCase {
 
         func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation {
             observers.append(handler)
+            if let event = eventOnObserve { handler(event) }
             return PlatformBlockObservation { [weak self] in
                 self?.cancelledObservations += 1
             }
@@ -165,6 +167,42 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertTrue(actions.isEmpty)
         transport.send(.menuCommand(secondCommand))
         XCTAssertEqual(actions, ["second"])
+    }
+
+    func testTaskbarCreatedDuringObservationStartsOnlyOneRegistration() {
+        let transport = Transport()
+        transport.eventOnObserve = .taskbarCreated
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        XCTAssertEqual(transport.additions.count, 1)
+        item.setTooltip("ready")
+        transport.reply(at: 0, accepted: true)
+        XCTAssertTrue(item.isAvailable)
+        XCTAssertEqual(transport.modifications.map(\.tooltip), ["ready"])
+    }
+
+    func testShellLossDuringObservationWaitsForTheNextTaskbar() {
+        let transport = Transport()
+        transport.eventOnObserve = .shellLost
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        XCTAssertTrue(transport.additions.isEmpty)
+        item.setTooltip("waiting")
+        transport.send(.taskbarCreated)
+        XCTAssertEqual(transport.additions.map(\.tooltip), ["waiting"])
+        transport.reply(at: 0, accepted: true)
+        XCTAssertTrue(item.isAvailable)
+    }
+
+    func testOnlyTheFirstReplyResolvesEachRegistration() {
+        let transport = Transport()
+        let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram")
+        transport.reply(at: 0, accepted: true)
+        transport.reply(at: 0, accepted: false)
+        XCTAssertTrue(item.isAvailable)
+        transport.send(.shellLost)
+        transport.send(.taskbarCreated)
+        transport.reply(at: 1, accepted: false)
+        transport.reply(at: 1, accepted: true)
+        XCTAssertFalse(item.isAvailable)
     }
 
     func testTaskbarRestartReRegistersWithLatestPendingState() {

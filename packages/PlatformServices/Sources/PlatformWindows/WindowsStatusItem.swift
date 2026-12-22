@@ -113,7 +113,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
         self.commands = built.commands
         self.commandMap = built.map
         observation = transport.observe { [weak self] event in self?.handle(event) }
-        registerCurrent()
+        registerCurrent(initial: true)
     }
 
     deinit {
@@ -186,9 +186,9 @@ public final class WindowsStatusItem: PlatformStatusItem {
         )
     }
 
-    private func registerCurrent() {
+    private func registerCurrent(initial: Bool) {
         lock.lock()
-        guard !removed else {
+        guard !removed, !available, !initial || registrationAttempt == 0 else {
             lock.unlock()
             return
         }
@@ -208,6 +208,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
             lock.unlock()
             return
         }
+        activeAttempt = nil
         available = accepted
         registered = accepted ? descriptor : nil
         let current = descriptorLocked()
@@ -274,12 +275,7 @@ public final class WindowsStatusItem: PlatformStatusItem {
             lock.unlock()
             handler?(itemID)
         case .taskbarCreated:
-            lock.lock()
-            let shouldRegister = !removed && !available
-            lock.unlock()
-            if shouldRegister {
-                registerCurrent()
-            }
+            registerCurrent(initial: false)
         case .shellLost:
             lock.lock()
             available = false
