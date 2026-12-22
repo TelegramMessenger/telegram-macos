@@ -359,7 +359,7 @@ def where(root, query, data):
             sections += found
             kinds.append("ui text")
     if not sections:
-        lines, more = grep(root, ["-i", "-F", query], limit=15)
+        lines, more = grep(root, ["-i", "-F", "-e", query], limit=15)
         if lines:
             sections.append({"title": "Text matches", "lines": lines + (["…"] if more else [])})
             kinds.append("text")

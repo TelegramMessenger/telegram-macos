@@ -310,6 +310,15 @@ class TgdocsCommandTests(unittest.TestCase):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
+    def test_where_literal_flags(self):
+        for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:
+            result = self.run_json("where", query)
+            self.assertTrue(result["found"], query)
+            self.assertIn("text", result["kinds"], query)
+            text = "\n".join(line for section in result["sections"] for line in section["lines"])
+            self.assertIn(expected, text, query)
+            self.assertIn(query, text, query)
+
     def test_where_root_file_line(self):
         result = self.run_json("where", "CONTRIBUTING.md:1")
         self.assertEqual(result["kinds"], ["path"])
