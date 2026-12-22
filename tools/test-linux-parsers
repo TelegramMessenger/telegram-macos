@@ -42,6 +42,17 @@ SUITES = [
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
+    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": []},
+    {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": []},
+    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
+    {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": []},
+    {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": []},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": []},
+    {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
