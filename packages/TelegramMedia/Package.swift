@@ -14,6 +14,7 @@ let package = Package(
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "InAppSettings", path: "../InAppSettings"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
@@ -87,6 +88,7 @@ let package = Package(
             dependencies: [
                 "TelegramMedia",
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
+                .product(name: "InAppSettings", package: "InAppSettings"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),

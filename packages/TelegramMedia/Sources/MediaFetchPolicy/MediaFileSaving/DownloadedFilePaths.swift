@@ -54,20 +54,6 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let path = downloadFilePath(file, postbox)
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
-    if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
-        return path |> deliverOn(queue) |> map { paths -> String? in
-            guard lockdownFileRule(file, scope: .extended) != .never, let (source, destination) = paths else { return nil }
-            let temporary = TempBox.shared.tempFile(fileName: (destination as NSString).lastPathComponent)
-            do {
-                try MediaBoxContent.copyItem(atPath: source, toPath: temporary.path)
-                FileQuarantine.mark(temporary.path)
-                return temporary.path
-            } catch {
-                TempBox.shared.dispose(temporary)
-                return nil
-            }
-        }
-    }
     return combineLatest(queue: queue, path, downloadedFilePaths(postbox)) |> map { (expanded, paths) in
         guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let preferred)? = expanded else {
             return nil
@@ -75,6 +61,17 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
         let id = file.fileId
         if !saveAnyway, let path = validDownloadedPath(paths, id) {
             return path
+        }
+        if LockdownMode.effectiveRule(for: .riskyFiles) != .allow, !saveAnyway || needsPreviewWarning(file) {
+            let temporary = TempBox.shared.tempFile(fileName: (preferred as NSString).lastPathComponent)
+            do {
+                try MediaBoxContent.copyItem(atPath: boxPath, toPath: temporary.path)
+                FileQuarantine.mark(temporary.path)
+                return temporary.path
+            } catch {
+                TempBox.shared.dispose(temporary)
+                return nil
+            }
         }
         guard let adopted = copyToUnusedPath(boxPath, preferred) else {
             return nil

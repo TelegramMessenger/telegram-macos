@@ -1,3 +1,4 @@
+import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -31,5 +32,44 @@ final class MediaFetchPolicyTests: XCTestCase {
             _ = resolveChatMessageFileStatus(messageId: messageId, file: file, useVideoThumb: false) { cat, _, _ in queried.append(cat); return .single(.Fetching(isActive: false, progress: 0.5)) }.start()
             XCTAssertEqual(queried, [exp])
         }
+    }
+
+    func testExplicitSaveReachesDownloadsInLockdown() throws {
+        ensureTestTempBox()
+        let keys = ["lockdown_mode_enabled", "lockdown_mode_rule_riskyFiles"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        UserDefaults.standard.set(true, forKey: keys[0]); UserDefaults.standard.set("ask", forKey: keys[1])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let downloads = root.appendingPathComponent("Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        defer {
+            for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) }
+            Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        }
+        func read<T>(_ signal: Signal<T, NoError>) throws -> T {
+            var value: T?
+            let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
+            defer { request.dispose() }
+            XCTAssertTrue(waitUntil { value != nil })
+            return try XCTUnwrap(value)
+        }
+
+        initializeAccountManagement()
+        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
+        let opened = openPostbox(basePath: root.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
+        let postbox = try read(opened |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) }; return .complete() })
+        try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        let file = makeTestFile(id: 21, mimeType: "image/jpeg", attributes: [.FileName(fileName: "photo.jpg")])
+        let script = makeTestFile(id: 22, mimeType: "video/mp4", attributes: [.FileName(fileName: "run.sh")])
+        for item in [file, script] { postbox.mediaBox.storeResourceData(item.resource.id, data: Data("photo".utf8), synchronous: true) }
+
+        let destination = downloads.appendingPathComponent("photo.jpg").path
+        XCTAssertNotEqual(try read(copyToDownloads(file, postbox: postbox)), destination)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination))
+        XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, saveAnyway: true)), destination)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination))
+        XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox)), destination)
+        XCTAssertNotNil(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: downloads.appendingPathComponent("run.sh").path))
     }
 }
