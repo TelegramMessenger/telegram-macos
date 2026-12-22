@@ -28,23 +28,25 @@ A maintainer or the review bot rates every merged pull request:
 | good | ×1.0 | merged after small fixes |
 | fair | ×0.7 | needed several rounds |
 
+The [perf arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md) pays extra points for beating a speed record: round *n* of a bench pays 50 × 1.25^(n−1), up to 300, and ×1.5 for a gain of 15% or more.
+
 Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
-| # | Contributor | Points | Title | Merged PRs | Hard or expert |
-|---:|---|---:|---|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 1831 | Legend | 45 | 10 |
-| 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1185 | Legend | 26 | 11 |
-| 3 🥉 | [@null-nick](https://github.com/null-nick) | 800 | Legend | 18 | 9 |
-| 4 | [@TysikGG](https://github.com/TysikGG) | 681 | Legend | 23 | 5 |
-| 5 | [@DanyXC01](https://github.com/DanyXC01) | 579 | Core | 19 | 2 |
-| 6 | [@c1osed1](https://github.com/c1osed1) | 289 | Regular | 9 | 1 |
-| 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 |
-| 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 |
-| 9 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
-| 10 | [@ballisarium](https://github.com/ballisarium) | 80 | Contributor | 5 | 0 |
-| 11 | [@kremnyi](https://github.com/kremnyi) | 75 | Contributor | 3 | 0 |
-| 12 | [@oviron](https://github.com/oviron) | 53 | Contributor | 2 | 0 |
-| 13 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
-| 14 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
-| 15 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
-| 16 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
+| # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
+|---:|---|---:|---|---:|---:|---:|
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 1831 | Legend | 45 | 10 | – |
+| 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 1185 | Legend | 26 | 11 | – |
+| 3 🥉 | [@null-nick](https://github.com/null-nick) | 800 | Legend | 18 | 9 | – |
+| 4 | [@TysikGG](https://github.com/TysikGG) | 681 | Legend | 23 | 5 | – |
+| 5 | [@DanyXC01](https://github.com/DanyXC01) | 579 | Core | 19 | 2 | – |
+| 6 | [@c1osed1](https://github.com/c1osed1) | 289 | Regular | 9 | 1 | – |
+| 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
+| 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 115 | Contributor | 3 | 1 | – |
+| 9 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 | – |
+| 10 | [@ballisarium](https://github.com/ballisarium) | 80 | Contributor | 5 | 0 | – |
+| 11 | [@kremnyi](https://github.com/kremnyi) | 75 | Contributor | 3 | 0 | – |
+| 12 | [@oviron](https://github.com/oviron) | 63 | Contributor | 3 | 0 | – |
+| 13 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
+| 14 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 15 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 16 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
