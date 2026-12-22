@@ -95,7 +95,8 @@ func enter(frame, p, markers) {
         "bar": embed ? frame.leading : frame.bar
     ]
 }
-func frameOf(b, markers) = reduce(b.path, ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0], (frame, p) => enter(frame, p, markers))
+let pageFrame = ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0]
+func frameOf(b, markers) = reduce(b.path, pageFrame, (frame, p) => enter(frame, p, markers))
 func rowEdges(b, edges) = b.kind == "item" ? (b.continued == true ? mergeRecord(itemEdges(b, edges), ["bottom": 0]) : itemEdges(b, edges))
     : b.kind == "details" || b.kind == "relatedHeader" ? ["top": edges.top, "bottom": 0]
     : b.kind == "post" ? ["top": edges.top, "bottom": 10]
@@ -104,6 +105,11 @@ func rowEdges(b, edges) = b.kind == "item" ? (b.continued == true ? mergeRecord(
     : b.style == "credit" ? ["top": b.captioned ? 10 : 14, "bottom": edges.bottom]
     : b.kind == "anchor" ? ["top": 0, "bottom": 0]
     : edges
+func barEdges(b, markers) {
+    let frame = reduce(b.path, pageFrame, (frame, p) => mergeRecord(enter(frame, p, markers), frame.depth == 0 && p.kind == "quote" ? ["top": 0, "bottom": 0] : [:]))
+    let inner = rowEdges(b, blockEdges(b, frame))
+    return ["top": b.topSpacing - inner.top, "bottom": b.bottomSpacing - inner.bottom]
+}
 func placed(b, markers) {
     let frame = frameOf(b, markers)
     let edges = rowEdges(b, blockEdges(b, frame))
@@ -855,12 +861,15 @@ ArticlePage(fill: doc.colors.background ?? "clear") {
         for raw in visibleBlocks() key raw.id {
             let block = raw.kind == "table" ? mergeRecord(placed(raw, markers), ["grid": tables[raw.id] ?? emptyGrid]) : placed(raw, markers)
             if block.embedDepth > 0 {
+                let bar = barEdges(block, markers)
                 ZStack(alignment: .topLeading) {
                     ArticleBlock(b: block)
                     InkRect(ink: doc.colors.text, radius: 1.5)
                         .frame(width: 3)
                         .fillHeight()
+                        .margin(top: bar.top, bottom: bar.bottom)
                         .offset(x: block.embedBarX)
+                        .id("\(block.id)_bar")
                 }.fillWidth()
             } else {
                 ArticleBlock(b: block)
