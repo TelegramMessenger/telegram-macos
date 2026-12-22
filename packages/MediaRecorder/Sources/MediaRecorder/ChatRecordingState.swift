@@ -498,6 +498,6 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     
     
     deinit {
-        recorder.stop(flushPCM: false)
+        recorder.stop()
     }
 }

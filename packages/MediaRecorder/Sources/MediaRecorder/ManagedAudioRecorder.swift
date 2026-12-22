@@ -138,7 +138,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         removeAudioRecorderContext(self.id)
         removeAudioUnitHolder(self.id)
         
-        self.stop(flushPCM: false)
+        self.stop()
         
     }
     
@@ -269,16 +269,14 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         return true
     }
     
-    func stop(flushPCM: Bool = true) {
+    func stop() {
         assert(self.queue.isCurrent())
 
         self.paused = true
         self.tearDownAudioUnit()
+    }
 
-        guard flushPCM else {
-            self.upsampler = nil
-            return
-        }
+    private func finishPCM() {
         if let tail = self.upsampler?.finish() {
             self.consumePCM(tail)
         }
@@ -287,7 +285,8 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     func discard() {
         assert(self.queue.isCurrent())
 
-        self.stop(flushPCM: false)
+        self.stop()
+        self.upsampler = nil
         self.liveUploading = nil
         try? FileManager.default.removeItem(atPath: self.dataItem.path)
     }
@@ -321,6 +320,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         }
         
         self.stop()
+        self.finishPCM()
         self.encoderState = self.oggWriter.pause()
         self.liveUploading?.fileDidChangedSize(false)
         self.recordingStateUpdateTimestamp = nil
@@ -506,6 +506,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
 
     func takeData() -> RecordedAudioData? {
         self.stop()
+        self.finishPCM()
         guard self.oggWriter.writeFrame(nil, frameByteCount: 0) else {
             return nil
         }
@@ -569,10 +570,10 @@ final class ManagedAudioRecorder {
         }
     }
     
-    func stop(flushPCM: Bool = true) {
+    func stop() {
         self.queue.async {
             if let context = self.context {
-                context.stop(flushPCM: flushPCM)
+                context.stop()
             }
         }
     }
