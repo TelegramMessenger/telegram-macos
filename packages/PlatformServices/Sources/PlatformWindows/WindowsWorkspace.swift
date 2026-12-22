@@ -47,6 +47,18 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {
+        if application.scheme?.lowercased() == WindowsBrowser.scheme {
+            guard let bus = shell as? WindowsBrowserShell,
+                  let browser = WindowsBrowser(application: application, shell: bus) else { return }
+            for url in urls {
+                if let file = WindowsBrowser.fileURI(url) {
+                    bus.openBrowserItem(file, progID: browser.progID)
+                } else if WindowsBrowser.webScheme(url) != nil, let link = Self.validExternalURI(from: url) {
+                    bus.openBrowserItem(link, progID: browser.progID)
+                }
+            }
+            return
+        }
         for url in urls {
             _ = open(url)
         }
@@ -130,7 +142,13 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
+    public func urlForApplication(toOpen url: URL) -> URL? {
+        if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,
+           let scheme = WindowsBrowser.webScheme(url), let browser = WindowsBrowser(webScheme: scheme, shell: bus) {
+            return browser.application
+        }
+        return base.urlForApplication(toOpen: url)
+    }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
