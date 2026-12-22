@@ -46,3 +46,17 @@ test "editing an overnight close keeps it on the next day" {
     handle("picked", args: [1200, 1320])
     expect(day.hours[0].to == 1320)
 }
+
+test "saving a long shift preserves its next-day close when only the opening time changes" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 2160]]])
+    handle("edit", args: [0])
+    expectCall("ui.pickTimeRange", args: ["picked", 540, 720, "Monday", ["Save", "Opening Time", "Closing Time"]], count: 1)
+    handle("picked", args: [540, 720])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 2160]]]], count: 1)
+    handle("edit", args: [0])
+    handle("picked", args: [600, 720])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 600, "to": 2160]]]], count: 1)
+    handle("edit", args: [0])
+    handle("picked", args: [600, 1080])
+    expect(day.hours[0].to == 1080)
+}
