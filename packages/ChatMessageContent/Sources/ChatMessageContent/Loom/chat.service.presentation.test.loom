@@ -217,7 +217,7 @@ test "checklist completions preserve item order and offsets with multiple marked
     ]])
     expect(state("output").text == "Ada marked '🌙', 'Read' as done.")
     expect(state("output").valuesStart == 11 && state("output").valuesLength == 12)
-    expect(state("output").positions == [["index": 0, "offset": 12], ["index": 1, "offset": 17]])
+    expect(state("output").positions == [["index": 0, "offset": 12], ["index": 1, "offset": 18]])
     handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [3],
         "items": [["index": 0, "id": 3, "text": "Read"]]
     ]])

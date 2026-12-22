@@ -47,24 +47,21 @@ extension ServiceTextContext {
                   input.title != nil || !input.template.isEmpty else { return ("", []) }
             let (values, entities) = quotedTodoItems(input.items)
             var text = input.template
-            let valuesRange = text.nsstring.range(of: "{values}")
-            if valuesRange.location != NSNotFound {
-                text = text.nsstring.replacingCharacters(in: valuesRange, with: values)
-            }
-            var offset = valuesRange.location
             let authorRange = text.nsstring.range(of: "{author}")
             if authorRange.location != NSNotFound {
                 text = text.nsstring.replacingCharacters(in: authorRange, with: authorName)
-                offset += authorName.length - authorRange.length
             }
             if let title = input.title {
                 let taskRange = text.nsstring.range(of: "{task}")
                 if taskRange.location != NSNotFound {
-                    let taskTitle = "'\(title)'"
-                    text = text.nsstring.replacingCharacters(in: taskRange, with: taskTitle)
-                    offset += taskTitle.length - taskRange.length
+                    text = text.nsstring.replacingCharacters(in: taskRange, with: "'\(title)'")
                 }
             }
+            let valuesRange = text.nsstring.range(of: "{values}")
+            if valuesRange.location != NSNotFound {
+                text = text.nsstring.replacingCharacters(in: valuesRange, with: values)
+            }
+            let offset = valuesRange.location
             let shiftedEntities = entities.map {
                 MessageTextEntity(range: ($0.range.lowerBound + offset)..<($0.range.upperBound + offset), type: $0.type)
             }
@@ -94,7 +91,7 @@ func quotedTodoItems(_ items: [TelegramMediaTodo.Item]) -> (String, [MessageText
         }
 
         resultString += item.text
-        offset += item.text.count
+        offset += item.text.utf16.count
 
         resultString += "'"
         offset += 1
