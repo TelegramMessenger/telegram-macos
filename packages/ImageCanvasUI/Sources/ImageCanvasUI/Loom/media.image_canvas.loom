@@ -584,6 +584,9 @@ on returnKey() {
 }
 
 on cancel() {
+    if data.isEditingText {
+        ui.publish(["endTextEditing", true])
+    }
     ui.publish(["prepareCancel", "cancelReady"])
 }
 

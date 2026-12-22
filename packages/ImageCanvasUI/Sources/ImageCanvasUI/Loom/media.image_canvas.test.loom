@@ -103,6 +103,13 @@ test "Text editing exposes Cancel and Done and keeps text mode" {
     expectCall("ui.publish", args: [["addText"]], count: 1)
 }
 
+test "Cancel keeps the text being typed before it checks for changes" {
+    set(data: ["isEditingText": true])
+    handle("cancel")
+    expectCall("ui.publish", args: [["endTextEditing", true]], count: 1)
+    expectCall("ui.publish", args: [["prepareCancel", "cancelReady"]], count: 1)
+}
+
 test "An existing weather sticker takes precedence over zoom out" {
     set(data: ["selectedKind": "weather", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": true, "currentColor": "#FFFFFF", "currentColorAlpha": 1])
     expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)

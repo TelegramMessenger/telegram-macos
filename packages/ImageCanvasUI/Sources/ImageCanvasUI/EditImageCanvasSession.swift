@@ -1261,7 +1261,6 @@ final class EditImageCanvasSession {
 
     func prepareCancel(completion: @escaping (Bool) -> Void) {
         guard !isClosing else { return }
-        finishTextEditing(commit: false)
         saveToolSettings()
         completion(hasChanges)
     }
