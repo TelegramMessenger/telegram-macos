@@ -614,7 +614,10 @@ def score_sections(index, query, kinds=None, limit=8):
     if not scores:
         return [], terms
     total_weight = sum(term_idf.get(term, 0.0) for term, _ in terms) or 1.0
-    candidates = sorted(scores.items(), key=lambda item: -item[1])[:400]
+    eligible = scores.items()
+    if kinds:
+        eligible = ((doc, score) for doc, score in scores.items() if index.sections[doc][4] in kinds)
+    candidates = sorted(eligible, key=lambda item: -item[1])[:400]
     lowered_query = " ".join(word for word in re.findall(r"[a-z0-9.]+", query.lower()) if word not in STOP)
     plain_terms = [term for term, _ in terms]
     compounds = set(term for term, boost in expanded if boost == 0.8)
@@ -622,8 +625,6 @@ def score_sections(index, query, kinds=None, limit=8):
     ranked = []
     for doc, score in candidates:
         section = index.sections[doc]
-        if kinds and section[4] not in kinds:
-            continue
         coverage = sum(term_idf.get(term, 0.0) for term in matched.get(doc, ())) / total_weight
         score *= 0.25 + 0.75 * coverage * coverage
         title_terms = set(tokenize(section[1].split(" › ")[-1] + " " + section[0].rsplit("/", 1)[-1]))
