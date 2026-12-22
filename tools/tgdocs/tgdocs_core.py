@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 10
+INDEX_VERSION = 11
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -191,55 +191,82 @@ def github_slug(heading):
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 
 
-def page_split(text, limit=PAGE_BYTES):
+def page_split_with_lines(text, limit=PAGE_BYTES):
     if len(text.encode("utf-8")) <= limit:
-        return [text]
+        return [(text, 0)]
     pages = []
     current = []
     size = 0
+    current_line = None
     fence = False
     paragraph = []
+    paragraph_line = 0
     psize = 0
 
+    def leading_blank(lines):
+        count = 0
+        for line in lines:
+            if line.strip():
+                break
+            count += 1
+        return count
+
+    def flush_current():
+        nonlocal current, size, current_line
+        if current:
+            page = "\n".join(current).strip("\n")
+            if page:
+                pages.append((page, (current_line or 0) + leading_blank(current)))
+        current = []
+        size = 0
+        current_line = None
+
     def flush_paragraph():
-        nonlocal current, size, paragraph, psize
+        nonlocal current, size, paragraph, psize, current_line
         if size + psize > limit and current:
-            pages.append("\n".join(current).strip("\n"))
-            current = []
-            size = 0
+            flush_current()
         if psize > limit:
-            for line in paragraph:
+            for offset, line in enumerate(paragraph):
+                line_number = paragraph_line + offset
                 encoded = line.encode("utf-8")
                 if size + len(encoded) + 1 > limit and current:
-                    pages.append("\n".join(current).strip("\n"))
-                    current = []
-                    size = 0
+                    flush_current()
                 start = 0
                 while len(encoded) - start > limit:
                     chunk = encoded[start:start + limit].decode("utf-8", "ignore")
                     if not chunk:
                         raise ValueError("Page limit is too small for a UTF-8 character")
-                    pages.append(chunk)
+                    pages.append((chunk, line_number))
                     start += len(chunk.encode("utf-8"))
                 current.append(encoded[start:].decode("utf-8") if start else line)
+                if current_line is None:
+                    current_line = line_number
                 size += len(encoded) - start + 1
         else:
-            current.extend(paragraph)
-            size += psize
+            if paragraph:
+                if current_line is None and not current:
+                    current_line = paragraph_line + leading_blank(paragraph)
+                current.extend(paragraph)
+                size += psize
         paragraph = []
         psize = 0
 
-    for line in text.split("\n"):
+    for line_number, line in enumerate(text.split("\n")):
         if line.lstrip().startswith(("```", "~~~")):
             fence = not fence
+        if not paragraph:
+            paragraph_line = line_number
         paragraph.append(line)
         psize += len(line.encode("utf-8")) + 1
         if not fence and not line.strip():
             flush_paragraph()
     flush_paragraph()
-    if current:
-        pages.append("\n".join(current).strip("\n"))
-    return [page for page in pages if page] or [text[:limit]]
+    flush_current()
+    return pages or [(text[:limit], 0)]
+
+
+def page_split(text, limit=PAGE_BYTES):
+    return [page for page, _ in page_split_with_lines(text, limit)]
 
 
 def markdown_sections(text, base_id, path, kind, prior, topic=None):
@@ -295,13 +322,15 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
         else:
             section_id = base_id
             title = doc_title
-        pages = page_split(body)
-        for number, page in enumerate(pages, 1):
+        raw = "\n".join(block["lines"])
+        leading = len(raw) - len(raw.lstrip("\n"))
+        pages = page_split_with_lines(body)
+        for number, (page, start_line) in enumerate(pages, 1):
             out.append({
                 "id": section_id if number == 1 else "%s~%d" % (section_id, number),
                 "title": title if number == 1 else "%s (%d)" % (title, number),
                 "path": path,
-                "line": block["line"] + (0 if number == 1 else body[: body.find(page[:80])].count("\n") if page[:80] in body else 0),
+                "line": block["line"] + leading + start_line,
                 "kind": kind,
                 "prior": prior,
                 "text": page,
