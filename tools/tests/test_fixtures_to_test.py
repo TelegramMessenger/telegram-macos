@@ -94,6 +94,24 @@ class CommandTests(unittest.TestCase):
     def run_script(self, *arguments, stdin=""):
         return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True)
 
+    def test_invalid_unicode_does_not_truncate_existing_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "s.test.loom")
+            original = b'test "handwritten" {\n    expect(true)\n}\n'
+            for value in ("\ud800", {"\udfff": 1}, ["\ud800\n\u0301"]):
+                with self.subTest(value=value):
+                    path.write_bytes(original)
+                    data = json.dumps({"fn": "f", "result": value})
+                    result = self.run_script("--out", str(path), stdin=data)
+                    self.assertEqual(path.read_bytes(), original)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("stdin:1", result.stderr)
+
+            data = json.dumps({"fn": "f", "result": "\U0001f600"})
+            result = self.run_script("--out", str(path), stdin=data)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("\U0001f600", path.read_text(encoding="utf-8"))
+
     def test_reads_cases_among_other_lines(self):
         lines = "Test Case started\n" + json.dumps({"fn": "f", "args": [1], "result": "1"}) + "\n{\"other\": 1}\n"
         result = self.run_script("-", stdin=lines)

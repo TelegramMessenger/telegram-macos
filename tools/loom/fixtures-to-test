@@ -41,11 +41,13 @@ def plain_literal_is_exact(text):
     return True
 
 
-def loom_string(text):
+def loom_string(text, where):
+    if re.search(r"[\ud800-\udfff]", text):
+        raise FixtureError(f"{where}: unpaired Unicode surrogate in fixture string")
     if plain_literal_is_exact(text):
         escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
         return '"' + escaped + '"'
-    return "jsonParse(" + loom_string(json.dumps(text, ensure_ascii=True)) + ")"
+    return "jsonParse(" + loom_string(json.dumps(text, ensure_ascii=True), where) + ")"
 
 
 def loom_int(value, where):
@@ -78,13 +80,13 @@ def loom_value(value, where):
     if isinstance(value, float):
         return loom_double(value, where)
     if isinstance(value, str):
-        return loom_string(value)
+        return loom_string(value, where)
     if isinstance(value, list):
         return "[" + ", ".join(loom_value(item, where) for item in value) + "]"
     if isinstance(value, dict):
         if not value:
             return "[:]"
-        return "[" + ", ".join(f"{loom_string(key)}: {loom_value(item, where)}" for key, item in value.items()) + "]"
+        return "[" + ", ".join(f"{loom_string(key, where)}: {loom_value(item, where)}" for key, item in value.items()) + "]"
     raise FixtureError(f"{where}: unsupported value {value!r}")
 
 
