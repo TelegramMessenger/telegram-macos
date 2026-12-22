@@ -807,7 +807,14 @@ def show_path_candidates(path):
         relative = os.path.relpath(os.path.join(ROOT, path), ROOT)
     except ValueError:
         return (path,)
-    return path, relative, relative.replace(os.sep, "/")
+    candidates = (path, relative, relative.replace(os.sep, "/"))
+    if os.name == "nt" and relative.lower().endswith(".md") and not relative.startswith(".." + os.sep):
+        try:
+            canonical = os.path.realpath(os.path.join(ROOT, relative), strict=True)
+            return candidates + (rel(canonical),)
+        except (OSError, ValueError):
+            pass
+    return candidates
 
 
 def command_show(args, as_json):

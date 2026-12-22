@@ -848,7 +848,11 @@ class TgdocsShowPathTests(unittest.TestCase):
             ("", "START_HERE", 1),
             (f":{line}", "START_HERE/9-common-bugs-and-how-to-avoid-them", line),
         )
-        for spelling in (str(ROOT / path), "./" + path.as_posix(), "docs/../" + path.as_posix()):
+        spellings = [str(ROOT / path), "./" + path.as_posix(), "docs/../" + path.as_posix()]
+        alternate = ROOT / "DOCS/START_HERE.MD"
+        if os.name == "nt" and alternate.exists() and alternate.samefile(ROOT / path):
+            spellings.extend([str(alternate), "./DOCS/START_HERE.MD"])
+        for spelling in spellings:
             for suffix, section_id, expected_line in sections:
                 target = spelling + suffix
                 with self.subTest(target=target):
@@ -856,7 +860,7 @@ class TgdocsShowPathTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     value = json.loads(result.stdout)
                     self.assertEqual(value["id"], section_id)
-                    self.assertEqual(Path(value["path"]), path)
+                    self.assertEqual(value["path"], path.as_posix())
                     self.assertEqual(value["line"], expected_line)
 
     def test_show_unknown_path_keeps_original_spelling(self):
