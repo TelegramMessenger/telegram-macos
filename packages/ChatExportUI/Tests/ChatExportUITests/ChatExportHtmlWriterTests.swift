@@ -185,7 +185,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             id: 1, timestamp: 0, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
             forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
             media: [
-                .file(src: "files/1_Invoice #12%20.pdf", thumb: nil, title: "File", status: ""),
+                .file(src: "files/1_Invoice #12%20 #️⃣.pdf", thumb: nil, title: "File", status: ""),
                 .video(thumb: "thumbs/thumb.jpg", src: "video_files/1_#.mp4", duration: nil, width: nil, height: nil),
                 .sticker(src: "stickers/1_#.webp", thumb: nil, width: nil, height: nil, emoji: nil),
                 .location(latitude: 1, longitude: 2, title: "Place", address: nil),
@@ -193,7 +193,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             reactions: [], signature: nil
         ))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-        XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520.pdf\""))
+        XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520 %23\u{fe0f}\u{20e3}.pdf\""))
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
         XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
