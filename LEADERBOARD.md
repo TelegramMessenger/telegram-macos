@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1877 | Legend | 266 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1880 | Legend | 267 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -53,8 +53,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 17 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 18 | [@synt2x](https://github.com/synt2x) | 100 | Contributor | 7 | 0 | – |
-| 19 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
-| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 76 | Contributor | 23 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 82 | Contributor | 25 | 0 | – |
+| 20 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 21 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 22 | [@starsinc1708](https://github.com/starsinc1708) | 61 | Contributor | 18 | 0 | – |
 | 23 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
