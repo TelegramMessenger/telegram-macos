@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import LoomPlugins
 
@@ -116,10 +115,8 @@ final class DraftStore {
     }
 
     static func directoryEntryName(_ entry: dirent) -> String? {
-        let length = Int(entry.d_namlen)
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(length)
-        for child in Mirror(reflecting: entry.d_name).children.prefix(length) {
+        for child in Mirror(reflecting: entry.d_name).children {
             guard let character = child.value as? CChar, character != 0 else {
                 break
             }
@@ -137,7 +134,7 @@ final class DraftStore {
         var chunk = [UInt8](repeating: 0, count: min(max(count, 1), 1 << 16))
         while data.count < count {
             let wanted = min(chunk.count, count - data.count)
-            let received = Darwin.read(fd, &chunk, wanted)
+            let received = pread(fd, &chunk, wanted, off_t(data.count))
             if received == 0 {
                 break
             }

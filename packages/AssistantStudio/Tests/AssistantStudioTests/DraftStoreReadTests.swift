@@ -1,5 +1,5 @@
 import XCTest
-import Darwin
+import Foundation
 @testable import AssistantStudio
 
 final class DraftStoreReadTests: XCTestCase {
@@ -23,6 +23,10 @@ final class DraftStoreReadTests: XCTestCase {
             defer { close(descriptor) }
             XCTAssertEqual(DraftStore.readUpTo(descriptor, count: limit), payload.prefix(limit))
         }
+        let descriptor = open(path, O_RDONLY)
+        defer { close(descriptor) }
+        XCTAssertEqual(DraftStore.readUpTo(descriptor, count: 70_000), payload)
+        XCTAssertEqual(DraftStore.readUpTo(descriptor, count: 5), payload.prefix(5))
         XCTAssertNil(DraftStore.readUpTo(-1, count: 4))
         XCTAssertNil(DraftStore.readUpTo(0, count: -1))
     }
