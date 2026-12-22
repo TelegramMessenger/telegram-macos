@@ -79,6 +79,30 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
 
+    func testCancellingRejectedReplacementStillRemovesThePreviousAlert() {
+        post("m1", title: "original")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        post("m1", title: "replacement")
+        center.removeDelivered(identifiers: ["m1"])
+        center.removePending(identifiers: ["m1"])
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [:])
+        XCTAssertEqual(results, ["m1 ok", "m1 cancelled"])
+        XCTAssertEqual(delivered() + pending(), [])
+    }
+
+    func testCancellingOnlyTheRejectedReplacementKeepsTheOriginalAlert() {
+        post("m1", title: "original")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        post("m1", title: "replacement")
+        center.removePending(identifiers: ["m1"])
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [1: "original"])
+        XCTAssertEqual(delivered(), ["m1/1"])
+    }
+
     func testRemovalBeforeRejectionDoesNotCompleteTwice() {
         daemon.holdsReplies = true
         daemon.rejects = true
