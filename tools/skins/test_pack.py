@@ -114,6 +114,48 @@ class LayoutTests(unittest.TestCase):
             self.assertNotIn("contracts", packer["package"](folder)["manifest"])
 
 
+class SplitRollbackTests(unittest.TestCase):
+    def test_conflict_removes_only_outputs_created_by_this_split(self):
+        splitter = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/split.py"))
+        splitter["packer"]["pack"] = lambda folder: b"stub"
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            package = {
+                "formatVersion": 1, "manifest": {"id": "desk"},
+                "screens": {"welcome": "screen welcome() {}"},
+                "components": {"Badge": "component Badge() {}"},
+                "replacements": {"Asset": "replace Asset() {}"},
+            }
+            (folder / "skin.json").write_text(json.dumps(package), encoding="utf-8")
+            existing = folder / "components" / "Badge.loom"
+            existing.parent.mkdir()
+            existing.write_text("existing badge", encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                splitter["split"](folder)
+            self.assertFalse((folder / "welcome.loom").exists())
+            self.assertFalse((folder / "replacements").exists())
+            self.assertEqual(existing.read_text(encoding="utf-8"), "existing badge")
+            self.assertTrue((folder / "skin.json").exists())
+            self.assertFalse((folder / "skin.json.split").exists())
+
+    def test_pack_mismatch_restores_original_and_removes_generated_files(self):
+        splitter = runpy.run_path(str(Path(__file__).resolve().parents[2] / "skins/split.py"))
+        results = iter([b"original", b"different"])
+        splitter["packer"]["pack"] = lambda folder: next(results)
+        splitter["packer"]["contract_versions"] = lambda: {}
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            original = {"formatVersion": 1, "manifest": {"id": "desk"}, "screens": {"welcome": "screen welcome() {}"}}
+            (folder / "skin.json").write_text(json.dumps(original), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                splitter["split"](folder)
+            self.assertFalse((folder / "welcome.loom").exists())
+            self.assertFalse((folder / "manifest.json").exists())
+            self.assertFalse((folder / "skin.json.split").exists())
+            self.assertTrue((folder / "skin.json").exists())
+
+
 class CompiledTests(unittest.TestCase):
     def run_compile(self, folder, cli):
         scope = packer["compile_official"].__globals__

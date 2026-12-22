@@ -55,14 +55,27 @@ def split(folder):
     if unknown:
         raise ValueError(f"{folder}: move {', '.join(sorted(unknown))} by hand")
     written = []
-    for kind, directory in [("screens", folder), ("replacements", folder / "replacements"), ("components", folder / "components")]:
-        for name, source in package.pop(kind, {}).items():
-            path = directory / (name + ".loom")
-            if path.exists():
-                raise ValueError(f"{path} exists and {folder / 'skin.json'} has an inline {name}")
-            directory.mkdir(exist_ok=True)
-            path.write_text(source, encoding="utf-8")
-            written.append(path)
+    created_dirs = []
+    try:
+        for kind, directory in [("screens", folder), ("replacements", folder / "replacements"), ("components", folder / "components")]:
+            for name, source in package.pop(kind, {}).items():
+                path = directory / (name + ".loom")
+                if path.exists():
+                    raise ValueError(f"{path} exists and {folder / 'skin.json'} has an inline {name}")
+                if not directory.exists():
+                    directory.mkdir()
+                    created_dirs.append(directory)
+                written.append(path)
+                path.write_text(source, encoding="utf-8")
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        for directory in reversed(created_dirs):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        raise
     manifest = dict(package["manifest"])
     versions = packer["contract_versions"]()
     components = packer["sources"](folder).get("components", {})
