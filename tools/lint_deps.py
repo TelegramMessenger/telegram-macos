@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import time
+from collections import deque
 
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
@@ -31,6 +32,7 @@ RULES = {
     "hub_feature": "hub depends on a feature package",
     "foundation_ui": "foundation package depends on UI",
     "xpc_ui": "XPC client package depends on UI",
+    "lottie_isolation": "Lottie renderer linked into the app or share extension",
     "share_product": "*Share product used outside the share extension",
     "core_member": "SharedCore member declared directly",
     "duplicate": "duplicate declaration (a merge kept both sides)",
@@ -638,6 +640,33 @@ def xcode_product_links(root):
     return links
 
 
+def lottie_engine_path(graph, products):
+    pending = deque()
+    for product in products:
+        modules = {name for package in graph.packages.values() for name in package.products.get(product, ())}
+        for module in sorted(modules or {product}):
+            pending.append([product] if module == product else [product, module])
+    seen = set()
+    while pending:
+        path = pending.popleft()
+        module = path[-1]
+        if module == "TLottie":
+            return path
+        if module in seen:
+            continue
+        seen.add(module)
+        target = graph.targets.get(module)
+        if target is None:
+            continue
+        for setting in _elems_values(target.call.arg("linkerSettings")):
+            if isinstance(setting, Call) and setting.name == "linkedLibrary" and setting.arg(None) == "tlottie":
+                return path + ["libtlottie"]
+        for dep in target.dependencies:
+            for child in sorted(dep.modules):
+                pending.append(path + [child])
+    return None
+
+
 def analyze(root, fanout_limit=FANOUT_LIMIT):
     started = time.time()
     graph = Graph(root)
@@ -706,6 +735,10 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
                 if edge_exempt(graph, package, kind, target, dep, other_kind):
                     exempt.setdefault(target.name, set()).add(dep.name)
     for target, products in xcode_product_links(graph.root).items():
+        if target == "Telegram" or target in SHARE_EXTENSION_TARGETS:
+            path = lottie_engine_path(graph, products)
+            if path:
+                add("lottie_isolation", target, path[-1], {"path": [target] + path})
         if target in SHARE_EXTENSION_TARGETS:
             continue
         for product in products:
@@ -921,6 +954,7 @@ def evaluate_state(result, baseline, allow):
         exempt_pairs = allowed if rule == "unused" else ({pair for pair in allowed if pair[1] == SMALL_PACKAGE} if rule == "small_package" else set())
         new[rule] = sorted(current - known - exempt_pairs) if rule != "small_package" or rule in baseline else []
         stale[rule] = sorted(known - current)
+    new["lottie_isolation"] = sorted(flatten(found["lottie_isolation"]))
     current_edges = flatten(result["edges"])
     known_edges = flatten(baseline.get("edges", {}))
     exempt = flatten(result["exempt"])
@@ -967,6 +1001,8 @@ def describe(rule, source, item, result):
         return f"{where}: foundation target {source} depends on {item}, which pulls in UI"
     if rule == "xpc_ui":
         return f"{where}: XPC target {source} depends on {item}, which pulls in UI"
+    if rule == "lottie_isolation":
+        return f"{' -> '.join(detail['path'])}: link LottieRenderXPC here and keep the engine in LottieRenderService"
     if rule == "share_product":
         return f"{where}: {source} uses {item}; *Share products are for the share extension only"
     if rule == "core_member":
