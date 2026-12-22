@@ -796,7 +796,7 @@ final class ShareExtensionLoomLibrary {
             avatar: ShareExtensionImages.peerName(peer.id, accountPeerId: context.account.peerId),
             isSaved: peer.id == context.account.peerId,
             isCommunity: peer.isCommunity,
-            isForum: peer.isForumOrMonoForum,
+            isForum: peer.opensShareTopics,
             isMonoforum: peer.isMonoForum
         )
     }
