@@ -339,6 +339,11 @@ class SharedAccountContext: NSObject {
                         hadUpdates = true
                         self.activeAccountsValue!.accounts.removeAll { $0.0 == id }
                         self.managedAccountDisposables.set(nil, forKey: id)
+                        #if !SHARE
+                        if self.getAudioPlayer()?.account.id == id {
+                            self.endInlinePlayer(animated: false)
+                        }
+                        #endif
                     }
                     let accounts = self.activeAccountsValue!.accounts
                     let primary = accounts.first(where: { $0.0 == primaryId })?.1 ?? accounts.first?.1
