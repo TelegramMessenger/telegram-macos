@@ -167,7 +167,12 @@ def scan(text):
             start = index
             end = text.find("*/", index + 2)
             index = length if end < 0 else end + 2
-            depths.extend([None] * text.count("\n", start, index))
+            newlines = text.count("\n", start, index)
+            depths.extend([None] * newlines)
+            if newlines and end >= 0:
+                eol = text.find("\n", index)
+                if text[index:length if eol < 0 else eol].strip():
+                    depths[-1] = depth
         elif character == '"':
             start = index
             index = skip_string(index)
@@ -180,6 +185,40 @@ def scan(text):
                 depth -= 1
             index += 1
     return depths
+
+
+def strip_comments(text):
+    out = []
+    index = 0
+    length = len(text)
+    while index < length:
+        character = text[index]
+        if text.startswith("//", index):
+            end = text.find("\n", index + 2)
+            end = length if end < 0 else end
+            out.append(" " * (end - index))
+            index = end
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = length if end < 0 else end + 2
+            out.append(re.sub(r"[^\n]", " ", text[index:end]))
+            index = end
+        elif character == '"':
+            start = index
+            index += 1
+            while index < length:
+                if text[index] == "\\":
+                    index += 2
+                elif text[index] == '"':
+                    index += 1
+                    break
+                else:
+                    index += 1
+            out.append(text[start:index])
+        else:
+            out.append(character)
+            index += 1
+    return "".join(out)
 
 
 def format_problems(path, text, component):
@@ -211,7 +250,12 @@ def format_problems(path, text, component):
             problems.append(f"indent line {number} by at least {4 * expected} spaces")
             break
     if component:
-        declarations = [line for line, depth in zip(lines, depths) if line and depth == 0 and line[0] not in ")]}" and not line.startswith(("//", "/*"))]
+        code_lines = strip_comments(text).split("\n")
+        declarations = [
+            stripped
+            for line, depth in zip(code_lines, depths)
+            if depth == 0 and (stripped := line.lstrip(" ")) and stripped[0] not in ")]}"
+        ]
         names = [match.group(1) for line in declarations for match in [re.match(r"component\s+(\w+)\s*\(", line)] if match]
         if names != [path.stem] or len(declarations) != 1:
             problems.append(f"declare exactly one component named {path.stem}")

@@ -124,6 +124,14 @@ class LayoutTests(unittest.TestCase):
         problems = "\n".join(packer["format_problems"](Path("Card.loom"), invalid, True))
         self.assertIn("indent line 5", problems)
 
+        trailing_inline = "component Card() {\n    Spacer()\n}\n/* extra */ component Other() {\n}\n"
+        problems = "\n".join(packer["format_problems"](Path("Card.loom"), trailing_inline, True))
+        self.assertIn("declare exactly one component named Card", problems)
+
+        trailing_multiline = "component Card() {\n    Spacer()\n}\n/*\nheader\n*/ component Other() {\n}\n"
+        problems = "\n".join(packer["format_problems"](Path("Card.loom"), trailing_multiline, True))
+        self.assertIn("declare exactly one component named Card", problems)
+
 
 class CompiledTests(unittest.TestCase):
     def run_compile(self, folder, cli):
