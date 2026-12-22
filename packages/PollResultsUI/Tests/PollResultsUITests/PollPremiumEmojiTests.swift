@@ -262,6 +262,22 @@ final class PollPremiumEmojiTests: XCTestCase {
         XCTAssertEqual(customIds(draft.textState.textInputState().messageTextEntities()), [10])
     }
 
+    func testTrimmedSpacesKeepEntitiesOnTheirText() throws {
+        let padded = ChatTextInputState(inputText: "  😀 answer ", selectionRange: 0 ..< 0, attributes: [.animated(2 ..< 4, "fixture", 10, file(), nil), .bold(5 ..< 12)])
+        let expected = [
+            MessageTextEntity(range: 3 ..< 9, type: .Bold),
+            MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 10))
+        ]
+        let poll = state(padded).media(accountPeerId: accountPeerId)
+        XCTAssertEqual(poll.text, "😀 answer")
+        XCTAssertEqual(poll.textEntities, expected)
+        XCTAssertEqual(poll.options.map(\.text), ["😀 answer", "😀 answer"])
+        XCTAssertEqual(poll.options.map(\.entities), [expected, expected])
+        let added = try XCTUnwrap(state(padded).addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: true))
+        XCTAssertEqual(added.text, "😀 answer")
+        XCTAssertEqual(added.entities, expected)
+    }
+
     func testEmptyAddedOptionStillCannotBeSubmitted() {
         let empty = state(ChatTextInputState(inputText: "   "))
         for isPremium in [false, true] {
