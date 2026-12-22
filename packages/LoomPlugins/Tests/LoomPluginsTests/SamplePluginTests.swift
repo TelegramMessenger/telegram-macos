@@ -56,6 +56,59 @@ final class SamplePluginTests: PluginArchiveTestCase {
         }
     }
 
+    func testSmartSearchRefreshKeepsAPinMadeWhileCountsArePending() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("smart-search", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = HeldCountBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        runtime.confirmLocalWrite = { _, _, done in done(true) }
+        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        view.publish("tab", "saved")
+        func tap(_ id: String) throws {
+            view.updateNow()
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id))))
+        }
+        func saved(_ id: String, _ key: String) -> Value? {
+            guard case let .list(items)? = view.runtime.value(of: "storedSaved") else { return nil }
+            for case let .record(fields) in items where fields["id"] == .string(id) { return fields[key] }
+            return nil
+        }
+
+        backend.holdsCounts = true
+        try tap("refresh-saved-counts")
+        XCTAssertTrue(waitFor { !backend.held.isEmpty })
+        try tap("pin-preset-links")
+        XCTAssertTrue(waitFor { saved("preset-links", "pinned") == .bool(true) })
+        XCTAssertTrue(waitFor {
+            if !backend.held.isEmpty { backend.held.removeFirst()() }
+            return view.runtime.value(of: "refreshingCounts") == .bool(false)
+        })
+        XCTAssertTrue(waitFor { saved("preset-links", "lastCount") == .int(4) })
+        XCTAssertEqual(saved("preset-links", "pinned"), .bool(true))
+    }
+
+
+private final class HeldCountBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+    var holdsCounts = false
+    var held: [() -> Void] = []
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        guard holdsCounts, source == .searchCount else {
+            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
+        return {}
+    }
+}
+
     func testQuickRepliesKeepsTheFormUntilTheSaveIsApproved() throws {
         let folder = pluginSamplesDirectory().appendingPathComponent("quick-replies", isDirectory: true)
         let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))

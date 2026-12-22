@@ -76,28 +76,30 @@ async func refreshAllSavedCounts() {
     refreshingCounts = true
     errorText = ""
     let current = filters.resolvedSaved(store.get("savedSearches"))
-    var updated = current
+    var counts = []
     if count(current) > 0 {
         let s0 = current[0]
         try {
             let c0 = await telegram.search.count(s0.query, s0.filter, s0.chatOnly ? activePeer : nil, nil, nil, nil, s0.scope, nil)
-            if c0 != nil { updated = filters.updateCount(updated, s0.id, c0) }
+            if c0 != nil { counts = counts + [["id": s0.id, "total": c0]] }
         } catch err {}
     }
     if count(current) > 1 {
         let s1 = current[1]
         try {
             let c1 = await telegram.search.count(s1.query, s1.filter, s1.chatOnly ? activePeer : nil, nil, nil, nil, s1.scope, nil)
-            if c1 != nil { updated = filters.updateCount(updated, s1.id, c1) }
+            if c1 != nil { counts = counts + [["id": s1.id, "total": c1]] }
         } catch err {}
     }
     if count(current) > 2 {
         let s2 = current[2]
         try {
             let c2 = await telegram.search.count(s2.query, s2.filter, s2.chatOnly ? activePeer : nil, nil, nil, nil, s2.scope, nil)
-            if c2 != nil { updated = filters.updateCount(updated, s2.id, c2) }
+            if c2 != nil { counts = counts + [["id": s2.id, "total": c2]] }
         } catch err {}
     }
+    var updated = filters.resolvedSaved(store.get("savedSearches"))
+    for item in counts { updated = filters.updateCount(updated, item.id, item.total) }
     store.set("savedSearches", updated)
     refreshingCounts = false
     await flash(l10n("CountsRefreshed"))
