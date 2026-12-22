@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1871 | Legend | 264 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1874 | Legend | 265 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -56,8 +56,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 76 | Contributor | 23 | 0 | – |
 | 21 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 22 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
-| 23 | [@starsinc1708](https://github.com/starsinc1708) | 58 | Contributor | 17 | 0 | – |
+| 22 | [@starsinc1708](https://github.com/starsinc1708) | 61 | Contributor | 18 | 0 | – |
+| 23 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 24 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 25 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 26 | [@yakushevhk](https://github.com/yakushevhk) | 34 | Newcomer | 4 | 0 | – |
