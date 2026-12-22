@@ -131,27 +131,6 @@ final class GroupCallCompactionTests: XCTestCase {
         XCTAssertEqual(rec["permission"], .bool(true))
     }
 
-    func testPushToTalkMultiKeyMatchingAndRecording() {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
-        let handler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
-        let combo = PushToTalkValue(keyCodes: [0, 1], otherMouse: [], modifierFlags: [], string: "A + S")
-        var events: [String] = []
-        handler.setKeyDownHandler(combo) { events.append("down:\($0.keyCodes)") }
-        handler.setKeyUpHandler(combo) { events.append("up:\($0.keyCodes)") }
-        func key(_ type: NSEvent.EventType, _ code: UInt16) -> NSEvent {
-            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: code)!
-        }
-        handler.process(key(.keyDown, 0))
-        XCTAssertEqual(events, [])
-        handler.process(key(.keyDown, 1))
-        XCTAssertEqual(events, ["down:[0, 1]"])
-        handler.process(key(.keyUp, 0))
-        XCTAssertEqual(events, ["down:[0, 1]", "up:[0, 1]"])
-        handler.process(key(.keyUp, 1))
-        XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(handler.activeCount, 0)
-    }
-
     func testMessageEntitiesAreHandedRawForTheDocument() {
         let records = LoomInputRichText.displayRecords([
             .init(range: 0 ..< 5, type: .Bold),

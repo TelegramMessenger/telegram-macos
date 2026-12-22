@@ -2,79 +2,100 @@ import XCTest
 import AppKit
 import LoomAppKit; import Colors
 import InAppSettings
+import SwiftSignalKit
+import TelegramCallsCore
 @testable import GroupCallScreenUI
 final class PushToTalkReleaseTests: XCTestCase {
-    private let spaceKeyCode: UInt16 = 49
     private var window: Window!
     private var handler: KeyboardGlobalHandler!
-    private var events: [String] = []
 
     override func setUp() {
         super.setUp()
         window = Window(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         handler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
-        events = []
-        let space = PushToTalkValue(keyCodes: [spaceKeyCode], otherMouse: [], modifierFlags: [], string: "⎵")
-        handler.setKeyDownHandler(space, success: { [weak self] _ in self?.events.append("down") })
-        handler.setKeyUpHandler(space, success: { [weak self] _ in self?.events.append("up") })
+        addTeardownBlock { [weak self] in self?.handler = nil }
     }
 
-    override func tearDown() {
-        handler = nil
-        window = nil
-        super.tearDown()
+    private func press(_ type: NSEvent.EventType, _ code: UInt16, flags: NSEvent.ModifierFlags = [], isRepeat: Bool = false, elsewhere: Bool = false) {
+        handler.process(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber + (elsewhere ? 1000 : 0), context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: isRepeat, keyCode: code)!)
     }
 
-    private func space(_ type: NSEvent.EventType, windowNumber: Int) -> NSEvent {
-        return NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: spaceKeyCode)!
+    func testHoldTransitions() {
+        let shift = PushToTalkValue.ModifierFlag(keyCode: 56, flag: 1 << 17)
+        func value(_ keys: [UInt16] = [], _ mouse: [Int] = [], _ modifiers: [PushToTalkValue.ModifierFlag] = []) -> PushToTalkValue {
+            PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: modifiers, string: "")
+        }
+        func ended(_ value: PushToTalkValue) -> PushToTalkHold.Change { .ended(value, isCancelled: false) }
+        func down(_ code: UInt16) -> PushToTalkInput { .keyDown(code, isRepeat: false) }
+        let cases: [(String, PushToTalkValue?, [PushToTalkInput], [PushToTalkHold.Change])] = [
+            ("repeat", value([0]), [down(0), .keyDown(0, isRepeat: true), .keyUp(0), .keyUp(0)], [.began, ended(value([0]))]),
+            ("press after an interruption", value([0]), [down(0), .interrupted, .keyDown(0, isRepeat: true), .keyUp(0), .interrupted, down(0), .keyUp(0)], [.began, .ended(value([0]), isCancelled: true), .began, ended(value([0]))]),
+            ("unrelated key", value([0]), [down(0), down(7), .keyUp(7), .keyUp(0)], [.began, ended(value([0]))]),
+            ("unrelated key outlives the hold", value([0]), [down(7), down(0), .keyUp(0), down(8), .keyUp(8), .keyUp(7)], [.began, ended(value([7, 0]))]),
+            ("chord", value([0, 1]), [down(0), down(1), .keyUp(0), .keyUp(1)], [.began, ended(value([0, 1]))]),
+            ("mouse", value([], [3]), [.mouseDown(3), .mouseUp(4), .mouseUp(3)], [.began, ended(value([], [3]))]),
+            ("modifier", value([], [], [shift]), [.modifierChanged(shift, isPressed: true), .modifierChanged(.init(keyCode: 56, flag: 0), isPressed: false)], [.began, ended(value([], [], [shift]))]),
+            ("modifier released before it was pressed", value([], [], [shift]), [.modifierChanged(shift, isPressed: false), .interrupted], []),
+            ("empty binding", value(), [down(0), .keyUp(0)], []),
+            ("recording", nil, [down(0), .mouseDown(3), .keyUp(0), .mouseUp(3)], [.began, ended(value([0], [3]))]),
+            ("interrupted recording", nil, [down(0), .mouseDown(3), .interrupted, .keyUp(0), .mouseUp(3)], [.began, .ended(value([0], [3]), isCancelled: true)]),
+        ]
+        for (name, binding, inputs, expected) in cases {
+            var hold = PushToTalkHold()
+            XCTAssertEqual(inputs.compactMap { hold.apply($0, binding: binding) }, expected, name)
+            XCTAssertEqual(hold.activeCount, 0, name)
+        }
     }
 
-    private var otherWindowNumber: Int {
-        return window.windowNumber + 1000
+    func testNativeModifierEvents() {
+        for (code, flag) in [(54, .command), (55, .command), (56, .shift), (57, .capsLock), (58, .option), (59, .control), (60, .shift), (61, .option), (62, .control), (63, .function)] as [(UInt16, NSEvent.ModifierFlags)] {
+            let binding = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [.init(keyCode: code, flag: flag.rawValue)], string: "")
+            var changes: [PushToTalkHold.Change] = []
+            handler.setHandler(binding) { changes.append($0) }
+            press(.flagsChanged, code)
+            press(.flagsChanged, code, flags: flag)
+            press(.flagsChanged, code)
+            XCTAssertEqual(changes, [.began, .ended(binding, isCancelled: false)], "\(code)")
+        }
     }
 
-    func testPressAndReleaseInsideTheCallWindow() {
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        handler.process(space(.keyUp, windowNumber: window.windowNumber))
-        XCTAssertEqual(events, ["down", "up"])
-    }
-
-    func testPressInAnotherWindowIsIgnored() {
-        handler.process(space(.keyDown, windowNumber: otherWindowNumber))
-        handler.process(space(.keyUp, windowNumber: otherWindowNumber))
-        XCTAssertEqual(events, [])
-    }
-
-    func testReleaseInAnotherWindowClosesTheMic() {
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        handler.process(space(.keyUp, windowNumber: otherWindowNumber))
-        XCTAssertEqual(events, ["down", "up"])
-        XCTAssertEqual(handler.activeCount, 0)
-    }
-
-    func testCallWindowLosingFocusWhileHeldClosesTheMic() {
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-        XCTAssertEqual(events, ["down", "up"])
-        XCTAssertEqual(handler.activeCount, 0)
-    }
-
-    func testAppDeactivationWhileHeldClosesTheMic() {
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
-        XCTAssertEqual(events, ["down", "up"])
-    }
-
-    func testLosingFocusWithoutAHeldKeyDoesNothing() {
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-        XCTAssertEqual(events, [])
-    }
-
-    func testNextPressAfterAForcedReleaseWorks() {
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-        handler.process(space(.keyDown, windowNumber: window.windowNumber))
-        handler.process(space(.keyUp, windowNumber: window.windowNumber))
-        XCTAssertEqual(events, ["down", "up", "down", "up"])
+    func testHoldEndsOnceInBothModes() {
+        func settings(_ mode: VoiceChatInputMode, _ key: UInt16) -> VoiceCallSettings {
+            VoiceCallSettings.defaultSettings.withUpdatedMode(mode).withUpdatedPushToTalk(.init(keyCodes: [key], otherMouse: [], modifierFlags: [], string: ""))
+        }
+        func post(_ name: Notification.Name, _ object: Any? = nil, to center: NotificationCenter = NSWorkspace.shared.notificationCenter) -> (VoiceChatInputMode) -> Void {
+            { _ in center.post(name: name, object: object) }
+        }
+        let source = ValuePromise<VoiceCallSettings>()
+        var pushToTalk: PushToTalk?
+        let cases: [(String, endsHold: Bool, (VoiceChatInputMode) -> Void)] = [
+            ("unrelated setting", false, { source.set(settings($0, 0).withUpdatedNoiseSuppression(false)) }),
+            ("binding", true, { source.set(settings($0, 1)) }),
+            ("mode", true, { source.set(settings($0 == .always ? .pushToTalk : .always, 0)) }),
+            ("disabled", true, { _ in source.set(settings(.none, 0)) }),
+            ("removed", true, { _ in pushToTalk = nil }),
+            ("window focus", true, post(NSWindow.didResignKeyNotification, window, to: .default)),
+            ("application focus", true, post(NSApplication.didResignActiveNotification, to: .default)),
+            ("sleep", true, post(NSWorkspace.willSleepNotification)),
+            ("screen sleep", true, post(NSWorkspace.screensDidSleepNotification)),
+            ("session switch", true, post(NSWorkspace.sessionDidResignActiveNotification)),
+        ]
+        for (name, endsHold, change) in cases {
+            for mode in [VoiceChatInputMode.pushToTalk, .always] {
+                let isToggle = mode == .always
+                var updates: [PushToTalkEvent] = []
+                source.set(settings(mode, 0))
+                pushToTalk = PushToTalk(settings: source.get(), monitor: handler, spaceMonitor: KeyboardGlobalHandler(mode: .local(WindowAttachment())))
+                pushToTalk?.update = { updates.append($0) }
+                [.keyDown, .keyUp].forEach { press($0, 0, elsewhere: true) }
+                press(.keyDown, 0)
+                change(mode)
+                XCTAssertEqual(updates, isToggle ? [] : endsHold ? [.speaking, .waiting] : [.speaking], "\(name) \(mode)")
+                press(.keyDown, 0, isRepeat: true)
+                press(.keyUp, 0, elsewhere: isToggle)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+                XCTAssertEqual(updates, !isToggle ? [.speaking, .waiting] : endsHold ? [] : [.toggle], "\(name) \(mode)")
+            }
+        }
     }
 }

@@ -1,0 +1,66 @@
+import InAppSettings
+
+enum PushToTalkInput {
+    case keyDown(UInt16, isRepeat: Bool)
+    case keyUp(UInt16)
+    case mouseDown(Int)
+    case mouseUp(Int)
+    case modifierChanged(PushToTalkValue.ModifierFlag, isPressed: Bool)
+    case interrupted
+}
+
+struct PushToTalkHold {
+    enum Change: Equatable {
+        case began
+        case ended(PushToTalkValue, isCancelled: Bool)
+    }
+
+    private static let nothing = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [], string: "")
+
+    private var held = Self.nothing
+    private var isActive = false
+
+    var activeCount: Int {
+        held.keyCodes.count + held.modifierFlags.count + held.otherMouse.count
+    }
+
+    mutating func apply(_ input: PushToTalkInput, binding: PushToTalkValue?, acceptsPresses: Bool = true) -> Change? {
+        let previous = held
+        let previousCount = activeCount
+        switch input {
+        case let .keyUp(code):
+            held.keyCodes.removeAll { $0 == code }
+        case let .mouseUp(button):
+            held.otherMouse.removeAll { $0 == button }
+        case let .modifierChanged(modifier, _) where held.modifierFlags.contains { $0.keyCode == modifier.keyCode }:
+            held.modifierFlags.removeAll { $0.keyCode == modifier.keyCode }
+        case .interrupted:
+            defer { self = PushToTalkHold() }
+            return isActive ? .ended(held, isCancelled: true) : nil
+        case let .keyDown(code, isRepeat: false) where acceptsPresses && !held.keyCodes.contains(code):
+            held.keyCodes.append(code)
+        case let .mouseDown(button) where acceptsPresses && !held.otherMouse.contains(button):
+            held.otherMouse.append(button)
+        case let .modifierChanged(modifier, isPressed: true) where acceptsPresses:
+            held.modifierFlags.append(modifier)
+        default:
+            break
+        }
+        if !isActive, activeCount > previousCount, matches(binding) {
+            isActive = true
+            return .began
+        }
+        if isActive, activeCount < previousCount, binding == nil || !matches(binding) {
+            isActive = false
+            return .ended(previous, isCancelled: false)
+        }
+        return nil
+    }
+
+    private func matches(_ binding: PushToTalkValue?) -> Bool {
+        guard let binding else { return true }
+        return binding != Self.nothing && binding.keyCodes.allSatisfy(held.keyCodes.contains)
+            && binding.otherMouse.allSatisfy(held.otherMouse.contains)
+            && binding.modifierFlags.allSatisfy(held.modifierFlags.contains)
+    }
+}

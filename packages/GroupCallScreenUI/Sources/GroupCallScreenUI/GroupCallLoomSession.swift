@@ -471,6 +471,7 @@ public final class GroupCallLoomSession: NSObject {
         messageEmojiPicker = nil
         messageTexts.removeAll()
         pushToTalk = nil
+        if pushToTalkIsActive { data.call.setIsMuted(action: .muted(isPushToTalkActive: false)) }
         if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
         displayActivity = nil
         window?.removeAllHandlers(for: self)
@@ -704,7 +705,8 @@ public final class GroupCallLoomSession: NSObject {
 
     private func setupPushToTalk() {
         guard let window = resolvedWindow() else { return }
-        pushToTalk = PushToTalk(sharedContext: data.call.sharedContext, window: window)
+        pushToTalk = PushToTalk(settings: voiceCallSettings(data.call.sharedContext.accountManager),
+            monitor: KeyboardGlobalHandler(mode: .global), spaceMonitor: KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window))))
 
         pushToTalkDisposable.set(combineLatest(queue: .mainQueue(), data.call.state, data.call.isMuted).start(next: { [weak self] state, isMuted in
             self?.pushToTalk?.update = { [weak self] event in
