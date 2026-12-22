@@ -60,8 +60,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 167 | Regular | 23 | 1 | – |
 | 25 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 26 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
-| 27 | [@tazhate](https://github.com/tazhate) | 159 | Regular | 51 | 0 | 6 |
+| 26 | [@tazhate](https://github.com/tazhate) | 162 | Regular | 52 | 0 | 6 |
+| 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
@@ -111,10 +111,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
 | 75 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 77 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 78 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 79 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 80 | [@sashcheka](https://github.com/sashcheka) | 12 | Newcomer | 3 | 0 | 3 |
+| 77 | [@sashcheka](https://github.com/sashcheka) | 15 | Newcomer | 4 | 0 | 3 |
+| 78 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 79 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 80 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 81 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 82 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 83 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
