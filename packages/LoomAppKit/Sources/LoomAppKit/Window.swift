@@ -79,7 +79,7 @@ private final class ResponderObserver: WindowHandler {
     }
 }
 
-open class Window: NSWindow {
+open class Window: NSWindow, PlatformNamedWindow {
     public var name: String = "TGUIKit.Window"
     private var keyHandlers:[KeyboardKey:[EventHandler]] = [:]
     private var shortcutHandlers: [String: [ShortcutHandler]] = [:]

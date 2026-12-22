@@ -44,6 +44,7 @@ public protocol PlatformApplication: AnyObject {
     @discardableResult func requestUserAttention(_ request: PlatformAttentionRequest) -> Int
     var effectiveAppearance: PlatformAppearance { get }
     var accentColor: PlatformDeviceRGBA? { get }
+    func hasWindow(named name: String) -> Bool
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
