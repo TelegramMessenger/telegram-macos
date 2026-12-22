@@ -8,7 +8,7 @@ meta acceptsFocus = false
 meta widthState = "width"
 meta ready = "ready"
 meta structuralAnimation = 0
-meta lazyGridMargin = 0.5
+meta lazyMargin = 0.25
 meta autoFocus = false
 meta noSwipe = "packTabs,searchBar"
 meta popoverBackgroundState = "popoverBackground"
@@ -738,7 +738,7 @@ component AnimatedSectionBlock(section, order) {
                         }.frame(width: cellW, height: cellH).pixelCenter()
                     }
                 }.justify(.start).frame(height: cellH).fillWidth()
-            }
+            }.rowHeight(cellH)
         }.padding(h: isPopup() ? 0 : 10, bottom: title != "" ? 7 : 0).fillWidth()
     }.fillWidth().id(section.id)
 }
@@ -753,7 +753,7 @@ component UnicodeSectionBlock(section) {
                     UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
                 }
             }.justify(.start).frame(height: 34).fillWidth()
-        }
+        }.rowHeight(34)
     }.padding(h: 10).fillWidth().id(section.id)
 }
 
@@ -771,7 +771,6 @@ component PickerBody(footer) {
         }
         let sections = pickerSections()
         let edges = sectionEdges(sections)
-        let visible = visibleTab(edges, offset)
         ZStack {
             ScrollView(offset: $offset) {
                 if !inSearch() {
@@ -812,7 +811,7 @@ component PickerBody(footer) {
                 }.loadMore(threshold: 200, hasMore: freshResults()?.more == true, loading: searchLoading(), token: count(freshResults()?.items ?? []))
                 ColorFill(color: "clear") {}.frame(height: footer ? 8 : 56 + data.bottomInset).fillWidth()
             }.id("pickerScroll").fillWidth().fillHeight().bendsBottom(popupMaterial != "")
-                .onChange(of: visible) { emit("visibleChanged", newValue) }
+                .onChange(of: visibleTab(edges, offset)) { emit("visibleChanged", newValue) }
             if searchActive() && !hasResults(sections) {
                 SearchStatusOverlay()
             }
