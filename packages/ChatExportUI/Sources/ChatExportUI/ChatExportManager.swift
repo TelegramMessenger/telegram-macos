@@ -684,12 +684,12 @@ private final class ChatExportRun {
         }
         if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
             guard settings.mediaTypes.contains(.stickers) else {
-                return .sticker(src: nil, width: nil, height: nil, emoji: stickerEmoji(file))
+                return .sticker(src: nil, thumb: nil, width: nil, height: nil, emoji: stickerEmoji(file))
             }
             let thumb = downloadThumb()
             let src = downloadMain("stickers", ext: nil) ?? thumb
             let dimensions = mediaDimensions(file)
-            return .sticker(src: src, width: dimensions?.0, height: dimensions?.1, emoji: stickerEmoji(file))
+            return .sticker(src: src, thumb: thumb, width: dimensions?.0, height: dimensions?.1, emoji: stickerEmoji(file))
         }
         if file.isVideo && file.isAnimated {
             guard settings.mediaTypes.contains(.gifs) else {
@@ -1021,7 +1021,7 @@ private final class ChatExportRun {
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             if let duration = duration { d["duration"] = duration }
             return d
-        case let .sticker(src, width, height, emoji):
+        case let .sticker(src, _, width, height, emoji):
             guard let path = prefixed(src) else { return [:] }
             var d: [String: Any] = ["file": path, "media_type": "sticker"]
             if let emoji = emoji { d["sticker_emoji"] = emoji }
