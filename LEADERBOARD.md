@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 29 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
 | 30 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
-| 31 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 32 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 33 | [@polikhronidi](https://github.com/polikhronidi) | 29 | Newcomer | 5 | 0 | – |
+| 31 | [@polikhronidi](https://github.com/polikhronidi) | 32 | Newcomer | 6 | 0 | – |
+| 32 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
+| 33 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 34 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 36 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
