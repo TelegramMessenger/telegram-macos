@@ -23,6 +23,12 @@ final class LoomProxyRecordTests: XCTestCase {
         XCTAssertEqual(fields["address"], .string("proxy.example/relay"))
     }
 
+    func testLinksWithoutAHostOrWithAPortOutOfRangeAreRefused() {
+        for (host, port, accepted) in [("proxy.example", 1080, true), ("", 1080, false), (String(repeating: "a", count: 256), 1080, false), ("proxy.example", 99999, false), ("proxy.example", -1, false)] as [(String, Int32, Bool)] {
+            XCTAssertEqual(LoomAppDataAccountBackend.acceptsProxy(ProxyServerSettings(host: host, port: port, connection: .socks5(username: nil, password: nil))), accepted)
+        }
+    }
+
     func testPeerDisplayNamePrefersAFullNameThenAPhoneThenATitle() {
         func user(_ first: String?, _ last: String?, _ phone: String?) -> Peer {
             TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), accessHash: nil, firstName: first, lastName: last, username: nil, phone: phone, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
