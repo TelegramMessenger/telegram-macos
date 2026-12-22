@@ -328,7 +328,7 @@ private func parseWebAction(_ string: String, urlString: String, options: InAppL
         if options.hasContext, options.hasApplyProxy, let settings = parseProxySettings(urlVars(with: string).0, mtp: isMtp, escapeCredentials: !isMtp) {
             return .socks(link: urlString, settings)
         }
-    } else if string.hasPrefix("boost"), options.hasContext {
+    } else if string == "boost" || string.hasPrefix("boost/") || string.hasPrefix("boost?"), options.hasContext {
         let data = string.components(separatedBy: "/")
         if data.count == 2 { return .boost(link: urlString, username: data[1]) }
         if let priv = urlVars(with: string).0["c"] { return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(priv)") }
