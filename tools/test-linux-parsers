@@ -122,10 +122,13 @@ def portable_manifest(source, targets, products, packages):
     return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
 
 
+def reports(report):
+    return report, report.with_name(report.stem + "-swift-testing.xml")
+
+
 def executed(report):
-    if not report.exists():
-        return 0
-    return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
+    return sum(case.find("skipped") is None for path in reports(report) if path.exists()
+               for case in ElementTree.parse(path).iter("testcase"))
 
 
 def sibling_keeping_relative_paths(package):
@@ -162,7 +165,8 @@ def run(entry, scratch, prefix):
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
-    report.unlink(missing_ok=True)
+    for path in reports(report):
+        path.unlink(missing_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     try:
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
