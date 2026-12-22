@@ -26,6 +26,21 @@ final class LoomStorageUsageStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.ignoreMsgIds, [first, unchecked])
     }
 
+    func testClearingOneChatRemovesOnlyItsSelectionBeforeStatsReload() {
+        let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let another = MessageId(peerId: first.peerId, namespace: 0, id: 2)
+        let second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+        var snapshot = LoomStorageUsageSession.Snapshot()
+        snapshot.selectedPeers = [first.peerId, second.peerId]
+        snapshot.selectedMessages = [first, another, second]
+
+        snapshot.clearPeer(first.peerId)
+
+        XCTAssertEqual(snapshot.selectedPeers, [second.peerId])
+        XCTAssertEqual(snapshot.selectedMessages, [second])
+        XCTAssertEqual(snapshot.ignorePeerIds, [first.peerId])
+    }
+
     func testClearingInOneScreenReloadsTheStatsOfEveryOpenScreen() {
         let store = LoomStorageUsageStore()
         var cacheSize = 600
