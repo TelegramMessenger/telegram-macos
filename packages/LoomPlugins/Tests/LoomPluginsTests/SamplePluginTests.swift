@@ -55,4 +55,35 @@ final class SamplePluginTests: PluginArchiveTestCase {
             XCTAssertEqual(mock.requests.count, 0, "\(slug) leaked reads while denied")
         }
     }
+
+    func testRemindersWidgetDoneCancelsTheScheduledNotification() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("reminders", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .populated)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let id = package.manifest.id
+        let notification = LoomPluginScheduledNotification(id: "rem-1", fireAt: Int(Date().timeIntervalSince1970) + 900, title: "Reply")
+        XCTAssertTrue(try registry.scheduleNotification(notification, plugin: id, digest: package.digest))
+        var confirmations = 0
+        runtime.confirmLocalWrite = { _, _, done in confirmations += 1; done(true) }
+        let context = LoomPluginContext.widget(LoomPluginPeer(namespace: 2, id: 42), size: .compact)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "widget" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 320, height: 320)))
+
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "wdone-rem-1") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "wdone-rem-1"))))
+        XCTAssertTrue(waitFor { registry.storeSession(id).get("reminders") != nil })
+        XCTAssertTrue(registry.scheduledNotifications(plugin: id).isEmpty)
+        XCTAssertEqual(confirmations, 1)
+    }
+
+    private func waitFor(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        return condition()
+    }
 }
