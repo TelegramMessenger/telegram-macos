@@ -160,6 +160,15 @@ test "the picker appends custom emoji with UTF-16 offsets and respects the messa
     expect(state("messageText") == "🎁🎂❤" && count(state("messageEntities")) == 1)
 }
 
+test "top up for several gifts asks for the cost of all of them" {
+    set(starFunds: ["available": true, "balance": 100])
+    set(live: ["kind": "starGift", "giftStars": 50, "peerTitle": "Alex"])
+    handle("countPicked", args: [5])
+    handle("primary")
+    expectCall("gifts.send", count: 0)
+    expectCall("navigate.buyStars", args: [250])
+}
+
 test "top up only when both the offer and balance are available" {
     set(starFunds: ["available": true, "balance": 0])
     handle("primary")
