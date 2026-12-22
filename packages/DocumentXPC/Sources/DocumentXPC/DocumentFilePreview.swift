@@ -1,25 +1,18 @@
-import AppKit
 import Darwin
 import DocumentRecords
+import Foundation
+import ImageIO
 
 public enum DocumentFilePreview {
-    public static let maximumImageSide: CGFloat = 2048
-    static let imageScale: CGFloat = 2
+    public static let maximumImageSide: CGFloat = CGFloat(DocumentFilePreviewPolicy.maximumImageSide)
+    static let imageScale: CGFloat = CGFloat(DocumentFilePreviewPolicy.imageScale)
 
     public static func format(extension value: String, mimeType: String? = nil) -> String? {
-        let ext = value.lowercased()
-        if requiresIsolation(extension: ext) { return ext }
-        switch mimeType?.lowercased().split(separator: ";", maxSplits: 1).first?.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "image/svg+xml": return "svg"
-        case "application/rtf", "text/rtf", "application/x-rtf": return "rtf"
-        case "application/rtfd", "text/rtfd", "application/x-rtfd": return "rtfd"
-        case "text/markdown", "text/x-markdown": return "md"
-        default: return nil
-        }
+        DocumentFilePreviewPolicy.format(extension: value, mimeType: mimeType)
     }
 
     public static func requiresIsolation(extension value: String) -> Bool {
-        ["svg", "rtf", "rtfd", "md", "markdown"].contains(value.lowercased())
+        DocumentFilePreviewPolicy.requiresIsolation(extension: value)
     }
 
     static func read(_ url: URL, formatHint: String? = nil) -> (data: Data, format: String)? {
@@ -51,7 +44,7 @@ public enum DocumentFilePreview {
 
     @discardableResult
     public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> CGImage?, completion: @escaping (CGImage?) -> Void) -> DocumentCancellation {
-        guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1, size.width <= maximumImageSide, size.height <= maximumImageSide else {
+        guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else {
             let cancellation = DocumentCancellation()
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
             return cancellation
@@ -70,7 +63,7 @@ public enum DocumentFilePreview {
         importContent(at: url, formatHint: formatHint, imageBounds: CGSize(width: maximumImageSide, height: maximumImageSide), client: client) { content in
             switch content {
             case let .image(image):
-                completion(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]).map { ($0, "png") })
+                completion(pngData(image).map { ($0, "png") })
             case let .text(text):
                 completion(pdf(text).map { ($0, "pdf") })
             case nil: completion(nil)
@@ -86,6 +79,13 @@ public enum DocumentFilePreview {
     private enum Content {
         case image(CGImage)
         case text(Text)
+    }
+
+    private static func pngData(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     private static func importContent(at url: URL, formatHint: String?, imageBounds: CGSize, client: DocumentClient, completion: @escaping (Content?) -> Void) -> DocumentCancellation {
