@@ -90,9 +90,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 54 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 55 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 56 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 57 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
-| 58 | [@citr00n](https://github.com/citr00n) | 59 | Contributor | 7 | 0 | 10 |
+| 56 | [@citr00n](https://github.com/citr00n) | 62 | Contributor | 8 | 0 | 10 |
+| 57 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
+| 58 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
 | 59 | [@MrJackcall](https://github.com/MrJackcall) | 59 | Contributor | 15 | 0 | – |
 | 60 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
 | 61 | [@lincoln-study](https://github.com/lincoln-study) | 53 | Contributor | 2 | 1 | – |
