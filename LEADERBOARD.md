@@ -57,11 +57,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@yakushevhk](https://github.com/yakushevhk) | 123 | Contributor | 17 | 0 | – |
 | 21 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
-| 23 | [@starsinc1708](https://github.com/starsinc1708) | 103 | Contributor | 32 | 0 | – |
-| 24 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 25 | [@oviron](https://github.com/oviron) | 97 | Contributor | 12 | 0 | – |
-| 26 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
-| 27 | [@MrMeddox](https://github.com/MrMeddox) | 80 | Contributor | 5 | 0 | – |
+| 23 | [@MrMeddox](https://github.com/MrMeddox) | 105 | Contributor | 6 | 0 | – |
+| 24 | [@starsinc1708](https://github.com/starsinc1708) | 103 | Contributor | 32 | 0 | – |
+| 25 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 26 | [@oviron](https://github.com/oviron) | 97 | Contributor | 12 | 0 | – |
+| 27 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 28 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 29 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
 | 30 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
@@ -76,8 +76,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 40 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 41 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 30 | Newcomer | 10 | 0 | – |
-| 42 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 27 | Newcomer | 8 | 0 | 3 |
+| 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 30 | Newcomer | 9 | 0 | 3 |
+| 43 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 44 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 46 | [@zetgame123](https://github.com/zetgame123) | 24 | Newcomer | 8 | 0 | – |
