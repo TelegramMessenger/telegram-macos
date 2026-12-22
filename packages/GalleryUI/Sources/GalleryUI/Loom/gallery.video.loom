@@ -233,7 +233,10 @@ func captionBottom() {
     return min(controls, viewHeight - (data.captionInset ?? 0) - 2)
 }
 func previewY(height) = max(0, panelY() - height - 10)
-func speedBadge(rate) = abs(rate - 1) <= 0.05 ? "" : (round(rate * 10) % 10 == 0 ? str(round(rate)) : fixed(rate, 1)) + "x"
+func speedBadge(rate) {
+    let hundredths = round(rate * 100)
+    return hundredths == 100 ? "" : (hundredths % 100 == 0 ? str(round(rate)) : hundredths % 10 == 0 ? fixed(rate, 1) : fixed(rate, 2)) + "x"
+}
 func qualityBadge(size) = size == nil ? ""
     : size <= 360 ? l10n("Gallery.VideoSettings.IconQualityLow")
     : size <= 480 ? l10n("Gallery.VideoSettings.IconQualityMedium")
