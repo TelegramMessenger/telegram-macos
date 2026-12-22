@@ -31,7 +31,9 @@ public extension String {
 }
 
 public func suggestedPostTonShare(_ nanotons: Int64, share: Double) -> String {
-    "\(Double(nanotons) / 1_000_000_000 * share)".prettyCurrencyNumberUsd
+    let shared = Int64((Double(nanotons) * share).rounded())
+    let fraction = String(shared % 1_000_000_000)
+    return "\(shared / 1_000_000_000).\(String(repeating: "0", count: 9 - fraction.count))\(fraction)".prettyCurrencyNumberUsd
 }
 
 public extension StarsAmount {

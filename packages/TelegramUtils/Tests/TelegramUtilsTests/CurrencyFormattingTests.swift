@@ -21,6 +21,18 @@ final class CurrencyFormattingTests: XCTestCase {
         }
     }
 
+    func testSuggestedPostTonShareIsNotACentShortFromFloatingPointError() {
+        for (nanotons, shown) in [
+            (Int64(9_000_000_000), "7.65"),
+            (13_000_000_000, "11.05"),
+            (3_400_000_000, "2.89"),
+            (1_000_000_000, "0.85"),
+            (10_000, "0"),
+        ] {
+            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), shown, "\(nanotons)")
+        }
+    }
+
     func testTruncateBeforeTrimmingFractionalZeros() {
         for (value, four, two) in [
             ("", "", ""),
