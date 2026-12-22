@@ -85,7 +85,7 @@ extension LoomAppDataAccountBackend {
         let starStats = onlyTon ? nil : StarsRevenueStatsContext(account: account, peerId: id, ton: false)
         let starTx = onlyTon ? nil : engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: id, ton: false), mode: .all)
         store.pages["TON"] = tonTx; if let starTx { store.pages["XTR"] = starTx }
-        starStats?.reload(); starTx?.loadMore()
+        starStats?.reload(); starTx?.loadMore(); tonTx.loadMore()
         let peerSignal = engine.data.get(EngineItem.Peer.Peer(id: id))
         let adsURL: Signal<String?, NoError> = starStats == nil ? .single(nil) : .single(nil) |> then(engine.peers.requestStarsRevenueAdsAccountlUrl(peerId: id))
         let starsSignal = starStats.map { $0.state |> map(Optional.init) } ?? .single(nil)
