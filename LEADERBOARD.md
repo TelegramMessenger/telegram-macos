@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2253 | Legend | 389 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2256 | Legend | 390 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1279 | Legend | 73 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
 | 13 | [@v0id-core](https://github.com/v0id-core) | 175 | Regular | 12 | 0 | – |
-| 14 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
-| 15 | [@synt2x](https://github.com/synt2x) | 161 | Regular | 13 | 0 | – |
+| 14 | [@synt2x](https://github.com/synt2x) | 171 | Regular | 14 | 0 | – |
+| 15 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
 | 16 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 17 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
@@ -113,3 +113,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 76 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 77 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 78 | [@shttrkk](https://github.com/shttrkk) | 3 | Newcomer | 1 | 0 | – |
+| 79 | [@apolovenckov](https://github.com/apolovenckov) | 3 | Newcomer | 1 | 0 | – |
