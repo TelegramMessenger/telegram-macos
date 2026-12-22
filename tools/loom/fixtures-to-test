@@ -173,7 +173,7 @@ def render(cases, prefix, per_test, tolerance):
 
 
 def generated_block(prefix):
-    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}\n\n?')
+    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}(?:\n\n?|\Z)')
 
 
 def write(path, text, prefix):

@@ -76,6 +76,15 @@ class RenderTests(unittest.TestCase):
         case = {"fn": "element", "args": ["row"], "result": "Row", "name": "e", "where": "x"}
         self.assertEqual(converter.expectation(case, None), 'expect(call("element", ["row"]) == "Row")')
 
+    def test_rewrite_replaces_final_block_without_trailing_newline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / "s.test.loom"
+            before, _ = converter.render(self.cases(2), "statusText", 1, None)
+            after, _ = converter.render(self.cases(1), "statusText", 1, None)
+            path.write_text(before.rstrip("\n"), encoding="utf-8")
+            converter.write(path, after, "statusText")
+            self.assertEqual(path.read_text(encoding="utf-8"), after)
+
     def test_rewriting_replaces_generated_blocks_and_keeps_other_tests(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "s.test.loom")
