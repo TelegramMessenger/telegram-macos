@@ -347,6 +347,9 @@ on rowMenu(rowId) {
         let title = recipientTitle(row, row.tokenTitle)
         if row.isCommunity && selectTopics {
             emit("pushDest", "community", row.peerId, title, false)
+        } else if row.isForum && selectTopics && !isPicked(row) {
+            multipleSelection = true
+            emit("pushDest", "forum", row.peerId, title, row.isMonoforum)
         } else if row.premiumRequired {
             emit("premiumRequired", row)
         } else {

@@ -1,3 +1,11 @@
+test "Select asks for a fresh topic after removing a forum recipient" {
+    handle("togglePeer", args: ["200", "Lab Forum", true, "2"])
+    handle("removeToken", args: ["200"])
+    handle("rowMenu", args: ["peer:200"])
+    expect(count(tokens) == 0)
+    expect(destinationScope() == "forum:200")
+}
+
 test "only badged assistants get the avatar overlay" {
     scenario("assistants")
     expect(element("aiBadge.ai:7").frame.width == 18)
