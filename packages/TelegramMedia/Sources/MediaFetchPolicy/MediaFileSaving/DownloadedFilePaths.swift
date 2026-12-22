@@ -6,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
+import PlatformServices
 import TelegramTheme
 
 private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
@@ -60,7 +61,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             let temporary = TempBox.shared.tempFile(fileName: (destination as NSString).lastPathComponent)
             do {
                 try MediaBoxContent.copyItem(atPath: source, toPath: temporary.path)
-                FileQuarantine.mark(temporary.path)
+                Platform.current.workspace.markDownloaded(URL(fileURLWithPath: temporary.path))
                 return temporary.path
             } catch {
                 TempBox.shared.dispose(temporary)
@@ -79,7 +80,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
         guard let adopted = copyToUnusedPath(boxPath, preferred) else {
             return nil
         }
-        FileQuarantine.mark(adopted)
+        Platform.current.workspace.markDownloaded(URL(fileURLWithPath: adopted))
         
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         

@@ -196,7 +196,6 @@ public struct BrowserHooks {
     public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
     public var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
     public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
-    public var markFileQuarantine: (String) -> Void = { _ in }
     public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
     public var saveFilePanel: (String, String, Window, @escaping (String) -> Void) -> Void = { _, _, _, _ in }
     public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }

@@ -321,9 +321,6 @@ func installBrowserUIHooks() {
     hooks.game = { context, id, present, recipients in
         (context as? AccountContext)?.loomAppData.game(messageId: id, present: present, recipients: recipients)
     }
-    hooks.markFileQuarantine = { path in
-        FileQuarantine.mark(path)
-    }
     hooks.presentBotInvitePicker = { context, window, bot in
         LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }

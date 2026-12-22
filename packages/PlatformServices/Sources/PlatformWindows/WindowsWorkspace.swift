@@ -138,6 +138,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }
     public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
+    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? {
         if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,
