@@ -9,6 +9,18 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-markdown-links.py"
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_inline_backticks_at_line_start_do_not_hide_following_links_or_headings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory).resolve() / "index.md"
+            page.write_text("[jump](#setup)\n\n```[example](ignored.md)```\n\n"
+                            "# Setup\n[broken](#missing)\n"
+                            "~~~lang`tag\n[ignored](#inside)\n~~~\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("2 relative links: 1 broken", result.stdout)
+            self.assertIn("missing anchor #missing", result.stdout)
+
     def test_inline_html_examples_do_not_create_anchors(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"
