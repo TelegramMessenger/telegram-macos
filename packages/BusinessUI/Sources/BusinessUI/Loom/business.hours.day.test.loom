@@ -24,7 +24,7 @@ test "every edit publishes the day to the hours page" {
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]], count: 1)
     handle("edit", args: [0])
     expectCall("ui.pickTimeRange", count: 1)
-    handle("picked", args: [600, 480])
+    handle("picked", args: [480, 600])
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 480, "to": 600]]]], count: 1)
     handle("add")
     tap("remove.0")
@@ -59,4 +59,14 @@ test "saving a long shift preserves its next-day close when only the opening tim
     handle("edit", args: [0])
     handle("picked", args: [600, 1080])
     expect(day.hours[0].to == 1080)
+}
+
+test "a closing time before the opening time is on the next day" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]])
+    handle("edit", args: [0])
+    handle("picked", args: [540, 0])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1440]]]], count: 1)
+    handle("edit", args: [0])
+    handle("picked", args: [1080, 120])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 1080, "to": 1560]]]], count: 1)
 }
