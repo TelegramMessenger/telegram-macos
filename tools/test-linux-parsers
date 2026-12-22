@@ -55,6 +55,9 @@ SUITES = [
     {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": []},
     {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": []},
     {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
+    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
+    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
+    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
