@@ -4,9 +4,3 @@ import QuartzCore
 func diamondFrameTime() -> CFTimeInterval {
     return CACurrentMediaTime()
 }
-
-@inline(__always)
-func diamondRandom(in range: Range<Float>) -> Float {
-    return Float.random(in: range)
-}
-

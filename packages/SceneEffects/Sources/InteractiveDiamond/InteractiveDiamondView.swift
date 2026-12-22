@@ -11,6 +11,14 @@ public final class InteractiveDiamondView: NSObject {
         case blue = 0
         case white = 1
         case cool = 2
+
+        fileprivate var styleAppearance: DiamondStyle.Appearance {
+            switch self {
+            case .blue: return .blue
+            case .white: return .white
+            case .cool: return .cool
+            }
+        }
     }
 
     public enum ExpansionStyle {
@@ -467,7 +475,7 @@ public final class InteractiveDiamondView: NSObject {
         var style = self.diamondLayer.diamondStyle
         let startsCompletion = completion && !style.backgroundStars
         style.animationMode = .continuous
-        style.appearance = appearance
+        style.appearance = appearance.styleAppearance
         style.widthPoints = Float(width)
         style.rotationSpeed = rotationSpeed
         style.swayScale = 2.4
@@ -569,7 +577,7 @@ public final class InteractiveDiamondView: NSObject {
         self.diamondLayer.highlightBoost = isInteractive ? 0.4 : 0.0
         style.mainSparkleOnRotation = isInteractive
         style.widthPoints = Float(diamondWidth * (wallet ? self.walletScale : 1.0))
-        style.appearance = appearance
+        style.appearance = appearance.styleAppearance
         style.widthCompensation = !wallet
         style.dragGrow = wallet ? 2.6 : (downward ? 3.0 : 1.0)
         style.growShift = downward && expandedCenter == nil ? 12.0 : 0.0
