@@ -26,6 +26,24 @@ final class LoomStorageUsageStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.ignoreMsgIds, [first, unchecked])
     }
 
+    func testClearingSelectedChatsHidesOnlyThoseWithoutKeptFiles() {
+        let cleared = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let removed = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+        let kept = MessageId(peerId: removed.peerId, namespace: 0, id: 2)
+        var snapshot = LoomStorageUsageSession.Snapshot()
+        snapshot.editing = true
+        snapshot.selectedPeers = [cleared.peerId, removed.peerId]
+        snapshot.selectedMessages = [cleared, removed]
+
+        snapshot.clearSelection(removed: [cleared, removed], kept: [kept])
+
+        XCTAssertEqual(snapshot.ignorePeerIds, [cleared.peerId])
+        XCTAssertEqual(snapshot.ignoreMsgIds, [cleared, removed])
+        XCTAssertEqual(snapshot.selectedPeers, [])
+        XCTAssertEqual(snapshot.selectedMessages, [])
+        XCTAssertFalse(snapshot.editing)
+    }
+
     func testClearingInOneScreenReloadsTheStatsOfEveryOpenScreen() {
         let store = LoomStorageUsageStore()
         var cacheSize = 600
