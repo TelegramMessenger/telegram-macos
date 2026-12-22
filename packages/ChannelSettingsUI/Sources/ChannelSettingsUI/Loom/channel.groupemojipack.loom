@@ -24,11 +24,12 @@ state initial = nil from stickers.pack(selected.id ?? "", selected.accessHash ??
 state results = nil from stickers.searchEmojiPacks(searching ? query : "")
 state resolution = nil from stickers.resolve(shortName)
 
-func urlPrefix() = (meUrlPrefix ?? "https://t.me/") + "addstickers/"
+func urlPrefix() = (meUrlPrefix ?? "https://t.me/") + "addemoji/"
+func linkLimit() = utf16(urlPrefix()) + 64
 func pastePrefix() {
-    let p = meUrlPrefix ?? "https://t.me/"
+    let p = urlPrefix()
     let i = indexOf(p, "://")
-    return (i >= 0 ? substring(p, i + 3) : p) + "addstickers/"
+    return i >= 0 ? substring(p, i + 3) : p
 }
 func packShortName(text, prefix) {
     let parts = prefix == "" ? [text] : split(text, prefix)
@@ -111,7 +112,7 @@ on previewApplied(pack, remove) {
 
 component PackLink(separator) {
     ZStack(alignment: .bottomLeading) {
-        InputRow(text: $input, id: "packLink", limit: 30, prefix: urlPrefix())
+        InputRow(text: $input, id: "packLink", limit: linkLimit(), prefix: urlPrefix())
         if separator { RowSeparator(inset: 2) }
     }.fillWidth()
 }
