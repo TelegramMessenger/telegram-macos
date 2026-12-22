@@ -20,7 +20,7 @@ state includeRows = [] from business.recipients(cfg.access == "selected" ? cfg.i
 state excludeRows = [] from business.recipients(cfg.exclude)
 state includePeers = [] from peers.get(chatsOf(includeRows).peers)
 state excludePeers = [] from peers.get(chatsOf(excludeRows).peers)
-state picking = ""
+state picking = nil
 state expanded = []
 state pendingRight = ""
 state changed = false
@@ -130,14 +130,17 @@ func pickOptions(kind) = [
     "limitText": l10n("Business.SelectPeers.Limit")
 ]
 on pick(kind) {
-    picking = kind
-    ui.pickPeers("picked", pickOptions(kind))
+    let options = pickOptions(kind)
+    picking = ["kind": kind, "selected": options.selected]
+    ui.pickPeers("picked", options)
 }
 on picked(ids) {
-    let kind = picking
-    if kind != "" {
+    if picking != nil {
+        let kind = picking.kind
         let current = kind == "include" ? cfg.include : cfg.exclude
-        let kept = filter(current, id => !contains(categoryNames, id) && !contains(shownIds(kind), id) && !contains(ids, id))
+        let visible = pickOptions(kind).selected
+        let kept = filter(current, id => !contains(ids, id) && (!contains(picking.selected, id) || !contains(visible, id)))
+        picking = nil
         cfg[kind] = ids + kept
         emit("edited")
     }
