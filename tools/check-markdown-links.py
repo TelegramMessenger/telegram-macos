@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 import argparse
 from pathlib import Path
 import re
@@ -11,7 +12,6 @@ HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
 HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
-INLINE_LINK_IN_HEADING_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -50,7 +50,13 @@ def strip_inline_code(line: str) -> str:
 
 
 def github_slug(heading: str) -> str:
-    text = INLINE_LINK_IN_HEADING_RE.sub(r"\1", heading)
+    pieces = []
+    start = 0
+    for opening, closing, _ in inline_destinations(heading):
+        pieces.append(heading[start:opening])
+        start = closing
+    pieces.append(heading[start:])
+    text = "".join(pieces)
     text = HTML_TAG_RE.sub("", text)
     text = text.replace("`", "")
     text = text.strip().lower()
@@ -118,9 +124,8 @@ def extract_anchors(path: Path) -> set[str]:
     return anchors
 
 
-def extract_inline_links(line: str) -> list[str]:
+def inline_destinations(line: str) -> Iterator[tuple[int, int, str]]:
     clean = strip_inline_code(line)
-    targets: list[str] = []
     i = 0
     n = len(clean)
     while i < n:
@@ -143,9 +148,9 @@ def extract_inline_links(line: str) -> list[str]:
                 if k < n and clean[k] == "<":
                     end = clean.find(">", k + 1)
                     if end != -1:
-                        targets.append(clean[k + 1 : end].strip())
                         close = clean.find(")", end + 1)
                         i = close + 1 if close != -1 else end + 1
+                        yield j, i, clean[k + 1 : end].strip()
                         continue
                 paren_depth = 1
                 end = k
@@ -163,15 +168,15 @@ def extract_inline_links(line: str) -> list[str]:
                     end += 1
                 if paren_depth == 0:
                     raw = clean[k:end].strip()
-                    if raw:
-                        target = raw.split()[0]
-                        if target.startswith("<") and target.endswith(">"):
-                            target = target[1:-1]
-                        targets.append(target)
+                    target = raw.split()[0] if raw else ""
+                    yield j, end + 1, target
                     i = end + 1
                     continue
         i += 1
-    return targets
+
+
+def extract_inline_links(line: str) -> list[str]:
+    return [target for _, _, target in inline_destinations(line) if target]
 
 
 def iter_links(path: Path) -> list[tuple[int, str]]:
