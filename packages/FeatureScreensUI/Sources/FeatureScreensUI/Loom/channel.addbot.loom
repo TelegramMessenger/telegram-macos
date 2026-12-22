@@ -62,7 +62,7 @@ on change(name) {
 func groups() = ["messages": ["postMessages", "editMessages", "deleteMessages"], "stories": ["postStories", "editStories", "deleteStories"]]
 
 func order() = setup.kind == "channel"
-    ? ["changeInfo", "messages", "stories", "inviteUsers", "manageCalls", "welcome", "addAdmins"]
+    ? ["changeInfo", "messages", "stories"] + (contains(setup.rights, "manageDirect") ? ["manageDirect"] : []) + ["inviteUsers", "manageCalls", "welcome", "addAdmins"]
     : setup.kind == "forum"
     ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "welcome", "anonymous", "addAdmins"]
     : setup.kind == "supergroup"
@@ -84,6 +84,7 @@ func titleKeys() = [
     "editStories": "Channel.EditAdmin.EditStories",
     "deleteStories": "Channel.EditAdmin.DeleteStories",
     "manageTopics": "Channel.EditAdmin.ManageTopics",
+    "manageDirect": "Channel.EditAdmin.Permission.ManageDirect",
     "welcome": "Channel.EditAdmin.Permission.SendWelcomeMessages",
     "messages": "Channel.EditAdmin.Permission.ManageMessages",
     "stories": "Channel.EditAdmin.Permission.ManageStories",
