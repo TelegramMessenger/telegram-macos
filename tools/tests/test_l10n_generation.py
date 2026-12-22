@@ -313,7 +313,10 @@ class LocalizationGeneratorTests(unittest.TestCase):
         shared = main / "View.swift"
         shared.write_text("let title = strings().commonTitle\n")
         link = share / "SharedView.swift"
-        link.symlink_to(shared)
+        try:
+            link.symlink_to(shared)
+        except OSError as error:
+            self.skipTest(f"symlinks are unavailable: {error}")
         self.run_tool("migrate", "Share")
         self.assertTrue(link.is_symlink())
         self.assertEqual(shared.read_text(), "let title = L.common.title\n")
