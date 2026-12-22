@@ -10,6 +10,7 @@ import sys
 import tarfile
 import time
 import xml.etree.ElementTree as ElementTree
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,8 +128,11 @@ def executed(report):
     return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
 
 
-def sibling_keeping_relative_paths(package):
-    return package.with_name(f"{package.name}.{PLATFORM}")
+def sibling_keeping_relative_paths(package, cleanup):
+    copy = package.with_name(f"{package.name}.{PLATFORM}")
+    copy.mkdir()
+    cleanup.callback(shutil.rmtree, copy, ignore_errors=True)
+    return copy
 
 
 def build_webp(scratch, prefix):
@@ -142,10 +146,9 @@ def build_webp(scratch, prefix):
     return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
 
 
-def generate_app_data():
-    copy = sibling_keeping_relative_paths(APP_DATA)
-    shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(APP_DATA, copy, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
+def generate_app_data(cleanup):
+    copy = sibling_keeping_relative_paths(APP_DATA, cleanup)
+    shutil.copytree(APP_DATA, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
     manifest = (APP_DATA / "Package.swift").read_text(encoding="utf-8")
     (copy / "Package.swift").write_text(manifest + WITHOUT_PLUGINS, encoding="utf-8")
     catalog = ROOT / "packages" / "LoomTelegram" / "Sources" / "LoomTelegram" / "Resources" / "TelegramLibraries.json"
@@ -159,20 +162,16 @@ def run(entry, scratch, prefix):
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
-    copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
     report.unlink(missing_ok=True)
-    shutil.rmtree(copy, ignore_errors=True)
-    try:
-        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
+    with ExitStack() as cleanup:
+        copy = sibling_keeping_relative_paths(package, cleanup)
+        shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data().name}"')
+            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
         code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
-    finally:
-        shutil.rmtree(copy, ignore_errors=True)
-        shutil.rmtree(sibling_keeping_relative_paths(APP_DATA), ignore_errors=True)
     count = executed(report)
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result
