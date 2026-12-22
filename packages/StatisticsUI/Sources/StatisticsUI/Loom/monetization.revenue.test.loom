@@ -128,3 +128,13 @@ test "each revenue chart is titled by its id" {
     expect(graphTitle("adRevenue") == "Monetization.AdRevenueTitle")
     expect(graphTitle("starsRevenue") == "Fragment.Stars.RevenueTitle")
 }
+
+test "closing the Stars amount sheet does not start a withdrawal" {
+    handle("withdrawalChosen", args: [nil])
+    expect(checking == false)
+    expectCall("monetization.checkWithdrawal", count: 0)
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+    handle("withdrawalChosen", args: [1500])
+    expect(withdrawal == 1500)
+    expectCall("monetization.checkWithdrawal", count: 1)
+}
