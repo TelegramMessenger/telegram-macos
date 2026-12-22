@@ -32,7 +32,7 @@ on peer(id) {
 func labelColumnWidth() = max(map([l10n("Star.Auction.Acquired.Recipient"), l10n("Star.Transaction.Date"), l10n("Star.Auction.Acquired.AcceptedBid")], label => 10 + ceil(text.measure(label, 13, 340 / 1.5 - 40)[0]) + 10))
 
 func shownItem(item, peer) = [
-    "id": str(item.round), "title": gift.title, "number": str(item.position * item.round * gift.perRound), "round": str(item.round), "sticker": gift.sticker,
+    "id": str(item.round), "title": gift.title, "number": str(item.number ?? (item.round - 1) * gift.perRound + item.position), "round": str(item.round), "sticker": gift.sticker,
     "peerId": item.peerId, "peerTitle": peer.title, "avatar": peer.avatar,
     "date": dates.fullDate(item.date), "amount": formatNumber(item.bidAmount) ?? str(item.bidAmount), "place": item.position
 ]

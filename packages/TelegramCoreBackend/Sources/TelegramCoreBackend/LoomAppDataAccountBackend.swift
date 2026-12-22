@@ -2895,7 +2895,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             })
         case .acquiredGifts(let id):
             complete(call, engine.payments.getGiftAuctionAcquiredGifts(giftId: Int64(id)), value: { gifts in
-                .list(gifts.map { ["round": .integer($0.round), "position": .integer($0.position), "peerId": .peerKey($0.peer.id), "date": .integer($0.date), "bidAmount": .integer($0.bidAmount)] })
+                .list(gifts.map { ["round": .integer($0.round), "position": .integer($0.position), "number": .optionalInt($0.number), "peerId": .peerKey($0.peer.id), "date": .integer($0.date), "bidAmount": .integer($0.bidAmount)] })
             })
         case .listForSale(let amount, let inputCurrency):
             guard let sale = hooks.giftSale(call) else { return call.fail("invalid") }

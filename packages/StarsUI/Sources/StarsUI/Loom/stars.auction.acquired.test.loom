@@ -1,7 +1,16 @@
 test "items show only recipients the peers read returns" {
     set(items: [["round": 1, "position": 2, "peerId": "42", "date": 0, "bidAmount": 5], ["round": 2, "position": 1, "peerId": "77", "date": 0, "bidAmount": 6]])
     set(people: [["id": "42", "kind": "user", "title": "Alice", "avatar": "peer:42"]])
-    expect(count(shownItems()) == 1 && shownItems()[0].peerTitle == "Alice" && shownItems()[0].number == "100")
+    expect(count(shownItems()) == 1 && shownItems()[0].peerTitle == "Alice" && shownItems()[0].number == "2")
+}
+
+test "a bought gift shows the number it was given" {
+    set(gift: ["title": "Desk Calendar", "perRound": 50, "sticker": ""])
+    set(people: [["id": "42", "kind": "user", "title": "Alice", "avatar": ""]])
+    set(items: [["round": 3, "position": 4, "number": 97, "peerId": "42", "date": 0, "bidAmount": 5]])
+    expect(shownItems()[0].number == "97")
+    set(items: [["round": 3, "position": 4, "peerId": "42", "date": 0, "bidAmount": 5]])
+    expect(shownItems()[0].number == "104")
 }
 
 test "a recipient link closes the modals and opens the profile" {
