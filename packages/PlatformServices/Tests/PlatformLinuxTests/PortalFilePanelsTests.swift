@@ -43,7 +43,12 @@ final class PortalFilePanelsTests: XCTestCase {
 
     func testAnUnexpectedHandleIsFollowed() {
         let panel = open()
+        let queued = bus.handlers()
+        XCTAssertEqual(queued.count, 1)
         bus.reply(handle: "/other")
+        XCTAssertTrue(bus.handlers().isEmpty)
+        queued.forEach { $0(PortalFileChooserResponse(code: 0, uris: ["file:///stale"])) }
+        XCTAssertEqual(results, [])
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/other")
         panel.cancel()
         XCTAssertEqual(results, ["/a"])
@@ -209,9 +214,13 @@ private final class FakeBus: PortalBus {
     func reply() { reply(handle: expectedHandle) }
     func reply(handle: String?) { replies.removeLast()(handle) }
 
-    func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
+    func handlers(for handle: String? = nil) -> [(PortalFileChooserResponse) -> Void] {
         let target = handle ?? expectedHandle
-        lock.withLock { responses.values.filter { $0.handle == target }.map(\.handler) }.forEach { $0(response) }
+        return lock.withLock { responses.values.filter { $0.handle == target }.map(\.handler) }
+    }
+
+    func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
+        handlers(for: handle).forEach { $0(response) }
     }
 
     func lose() { lock.withLock { Array(losses.values) }.forEach { $0() } }

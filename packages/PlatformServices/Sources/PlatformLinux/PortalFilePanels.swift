@@ -83,17 +83,23 @@ private final class PortalPanel<Value>: PlatformPanel {
     }
 
     func start(_ request: PortalFileChooserRequest, expectedHandle: String) {
-        listen(to: expectedHandle)
+        let predicted = observeResponse(on: expectedHandle)
+        keep(predicted)
         keep(bus.onServiceLoss { [weak self] in self?.complete(.failed) })
         guard lock.withLock({ finish != nil }) else { return }
         bus.send(request) { [self] handle in
             guard let handle = handle else { return complete(.failed) }
-            if handle != expectedHandle { listen(to: handle) }
-            let closes: Bool = lock.withLock {
+            let (close, replace) = lock.withLock {
                 self.handle = handle
-                return closesOnReply
+                let replace = finish != nil && handle != expectedHandle
+                if replace { observations.removeAll { $0 === predicted } }
+                return (closesOnReply, replace)
             }
-            if closes { bus.close(handle: handle) }
+            if close { bus.close(handle: handle) }
+            if replace {
+                keep(observeResponse(on: handle))
+                predicted.cancel()
+            }
         }
     }
 
@@ -101,11 +107,11 @@ private final class PortalPanel<Value>: PlatformPanel {
         complete(.cancelled, closing: true)
     }
 
-    private func listen(to handle: String) {
-        keep(bus.onResponse(handle: handle) { [weak self] response in
+    private func observeResponse(on handle: String) -> PlatformObservation {
+        bus.onResponse(handle: handle) { [weak self] response in
             guard let self = self else { return }
-            self.complete(self.result(response))
-        })
+            self.complete(self.result(response), source: handle)
+        }
     }
 
     func keep(_ observation: PlatformObservation) {
@@ -116,9 +122,9 @@ private final class PortalPanel<Value>: PlatformPanel {
         if !isOpen { observation.cancel() }
     }
 
-    private func complete(_ result: PlatformPanelResult<Value>, closing: Bool = false) {
+    private func complete(_ result: PlatformPanelResult<Value>, closing: Bool = false, source: String? = nil) {
         lock.lock()
-        guard let finish = finish else { return lock.unlock() }
+        guard let finish = finish, source == nil || handle == nil || source == handle else { return lock.unlock() }
         let observations = self.observations
         let openHandle = closing ? handle : nil
         closesOnReply = closing && handle == nil
