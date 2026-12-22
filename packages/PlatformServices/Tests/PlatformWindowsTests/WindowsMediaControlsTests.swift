@@ -240,6 +240,26 @@ final class WindowsMediaControlsTests: XCTestCase {
         XCTAssertEqual(host.takeCalls(), ["clear"])
     }
 
+    func testLostControlsStayInactiveUntilTheHostReturns() {
+        publish()
+        _ = host.takeCalls()
+        let staleRefresh = timers.values.first?.action
+        XCTAssertNotNil(staleRefresh)
+        host.handler?(.controlsLost)
+        XCTAssertTrue(timers.isEmpty)
+        staleRefresh?()
+        publish("Next")
+        controls.setAvailable([.nextTrack])
+        wait(10)
+        XCTAssertEqual(send(.button(0)), [])
+        XCTAssertTrue(host.takeCalls().isEmpty)
+        host.handler?(.controlsAvailable)
+        XCTAssertEqual(host.takeCalls(), [everything])
+        XCTAssertEqual(host.state?.display.title, "Next")
+        XCTAssertEqual(host.state?.isNextEnabled, true)
+        XCTAssertEqual(timers.count, 1)
+    }
+
     func testReleasingTheControlsClearsTheItemAndTheTimer() {
         publish()
         controls = nil
