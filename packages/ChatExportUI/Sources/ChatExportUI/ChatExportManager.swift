@@ -135,6 +135,10 @@ func chatExportReplyPeerId(_ replyTo: MessageId?, in peerId: PeerId) -> PeerId? 
     return replyTo.peerId
 }
 
+func chatExportMessageId(_ id: MessageId, in peerId: PeerId) -> Int32 {
+    return id.peerId == peerId ? id.id : -id.id
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
@@ -548,12 +552,16 @@ private final class ChatExportRun {
 
     // MARK: - Message → model
 
+    private func exportId(_ message: Message) -> Int32 {
+        return chatExportMessageId(message.id, in: peerId)
+    }
+
     private func appendMessage(_ message: Message) throws {
         if message.media.first is TelegramMediaAction {
             let (text, entities) = AppActions.perform(.chatExportServiceMessageText, context, message) ?? ("", [])
             let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
             if format.includesHtml, !html.isEmpty {
-                try writer.appendService(id: message.id.id, html: html, timestamp: message.timestamp)
+                try writer.appendService(id: exportId(message), html: html, timestamp: message.timestamp)
             }
             if format.includesJson {
                 jsonSink?(buildServiceJson(message, actionText: text))
@@ -594,8 +602,9 @@ private final class ChatExportRun {
         }
 
         let media = buildMedia(message, colorIndex: colorIndex)
+        let replyPeerId = chatExportReplyPeerId(replyTo, in: message.id.peerId)
 
-        let model = ExportMessageModel(id: message.id.id, timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo?.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: message.id.peerId), viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
+        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
         if format.includesHtml {
             try writer.appendMessage(model)
         }
@@ -635,7 +644,7 @@ private final class ChatExportRun {
                 if case let .Loaded(content) = webpage.content {
                     var photoSrc: String?
                     if settings.mediaTypes.contains(.photos), let image = content.image, let representation = largestImageRepresentation(image.representations) {
-                        photoSrc = download(media: image, resource: representation.resource, contentType: .image, subdir: "webpage_thumbs", fileName: "webpage_\(message.id.id)_\(index).jpg", message: message, showProgress: false)
+                        photoSrc = download(media: image, resource: representation.resource, contentType: .image, subdir: "webpage_thumbs", fileName: "webpage_\(exportId(message))_\(index).jpg", message: message, showProgress: false)
                     }
                     result.append(.webpage(siteName: content.websiteName, title: content.title, text: content.text, url: content.url, photo: photoSrc, accent: webpageAccentHex(colorIndex)))
                 }
@@ -654,7 +663,7 @@ private final class ChatExportRun {
         }
         let width = Int(representation.dimensions.width)
         let height = Int(representation.dimensions.height)
-        let src = download(media: image, resource: representation.resource, contentType: .image, subdir: "photos", fileName: "photo_\(message.id.id)_\(index).jpg", message: message, showProgress: false)
+        let src = download(media: image, resource: representation.resource, contentType: .image, subdir: "photos", fileName: "photo_\(exportId(message))_\(index).jpg", message: message, showProgress: false)
         return .photo(src: src, width: width, height: height)
     }
 
@@ -666,21 +675,21 @@ private final class ChatExportRun {
             guard let representation = largestImageRepresentation(file.previewRepresentations) else {
                 return nil
             }
-            return download(media: file, resource: representation.resource, contentType: .image, subdir: "thumbs", fileName: "thumb_\(message.id.id)_\(index).jpg", message: message, showProgress: false)
+            return download(media: file, resource: representation.resource, contentType: .image, subdir: "thumbs", fileName: "thumb_\(exportId(message))_\(index).jpg", message: message, showProgress: false)
         }
 
         func downloadMain(_ subdir: String, ext: String?) -> String? {
             guard sizeWithinLimit else {
                 return nil
             }
-            let baseName = file.fileName ?? "file_\(message.id.id)_\(index)"
+            let baseName = file.fileName ?? "file_\(exportId(message))_\(index)"
             let sanitized = sanitize(baseName)
             let finalName: String
             if sanitized.contains(".") {
-                finalName = "\(message.id.id)_\(sanitized)"
+                finalName = "\(exportId(message))_\(sanitized)"
             } else {
                 let resolvedExt = ext ?? (fileExt(file.mimeType) ?? file.fileName?.nsstring.pathExtension ?? "")
-                finalName = resolvedExt.isEmpty ? "\(message.id.id)_\(sanitized)" : "\(message.id.id)_\(sanitized).\(resolvedExt)"
+                finalName = resolvedExt.isEmpty ? "\(exportId(message))_\(sanitized)" : "\(exportId(message))_\(sanitized).\(resolvedExt)"
             }
             return download(media: file, resource: file.resource, contentType: contentType, subdir: subdir, fileName: finalName, message: message, showProgress: true)
         }
@@ -947,7 +956,7 @@ private final class ChatExportRun {
 
     private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender]) -> [String: Any] {
         var object: [String: Any] = [:]
-        object["id"] = Int(message.id.id)
+        object["id"] = Int(model.id)
         object["type"] = "message"
         object["date"] = isoDate(message.timestamp)
         object["date_unixtime"] = "\(message.timestamp)"
@@ -991,7 +1000,7 @@ private final class ChatExportRun {
 
     private func buildServiceJson(_ message: Message, actionText: String) -> [String: Any] {
         return [
-            "id": Int(message.id.id),
+            "id": Int(exportId(message)),
             "type": "service",
             "date": isoDate(message.timestamp),
             "date_unixtime": "\(message.timestamp)",
