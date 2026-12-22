@@ -1,4 +1,4 @@
-import CommonCrypto
+import ContentDigest
 import CryptoKit
 import Darwin
 import Foundation
@@ -352,18 +352,9 @@ public struct LoomPluginPackage {
     }
 
     public static func hash(_ files: [String: Data]) -> String {
-        if #available(macOS 10.15, *) {
-            var hash = SHA256()
-            writeHashInput(files) { hash.update(data: $0) }
-            return hash.finalize().map { String(format: "%02x", $0) }.joined()
-        }
-        return commonCryptoHash(files)
-    }
-
-    static func commonCryptoHash(_ files: [String: Data]) -> String {
-        var hash = CommonCryptoSHA256()
+        var hash = SHA256Digest()
         writeHashInput(files) { hash.update($0) }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(hash.finalize())
     }
 
     private static func writeHashInput(_ files: [String: Data], append: (Data) -> Void) {
@@ -410,16 +401,7 @@ public struct LoomPluginPackage {
     }
 
     public static func sha256Hex(_ data: Data) -> String {
-        if #available(macOS 10.15, *) {
-            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        }
-        return commonCryptoSHA256Hex(data)
-    }
-
-    static func commonCryptoSHA256Hex(_ data: Data) -> String {
-        var hash = CommonCryptoSHA256()
-        hash.update(data)
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
     private static func hasAssetExtension(_ path: String, in extensions: Set<String>) -> Bool {
@@ -621,31 +603,5 @@ public struct LoomPluginPackage {
         var bytes = [CChar](repeating: 0, count: length + 1)
         memcpy(&bytes, &entry.d_name, length)
         return String(validatingUTF8: bytes)
-    }
-}
-
-struct CommonCryptoSHA256 {
-    private static let chunkSize = 4096
-    private var context = CC_SHA256_CTX()
-    private var chunk = [UInt8](repeating: 0, count: CommonCryptoSHA256.chunkSize)
-
-    init() {
-        CC_SHA256_Init(&context)
-    }
-
-    mutating func update(_ data: Data) {
-        var offset = data.startIndex
-        while offset < data.endIndex {
-            let end = min(offset + chunk.count, data.endIndex)
-            data.copyBytes(to: &chunk, from: offset ..< end)
-            _ = CC_SHA256_Update(&context, chunk, CC_LONG(end - offset))
-            offset = end
-        }
-    }
-
-    mutating func finalize() -> [UInt8] {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256_Final(&digest, &context)
-        return digest
     }
 }
