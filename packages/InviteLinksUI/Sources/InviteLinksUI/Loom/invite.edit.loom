@@ -27,6 +27,7 @@ state isEditing = false
 state expires = 2147483647
 state uses = 2147483647
 state tempDate = nil
+state fixedExpiry = nil
 state tempCount = nil
 state approval = false
 state name = ""
@@ -46,12 +47,12 @@ func week() = 604800
 func maxFee() = maxFeeConfig ?? 2500
 func isPublic() = chat != nil && chat.username != ""
 func approved() = approval && !feeOn && !isPublic()
-func expiresAt() = expires == never() ? nil : floor(clock) + expires
+func expiresAt() = expires == never() ? nil : expires == tempDate ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
 func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt
 func edits(appr, cnt) = [
     "title": name == (initial.title ?? "") ? nil : name,
-    "expireDate": initial.date != nil && expires == initial.date ? nil : expires == never() ? 0 : expiresAt(),
+    "expireDate": expiresAt() == initial.date ? nil : (expiresAt() ?? 0),
     "usageLimit": editedUsage(appr, cnt), "requestNeeded": editedRequest(appr, cnt)
 ]
 func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageLimit != nil || spec.requestNeeded != nil
@@ -74,7 +75,7 @@ func usdText(amount) {
     let parts = split(format.double(amount * 0.013) ?? "0", ".")
     return "~$" + parts[0] + centsText(count(parts) > 1 ? substring(parts[1], 0, 2) : "") + "/month"
 }
-func expiryText(seconds) = formatDate(clock + seconds, "dateTime") ?? ""
+func expiryText() = formatDate(expiresAt(), "dateTime") ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 
 component ContextValue(text) { Label(text: text, role: .rowValue).padding(top: 1) }
@@ -97,13 +98,14 @@ on prepare() {
         isEditing = true
         expires = expired ? week() : invite.expires != nil ? floor(invite.expires - clock) : never()
         tempDate = !expired && invite.expires != nil ? expires : nil
+        fixedExpiry = invite.expires
         approval = invite.approval
         name = invite.title ?? ""
         uses = invite.limit == nil ? never() : invite.joined != nil ? invite.limit - invite.joined : invite.limit
         tempCount = uses != never() ? uses : nil
         feeOn = invite.price != nil
         fee = invite.price != nil ? str(invite.price.stars) : ""
-        initial = ["date": expired ? nil : expires, "count": uses, "approval": invite.approval, "title": invite.title]
+        initial = ["date": invite.expires, "count": uses, "approval": invite.approval, "title": invite.title]
         heading = "EditInvitation.EditTitle"
         button = buttonState()
     }
@@ -151,7 +153,7 @@ on select(id, index) {
 }
 
 on open(id) {
-    if id == "expiry" { ui.pickDate("datePicked", floor(clock) + (expires == never() ? week() : expires), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save")) }
+    if id == "expiry" { ui.pickDate("datePicked", expiresAt() ?? (floor(clock) + week()), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save")) }
     if id == "count" { ui.pickNumber("countPicked", uses == never() ? nil : uses, l10n("EditInvitation.NumberOfUsers"), l10n("EditInvitation.EnterNumber"), l10n("EditInvitation.Save")) }
 }
 
@@ -159,6 +161,7 @@ on datePicked(at) {
     let seconds = floor(at - clock)
     expires = seconds
     tempDate = seconds
+    fixedExpiry = at
 }
 
 on countPicked(n) {
@@ -213,7 +216,7 @@ FormPage(sections: [
             let periods = periodSteps()
             StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
             if !approved() {
-                Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText(expires)) }
+                Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText()) }
             }
         } else {
             let counts = countSteps()

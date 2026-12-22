@@ -65,3 +65,24 @@ test "a new link sends absolute expiry and nil for no limits" {
     set(clock: 1765800000.4, expires: 3600, uses: 2147483647, name: "")
     expect(creation(false, 2147483647) == ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil])
 }
+
+test "a custom expiry stays at the chosen time until the link is saved" {
+    set(clock: 1765800000)
+    handle("datePicked", args: [1765807200])
+    set(clock: 1765800300)
+    expect(creation(false, never()).expireDate == 1765807200)
+    handle("select", args: ["period", 1])
+    expect(creation(false, never()).expireDate == 1765886700)
+}
+
+test "the saved expiry stays fixed and reselecting it is not an edit" {
+    set(clock: 1765800000.4)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": nil, "joined": 0, "price": nil])
+    handle("prepare")
+    set(clock: 1765800300.4)
+    expect(expiresAt() == 1765886400)
+    handle("datePicked", args: [1765886400])
+    expect(edits(false, never()).expireDate == nil)
+    handle("datePicked", args: [1765886700])
+    expect(edits(false, never()).expireDate == 1765886700)
+}
