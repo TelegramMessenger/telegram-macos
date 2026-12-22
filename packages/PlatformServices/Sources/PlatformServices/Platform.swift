@@ -29,6 +29,7 @@ public protocol PlatformServicing: AnyObject {
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
     var network: PlatformNetwork { get }
+    var searchIndex: PlatformSearchIndex { get }
 }
 
 public extension PlatformServicing {
@@ -37,6 +38,7 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var network: PlatformNetwork { UnknownNetwork() }
+    var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()

@@ -17,7 +17,6 @@ import NetworkPrimitives
 import MTProtoRustEngine
 import CoreServices
 import OpenSSLEncryption
-import CoreSpotlight
 import BuildConfig
 import Localization
 import ApiCredentials
@@ -174,6 +173,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         #endif
         Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+        Platform.current.searchIndex.onRequest = { [weak self] request in
+            if case let .open(id, _) = request, let identifier = parseSpotlightIdentifier(id) { self?.processSpotlightAction(identifier) }
+        }
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
         AnalyticsLifecycle.install()
@@ -1558,11 +1560,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
-        if userActivity.activityType == CSSearchableItemActionType,
-           let key = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-           let identifier = parseSpotlightIdentifier(key) {
-            processSpotlightAction(identifier)
-        }
+        Platform.current.searchIndex.open(userActivity)
         return true
     }
 

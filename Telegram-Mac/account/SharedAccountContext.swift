@@ -426,7 +426,7 @@ class SharedAccountContext: NSObject {
                 spotlights.removeValue(forKey: accountId)
             }
             for info in accounts where spotlights[info.account.id]?.engine.account !== info.account {
-                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account))
+                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
             }
         })
         #endif
