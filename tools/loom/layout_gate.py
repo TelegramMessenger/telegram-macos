@@ -78,13 +78,13 @@ def render(binary, file, skin, root=ROOT):
 
 def previous(file, base, directory):
     relative = file.relative_to(ROOT)
-    if not git("ls-tree", base, "--", str(relative)):
+    if not git("ls-tree", base, "--", relative.as_posix()):
         moves = git("diff", "-M100%", "--diff-filter=R", "--name-status", "-z", base, "--", "*.loom").decode().split("\0")
-        old = dict(zip(moves[2::3], moves[1::3])).get(str(relative))
+        old = dict(zip(moves[2::3], moves[1::3])).get(relative.as_posix())
         if not old or Path(old).name != file.name:
             return None
         relative = Path(old)
-    paths = [str(relative.parent)]
+    paths = [relative.parent.as_posix()]
     if not (directory / "skins").exists():
         paths.extend(["skins", "packages/LoomTelegram/Sources/LoomTelegram/Resources"])
     with subprocess.Popen(["git", "archive", base, "--", *paths], cwd=ROOT, stdout=subprocess.PIPE) as archive:

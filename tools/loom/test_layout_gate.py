@@ -19,8 +19,8 @@ class GateTests(unittest.TestCase):
         root = Path("/previous")
         gate.render("loomc-telegram", root / "auth.phone.loom", "desktop-base", root)
         env = run.call_args.kwargs["env"]
-        self.assertEqual(env["LOOM_SKIN_SOURCE"], "/previous/skins/desktop-base")
-        self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], "/previous/packages/LoomTelegram/Sources/LoomTelegram/Resources")
+        self.assertEqual(env["LOOM_SKIN_SOURCE"], str(root / "skins/desktop-base"))
+        self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
 
     @patch("layout_gate.subprocess.run")
     @patch("layout_gate.subprocess.Popen")
