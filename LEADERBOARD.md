@@ -53,6 +53,6 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 50 | Contributor | 1 | 1 | – |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 45 | Newcomer | 3 | 0 | – |
 | 19 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
-| 20 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 21 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 22 | [@sozidatel](https://github.com/sozidatel) | 10 | Newcomer | 1 | 0 | – |
+| 20 | [@sozidatel](https://github.com/sozidatel) | 20 | Newcomer | 2 | 0 | – |
+| 21 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 22 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
