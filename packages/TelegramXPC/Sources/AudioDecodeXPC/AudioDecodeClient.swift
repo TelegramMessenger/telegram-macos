@@ -3,48 +3,54 @@ import Foundation
 import LoomPayloadTransport
 import LoomAudioPayload
 
-public enum AudioDecodeClientError: Error, Equatable {
-    case unavailable
-    case timeout
-    case connection
-    case invalidReply
-    case rejected(AudioDecodeFailure)
+public typealias AudioDecodeClientError = AudioDecodeCore.AudioDecodeClientError
+
+private final class AudioDecodeXPCTransport: AudioDecodeTransport {
+    let connection: NSXPCConnection
+    private var onFailure: () -> Void = {}
+
+    init(_ connection: NSXPCConnection) { self.connection = connection }
+
+    var service: AudioDecodeServiceProtocol? {
+        connection.remoteObjectProxyWithErrorHandler { [onFailure] _ in onFailure() } as? AudioDecodeServiceProtocol
+    }
+
+    func start(onFailure: @escaping () -> Void) {
+        self.onFailure = onFailure
+        connection.remoteObjectInterface = AudioDecodeServiceInterface.make()
+        connection.interruptionHandler = onFailure
+        connection.invalidationHandler = onFailure
+        connection.resume()
+    }
+
+    func invalidate() { connection.invalidate() }
 }
 
 public final class AudioDecodeClient {
     public static let shared = AudioDecodeClient()
 
     public let serviceName: String?
-    private let endpoint: NSXPCListenerEndpoint?
-    private let queue = DispatchQueue(label: "org.telegram.audiodecode.client")
+    public let isAvailable: Bool
     private let limits: LoomAudioLimits
-    var connection: NSXPCConnection?
-    private var replyBytes = 0
-    private var pending: [UUID: (connection: NSXPCConnection, bytes: Int, timeout: DispatchWorkItem, completion: (Result<Data, AudioDecodeClientError>) -> Void)] = [:]
-    private var idleWorkItem: DispatchWorkItem?
-    var idleTimeout: TimeInterval = 30
+    private let requests: AudioDecodeRequests<AudioDecodeXPCTransport>
+    var connection: NSXPCConnection? { requests.transport?.connection }
+    var idleTimeout: TimeInterval {
+        get { requests.idleTimeout }
+        set { requests.idleTimeout = newValue }
+    }
 
     public init(serviceName: String? = AudioDecodeClient.embeddedServiceName(), limits: LoomAudioLimits = AudioDecodeServiceInterface.limits) {
         self.serviceName = serviceName
-        self.endpoint = nil
+        self.isAvailable = serviceName != nil
         self.limits = limits
+        requests = AudioDecodeRequests { AudioDecodeXPCTransport(NSXPCConnection(serviceName: serviceName ?? "")) }
     }
 
     init(endpoint: NSXPCListenerEndpoint, limits: LoomAudioLimits = AudioDecodeServiceInterface.limits) {
         self.serviceName = nil
-        self.endpoint = endpoint
+        self.isAvailable = true
         self.limits = limits
-    }
-
-    deinit {
-        idleWorkItem?.cancel()
-        let entries = Array(pending.values)
-        pending.removeAll()
-        connection?.invalidate()
-        for entry in entries {
-            entry.timeout.cancel()
-            entry.completion(.failure(.connection))
-        }
+        requests = AudioDecodeRequests { AudioDecodeXPCTransport(NSXPCConnection(listenerEndpoint: endpoint)) }
     }
 
     public static func embeddedServiceName(in bundle: Bundle = .main) -> String? {
@@ -53,8 +59,6 @@ public final class AudioDecodeClient {
         return Bundle(url: url)?.bundleIdentifier
     }
 
-    public var isAvailable: Bool { serviceName != nil || endpoint != nil }
-
     public func decode(_ data: Data, fileExtension: String, timeout: TimeInterval = AudioDecodeServiceInterface.clientTimeout,
                        completion: @escaping (Result<Data, AudioDecodeClientError>) -> Void) {
         guard #available(macOS 10.15, *), isAvailable else { return completion(.failure(.unavailable)) }
@@ -62,36 +66,14 @@ public final class AudioDecodeClient {
             return completion(.failure(.rejected(.unsupported)))
         }
         guard !data.isEmpty, data.count <= limits.maxFileBytes else { return completion(.failure(.rejected(.tooLarge))) }
-        let id = UUID()
-        let limits = self.limits
-        queue.async { [self] in
-            guard pending.count < AudioDecodeServiceInterface.maximumConnections else {
-                completion(.failure(.rejected(.busy)))
-                return
-            }
-            let connection = currentConnection()
-            idleWorkItem?.cancel()
-            idleWorkItem = nil
-            let timeoutItem = DispatchWorkItem { [weak self, weak connection] in
-                guard let self, self.pending[id] != nil else { return }
-                self.finish(id, .failure(.timeout))
-                if let connection { self.fail(connection) }
-            }
-            pending[id] = (connection, 0, timeoutItem, completion)
-            let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] _ in
-                self?.queue.async { self?.fail(connection) }
-            }
-            guard let service = proxy as? AudioDecodeServiceProtocol else {
-                fail(connection)
-                return
-            }
-            queue.asyncAfter(deadline: .now() + timeout, execute: timeoutItem)
+        requests.begin(timeout: timeout, completion: completion) { [weak requests, limits] transport, id in
+            guard let service = transport.service else { return false }
             let request = id.uuidString
-            service.decodeAudio(data, fileExtension: fileExtension.lowercased(), request: request) { [weak self] header, error in
-                self?.queue.async { [weak self] in
-                    guard let self, self.pending[id] != nil else { service.discardPayload(request); return }
+            service.decodeAudio(data, fileExtension: fileExtension.lowercased(), request: request) { header, error in
+                requests?.queue.async {
+                    guard let requests, requests.isPending(id) else { service.discardPayload(request); return }
                     if header == nil, let error, error.utf8.count <= AudioDecodeServiceInterface.maximumErrorBytes {
-                        self.finish(id, .failure(.rejected(AudioDecodeFailure(rawValue: error) ?? .failed)))
+                        requests.finish(id, .failure(.rejected(AudioDecodeFailure(rawValue: error) ?? .failed)))
                         return
                     }
                     guard error == nil, let header,
@@ -99,27 +81,25 @@ public final class AudioDecodeClient {
                                                                        kind: AudioDecodeServiceInterface.payloadKind,
                                                                        maximumBytes: limits.maxPayloadBytes) else {
                         service.discardPayload(request)
-                        self.finish(id, .failure(.invalidReply))
+                        requests.finish(id, .failure(.invalidReply))
                         return
                     }
-                    guard receiver.declaredBytes <= AudioDecodeServiceInterface.maximumReplyBytes - self.replyBytes else {
+                    guard requests.reserve(receiver.declaredBytes, for: id) else {
                         service.discardPayload(request)
-                        self.finish(id, .failure(.rejected(.busy)))
+                        requests.finish(id, .failure(.rejected(.busy)))
                         return
                     }
-                    self.pending[id]?.bytes = receiver.declaredBytes
-                    self.replyBytes += receiver.declaredBytes
-                    receiver.fetch(request: request, service: service, on: self.queue,
-                                   isActive: { [weak self] in self?.pending[id] != nil }) { [weak self] result in
-                        guard let self else { return }
+                    receiver.fetch(request: request, service: service, on: requests.queue,
+                                   isActive: { [weak requests] in requests?.isPending(id) == true }) { [weak requests] result in
                         if let payload = try? result.get(), (try? LoomAudioPayload.validateEncoded(payload, limits: limits)) != nil {
-                            self.finish(id, .success(payload))
+                            requests?.finish(id, .success(payload))
                         } else {
-                            self.finish(id, .failure(.invalidReply))
+                            requests?.finish(id, .failure(.invalidReply))
                         }
                     }
                 }
             }
+            return true
         }
     }
 
@@ -132,55 +112,5 @@ public final class AudioDecodeClient {
         }
         guard done.wait(timeout: .now() + timeout + 1) == .success else { throw AudioDecodeClientError.timeout }
         return try outcome.get()
-    }
-
-    private func currentConnection() -> NSXPCConnection {
-        if let connection { return connection }
-        let connection: NSXPCConnection
-        if let endpoint {
-            connection = NSXPCConnection(listenerEndpoint: endpoint)
-        } else {
-            connection = NSXPCConnection(serviceName: serviceName ?? "")
-        }
-        connection.remoteObjectInterface = AudioDecodeServiceInterface.make()
-        connection.interruptionHandler = { [weak self, weak connection] in
-            self?.queue.async { if let connection { self?.fail(connection) } }
-        }
-        connection.invalidationHandler = { [weak self, weak connection] in
-            self?.queue.async { if let connection { self?.fail(connection) } }
-        }
-        connection.resume()
-        self.connection = connection
-        return connection
-    }
-
-    private func fail(_ connection: NSXPCConnection) {
-        if self.connection === connection { self.connection = nil }
-        for (id, entry) in pending where entry.connection === connection {
-            finish(id, .failure(.connection))
-        }
-        connection.invalidate()
-    }
-
-    private func finish(_ id: UUID, _ result: Result<Data, AudioDecodeClientError>) {
-        guard let entry = pending.removeValue(forKey: id) else { return }
-        entry.timeout.cancel()
-        replyBytes -= entry.bytes
-        entry.completion(result)
-        scheduleIdleRelease()
-    }
-
-    private func scheduleIdleRelease() {
-        idleWorkItem?.cancel()
-        idleWorkItem = nil
-        guard pending.isEmpty, connection != nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.pending.isEmpty, let connection = self.connection else { return }
-            self.idleWorkItem = nil
-            self.connection = nil
-            connection.invalidate()
-        }
-        idleWorkItem = work
-        queue.asyncAfter(deadline: .now() + idleTimeout, execute: work)
     }
 }
