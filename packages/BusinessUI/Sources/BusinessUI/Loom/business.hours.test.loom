@@ -1,10 +1,12 @@
 test "schedule disabled and empty timezone save nil" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": false, "timezone": "Asia/Tashkent", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": ["timezone": "Asia/Tashkent", "intervals": [[0, 1440]]]])
     handle("done")
     expectCall("business.setHours", args: [nil], count: 1)
 }
 
 test "schedule empty timezone with empty local saves nil" {
+    set(changed: true)
     set(zones: [])
     set(hours: ["ready": true, "enabled": true, "timezone": "", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
@@ -12,6 +14,7 @@ test "schedule empty timezone with empty local saves nil" {
 }
 
 test "schedule all closed, single day, adjacent same day, and adjacent 24h days match base fixtures" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [], "timezone": "UTC"]], count: 1)
@@ -30,6 +33,7 @@ test "schedule all closed, single day, adjacent same day, and adjacent 24h days 
 }
 
 test "schedule cross-midnight merge, sunday wrap, zero-length, inverted, and mixed week match base fixtures" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": [["id": 0, "from": 1200, "to": 1600]]], ["open": true, "hours": [["id": 0, "from": 160, "to": 300]]], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[1200, 1740]], "timezone": "UTC"]], count: 1)
@@ -56,6 +60,7 @@ test "schedule cross-midnight merge, sunday wrap, zero-length, inverted, and mix
 }
 
 test "schedule rejects same-day, cross-midnight, and sunday-wrap overlaps" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": [["id": 0, "from": 540, "to": 780], ["id": 1, "from": 720, "to": 1080]]], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("ui.info", count: 1)
@@ -121,6 +126,23 @@ test "timeTimestamp fixtures 1" {
     expect(timeTimestamp(720, -39600) == 1705359600)
 }
 
+test "Return leaves a schedule alone before loading and after reverting an edit" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    handle("done")
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[540, 1080]]])
+    handle("change", args: ["loaded"])
+    handle("toggle", args: ["enabled"])
+    expect(changed)
+    handle("toggle", args: ["enabled"])
+    expect(!changed)
+    set(loaded: ["enabled": false, "timezone": "", "intervals": []])
+    handle("change", args: ["loaded"])
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "the saved hours from the API become the editable week once" {
     set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
     set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[540, 1080]]])
@@ -166,7 +188,7 @@ test "a day page's edits come back to its row" {
 }
 
 test "an empty time range is not uploaded and does not shorten the range around it" {
-    set(hours: editable(["timezone": "UTC", "intervals": [[540, 1080], [1980, 2520]]]))
+    set(hours: editable(["timezone": "UTC", "intervals": [[540, 1020], [1980, 2520]]]))
     handle("dayChanged", args: [0, ["open": true, "hours": [["id": 0, "from": 540, "to": 1080], ["id": 1, "from": 600, "to": 600]]]])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[540, 1080], [1980, 2520]], "timezone": "UTC"]], count: 1)
