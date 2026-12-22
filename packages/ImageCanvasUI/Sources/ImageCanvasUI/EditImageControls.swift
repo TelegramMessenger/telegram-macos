@@ -38,7 +38,10 @@ public struct EditedImageData : Equatable {
     }
 
     public var originalUrl: URL
-    public var selectedRect: NSRect = .zero
+    public var selectedRect: NSRect = .zero {
+        didSet { selectedPixelRect = nil }
+    }
+    var selectedPixelRect: CGRect?
     public var orientation: CGImagePropertyOrientation?
     public var dimensions: String = "none"
     public var isHorizontalFlipped: Bool = false

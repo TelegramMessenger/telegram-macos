@@ -72,8 +72,10 @@ final class ImageCanvasHost {
             "saved": rect(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
             "rotation": angle == 90 ? "right" : angle == -90 ? "left" : angle == 180 ? "down" : .null, "photo": "canvas:photo:0"]
         if case let .disableSizes(dimensions, circle) = settings {
-            state["fixedSize"] = [.double(dimensions.width), .double(dimensions.height)]
+            state["crop"] = ["fixedSize": [.double(dimensions.width), .double(dimensions.height)]]
             state["circle"] = .bool(circle)
+        } else if let crop = data.selectedPixelRect {
+            state["crop"] = ["savedCrop": rect(crop)]
         }
         layers = assets
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
@@ -202,6 +204,7 @@ final class ImageCanvasHost {
                     self.modal?.screen.handle("saveResult", ["editsChanged"])
                     return
                 }
+                self.data.selectedPixelRect = rect
                 self.pending = (url, url == self.data.originalUrl ? nil : self.data)
                 self.modal?.screen.handle("saveResult", ["saved"])
             }
