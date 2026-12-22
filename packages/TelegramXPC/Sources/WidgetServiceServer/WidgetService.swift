@@ -1,4 +1,5 @@
 import Foundation
+import ServiceSandbox
 import WidgetEngineCore
 import WidgetEngineXPC
 import WidgetEngineServer
@@ -89,7 +90,7 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
     private static var payloadCount = 0
 
     public func decodePayload(_ payload: Data, gzipOnly: Bool, reply: @escaping (String?) -> Void) {
-        guard !service.engines.requiresSandbox || WidgetEngineSandbox.isSandboxed,
+        guard !service.engines.requiresSandbox || ServiceSandbox.isActive,
               !payload.isEmpty, payload.count <= WidgetPayloadDecoder.maximumBytes else { reply(nil); return }
         guard binding.isUnbound else { reply(nil); return }
         Self.payloadLock.lock()

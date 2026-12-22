@@ -19,6 +19,7 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "ModelPreviewPolicy"),
@@ -42,6 +43,7 @@ let package = Package(
                 .product(name: "LoomPayloadTransport", package: "Loom"),
                 .product(name: "LoomGLTF", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/ModelPreviewImport",
             linkerSettings: [

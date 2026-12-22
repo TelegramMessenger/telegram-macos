@@ -3,7 +3,6 @@ import CoreGraphics
 import Accelerate
 import ImageIO
 import IOSurface
-import Security
 import ImageDecodeCore
 import ImageDecodeNative
 import Svg
@@ -11,6 +10,7 @@ import ImageDecodeTransport
 import BoundedInflateNative
 import BoundedMemory
 import ImageDecodeTransportNative
+import ServiceSandbox
 
 public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
     public static let decodeWorkerCount = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
@@ -46,7 +46,7 @@ public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let key = ObjectIdentifier(connection)
-        let session = ImageDecodeSession(sandboxed: !requiresSandbox || ImageDecodeSandbox.isSandboxed, idle: idle)
+        let session = ImageDecodeSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive, idle: idle)
         connection.exportedInterface = ImageDecodeLimits.interface()
         connection.exportedObject = ImageDecodeServiceTransport(session)
         lock.lock()
@@ -791,14 +791,6 @@ public enum ImageDecodeEngine {
         return (nil, pixels, width, height, rowBytes)
     }
 
-}
-
-enum ImageDecodeSandbox {
-    static let isSandboxed: Bool = {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return false }
-        return ImageDecodeUserHomeIsUnreadable()
-    }()
 }
 
 enum ImageDecodeDisplayConversion {
