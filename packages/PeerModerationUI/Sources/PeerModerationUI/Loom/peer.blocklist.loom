@@ -179,7 +179,7 @@ if profileMediaList == 1 && data.channel {
                         LoadingRow()
                     } else {
                         if count(data.peers) > 0 {
-                            LazyRows(items: data.peers, height: pickerRowHeight, token: query) {
+                            LazyRows(items: data.peers, height: pickerRowHeight, token: [query, count(data.peers)], loading: banned.loading) {
                                 slot row(p, i) {
                                     PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: pickerRowHeight, photo: pickerRowPhoto, inset: pickerRowInset, pending: waiting(p.id), button: data.canBan && p.editable ? l10n("Confirm.Delete") : "")
                                 }
