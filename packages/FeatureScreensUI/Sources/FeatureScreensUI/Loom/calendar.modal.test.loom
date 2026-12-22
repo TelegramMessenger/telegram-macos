@@ -1,3 +1,14 @@
+test "standard calendar keeps the prepared deletion range until preparation ends" {
+    set(showHeader: true, selecting: true)
+    handle("pickDay", args: [1770163200, false])
+    set(busy: "preparing")
+    handle("pickDay", args: [1770508800, false])
+    expect(daysSelected() == 1)
+    handle("clearPrepared", args: [nil])
+    handle("pickDay", args: [1770508800, false])
+    expect(daysSelected() == 5)
+}
+
 test "selected days count both ends of the range" {
     expect(daysSelected() == 0)
     set(start: 1770163200, end: 1770508800)
