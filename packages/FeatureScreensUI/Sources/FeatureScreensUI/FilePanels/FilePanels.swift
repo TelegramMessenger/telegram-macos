@@ -1,6 +1,7 @@
-import Postbox
 import FeatureNavigation
 import Cocoa
+import LoomAppKit
+import TelegramMedia
 import TelegramTheme
 import PlatformServices
 
@@ -62,14 +63,16 @@ public func selectFolder(for window: NSWindow, presentation: FilePanelPresentati
     }
 }
 
-func copyFile(_ file: String, to path: String, completion: @escaping (String) -> Void) {
+func copyFile(_ file: String, to path: String, completion: @escaping (String?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
-        if file != path {
-            try? FileManager.default.removeItem(atPath: path)
-            try? MediaBoxContent.copyItem(atPath: file, toPath: path)
-        }
-        DispatchQueue.main.async { completion(path) }
+        let saved = file == path || (try? SaveMediaDestination(url: URL(fileURLWithPath: path)).copy(from: file)) != nil
+        DispatchQueue.main.async { completion(saved ? path : nil) }
     }
+}
+
+private func showSaveFailure(for window: NSWindow) {
+    guard let window = window as? Window else { return }
+    MediaFetchPolicyHooks.shared.toast(window, L.unscoped.unknownError, nil, nil)
 }
 
 public func savePanel(file: String, ext: String, for window: NSWindow, defaultName: String? = nil,
@@ -90,6 +93,10 @@ public func savePanel(file: String, ext: String, for window: NSWindow, defaultNa
         }
         copyFile(file, to: path) { saved in
             completion?(saved)
+            guard let saved else {
+                showSaveFailure(for: window)
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { FeatureFilePanelsHooks.showSavedPathSuccess(saved) }
         }
     }
@@ -99,6 +106,13 @@ public func savePanel(file: String, named: String, for window: NSWindow, complet
     presentPanel(.fileSave, provider: nil, show: { show, finish in
         Platform.current.filePanels.save(PlatformSavePanelRequest(nameFieldStringValue: named), host: .sheet(window: window), willPresent: show, completion: finish)
     }) { response in
-        if let path = response.value?.path { copyFile(file, to: path) { completion?($0) } }
+        guard let path = response.value?.path else { return }
+        copyFile(file, to: path) { saved in
+            if let saved {
+                completion?(saved)
+            } else {
+                showSaveFailure(for: window)
+            }
+        }
     }
 }
