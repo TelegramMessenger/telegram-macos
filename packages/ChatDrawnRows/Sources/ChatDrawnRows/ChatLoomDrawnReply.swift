@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
@@ -101,7 +101,10 @@ enum ChatLoomDrawnReply {
             } else {
                 var emoji: [String: TextInputTextCustomEmojiAttribute] = [:]
                 let parts = part.spans?.displayRecords(emojis: &emoji) ?? .list([])
-                spans = fallbackSpans(parts, emoji: emoji, color: part.spans?.color ?? colors.main)
+                let color = part.spans?.color ?? colors.main
+                spans = fallbackSpans(parts, emoji: emoji) {
+                    ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute($0)), textColor: color)
+                }
             }
             let layout = part.text.layout
             var fields: [String: Value] = ["id": .string(part.id), "spans": spans, "lines": .int(layout.lines.count), "s": .string(string)]
@@ -118,7 +121,8 @@ enum ChatLoomDrawnReply {
             loading = .null
         }
         let gift = model.presentation.giftEmojiFileId.flatMap {
-            emoji($0, color: colors.main, policy: .playCount(2))
+            ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(.init(fileId: $0, file: nil, emoji: ""))),
+                                              textColor: colors.main, policy: .playCount(2))
         }
         let panel = placement(frame, [
             "plate": .string(ChatLoomTextBubble.color(model.presentation.background)),
@@ -164,16 +168,12 @@ enum ChatLoomDrawnReply {
         return .record(record)
     }
 
-    private static func emoji(_ fileId: Int64, color: NSColor, policy: LottiePlayPolicy) -> String? {
-        ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(.init(fileId: fileId, file: nil, emoji: ""))),
-                                         textColor: color, policy: policy)
-    }
-
-    private static func fallbackSpans(_ value: Value, emoji: [String: TextInputTextCustomEmojiAttribute], color: NSColor) -> Value {
+    private static func fallbackSpans(_ value: Value, emoji: [String: TextInputTextCustomEmojiAttribute],
+                                      register: (TextInputTextCustomEmojiAttribute) -> String?) -> Value {
         guard !emoji.isEmpty, case let .list(spans) = value else { return value }
         return .list(spans.map { span in
             guard case var .record(record) = span, case let .string(id) = record["emoji"], let emoji = emoji[id],
-                  let name = ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(emoji)), textColor: color) else { return span }
+                  let name = register(emoji) else { return span }
             record["emoji"] = .string(name)
             return .record(record)
         })

@@ -66,6 +66,7 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
               case let .record(box)? = record["boxes"]?.asList?.first, case let .record(header)? = box["parts"]?.asList?.first else {
             return XCTFail("Missing sticker record fields")
         }
+        XCTAssertEqual(record["bg"], .null)
         XCTAssertEqual(sources(record["media"]), ["\(ChatLoomDrawnSticker.mediaSourcePrefix)7"])
         XCTAssertEqual(pill["id"], .string("\(ChatLoomDrawnSticker.pillPrefix)7"))
         XCTAssertEqual(pill["x"], .double(106))
@@ -76,8 +77,10 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
 
         var listDice = ChatLoomDrawnSticker(kind: .dice, content: CGRect(x: 60, y: 8, width: 120, height: 120))
         listDice.families = .dice
+        listDice.background = "#123456"
         scope.begin(token, key: 2, revision: 1, palette: palette, candidate: .sticker(listDice))
         guard case let .record(diceRec) = scope.registration(for: 2)?.value else { return XCTFail("Missing dice record") }
+        XCTAssertEqual(diceRec["bg"], .string("#123456"))
         XCTAssertEqual(diceRec["pill"], .null)
         XCTAssertEqual(sources(diceRec["media"]), ["\(ChatLoomDrawnSticker.mediaSourcePrefix)2"])
         scope.end(token)

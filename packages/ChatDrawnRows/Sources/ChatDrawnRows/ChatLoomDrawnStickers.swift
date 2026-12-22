@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -39,7 +39,7 @@ public struct ChatLoomDrawnSticker {
     public var parts: [Part] = []
     public var marks: [ChatLoomTextBubble.Check] = []
     public var boxes: [ChatLoomTextBubble.Box] = []
-    public var background: NSColor?
+    public var background: String?
     public var chrome: ChatLoomDrawnRowChrome?
     public var texts: [ChatLoomDrawnText] = []
     public var insertAnchor: CGFloat = 0.5
@@ -148,7 +148,7 @@ public struct ChatLoomDrawnSticker {
             } else if hostsMedia {
                 media.append(ChatLoomDrawnRecord.media("\(Self.mediaSourcePrefix)\(key)", frame: content))
             }
-            let background = ChatLoomDrawnRecord.color(self.background)
+            let background = self.background.map(Value.string) ?? .null
 
             var pillValue: Value = .null
             if let pill {

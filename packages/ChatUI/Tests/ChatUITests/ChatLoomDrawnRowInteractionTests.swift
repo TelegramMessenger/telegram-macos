@@ -127,14 +127,16 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
 
     func testLinkProgressSpinnerBindingAndTapCancellation() throws {
         let frame = CGRect(x: 10, y: 4, width: 60, height: 16)
-        for part in [Progress.Part.text(frame, color: .blue), .block(frame, color: .blue), .button(frame, color: .blue)] {
+        let blue = ChatLoomTextBubble.color(.blue)
+        let red = ChatLoomTextBubble.color(.red)
+        for part in [Progress.Part.text(frame, color: blue), .block(frame, color: blue), .button(frame, color: blue)] {
             guard case let .record(value)? = Progress.value(part, motion: true) else { return XCTFail("missing record") }
-            XCTAssertTrue(value["x"]?.asDouble == 10 && value["w"]?.asDouble == 60 && value["m"] == .bool(true) && value["tint"] == ChatLoomDrawnRecord.color(NSColor.blue))
+            XCTAssertTrue(value["x"]?.asDouble == 10 && value["w"]?.asDouble == 60 && value["m"] == .bool(true) && value["tint"] == .string(blue))
             guard case let .record(still)? = Progress.value(part, motion: false) else { return XCTFail("missing still") }
             XCTAssertEqual(still["m"], .bool(false))
         }
-        XCTAssertNil(Progress.value(.text(.zero, color: .blue), motion: true))
-        XCTAssertNil(Progress.value(.block(.zero, color: .blue), motion: true))
+        XCTAssertNil(Progress.value(.text(.zero, color: blue), motion: true))
+        XCTAssertNil(Progress.value(.block(.zero, color: blue), motion: true))
 
         var states = [Bool]()
         let binding = LoomSpinnerBinding { states.append($0) }
@@ -146,7 +148,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         XCTAssertEqual(states, [true, false])
 
         let native = ChatLoomDrawnRowNative()
-        let part = Progress.Part.block(CGRect(x: 0, y: 0, width: 100, height: 40), color: .red)
+        let part = Progress.Part.block(CGRect(x: 0, y: 0, width: 100, height: 40), color: red)
         let first = native.startLinkTap(key: 1, part: part)
         XCTAssertTrue(native.linkTap?.key == 1 && native.linkTap?.shown == false)
         var disposed = false

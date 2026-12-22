@@ -83,7 +83,7 @@ extension ChatCompactStickerItem {
         let content = geometry.content
         var result = ChatLoomDrawnSticker(kind: kind, content: content)
         result.families = ChatLoomDrawnSticker.family(kind)
-        result.background = isBubbled ? nil : presentation.chatBackground
+        result.background = isBubbled ? nil : ChatLoomTextBubble.color(presentation.chatBackground)
         result.regions.append((.media, content))
         if let placeholder = lockdownPlaceholder {
             result.hostsMedia = false
