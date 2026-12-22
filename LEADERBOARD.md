@@ -83,3 +83,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
 | 47 | [@Hqzdev](https://github.com/Hqzdev) | 3 | Newcomer | 1 | 0 | – |
 | 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 3 | Newcomer | 1 | 0 | – |
+| 49 | [@Zhelobov](https://github.com/Zhelobov) | 3 | Newcomer | 1 | 0 | – |
