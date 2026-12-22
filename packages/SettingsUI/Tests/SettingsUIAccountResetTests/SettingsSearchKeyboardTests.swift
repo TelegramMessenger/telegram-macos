@@ -5,12 +5,6 @@ import XCTest
 @testable import SettingsUI
 
 final class SettingsSearchKeyboardTests: XCTestCase {
-    func testRouteDependsOnlyOnFocusAndKey() {
-        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: true) }, [.dismiss, .editor, .editor])
-        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: false) }, [.rejected, .rejected, .rejected])
-        XCTAssertEqual(SettingsSearchKeyRoute(.UpArrow, isFocused: true), .rejected)
-    }
-
     func testReactivationSwitchingAndDeactivationLeaveNoStaleHandlers() throws {
         let window = settingsTestWindow()
         defer { window.close() }

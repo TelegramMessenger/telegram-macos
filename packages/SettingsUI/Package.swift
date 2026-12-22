@@ -3,6 +3,18 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "SettingsUI",
+    dependencies: [.package(path: "../Strings")],
+    targets: [
+        .target(name: "SettingsUI", dependencies: [.product(name: "Strings", package: "Strings")],
+                path: "Sources/SettingsUI/SearchRouting"),
+        .testTarget(name: "SettingsUIAccountResetTests", dependencies: ["SettingsUI"],
+                    path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AssistantStudio", "../AssistantStudio"),
@@ -89,3 +101,4 @@ let package = Package(
             path: "Tests/SettingsUIAccountResetTests"),
     ]
 )
+#endif
