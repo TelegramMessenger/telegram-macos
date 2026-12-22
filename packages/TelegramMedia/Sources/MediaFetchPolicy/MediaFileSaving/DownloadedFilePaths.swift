@@ -1,5 +1,6 @@
 import TelegramMediaImages
 import Foundation
+import PlatformServices
 import FoundationUtils
 import TelegramCore
 import Postbox
@@ -30,24 +31,9 @@ func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: MediaId) -> String
 }
 
 private func copyToUnusedPath(_ boxPath: String, _ preferred: String) -> String? {
-    let base = preferred.nsstring.deletingPathExtension
-    let ext = preferred.nsstring.pathExtension
-    var candidate = preferred
-    var index = 1
-    while index < 10000 {
-        if !FileManager.default.fileExists(atPath: candidate, isDirectory: nil) {
-            do {
-                try MediaBoxContent.copyItem(atPath: boxPath, toPath: candidate)
-                return candidate
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-            } catch {
-                return nil
-            }
-        }
-        candidate = ext.isEmpty ? "\(base) (\(index))" : "\(base) (\(index)).\(ext)"
-        index += 1
-    }
-    return nil
+    PlatformDownloadName.resolveCopy(preferred: preferred, exists: { FileManager.default.fileExists(atPath: $0, isDirectory: nil) }, copy: { destination in
+        try MediaBoxContent.copyItem(atPath: boxPath, toPath: destination)
+    })
 }
 
 public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false) -> Signal<String?, NoError>  {
@@ -98,16 +84,8 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
 func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<(String, String)?, NoError> {
     return combineLatest(postbox.mediaBox.resourceData(file.resource), automaticDownloadSettings(postbox: postbox)) |> take(1) |> mapToSignal { data, settings -> Signal< (String, String)?, NoError> in
         if data.complete {
-            let fileName = (file.fileName ?? data.storagePath.nsstring.lastPathComponent).fixedFileName
-            var ext = fileName.nsstring.pathExtension
-            if ext.isEmpty {
-                ext = fileExt(file.mimeType) ?? ""
-            }
-            if !ext.isEmpty {
-                return .single((data.storagePath, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension).\(ext)"))
-            } else {
-                return .single((data.storagePath, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension)"))
-            }
+            let fileName = PlatformDownloadName.fileName(rawName: file.fileName ?? data.storagePath.nsstring.lastPathComponent, fallbackExtension: fileExt(file.mimeType))
+            return .single((data.storagePath, "\(settings.downloadFolder)/\(fileName)"))
         } else {
             return .single(nil)
         }
