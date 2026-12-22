@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2193 | Legend | 69 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1778 | Legend | 233 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1687 | Legend | 46 | 17 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1252 | Legend | 64 | 11 | – |
+| 4 | [@null-nick](https://github.com/null-nick) | 1255 | Legend | 65 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 652 | Legend | 24 | 2 | – |
 | 7 | [@c1osed1](https://github.com/c1osed1) | 449 | Core | 22 | 1 | – |
@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 17 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 18 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 64 | Contributor | 19 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 67 | Contributor | 20 | 0 | – |
 | 20 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 21 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 22 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
