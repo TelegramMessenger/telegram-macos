@@ -369,7 +369,7 @@ def code_part(text):
 
 
 def grep(root):
-    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-column", "--no-color", "-F"]
     for needle in sorted({n for p in PATTERNS for n in p.needles}):
         command += ["-e", needle]
     command += ["--"] + SWIFT_PATHS
