@@ -7123,6 +7123,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"\", width: 120, height: 80, backing: true"
     },
+    "CanvasCameraInset": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The second camera's picture on a photo story: the middle of a portrait or landscape photo filling a circle side points wide, transparent outside it. The media canvas places the result and drags it by the same circle.",
+      "parameters": ["image", "side"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"\", side: 96"
+    },
     "CanvasItemHandle": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A 12 point resize handle of an image pasted on the photo editor canvas: a dot in the editor's day accent with a 1 point white rim inside it. The caller places one at each corner and edge and handles the drags.",

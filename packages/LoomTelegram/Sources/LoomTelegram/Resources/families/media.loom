@@ -776,6 +776,9 @@ component CanvasPhoto(image, width, height, backing = false) {
     }
         .frame(width: width, height: height)
 }
+component CanvasCameraInset(image, side) {
+    Image(image).contentMode(.fill).frame(width: side, height: side).cornerRadius(side / 2).clip().accessibility(role: "none")
+}
 component CanvasItemHandle() {
     Rect()
         .fill("#2481cc")
