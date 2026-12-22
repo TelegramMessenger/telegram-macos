@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 import Darwin
 
 struct ModelPreviewFailurePolicy {
@@ -31,7 +31,7 @@ struct ModelPreviewFailurePolicy {
         var bytes = [UInt8](repeating: 0, count: Int(info.st_size))
         let count = read(descriptor, &bytes, bytes.count)
         guard count == bytes.count, let decoded = try? JSONDecoder().decode([Record].self, from: Data(bytes)) else { return }
-        records = Array(decoded.filter { $0.digest.count == Int(CC_SHA256_DIGEST_LENGTH) && $0.size > 0 && $0.size <= ModelPreviewLimits.standard.maxFileSize && ModelPreviewFormat.importExtensions.contains($0.format) }.suffix(Self.maximumRecords))
+        records = Array(decoded.filter { $0.digest.count == SHA256Digest.byteCount && $0.size > 0 && $0.size <= ModelPreviewLimits.standard.maxFileSize && ModelPreviewFormat.importExtensions.contains($0.format) }.suffix(Self.maximumRecords))
     }
 
     static func resetForBuild(_ file: URL, build: String) {
@@ -80,19 +80,16 @@ struct ModelPreviewFailurePolicy {
 
     private static func digest(_ descriptor: Int32, size: Int64) -> Data? {
         guard ModelPreviewFileDescriptor.acceptable(descriptor, maximumSize: ModelPreviewLimits.standard.maxFileSize) else { return nil }
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
+        var hash = SHA256Digest()
         var buffer = [UInt8](repeating: 0, count: 65536)
         var offset: Int64 = 0
         while offset < size {
             let length = min(buffer.count, Int(size - offset))
             let count = pread(descriptor, &buffer, length, off_t(offset))
             guard count > 0, count <= length else { return nil }
-            _ = CC_SHA256_Update(&context, buffer, CC_LONG(count))
+            hash.update(Array(buffer[..<count]))
             offset += Int64(count)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return Data(digest)
+        return Data(hash.finalize())
     }
 }

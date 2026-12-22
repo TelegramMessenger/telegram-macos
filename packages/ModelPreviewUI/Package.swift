@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -22,6 +23,7 @@ let package = Package(
         .target(
             name: "ModelPreviewCore",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomModelPayload", package: "Loom"),
                 .product(name: "LoomPayloadTransport", package: "Loom"),
             ],
