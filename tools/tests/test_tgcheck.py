@@ -84,7 +84,7 @@ class ChangedFilesTests(unittest.TestCase):
             for repo, folder in [(nested, "Packages"), (root, "packages")]:
                 sources = repo / folder
                 sources.mkdir()
-                tracked = sources / "Р­РєСЂР°РЅ.swift"
+                tracked = sources / "Экран.swift"
                 tracked.touch()
                 git(repo, "add", folder)
                 git(repo, "commit", "-qm", "Base")
@@ -92,9 +92,9 @@ class ChangedFilesTests(unittest.TestCase):
                     git(root, "update-index", "--add", "--cacheinfo",
                         "160000", git(nested, "rev-parse", "HEAD"), "tools/agent-harness")
                 tracked.write_text("let value = 1\n")
-                added = sources / "РњРµРЅСЋ 1.swift"
+                added = sources / "Меню 1.swift"
                 added.touch()
-                (sources / "РўРµРєСЃС‚.txt").touch()
+                (sources / "Текст.txt").touch()
                 expected.extend(path.relative_to(root).as_posix() for path in (tracked, added))
 
             (nested / "Outside.swift").touch()

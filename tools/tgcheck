@@ -436,7 +436,7 @@ def typecheck_app(flavours, explicit_dd, warnings, verbose, scratch):
         arguments, missing = app_arguments(recorded, flavour, scratch)
         arguments += package_framework_flags(os.path.join(build, "Products", "Debug"))
         if verbose:
-            print(" ".join(arguments[:40]) + " вЂ¦")
+            print(" ".join(arguments[:40]) + " …")
         started = time.time()
         result = subprocess.run(arguments, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         output = result.stdout.decode("utf-8", "replace")
@@ -517,7 +517,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     command += target.get("flags", [])
     command += module_map_flags(build) + files + extra
     if verbose:
-        print(" ".join(command[:40]) + " вЂ¦")
+        print(" ".join(command[:40]) + " …")
     started = time.time()
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = result.stdout.decode("utf-8", "replace")
@@ -527,7 +527,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     header = "%s: %s in %.1f s against %s" % (name, "ok" if result.returncode == 0 else "%d problem(s)" % len(lines), time.time() - started, build)
     if stale:
         header += "\n  the DerivedData modules don't match this compiler or tree; pass a newer --dd"
-    return (0 if result.returncode == 0 else 1), [header] + lines[:60] + (["вЂ¦ %d more" % (len(lines) - 60)] if len(lines) > 60 else [])
+    return (0 if result.returncode == 0 else 1), [header] + lines[:60] + (["… %d more" % (len(lines) - 60)] if len(lines) > 60 else [])
 
 
 def check_1013(arguments, scratch):
