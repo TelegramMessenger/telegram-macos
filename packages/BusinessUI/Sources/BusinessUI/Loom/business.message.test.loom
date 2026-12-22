@@ -1,3 +1,13 @@
+test "an exclusion that loads after the picker opens survives confirmation" {
+    set(draft: ["enabled": true, "recipientMode": "all", "exclude": ["100", "200"]])
+    set(recipients: [["id": "100"]])
+    expect(pickOptions("all").selected == ["100"])
+    handle("open", args: ["exclude_chats"])
+    set(recipients: [["id": "100"], ["id": "200"]])
+    handle("peersPicked", args: [["300"]])
+    expect(saveDraft().ids == ["300", "200"])
+}
+
 test "saved nil gives the disabled defaults matches the old Swift state" {
     set(kind: "away")
     set(draft: nil, data: ["saved": nil, "shortcut": nil])
