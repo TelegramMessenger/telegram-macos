@@ -7,7 +7,6 @@
   "PlatformLoom -> LoomGlassHosting": "Owner 2026-12-20: the Loom glass bridge moves into PlatformLoom with liquid glass and hosts glass through Loom's glass hosting interfaces",
   "ImageDecodeXPC -> PlatformServices": "Read clipboard content through the platform protocols without a dependency on AppKit services",
   "BusinessUI -> small package": "Telegram Business screens (hours, location, intro, links, quick replies, greeting and away messages, chatbot) opened through the registry by settings and premium; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
-  "PollResultsUI -> small package": "Chat and message actions open poll creation and results through the registry. Removing the location picker hook took this package below the size limit.",
   "PeerModerationUI -> small package": "The shared group moderation and reporting screens serve chat and peer info through the registry. Moving restrictions, removed users and permissions to app data removed their libraries.",
   "InviteLinksUI -> small package": "Invite link, join and join request screens opened through the registry by the chat, profile and link handlers; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
   "DataUsageUI -> small package": "Data, storage, network and transcription screens opened through the registry; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
