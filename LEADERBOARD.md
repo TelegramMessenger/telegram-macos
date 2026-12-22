@@ -57,8 +57,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@tazhate](https://github.com/tazhate) | 129 | Contributor | 43 | 0 | – |
 | 21 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
-| 23 | [@MrMeddox](https://github.com/MrMeddox) | 105 | Contributor | 6 | 0 | – |
-| 24 | [@starsinc1708](https://github.com/starsinc1708) | 103 | Contributor | 32 | 0 | – |
+| 23 | [@starsinc1708](https://github.com/starsinc1708) | 106 | Contributor | 33 | 0 | – |
+| 24 | [@MrMeddox](https://github.com/MrMeddox) | 105 | Contributor | 6 | 0 | – |
 | 25 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 26 | [@oviron](https://github.com/oviron) | 97 | Contributor | 12 | 0 | – |
 | 27 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
