@@ -193,6 +193,9 @@ on layout(newCW, newCH, pw, ph, rescale) {
         w = fw
         h = fh
     }
+    items = map(items, item => refitted(item))
+    undoStack = map(undoStack, entry => [...entry, "items": map(entry.items, item => refitted(item))])
+    redoStack = map(redoStack, entry => [...entry, "items": map(entry.items, item => refitted(item))])
 }
 
 on pickItem(id, front) {
@@ -347,6 +350,11 @@ func nextOrientation(rotation) = rotation == nil ? "right" : (rotation == "right
 func sideways() = rotation == "left" || rotation == "right"
 func pixelWidth() = sideways() ? sourceHeight : sourceWidth
 func pixelHeight() = sideways() ? sourceWidth : sourceHeight
+func refitted(item) {
+    let kx = item.mx * w / pixelWidth()
+    let ky = item.my * h / pixelHeight()
+    return [...item, "x": item.x * kx, "y": item.y * ky, "w": item.w * kx, "h": item.h * ky, "mx": pixelWidth() / w, "my": pixelHeight() / h]
+}
 func selection() = ["items": items, "selected": selectedItem]
 func status() = ["orientation": rotation, "isHorizontalFlipped": mirrored, "dimensions": aspect,
     "fixedDimensions": fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
