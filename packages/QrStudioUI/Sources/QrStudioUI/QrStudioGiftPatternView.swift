@@ -1,16 +1,25 @@
 import ImageDecodeXPC
 import Foundation
 import CoreGraphics
+import LoomCore
+import LoomUI
 import LoomAppKit; import Colors
 import SwiftSignalKit
 import TelegramContext
 
-private func qrStudioGiftGradientImage(size: CGSize, inner: QrStudioColor, outer: QrStudioColor) -> CGImage? {
-    let width = max(1, Int(ceil(size.width * 0.5))), height = max(1, Int(ceil(size.height * 0.5)))
-    return qrStudioBitmapImage(width: width, height: height, opaque: true) { context in
-        context.scaleBy(x: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
-        qrStudioDrawGiftGradient(inner: inner, outer: outer, center: CGPoint(x: size.width * 0.5, y: size.height * 0.5), radius: 500.0, in: CGRect(origin: .zero, size: size), context: context)
-    }
+private let qrStudioGiftDocument: Document? = Bundle.module.url(forResource: "qr.gift", withExtension: "loomb", subdirectory: "Loom")
+    .flatMap { try? Data(contentsOf: $0) }
+    .flatMap { try? Document(data: $0, limits: .bundled) }
+
+func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> CGImage? {
+    guard let document = qrStudioGiftDocument else { return nil }
+    let ink = LoomContextInk(document: document, trust: .app)
+    ink.prepare(state: ["inner": .string(qrStudioHex(inner)), "outer": .string(qrStudioHex(outer))], size: CGSize(width: CGFloat.infinity, height: CGFloat.infinity), theme: .light)
+    return ink.renderedImage(scale: 1, colorSpace: qrStudioSRGB)
+}
+
+func qrStudioGiftDiscRect(center: CGPoint, scale: CGFloat) -> CGRect {
+    CGRect(x: center.x, y: center.y, width: 0, height: 0).insetBy(dx: -500 * scale, dy: -500 * scale)
 }
 
 private final class QrStudioGiftSymbolNode {
@@ -39,6 +48,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
 
     private let gift: QrStudioGift
     private let gradientLayer = SimpleLayer()
+    private let discLayer = SimpleLayer()
     private let symbolsLayer = SimpleLayer()
     private let shinesLayer = SimpleLayer()
     private let modelsLayer = SimpleLayer()
@@ -68,6 +78,15 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         )
     }
 
+    private static func modelPoint(_ spot: Spot, time: Double) -> CGPoint {
+        CGPoint(x: spot.point.x, y: spot.point.y + CGFloat(3.0 * sin(time * 0.35 + spot.hash * 2.0 * .pi)))
+    }
+
+    private static func symbolPose(hash h: Double) -> (side: Double, degrees: Double) {
+        let h5 = qrStudioFract(h * 41.9)
+        return (21.0 * (0.55 + 0.75 * h5 * h5), (qrStudioFract(h * 7.31) - 0.5) * 70.0)
+    }
+
     private static func symbolPosition(for cell: QrStudioLattice.Cell, spots: [Spot]) -> CGPoint? {
         guard qrStudioFract(cell.hash * 23.17) > 0.24 else { return nil }
         let raw = CGPoint(x: cell.point.x + CGFloat(qrStudioFract(cell.hash * 3.1) - 0.5) * 38.0, y: cell.point.y + CGFloat(qrStudioFract(cell.hash * 6.7) - 0.5) * 32.0)
@@ -78,12 +97,12 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         let squeeze = QrStudioEdgeSqueeze(size: size), drift = QrStudioDrift(), tilt = SIMD2<Double>(0.0, 0.0)
         let spots = stickers.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin + 60.0, drift: drift, tilt: tilt).map(spot)
         var items = spots.map {
-            QrStudioExportPatternItem(content: .model, point: CGPoint(x: $0.point.x, y: $0.point.y + CGFloat(3.0 * sin($0.hash * 2.0 * .pi))), side: $0.side, degrees: $0.angle, hash: $0.hash)
+            QrStudioExportPatternItem(content: .model, point: modelPoint($0, time: 0.0), side: $0.side, degrees: $0.angle, hash: $0.hash)
         }
         for cell in symbols.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin, drift: drift, tilt: tilt) {
             guard let raw = symbolPosition(for: cell, spots: spots) else { continue }
-            let h = cell.hash, h2 = qrStudioFract(h * 7.31), h5 = qrStudioFract(h * 41.9)
-            items.append(QrStudioExportPatternItem(content: .symbol, point: raw, side: CGFloat(21.0 * (0.55 + 0.75 * h5 * h5)), degrees: (h2 - 0.5) * 70.0, hash: h))
+            let pose = symbolPose(hash: cell.hash)
+            items.append(QrStudioExportPatternItem(content: .symbol, point: raw, side: CGFloat(pose.side), degrees: pose.degrees, hash: cell.hash))
         }
         return items
     }
@@ -91,7 +110,9 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     init(context: any AccountContextProtocol, gift: QrStudioGift) {
         self.gift = gift
         self.layer.backgroundColor = gift.outer.cgColor
-        self.gradientLayer.contentsGravity = .resize
+        self.gradientLayer.masksToBounds = true
+        self.discLayer.contents = qrStudioGiftDisc(inner: gift.inner, outer: gift.outer)
+        self.gradientLayer.addSublayer(self.discLayer)
         for sublayer in [self.gradientLayer, self.symbolsLayer, self.shinesLayer, self.modelsLayer] { self.layer.addSublayer(sublayer) }
 
         let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: Self.modelSide, height: Self.modelSide), placeholderColor: gift.patternColor.nsColor.withAlphaComponent(0.55))
@@ -131,7 +152,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         let frame = CGRect(origin: .zero, size: size)
         qrStudioNoActions {
             self.gradientLayer.frame = frame
-            self.gradientLayer.contents = qrStudioGiftGradientImage(size: size, inner: self.gift.inner, outer: self.gift.outer)
+            self.discLayer.frame = qrStudioGiftDiscRect(center: CGPoint(x: size.width * 0.5, y: size.height * 0.5), scale: 1)
             self.symbolsLayer.frame = frame
             self.shinesLayer.frame = frame
             self.modelsLayer.frame = frame
@@ -184,14 +205,14 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                 let (point, k) = squeeze.apply(raw)
                 let alpha = squeeze.alpha(k), enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
                 guard alpha > 0.0, enter > 0.01 else { continue }
-                let h = cell.hash, h2 = qrStudioFract(h * 7.31), h5 = qrStudioFract(h * 41.9)
-                let baseSide = 21.0 * (0.55 + 0.75 * h5 * h5) * Double(k) * enter
+                let h = cell.hash, h2 = qrStudioFract(h * 7.31), pose = Self.symbolPose(hash: h)
+                let baseSide = pose.side * Double(k) * enter
                 let twinkle = pow(0.5 + 0.5 * sin(shaderTime * (0.35 + 0.55 * h2) + h * 6.283), 2.0)
                 let across = Double(point.x / size.width) * 0.55 + Double(point.y / size.height) * 0.45
                 let band = strength * exp(-pow((across - bandAt) / 0.11, 2.0))
                 let shine = min(1.0, band + QrStudioReveal.flash(point, center: self.revealCenter, since: shaderSince))
                 let scale = CGFloat(baseSide * (1.0 + 0.35 * shine + 0.1 * twinkle)) / Self.symbolSide
-                let transform = qrStudioSpriteTransform(scale: scale, degrees: (h2 - 0.5) * 70.0)
+                let transform = qrStudioSpriteTransform(scale: scale, degrees: pose.degrees)
 
                 let node = self.symbolNode(for: cell.key)
                 node.isUsed = true
@@ -222,7 +243,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
             if let shownAt = self.shownAt, let modelAnimation = self.modelAnimation {
                 let appear = QrStudioCurve.clamp01((time - shownAt) / 0.4)
                 for spot in spots {
-                    let (point, k) = squeeze.apply(CGPoint(x: spot.point.x, y: spot.point.y + CGFloat(3.0 * sin(time * 0.35 + spot.hash * 2.0 * .pi))))
+                    let (point, k) = squeeze.apply(Self.modelPoint(spot, time: time))
                     let alpha = squeeze.alpha(k) * appear, enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
                     guard alpha > 0.0, enter > 0.01 else { continue }
                     usedKeys.insert(spot.key)

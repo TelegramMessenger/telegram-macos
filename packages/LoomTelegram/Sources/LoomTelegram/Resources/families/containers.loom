@@ -391,6 +391,9 @@ component QrStudioGradientDisc(colors, size) {
         : ["colors": colors, "type": "wallpaper", "phase": 0]
     Rect().gradient(gradient).frame(width: size, height: size).cornerRadius(size / 2).clip()
 }
+component QrStudioGiftGradient(colors, side) {
+    Circle().gradient(colors: colors, type: "radial").frame(width: side, height: side)
+}
 component QrStudioCardPlate(height, glow, animated = false) {
     Rect()
         .color("#ffffff")

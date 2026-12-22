@@ -1,0 +1,4 @@
+test "the gradient fills its square by day and night" {
+    expect(element("gradient").frame.width == 512)
+    expect(element("gradient").frame.height == 512)
+}

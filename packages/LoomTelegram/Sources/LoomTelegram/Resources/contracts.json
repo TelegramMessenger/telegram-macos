@@ -9562,6 +9562,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: [\"#2481cc\", \"#73baff\"], size: 48"
     },
+    "QrStudioGiftGradient": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The radial disc behind a gift pattern in QR Studio, from its centre colour to its edge colour, side points wide.",
+      "parameters": ["colors", "side"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "colors: [\"#8fb4ff\", \"#1b2a55\"], side: 96"
+    },
     "QrStudioCardPlate": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The white 300 point rounded plate of the QR card with its soft shadow at glow opacity; animated fades changes over 0.45 s.",
