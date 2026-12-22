@@ -85,8 +85,8 @@ struct LoomAppDataRecords {
             (isUser, kind, firstName, lastName) = (true, user.botInfo == nil ? "user" : "bot", user.firstName ?? "", user.lastName ?? "")
             (title, phone) = ([firstName, lastName].filter { !$0.isEmpty }.joined(separator: " "), user.phone ?? "")
         case let .legacyGroup(group): (kind, title) = ("group", group.title)
-        case let .channel(channel): if case .broadcast = channel.info { kind = "channel" } else { kind = "group" }
-            (title, directMessages) = (channel.title, channel.linkedMonoforumId != nil)
+        case let .channel(channel): (kind, title, directMessages) = ("group", channel.title, channel.linkedMonoforumId != nil)
+            if case let .broadcast(info) = channel.info { (kind, directMessages) = ("channel", directMessages && info.flags.contains(.hasMonoforum)) }
             paidMessageStars = channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null
             monoforumId = channel.linkedMonoforumId.map { .peerKey($0) } ?? .null
         case let .community(community): (kind, title) = ("community", community.title)
