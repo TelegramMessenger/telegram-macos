@@ -10,7 +10,7 @@ meta structuralAnimation = 0
 state panels = ["navigation": 50, "underButtons": 50, "status": 50]
 state metrics = ["width": 0, "height": 0, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2]
 state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0]
-state title = ["text": "", "spans": [], "width": 0, "height": 0, "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
+state title = ["text": "", "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
 state swipe = -1
 state forum = ["title": "", "status": "", "controlsInset": 0]
 state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false]
@@ -64,21 +64,17 @@ component HeaderStatus() {
         .accessibility(l10n("AccountSettings.ChangeStatus"), role: "button")
 }
 
-component Title(r, show, alpha) {
+func headingSize(value, limit) = text.measure(value, ["style": "row", "weight": "medium"], max(1, limit), 1)
+
+component Title(r, size, show, alpha) {
     let showsStatus = title.status && show
-    let smooth = metrics.scale == 1 && !panels.contacts
-    let top = floor((20 - title.height) * metrics.scale / 2) / metrics.scale
+    let top = floor((20 - size[1]) * metrics.scale / 2) / metrics.scale
     ZStack(alignment: .topLeading) {
-        if count(title.spans) > 0 {
-            MeasuredText(spans: title.spans, smooth: smooth).frame(width: title.width, height: title.height)
-                .margin(top: top).accessibility(role: "none")
-        } else {
-            ChatListText(text: title.text, role: .headerTitle, smooth: smooth).lineLimit(1)
-                .frame(width: title.width, height: title.height)
-                .margin(top: top).accessibility(role: "none")
-        }
+        ChatListText(text: title.text, role: .headerTitle, smooth: metrics.scale == 1).lineLimit(1).textAlign(.natural)
+            .frame(width: size[0], height: size[1])
+            .margin(top: top).accessibility(role: "none")
         if showsStatus {
-            HeaderStatus().margin(leading: title.width + 4, top: 1).transition("fade").id("header-status")
+            HeaderStatus().margin(leading: size[0] + 4, top: 1).transition("fade").id("header-status")
         }
     }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
         .animation(duration: motion, curve: curve).pressScale(1.03).pressOpacity(1)
@@ -137,8 +133,9 @@ ZStack(alignment: .topLeading) {
     let height = headerExtent(p, m.sidebar, offset)
     let progress = fadeProgress(p, swipe)
     let fraction = stories.shown ? stories.progress : 1
-    let withStatus = title.width + (title.status ? 24 : 0)
-    let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, title.width)
+    let size = headingSize(title.text, f.maxTitle)
+    let withStatus = size[0] + (title.status ? 24 : 0)
+    let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, size[0])
     let center = heading.center
     let titleX = center - (center - heading.title) * (1 - fraction)
     let field = lowered(f.search, shift)
@@ -208,7 +205,7 @@ ZStack(alignment: .topLeading) {
             HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: f.appsInTitle ? progress : 1)
         }
         if p.title {
-            Title(r: [titleX, heading.y, heading.show ? withStatus : title.width, 20], show: heading.show, alpha: progress)
+            Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
         }
         if (p.compose ?? "") != "" {
             HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true)
