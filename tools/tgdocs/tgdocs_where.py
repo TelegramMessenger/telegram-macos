@@ -15,7 +15,7 @@ SUBMODULE_SEARCH = (("packages/Loom", ["Sources", "Tests"]), ("tools/agent-harne
 
 
 def shorten(line):
-    line = line.rstrip("\n")
+    line = line.rstrip("\r\n")
     return line if len(line) <= LINE_WIDTH else line[: LINE_WIDTH - 1] + "…"
 
 
@@ -105,7 +105,7 @@ def accessor_usages(root, key):
         except OSError:
             continue
         index = int(number) - 1
-        member = re.search(r"static (?:var|func) (\w+)", source[index])
+        member = re.search(r"static (?:var|func) (\w+|`\w+`)", source[index])
         if not member:
             continue
         names = [member.group(1)]
@@ -234,7 +234,7 @@ def key_result(root, key, value):
     accessor_lines = []
     for path, accessor in accessor_usages(root, key)[:6]:
         target_dir = os.path.dirname(path)
-        usages, more = grep(root, ["-F", "L.%s" % accessor], [target_dir], limit=5)
+        usages, more = grep(root, ["-F", "-w", "L.%s" % accessor], [target_dir], limit=5)
         accessor_lines.append("L.%s  (generated in %s)" % (accessor, path))
         accessor_lines.extend("    " + usage for usage in usages)
     if accessor_lines:

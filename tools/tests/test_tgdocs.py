@@ -431,6 +431,31 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertIn("module Example", result[1]["lines"][0])
             self.assertEqual(tgdocs_where.accessor_usages(root, "Page.Title"), [(path, "LocalText.title")])
 
+    def test_where_matches_whole_swift_accessors_before_limiting_usages(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            directory = Path(root, "Telegram-Mac")
+            directory.mkdir()
+            (directory / "Strings+Telegram.swift").write_text(
+                'enum L {\n    enum modal {\n'
+                '        static func send() -> String { lookup(key: "Modal.Send") }\n'
+                '        static var `set`: String { lookup(key: "Modal.Set") }\n'
+                '    }\n}\n', encoding="utf-8")
+            (directory / "View.swift").write_bytes(
+                b"print(L.modal.sendLater())\r\n" * 5 + b"print(XL.modal.send())\r\n"
+                b"print(L.modal.send())\r\nprint(L.modal.`set`)\r\n")
+            subprocess.run(["git", "-C", root, "add", "Telegram-Mac"], check=True)
+
+            for key, name, usage in [("Modal.Send", "send", "7:print(L.modal.send())"),
+                                     ("Modal.Set", "`set`", "8:print(L.modal.`set`)")]:
+                with self.subTest(key=key):
+                    sections = {s["title"]: s["lines"] for s in tgdocs_where.key_result(root, key, "")}
+                    self.assertEqual(sections.get("Swift accessors and usages"), [
+                        "L.modal.%s  (generated in Telegram-Mac/Strings+Telegram.swift)" % name,
+                        "    Telegram-Mac/View.swift:" + usage,
+                    ])
+
     def test_where_utf16_previews(self):
         import tempfile
         import tgdocs_where
