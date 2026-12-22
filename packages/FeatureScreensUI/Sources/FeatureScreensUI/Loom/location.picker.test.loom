@@ -212,3 +212,16 @@ test "uncached search keeps chat venues while loading and a cache hit wins immed
     expect(count(venueRows) == 0)
     expect(venueColor(["type": "other", "colorHash": -23]) == venueColor(["type": "other", "colorHash": 23]))
 }
+
+test "the drawn pin and the sampled coordinate stay at the center of the visible map" {
+    set(height: 500, destination: "chat", mode: "normal", venues: ["loading": true, "query": "", "items": []])
+    expect(element("map").frame.height == 390)
+    expect(pinBase() + pinShift() + 68 == 195)
+    expect(mapSource() == "locationPicker:normal:500:map:-55:195:0.3")
+    set(destination: "business")
+    expect(element("map").frame.height == 440 && pinBase() + pinShift() + 68 == 220)
+    set(destination: "story", height: 501)
+    expect(pinBase() + pinShift() + 68 == element("map").frame.height / 2)
+    set(mode: "expanded")
+    expect(element("map").frame.height == 50 && pinBase() + pinShift() + 68 == 25)
+}
