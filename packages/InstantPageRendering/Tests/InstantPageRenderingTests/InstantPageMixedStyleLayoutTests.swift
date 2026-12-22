@@ -230,7 +230,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
                 XCTAssertEqual(currentLines.baselines, previousLines.baselines, "size \(size)")
                 XCTAssertEqual(pageLines.starts, currentLines.starts, "size \(size)")
                 XCTAssertEqual(pageLines.baselines, currentLines.baselines, "size \(size)")
-                XCTAssertEqual(current.string, previous.string, "size \(size)")
+                XCTAssertEqual(current.text.string, previous.text.string, "size \(size)")
                 XCTAssertGreaterThan(current.lines.count, 0, "size \(size)")
                 wrapped += current.lines.count
                 if case .paragraph = block {
