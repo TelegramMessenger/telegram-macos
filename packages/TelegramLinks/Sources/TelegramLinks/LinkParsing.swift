@@ -495,7 +495,8 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     let comment = vars["comment"]?.nsstring.intValue
     if let comment, let post { return .comments(link: urlString, username: username, threadId: post, commentId: comment) }
     if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
-    if let topic = vars["topic"]?.nsstring.intValue { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
+    if let topic = vars["topic"]?.nsstring.intValue, let comment { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
+    if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: urlString, username: username, threadId: topic, commentId: post) }
     if let story = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
     if action == nil { action = schemeMediaAction(post: post, vars: vars) }
     return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action)
