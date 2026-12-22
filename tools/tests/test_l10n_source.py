@@ -98,6 +98,17 @@ Column {
             ],
         )
 
+    def test_loom_key_choices_keep_literal_prefixes_and_suffixes(self):
+        source = '''Text(l10n("Inbox." + (isNew ? "New" : "Old") + ".Title"))
+Text(l10nPlural((isNew ? "New" : "Old") + ".Count", count))
+Text(l10n("Inbox." + state.id))
+'''
+        references = scan_source(Path("view.loom"), source)
+        self.assertEqual([(ref.line, ref.spelling) for ref in references], [
+            (1, "Inbox.New.Title"), (1, "Inbox.Old.Title"),
+            (2, "New.Count_other"), (2, "Old.Count_other"),
+        ])
+
     def test_manifest_owns_swift_and_loom_resources(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
