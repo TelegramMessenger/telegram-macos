@@ -156,17 +156,17 @@ public final class LinuxStatusItem: PlatformStatusItem {
 
     private func handle(_ event: StatusNotifierEvent) {
         switch event {
-        case .activated:
-            if isAvailable { onActivate?() }
-        case .secondaryActivated:
-            if isAvailable { onSecondaryActivate?() }
+        case .activated, .secondaryActivated:
+            lock.lock()
+            let handler = registered == nil ? nil : (event == .activated ? onActivate : onSecondaryActivate)
+            lock.unlock()
+            handler?()
         case let .menuItem(id):
             lock.lock()
-            let item = registered.flatMap { findItem(id, in: $0.menu) }
+            let item = registered == nil ? nil : findItem(id, in: menu)
+            let handler = item?.isEnabled == true && item?.isSeparator == false ? onMenuAction : nil
             lock.unlock()
-            if let item = item, item.isEnabled, !item.isSeparator {
-                onMenuAction?(id)
-            }
+            handler?(id)
         case .watcherAvailable:
             registerCurrent()
         case .watcherLost:
