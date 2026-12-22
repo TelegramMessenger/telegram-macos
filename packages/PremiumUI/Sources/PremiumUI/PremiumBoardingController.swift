@@ -1,6 +1,6 @@
 import AppAnalytics
 import ChatModeTypes
-import Cocoa
+import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -100,7 +100,7 @@ final class PremiumBoardingSession {
 
     private static func periodEnvironment(_ base: LoomUIEnvironment, presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
         let selected = generateChatGroupToggleSelected(foregroundColor: presentation.colors.premium, backgroundColor: presentation.colors.underSelectedColor)
-        let unselected = generateChatGroupToggleUnselected(foregroundColor: presentation.colors.grayIcon.withAlphaComponent(0.6), backgroundColor: NSColor.black.withAlphaComponent(0.05))
+        let unselected = generateChatGroupToggleUnselected(foregroundColor: presentation.colors.grayIcon, foregroundOpacity: 0.6, blackOpacity: 0.05)
         return base.derived {
             var ctx = base.refresh()
             let fallback = ctx.theme.images
@@ -232,7 +232,7 @@ final class PremiumBoardingSession {
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
         let controller = PremiumBoardingFeaturesController(context, presentation: presentation, value: feature.value,
-            stickers: stickers, configuration: premiumConfiguration, frame: NSRect(origin: .zero, size: element.frame.size),
+            stickers: stickers, configuration: premiumConfiguration, frame: CGRect(origin: .zero, size: element.frame.size),
             back: feature.back, makeAcceptView: {
                 (element.style.embedState, { [weak self] window, call in
                     guard let self else { return call.reply(.null) }

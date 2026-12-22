@@ -242,6 +242,10 @@ public func generateChatGroupToggleSelected(foregroundColor: NSColor, background
     return generateShapeImage(size, fill: .roundedRect(backgroundColor, radius: size.width / 2), icon: icon)
 }
 
+public func generateChatGroupToggleUnselected(foregroundColor: NSColor, foregroundOpacity: CGFloat, blackOpacity: CGFloat) -> CGImage {
+    generateChatGroupToggleUnselected(foregroundColor: foregroundColor.withAlphaComponent(foregroundOpacity), backgroundColor: .black.withAlphaComponent(blackOpacity))
+}
+
 public func generateChatGroupToggleUnselected(foregroundColor: NSColor, backgroundColor: NSColor) -> CGImage {
     let icon = TelegramThemeHooks.shared.image(.iconSelectionUncheck).precomposed(foregroundColor)
     return generateShapeImage(icon.backingSize, fill: .roundedRect(backgroundColor, radius: icon.backingSize.width / 2), icon: icon)
