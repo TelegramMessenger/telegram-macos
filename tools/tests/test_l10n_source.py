@@ -157,6 +157,43 @@ func other() {
             [(4, "chat.title")],
         )
 
+    def test_swift_for_loop_shadows_l_from_where_through_the_body(self):
+        source = """for (index, L) in makeItems({ L.chat.title }, L.alert.ok).enumerated()
+    where matches(L.item.label, { L.item.enabled }) {
+    for L in L.item.children { print(L.item.label) }
+    print(index, L.item.label)
+}
+print(L.common.cancel)
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(1, "chat.title"), (1, "alert.ok"), (6, "common.cancel")],
+        )
+
+    def test_swift_for_loop_distinguishes_header_closures_from_the_body(self):
+        source = """for L in [1].map { _ in L.common.cancel } { print(L.item.label) }
+for L in [L.common.ok] where { L.item.active }() { print(L.item.label) }
+{ print(L.chat.title) }()
+for L in items { print(L.item.label) }
+print(L.alert.ok)
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(1, "common.cancel"), (2, "common.ok"), (3, "chat.title"), (5, "alert.ok")],
+        )
+
+    def test_swift_for_loop_preserves_an_outer_local_l(self):
+        source = """func render(_ L: Model) {
+    for L in L.item.children { print(L.item.label) }
+    print(L.item.label)
+}
+print(L.chat.title)
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["chat.title"],
+        )
+
     def test_swift_closure_capture_list_still_declares_its_parameter(self):
         source = """items.map { [weak self] L in L.item.label }
 items.map { [weak self] in L.chat.title }

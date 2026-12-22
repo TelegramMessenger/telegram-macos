@@ -190,6 +190,21 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen")
         self.assertTrue(output.is_file())
 
+    def test_swift_for_loop_keeps_the_sequence_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        (source / "Fixture.swift").write_text(
+            "func render() {\n"
+            "    for L in [L.common.cancel] { print(L) }\n"
+            "    print(L.common.ok)\n"
+            "}\n"
+        )
+        self.run_tool("gen")
+        self.run_tool("gen", "--check")
+        output = (source / "Strings+Fixture.swift").read_text()
+        self.assertIn('translate(key: "Common.Cancel"', output)
+        self.assertIn('translate(key: "Common.OK"', output)
+
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(
             '"Both.Header" = "Header";\n'
