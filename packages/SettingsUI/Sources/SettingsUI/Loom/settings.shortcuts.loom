@@ -76,8 +76,32 @@ func assign(action, key) {
     app.setShortcuts(overridesWith(stored.overrides, action, key), stored.custom)
 }
 
+func requestKey(action, text) {
+    let other = holderOf(text, action)
+    let otherCustom = customHolderOf(text, action.scope, "")
+    if other == nil && otherCustom == nil {
+        stopRecording()
+        assign(action, text)
+    } else if other != nil && !other.editable {
+        notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
+    } else if other != nil {
+        stopRecording()
+        conflict = ["id": action.id, "other": other.id, "key": text]
+        ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.Replace"))
+    } else {
+        stopRecording()
+        conflict = ["target": "action", "id": action.id, "holder": "custom", "holderId": otherCustom.command, "key": text]
+        askToReplace(text, commandTitle(otherCustom.command), l10n(action.title))
+    }
+}
+
 func reset(id) {
-    app.setShortcuts(withoutKey(stored.overrides, id), stored.custom)
+    let action = actionById(id)
+    if count(action.keys) == 1 {
+        requestKey(action, first(action.keys))
+    } else {
+        app.setShortcuts(withoutKey(stored.overrides, id), stored.custom)
+    }
 }
 
 on open(id) {
@@ -166,22 +190,7 @@ func recorded(text) {
         } else if contains(keysOf(action), text) {
             stopRecording()
         } else {
-            let other = holderOf(text, action)
-            let otherCustom = customHolderOf(text, action.scope, "")
-            if other == nil && otherCustom == nil {
-                stopRecording()
-                assign(action, text)
-            } else if other != nil && !other.editable {
-                notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
-            } else if other != nil {
-                stopRecording()
-                conflict = ["id": action.id, "other": other.id, "key": text]
-                ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.Replace"))
-            } else {
-                stopRecording()
-                conflict = ["target": "action", "id": action.id, "holder": "custom", "holderId": otherCustom.command, "key": text]
-                askToReplace(text, commandTitle(otherCustom.command), l10n(action.title))
-            }
+            requestKey(action, text)
         }
     } else if recordingCustom != "" {
         let id = recordingCustom
