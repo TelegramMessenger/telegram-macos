@@ -25,8 +25,13 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
         suggestions.putNext(.start(thumb: path))
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        var notices: [String] = []
+        arguments.pageNotice = { kind, _ in notices.append(kind) }
         suggestions.putNext(.error)
-        XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        XCTAssertNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        XCTAssertEqual(notices, ["error"])
+        arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
+        suggestions.putNext(.start(thumb: path))
 
         let prepared = expectation(description: "prepared")
         let progressed = expectation(description: "progressed")
