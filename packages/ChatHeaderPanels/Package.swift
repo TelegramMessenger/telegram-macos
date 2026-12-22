@@ -3,6 +3,7 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatCore", "../ChatCore"),
@@ -32,9 +33,12 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "HeaderStackFacts"),
+        .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(
             name: "ChatHeaderPanels",
             dependencies: [
+                "HeaderStackFacts",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -45,3 +49,12 @@ let package = Package(
         ),
     ]
 )
+#else
+let package = Package(
+    name: "ChatHeaderPanels",
+    targets: [
+        .target(name: "HeaderStackFacts"),
+        .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
+    ]
+)
+#endif
