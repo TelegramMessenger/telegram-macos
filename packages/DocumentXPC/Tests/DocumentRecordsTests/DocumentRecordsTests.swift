@@ -53,6 +53,23 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertEqual(quotedContact.organizationName, "Кафе Ёлка")
     }
 
+    func testParameterDotKeepsThePropertyAndEmptyNameDoesNotEraseFormattedName() throws {
+        let dotted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nX-SOCIALPROFILE;type=twitter;x-user=john.doe:https://example.org/john\r\nADR;TYPE=HOME;LABEL=\"1 Main St.\":;;1 Main St.;London;;SW1;UK\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
+        let dottedContact = try XCTUnwrap(DocumentVCardParser.contact(dotted) { $0 })
+        XCTAssertEqual(dottedContact.fields.first { $0.kind == .social }?.value, "https://example.org/john")
+        XCTAssertEqual(dottedContact.fields.first { $0.kind == .postal }?.value, "1 Main St.\nLondon\nUK")
+
+        let formattedThenEmpty = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nN:;;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
+        let formattedThenEmptyContact = try XCTUnwrap(DocumentVCardParser.contact(formattedThenEmpty) { $0 })
+        XCTAssertEqual(formattedThenEmptyContact.givenName, "Alice")
+        XCTAssertEqual(formattedThenEmptyContact.familyName, "Example")
+
+        let emptyThenFormatted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:;;;;\r\nFN:Alice Example\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
+        let emptyThenFormattedContact = try XCTUnwrap(DocumentVCardParser.contact(emptyThenFormatted) { $0 })
+        XCTAssertEqual(emptyThenFormattedContact.givenName, "Alice")
+        XCTAssertEqual(emptyThenFormattedContact.familyName, "Example")
+    }
+
     func testInvalidEncodingIsRejected() {
         XCTAssertNil(DocumentVCardParser.sources(Data([0xff, 0x00, 0xff])))
         XCTAssertNil(DocumentVCardParser.contact(Data([0x80])) { $0 })
