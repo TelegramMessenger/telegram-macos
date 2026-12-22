@@ -194,3 +194,9 @@ test "a limited schedule stops at the last selectable month" {
     handle("key", args: ["right"])
     expect(displayYear == 2027 && displayMonth == 1)
 }
+
+test "month and weekday names use the Telegram language" {
+    set(appLocale: ["language": "ru"], now: 1797206400)
+    expect(pickerMonthTitle(monthGrid(2026, 12), 2026) == "Декабрь 2026")
+    expect(pickerWeekdays(monthGrid(2026, 12).symbols)[0] == "ПН")
+}
