@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 30 | [@viteax](https://github.com/viteax) | 44 | Newcomer | 5 | 0 | – |
-| 31 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
+| 31 | [@yakushevhk](https://github.com/yakushevhk) | 40 | Newcomer | 6 | 0 | – |
 | 32 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 33 | [@TheStalin1](https://github.com/TheStalin1) | 33 | Newcomer | 11 | 0 | – |
 | 34 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
