@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2196 | Legend | 70 | 12 | – |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 2199 | Legend | 71 | 12 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2030 | Legend | 317 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
@@ -77,14 +77,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 41 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 12 | Newcomer | 4 | 0 | – |
-| 43 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 44 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 45 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 46 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
-| 47 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 48 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
-| 49 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
-| 50 | [@zetgame123](https://github.com/zetgame123) | 9 | Newcomer | 3 | 0 | – |
+| 43 | [@zetgame123](https://github.com/zetgame123) | 12 | Newcomer | 4 | 0 | – |
+| 44 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 45 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 46 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 47 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
+| 48 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
+| 49 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
+| 50 | [@Devilumen](https://github.com/Devilumen) | 9 | Newcomer | 3 | 0 | – |
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 9 | Newcomer | 3 | 0 | – |
 | 52 | [@xOrb1t](https://github.com/xOrb1t) | 9 | Newcomer | 3 | 0 | – |
 | 53 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 9 | Newcomer | 3 | 0 | – |
