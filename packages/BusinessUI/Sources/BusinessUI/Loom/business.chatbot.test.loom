@@ -92,6 +92,17 @@ test "expanding and collapsing message permissions preserves rights" {
     expect(rightMask(state("cfg").rights) == 15)
 }
 
+test "a late chatbot exclusion survives while a visible category can be removed" {
+    scenario("connected")
+    set(excludeRows: [])
+    expect(pickOptions("exclude").selected == ["existingChats"])
+    handle("pick", args: ["exclude"])
+    set(excludeRows: [["id": "100", "category": false]])
+    handle("picked", args: [["300"]])
+    expect(current().peers == ["100", "300"])
+    expect(current().categories == [])
+}
+
 test "picking keeps hidden chats and offers the chat types of the list" {
     scenario("connected")
     expect(count(state("excludeRows")) == 2)
