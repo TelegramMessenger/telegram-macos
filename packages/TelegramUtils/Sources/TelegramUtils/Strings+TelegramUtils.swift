@@ -10,7 +10,18 @@ enum L {
     enum channel {
         static var adminLogCanManageCalls: String { Localization.translate(key: "Channel.AdminLog.CanManageCalls", hash: 0x0e6b019a17e103ef) }
         static var adminLogCanManageTopics: String { Localization.translate(key: "Channel.AdminLog.CanManageTopics", hash: 0x8290c3e397244fcd) }
+        static var editAdminPermissionCreateTopics: String { Localization.translate(key: "Channel.EditAdmin.Permission.CreateTopics", hash: 0x8810d9fb0022eff5) }
+        static var editAdminPermissionSendFiles: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendFiles", hash: 0xeaeeecbfb95c309f) }
+        static var editAdminPermissionSendInstantVideo: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendInstantVideo", hash: 0x112401862adcdbf6) }
+        static var editAdminPermissionSendMusic: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendMusic", hash: 0xaeb583ee320f4983) }
+        static var editAdminPermissionSendPhotos: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendPhotos", hash: 0x2d074cd5f6c3cdc2) }
+        static var editAdminPermissionSendVideos: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendVideos", hash: 0xb116c27f79f4fe40) }
+        static var editAdminPermissionSendVoice: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendVoice", hash: 0xf692ab6d80cb9720) }
         static func slowModeToolTip(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Channel.SlowMode.ToolTip", hash: 0xac30f68c82d5cc5d, [p1, p2]) }
+    }
+
+    enum channelPermissions {
+        static var sendReactions: String { Localization.translate(key: "ChannelPermissions.SendReactions", hash: 0xbe96c8b71e18093d) }
     }
 
     enum chat {

@@ -27,4 +27,11 @@ final class ChannelEventLogMessageTests: XCTestCase {
         let group: [TelegramChatAdminRightsFlags] = [.canBanUsers, .canPinMessages, .canManageTopics]
         XCTAssertEqual(eventLogAdminRightsDiff(added: [], removed: TelegramChatAdminRightsFlags(group)), group.map { "\n- \($0.localizedString)" })
     }
+
+    func testBannedRightsDiffListsMediaReactionAndTopicRights() {
+        let rights: [TelegramChatBannedRightsFlags] = [.banSendPhotos, .banSendVideos, .banSendFiles, .banSendMusic, .banSendVoice, .banSendInstantVideos, .banSendReactions, .banManageTopics]
+        XCTAssertFalse(rights.contains { $0.localizedString.isEmpty })
+        XCTAssertEqual(eventLogBannedRightsDiff(added: TelegramChatBannedRightsFlags(rights), removed: []), rights.map { "\n- \($0.localizedString)" })
+        XCTAssertEqual(eventLogBannedRightsDiff(added: [], removed: TelegramChatBannedRightsFlags(rights)), rights.map { "\n+ \($0.localizedString)" })
+    }
 }
