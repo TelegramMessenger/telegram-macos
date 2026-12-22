@@ -4867,6 +4867,28 @@ test "a reconnect keeps the pin of the only other person" {
     ]]], count: 3)
 }
 
+test "the speaker pill opens the video its speaker sends now" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["width": 720, "participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3", "speaking": true],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 1], ["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c2", "mode": "list", "order": 2], ["endpoint": "c3", "mode": "main", "order": 3], ["endpoint": "c3", "mode": "list", "order": 3]]]))
+    handle("change", args: ["call"])
+    handle("togglePeersHidden")
+    handle("pinVideo", args: ["c1"])
+    expect(state("data").tooltipSpeaker.peerId == "3" && state("data").tooltipSpeaker.videoEndpoint == "c3")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2", "speaking": true],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3b", "speaking": true],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 1], ["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c2", "mode": "list", "order": 2], ["endpoint": "c3b", "mode": "main", "order": 4], ["endpoint": "c3b", "mode": "list", "order": 4]]]))
+    handle("change", args: ["call"])
+    expect(state("data").tooltipSpeaker.peerId == "3")
+    tap("speaking-tooltip")
+    expect(pin.focused.id == "c3b" && state("dominant").peerId == "3" && state("dominant").endpoint == "c3b")
+}
+
 test "twenty-five people keep their tiles while a screen share starts, takes the stage and stops" {
     fixture("live-facts")
     set(call: mergeRecord(state("call"), ["participants": [
@@ -5127,7 +5149,7 @@ test "levels reach the rows and the speak button without another roster" {
 test "the hidden speaker tooltip names the first speaker in call order, not in roster rank, and keeps the one it shows" {
     expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], ["peerId": "4"], nil).peerId == "8")
     expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], ["peerId": "8"], nil).peerId == "10")
-    expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], ["peerId": "4"], ["peerId": "10", "name": "shown"]) == ["peerId": "10", "name": "shown"])
+    expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], ["peerId": "4"], ["peerId": "10", "name": "shown"]) == ["peerId": "10", "name": "P10", "avatar": "", "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": nil])
     expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], ["peerId": "10"], ["peerId": "10"]).peerId == "8")
     expect(outsideSpeaker(["participants": [["peerId": "8", "speaking": true], ["peerId": "10", "speaking": true], ["peerId": "4", "speaking": true]]], [["peerId": "10", "compactTitle": "P10", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c10", "presentationEndpoint": ""], ["peerId": "8", "compactTitle": "P8", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c8", "presentationEndpoint": ""], ["peerId": "4", "compactTitle": "P4", "avatar": "", "isSelf": false, "isSpeaking": true, "hasVideo": true, "videoEndpoint": "c4", "presentationEndpoint": ""]], nil, nil) == nil)
 }
