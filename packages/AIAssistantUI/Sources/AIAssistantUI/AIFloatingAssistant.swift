@@ -238,9 +238,7 @@ public final class AIFloatingAssistant {
         }
     }
     private var parkedPanel: AIFloatingPanelView?
-    private var headerPress: (point: NSPoint, frame: NSRect, right: Bool, top: Bool)? {
-        didSet { viewportStateChanged() }
-    }
+    private var headerPress: (point: NSPoint, frame: NSRect, right: Bool, top: Bool)?
     private var draggingPanel = false {
         didSet { viewportStateChanged() }
     }
@@ -485,7 +483,7 @@ public final class AIFloatingAssistant {
     private var fullSpace: NSRect { NSRect(origin: .zero, size: overlaySpace.size) }
 
     private var viewportAnimating: Bool {
-        timer != nil || pressPoint != nil || hoverTimer != nil || hover != nil || closingPanel != nil || headerPress != nil || draggingPanel || resizePress != nil || plan != nil || duckFlights.flying
+        timer != nil || pressPoint != nil || hoverTimer != nil || hover != nil || closingPanel != nil || draggingPanel || resizePress != nil || plan != nil || duckFlights.flying
     }
 
     private func viewportStateChanged() {
@@ -502,6 +500,7 @@ public final class AIFloatingAssistant {
             applyViewport(fullSpace)
             return
         }
+        guard headerPress == nil else { return }
         updateFacing(settled: true)
         guard let since = compactSince else {
             compactSince = now
@@ -2515,22 +2514,19 @@ public final class AIFloatingAssistant {
         guard let overlay, let panel else { return }
         if !Platform.current.application.isActive { Platform.current.application.activateCooperatively() }
         if !overlay.isKeyWindow { overlay.makeKey() }
-        let location = overlay.convertPoint(fromScreen: point)
         let up: NSEvent.EventType = event.type == .rightMouseDown ? .rightMouseUp : event.type == .otherMouseDown ? .otherMouseUp : .leftMouseUp
         let make = { (type: NSEvent.EventType) -> NSEvent? in
-            NSEvent.mouseEvent(with: type, location: location, modifierFlags: event.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: max(1, event.clickCount), pressure: 1)
+            NSEvent.mouseEvent(with: type, location: overlay.convertPoint(fromScreen: point), modifierFlags: event.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: max(1, event.clickCount), pressure: 1)
         }
-        guard let down = make(event.type) else { return }
         forwardingPress = follow
-        let release = follow ? nil : make(up)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel === panel else {
+            guard let self, self.panel === panel, let down = make(event.type) else {
                 self?.forwardingPress = false
                 return
             }
             if down.type == .leftMouseDown { self.beginHeaderPress(down, panel: panel) }
             overlay.sendEvent(down)
-            if let release { overlay.sendEvent(release) }
+            if !follow, let release = make(up) { overlay.sendEvent(release) }
         }
     }
 
@@ -2540,10 +2536,11 @@ public final class AIFloatingAssistant {
             return
         }
         if event.type == .leftMouseUp { forwardingPress = false }
-        let location = overlay.convertPoint(fromScreen: window.convertPoint(toScreen: event.locationInWindow))
-        guard let copy = NSEvent.mouseEvent(with: event.type, location: location, modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure) else { return }
+        let point = window.convertPoint(toScreen: event.locationInWindow)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel === panel, self.handleHeaderDrag(copy, panel: panel) != nil else { return }
+            guard let self, self.panel === panel else { return }
+            guard let copy = NSEvent.mouseEvent(with: event.type, location: overlay.convertPoint(fromScreen: point), modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure) else { return }
+            guard self.handleHeaderDrag(copy, panel: panel) != nil else { return }
             overlay.sendEvent(copy)
         }
     }
