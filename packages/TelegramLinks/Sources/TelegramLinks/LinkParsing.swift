@@ -442,12 +442,13 @@ private func parseTelegramWebLink(_ string: String, urlString: String, options: 
     }
     let queryStart = string.firstIndex(of: "?")
     let query = queryStart.map { String(string[string.index(after: $0)...]) }
-    let parts = String(string[..<(queryStart ?? string.endIndex)]).components(separatedBy: "/")
+    var parts = String(string[..<(queryStart ?? string.endIndex)]).components(separatedBy: "/")
     if parts[0] == "share", query != nil || parts.count > 1 {
         guard options.hasOpenInfo else { return nil }
         return parseShareUrl(link: urlString, vars: urlVars(with: urlString, formEncoded: true).0, options: options) ?? .external(link: urlString, false)
     }
-    if parts.count == 1 || (query != nil && parts.count == 2 && parts[1].isEmpty) {
+    if parts.count > 1, parts[parts.count - 1].isEmpty { parts.removeLast() }
+    if parts.count == 1 {
         return parseWebSingleSegment(string, username: parts[0], query: query, urlString: urlString, options: options)
     }
     return options.hasOpenInfo ? parseWebMultiSegment(parts, urlString: urlString, options: options) : nil

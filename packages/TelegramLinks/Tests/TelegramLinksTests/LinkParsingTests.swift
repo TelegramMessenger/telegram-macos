@@ -66,6 +66,16 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("TG://resolve?domain=alice&post=42", username: "alice", post: 42)
     }
 
+    func testTrailingSlashKeepsTheTarget() {
+        guard case let .joinchat(_, hash) = parse("https://t.me/+AbCdEf/") else {
+            return XCTFail("Expected an invite link")
+        }
+        XCTAssertEqual(hash, "AbCdEf")
+        assertPeer("https://t.me/+1112223333/", username: "1112223333")
+        assertPeer("https://t.me/alice/42/", username: "alice", post: 42)
+        assertPeer("https://t.me/c/123/45/", username: "_private_123", post: 45)
+    }
+
     func testFreeMessageLinks() {
         let cases = [
             ("t.me/user?free=AAAA", "user", "AAAA"),
