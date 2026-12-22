@@ -183,7 +183,7 @@ public final class GroupCallLoomSession: NSObject {
 
     private let factsPromise = Promise<GroupCallFacts>()
     private let messages = ValuePromise<[GroupCallMessagesContext.Message]>([], ignoreRepeated: true)
-    private let videoRequests = ValuePromise<[PeerId: GroupCallVideoRequest]>([:], ignoreRepeated: true)
+    private let videoRequests = ValuePromise<[GroupCallVideoRequest]>([], ignoreRepeated: true)
     private let activeVideos = ValuePromise<[GroupCallActiveVideo]>([], ignoreRepeated: true)
     private var shownVideos: [GroupCallActiveVideo] = [] { didSet { activeVideos.set(shownVideos) } }
     private var nextVideoOrder = 0
@@ -273,7 +273,7 @@ public final class GroupCallLoomSession: NSObject {
         case "cancelShareScreencast": cancelShareScreencast()
         case "inviteMembers": inviteMembers()
         case "shareInviteLinks": shareInviteLinks()
-        case "requestVideo": requestVideo(args.first?.asList ?? [])
+        case "requestVideo": videoRequests.set((args.first?.asList ?? []).compactMap(GroupCallVideoRequest.init))
         case "updateSharing": updateSharing(args)
         case "playSound":
             if let sound = args.first?.asString { SoundEffectPlay.play(postbox: data.call.accountContext.account.postbox, name: sound) }
@@ -535,41 +535,15 @@ public final class GroupCallLoomSession: NSObject {
         call.mustStopSharing = stopFailed({ [weak self] in self?.cancelShareScreencast() }, notice: "screencastFailed")
 
         let tick: Signal<Bool, NoError> = (.single(true) |> then(.single(true) |> delay(1.0, queue: .mainQueue()))) |> restart
-        let videoData = combineLatest(queue: .mainQueue(), call.members, videoRequests.get(), call.joinAsPeerIdValue, call.stateVersion |> filter { $0 > 0 } |> take(1), tick, call.state)
+        let videoData = combineLatest(queue: .mainQueue(), call.members, videoRequests.get(), call.stateVersion |> filter { $0 > 0 } |> take(1), tick)
 
-        actionsDisposable.add(videoData.start(next: { [weak self] members, requests, accountId, _, _, state in
+        actionsDisposable.add(videoData.start(next: { [weak self] members, requests, _, _ in
             guard let self else { return }
-            var participants = members?.participants ?? []
-            if let idx = participants.firstIndex(where: { $0.id == .peer(accountId) }), let presentationId = state.presentationEndpointId, participants[idx].presentationDescription == nil {
-                participants[idx].presentationDescription = .init(endpointId: presentationId, ssrcGroups: [], audioSsrc: nil, isPaused: false)
-            }
-            let mainMember = participants.first(where: { $0.id == .peer(accountId) })
-            var items: [PresentationGroupCallRequestedVideo] = []
-            for member in participants {
-                guard case let .peer(id) = member.id, let request = requests[id] else { continue }
-                if let item = member.requestedVideoChannel(minQuality: request.minVideo, maxQuality: request.maxVideo) { items.append(item) }
-                if let item = member.requestedPresentationVideoChannel(minQuality: request.minPresentation, maxQuality: request.maxPresentation) { items.append(item) }
-            }
-
-            var validSources = Set<String>()
-            for item in items {
-                let endpointId = item.endpointId
-                guard let member = participants.first(where: { p in
-                    if p.id == .peer(accountId), !state.isStream {
-                        if p.videoEndpointId == endpointId { return state.sources.video != nil }
-                        if p.presentationEndpointId == endpointId { return state.sources.screencast != nil }
-                    }
-                    return p.videoEndpointId == endpointId || p.presentationEndpointId == endpointId
-                }) else { continue }
-                validSources.insert(endpointId)
-                guard !self.requestedVideoSources.contains(endpointId) else { continue }
-                self.requestedVideoSources.insert(endpointId)
-                let isScreencast = member.presentationEndpointId == endpointId
-                let takeVideoMode: GroupCallVideoMode = isScreencast && member.id == .peer(accountId) ? .screencast : .video
-                let modes: [GroupCallActiveVideo.Mode] = endpointId == DominantVideo.streamEndpoint && state.isStream ? [.main] : [.list, .main]
-                for mode in modes {
-                    self.data.call.makeVideoView(endpointId: endpointId, videoMode: takeVideoMode) { [weak self] videoView in
-                        guard let self, let videoView, member.peer != nil else { return }
+            for request in requests where self.requestedVideoSources.insert(request.endpointId).inserted {
+                let endpointId = request.endpointId
+                for mode in request.modes {
+                    self.data.call.makeVideoView(endpointId: endpointId, videoMode: request.isLocal && request.isScreencast ? .screencast : .video) { [weak self] videoView in
+                        guard let self, let videoView else { return }
                         videoView.setVideoContentMode(mode == .main ? .resizeAspect : .resizeAspectFill)
                         let renderer = GroupCallVideoRenderer(videoView: videoView)
                         self.videoViews.append((endpointId, mode, renderer))
@@ -586,13 +560,13 @@ public final class GroupCallLoomSession: NSObject {
                 }
             }
 
-            for endpointId in Set(self.videoViews.map(\.endpointId)).subtracting(validSources) {
+            for endpointId in Set(self.videoViews.map(\.endpointId)).subtracting(requests.map(\.endpointId)) {
                 self.videoViews.removeAll { $0.endpointId == endpointId }
                 self.requestedVideoSources.remove(endpointId)
                 DispatchQueue.main.async { [weak self] in self?.shownVideos.removeAll { $0.endpointId == endpointId } }
             }
 
-            self.data.call.setRequestedVideoList(items: items.filter { $0.endpointId != mainMember?.videoEndpointId && $0.endpointId != mainMember?.presentationEndpointId })
+            self.data.call.setRequestedVideoList(items: requests.compactMap { $0.channel(in: members?.participants ?? []) })
         }))
     }
 
@@ -695,10 +669,6 @@ public final class GroupCallLoomSession: NSObject {
         guard value != published else { return }
         published = value
         subscribers.values.forEach { $0(value) }
-    }
-
-    func requestVideo(_ requests: [Value]) {
-        videoRequests.set(Dictionary(requests.compactMap(GroupCallVideoRequest.parse), uniquingKeysWith: { $1 }))
     }
 
     func updateSharing(_ arguments: [Value]) { statusBar?.update(arguments) }

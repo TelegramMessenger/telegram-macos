@@ -125,12 +125,15 @@ func nextCameraTip(shown, call, members, dismissed, now) {
     return tip == nil || tip.since + 30 < now || call.networkState == "connecting" ? nil : tip
 }
 
+func sendsVideo(call, p, shares) = p.audioSource != nil && (p.peerId != call.account.peerId || call.isStream || shares)
+
 func videoRequesters(call) {
     let own = call.account.peerId
     let members = map(call.participants, p => [
         "id": p.peerId, "video": p.camera,
         "presentation": p.screen ?? (p.peerId == own ? call.presentationEndpoint : nil),
         "local": p.peerId == own,
+        "sendsVideo": sendsVideo(call, p, call.hasVideo), "sendsPresentation": sendsVideo(call, p, call.hasScreencast),
     ])
     return filter(members, m => m.video != nil || m.presentation != nil)
 }

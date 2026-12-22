@@ -107,13 +107,13 @@ final class GroupCallCompactionTests: XCTestCase {
         XCTAssertNotNil(facts.peer(carl.id))
     }
 
-    func testVideoRequestsParseOnlyCompleteRecords() {
-        let full = Value.record(["id": .string("2"), "minVideo": .string("thumbnail"), "maxVideo": .string("full"), "minPresentation": .string("full"), "maxPresentation": .string("medium")])
-        let parsed = GroupCallVideoRequest.parse(full)
-        XCTAssertEqual(parsed?.0.toInt64(), 2)
-        XCTAssertEqual(parsed?.1, .init(minVideo: .thumbnail, maxVideo: .full, minPresentation: .full, maxPresentation: .medium))
-        XCTAssertNil(GroupCallVideoRequest.parse(.record(["id": .string("2"), "minVideo": .string("huge")])))
-        XCTAssertNil(GroupCallVideoRequest.parse(.null))
+    func testVideoRequestsAskOnlyForAnEndpointItsRemoteSenderStillHas() {
+        let fields: LoomRecord = ["peerId": "2", "endpoint": "s1", "screencast": true, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["main"]]
+        let sender = makeParticipant(makeUser(2, "Ada"), presentation: .init(endpointId: "s1", ssrcGroups: [], audioSsrc: nil, isPaused: false))
+        let changes: [[String: Value]] = [[:], ["endpoint": "s2"], ["local": true], ["screencast": false], ["minimum": "huge"]]
+        let requests = changes.map { GroupCallVideoRequest(.record(fields.merging($0))) }
+        XCTAssertEqual(requests.map { $0?.channel(in: [sender])?.maxQuality }, [.full, nil, nil, nil, nil])
+        XCTAssertEqual(requests.map { $0?.modes }, [[.main], [.main], [.main], [.main], nil])
     }
 
     func testSettingsRecordAndModes() {
