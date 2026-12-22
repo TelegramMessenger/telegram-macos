@@ -679,12 +679,21 @@ def command_search(args, as_json, kinds=None, label="search"):
     words = []
     iterator = iter(args)
     for arg in iterator:
-        if arg == "--limit":
-            limit = int(next(iterator, "8"))
-        elif arg == "--budget":
-            budget = int(next(iterator, str(DEFAULT_BUDGET)))
-        else:
+        if arg not in ("--limit", "--budget"):
             words.append(arg)
+            continue
+        minimum = 1 if arg == "--limit" else 0
+        try:
+            value = int(next(iterator, ""))
+        except ValueError:
+            value = -1
+        if value < minimum:
+            sys.stderr.write("tgdocs %s: %s requires an integer >= %d\n" % (label, arg, minimum))
+            return 2
+        if arg == "--limit":
+            limit = value
+        else:
+            budget = value
     query = " ".join(words).strip()
     if not query:
         sys.stderr.write("usage: tgdocs %s \"<words>\"\n" % label)
