@@ -1,5 +1,6 @@
 #include "hidden_space_argon2.h"
 #include "argon2.h"
+#include "core.h"
 
 int hidden_space_argon2id(uint8_t *out, uint32_t outlen,
                           const uint8_t *pwd, uint32_t pwdlen,
@@ -27,4 +28,8 @@ int hidden_space_argon2id(uint8_t *out, uint32_t outlen,
     context.free_cbk = NULL;
     context.flags = ARGON2_DEFAULT_FLAGS;
     return argon2_ctx(&context, Argon2_id);
+}
+
+void hidden_space_wipe(void *bytes, size_t count) {
+    secure_wipe_memory(bytes, count);
 }

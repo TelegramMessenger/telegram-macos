@@ -75,6 +75,27 @@ public struct SHA256Digest {
 
     public func finalize() -> [UInt8] {
         var last = self
+        return last.finish()
+    }
+
+    public mutating func finalizeAndWipe() -> [UInt8] {
+        defer { wipe() }
+        return finish()
+    }
+
+    public mutating func wipe() {
+        Self.clear(&state)
+        Self.clear(&schedule)
+        Self.clear(&pending)
+        self = SHA256Digest()
+    }
+
+    @inline(never)
+    private static func clear<Value: FixedWidthInteger>(_ values: inout [Value]) {
+        for index in values.indices { values[index] = 0 }
+    }
+
+    private mutating func finish() -> [UInt8] {
         let bitLength = length &* 8
         var padding: [UInt8] = [0x80]
         let filled = (pending.count + 1 + 8) % Self.blockBytes
@@ -82,8 +103,8 @@ public struct SHA256Digest {
         for shift in stride(from: UInt64(56), through: 0, by: -8) {
             padding.append(UInt8(truncatingIfNeeded: bitLength >> shift))
         }
-        last.update(padding)
-        return last.state.flatMap { word in
+        update(padding)
+        return state.flatMap { word in
             [UInt8(truncatingIfNeeded: word >> 24), UInt8(truncatingIfNeeded: word >> 16),
              UInt8(truncatingIfNeeded: word >> 8), UInt8(truncatingIfNeeded: word)]
         }

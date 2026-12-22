@@ -189,6 +189,7 @@
   "AppAnalytics -> LoomAppKit": "Names the screens it reports through the controller attachments LoomAppKit declares",
   "CodeHighlightXPC -> ContentDigest": "Names highlight cache entries by the SHA-256 of the code without CommonCrypto",
   "DocumentXPC -> ContentDigest": "Keys contact card previews by the SHA-256 of the card without CommonCrypto",
+  "HiddenSpace -> ContentDigest": "Derives and authenticates hidden space keys with SHA-256 without CommonCrypto",
   "LocalAnimations -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
   "LoomDeveloperBridge -> ContentDigest": "Stores pairing tokens as SHA-256 hashes without CommonCrypto",
   "ModelPreviewCore -> ContentDigest": "Fingerprints quarantined model bytes with SHA-256 without CommonCrypto",

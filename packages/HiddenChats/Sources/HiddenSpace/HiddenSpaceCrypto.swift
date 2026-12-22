@@ -1,31 +1,41 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
-import Security
 
 final class HMACSHA256 {
-    static let length = Int(CC_SHA256_DIGEST_LENGTH)
+    static let length = SHA256Digest.byteCount
 
-    private var context = CCHmacContext()
+    private static let blockLength = 64
+
+    private var inner = SHA256Digest()
+    private var outer = SHA256Digest()
 
     init(key: [UInt8]) {
-        CCHmacInit(&self.context, CCHmacAlgorithm(kCCHmacAlgSHA256), key, key.count)
+        var block = key.count > HMACSHA256.blockLength ? SHA256Digest.hash(key) : key
+        block.append(contentsOf: repeatElement(0, count: HMACSHA256.blockLength - block.count))
+        defer {
+            SecretBytes.wipe(&block)
+        }
+        for index in block.indices {
+            block[index] ^= 0x36
+        }
+        self.inner.update(block)
+        for index in block.indices {
+            block[index] ^= 0x36 ^ 0x5c
+        }
+        self.outer.update(block)
     }
 
-    init(key: SecretBytes) {
-        key.withBytes { key in
-            CCHmacInit(&self.context, CCHmacAlgorithm(kCCHmacAlgSHA256), key, key.count)
-        }
+    convenience init(key: SecretBytes) {
+        self.init(key: key.withBytes { $0 })
     }
 
     deinit {
-        let size = MemoryLayout<CCHmacContext>.size
-        _ = memset_s(&self.context, size, 0, size)
+        self.inner.wipe()
+        self.outer.wipe()
     }
 
     func update(_ bytes: [UInt8]) {
-        if !bytes.isEmpty {
-            CCHmacUpdate(&self.context, bytes, bytes.count)
-        }
+        self.inner.update(bytes)
     }
 
     func update(_ secret: SecretBytes) {
@@ -33,13 +43,11 @@ final class HMACSHA256 {
     }
 
     func update(bigEndian value: UInt32) {
-        var bytes = value.bigEndian
-        CCHmacUpdate(&self.context, &bytes, MemoryLayout<UInt32>.size)
+        self.inner.update(HiddenSpaceCrypto.bigEndianBytes(value))
     }
 
     func update(byte value: UInt8) {
-        var byte = value
-        CCHmacUpdate(&self.context, &byte, 1)
+        self.inner.update([value])
     }
 
     func finalize() -> SecretBytes {
@@ -49,10 +57,10 @@ final class HMACSHA256 {
     }
 
     func finalize(into bytes: inout [UInt8]) {
-        if bytes.count != HMACSHA256.length {
-            bytes = [UInt8](repeating: 0, count: HMACSHA256.length)
-        }
-        CCHmacFinal(&self.context, &bytes)
+        var digest = self.inner.finalizeAndWipe()
+        self.outer.update(digest)
+        SecretBytes.wipe(&digest)
+        bytes = self.outer.finalizeAndWipe()
     }
 }
 
@@ -69,11 +77,9 @@ enum HiddenSpaceCrypto {
     }
 
     static func fillRandom(_ bytes: inout [UInt8]) throws {
-        guard !bytes.isEmpty else {
-            return
-        }
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            throw HiddenSpaceError.randomUnavailable
+        var generator = SystemRandomNumberGenerator()
+        for index in bytes.indices {
+            bytes[index] = generator.next()
         }
     }
 
@@ -94,15 +100,11 @@ enum HiddenSpaceCrypto {
     }
 
     static func sha256(_ parts: [Data]) -> Data {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
-        for part in parts where !part.isEmpty {
-            let bytes = [UInt8](part)
-            _ = CC_SHA256_Update(&context, bytes, CC_LONG(bytes.count))
+        var digest = SHA256Digest()
+        for part in parts {
+            digest.update(part)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256_Final(&digest, &context)
-        return Data(digest)
+        return Data(digest.finalize())
     }
 
     private static let zeroSalt = [UInt8](repeating: 0, count: HMACSHA256.length)
@@ -135,45 +137,17 @@ enum HiddenSpaceCrypto {
         return output
     }
 
-    static func aes256CTR(key: [UInt8], counter: [UInt8], input: [UInt8], output: inout [UInt8]) throws {
-        precondition(key.count == kCCKeySizeAES256)
-        precondition(counter.count == kCCBlockSizeAES128)
-        precondition(output.count >= input.count)
-        var cryptor: CCCryptorRef?
-        var status = CCCryptorCreateWithMode(
-            CCOperation(kCCEncrypt),
-            CCMode(kCCModeCTR),
-            CCAlgorithm(kCCAlgorithmAES),
-            CCPadding(ccNoPadding),
-            counter,
-            key,
-            key.count,
-            nil,
-            0,
-            0,
-            CCModeOptions(kCCModeOptionCTR_BE),
-            &cryptor
-        )
-        guard status == CCCryptorStatus(kCCSuccess), let cryptor = cryptor else {
-            throw HiddenSpaceError.cipherFailed
-        }
-        defer {
-            CCCryptorRelease(cryptor)
-        }
-        guard !input.isEmpty else {
-            return
-        }
-        var moved = 0
-        status = CCCryptorUpdate(cryptor, input, input.count, &output, output.count, &moved)
-        guard status == CCCryptorStatus(kCCSuccess), moved == input.count else {
-            throw HiddenSpaceError.cipherFailed
-        }
-    }
-
     static func aes256CTR(key: SecretBytes, counter: [UInt8], input: [UInt8], output: inout [UInt8]) throws {
         try key.withBytes { key in
             try aes256CTR(key: key, counter: counter, input: input, output: &output)
         }
+    }
+
+    static func aes256CTR(key: [UInt8], counter: [UInt8], input: [UInt8], output: inout [UInt8]) throws {
+        guard key.count == AES256.keyLength, counter.count == AES256.blockLength, output.count >= input.count else {
+            throw HiddenSpaceError.cipherFailed
+        }
+        AES256(key: key).applyCounterMode(counter: counter, input: input, output: &output)
     }
 
     static func constantTimeEqual(_ lhs: [UInt8], _ rhs: [UInt8]) -> Bool {

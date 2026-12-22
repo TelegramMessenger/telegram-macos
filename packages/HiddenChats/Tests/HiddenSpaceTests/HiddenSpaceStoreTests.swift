@@ -43,8 +43,10 @@ final class HiddenSpaceStoreTests: XCTestCase {
         XCTAssertEqual(try headerBytes(), header)
         let permissions = try FileManager.default.attributesOfItem(atPath: self.root.appendingPathComponent("header").path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
+        #if canImport(Darwin)
         let excluded = try self.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
         XCTAssertEqual(excluded, true)
+        #endif
     }
 
     func testPrepareRefusesToOverwriteAnUnreadableHeader() throws {
