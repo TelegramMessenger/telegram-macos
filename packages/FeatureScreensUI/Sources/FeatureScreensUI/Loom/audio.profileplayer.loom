@@ -140,8 +140,8 @@ on playlistScrolled(previousOffset, scrollPosition) {
             let index = playlist.trackIndex(tracks.items, playback.trackId ?? tracks.anchor)
             if index > 3 { scroll.toOffset("playlist", playlistOffset(index - 3), false) }
         }
-        if tracks.hasLater && previousOffset > start && scrollPosition <= start {
-            audioPlaylist.page("top")
+        if tracks.hasEarlier && previousOffset > start && scrollPosition <= start {
+            audioPlaylist.page("bottom")
         }
     }
 }
@@ -186,7 +186,7 @@ on expand() {
 }
 
 on scrollEnd() {
-    if tracks != nil && (tracks.mode != "chat" || tracks.hasEarlier) { audioPlaylist.page("bottom") }
+    if tracks != nil && (tracks.mode != "chat" || tracks.hasLater) { audioPlaylist.page(tracks.mode == "chat" ? "top" : "bottom") }
 }
 
 on trackMenu(id, saveId) {
