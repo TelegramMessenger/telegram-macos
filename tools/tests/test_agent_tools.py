@@ -141,6 +141,16 @@ class PrecommitTests(unittest.TestCase):
             change = tgprecommit.Change("staged", "HEAD", [])
             self.assertEqual(change.added_lines(path), [(1, "+++value"), (2, "let next = value")])
 
+    def test_added_lines_ignore_an_external_diff_tool(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "config", "diff.external", "echo"], check=True)
+            path = "Value.swift"
+            Path(root, path).write_text("let value = 1 // why\n")
+            subprocess.run(["git", "-C", root, "add", path], check=True)
+            change = tgprecommit.Change("staged", "HEAD", [])
+            self.assertEqual(change.added_lines(path), [(1, "let value = 1 // why")])
+
     def test_comment_detection_ignores_strings_and_markers(self):
         problem = tgprecommit.comment_problem
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
@@ -335,6 +345,11 @@ class TgcheckTests(unittest.TestCase):
         self.assertIn("no package", problem)
         owning, problem = tgcheck.resolve("Telegram-Mac/app/main.swift")
         self.assertIn("not inside a Swift package", problem)
+
+    def test_a_conditional_target_dependency_is_not_a_target(self):
+        owning, problem = tgcheck.resolve("packages/TelegramXPC/Tests/AudioDecodeHelperCoreTests/PortableAudioDecoderTests.swift")
+        self.assertIsNone(owning)
+        self.assertIn("not in a library target", problem)
 
     def test_reads_each_targets_own_settings(self):
         targets = {t["name"]: t for t in tgcheck.targets_of(str(ROOT / "packages/TelegramTheme"))}

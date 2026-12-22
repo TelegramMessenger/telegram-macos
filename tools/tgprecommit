@@ -117,7 +117,7 @@ class Change:
             except OSError:
                 return []
         old = [e["old_path"] for e in self.entries if e["path"] == path and e.get("old_path")]
-        diff = git("--literal-pathspecs", "diff", "-U0", "--no-color", "-M", *self.diff_arguments(), "--", *(old + [path]))
+        diff = git("--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "-M", *self.diff_arguments(), "--", *(old + [path]))
         lines = []
         number = 0
         for line in diff.split("\n"):

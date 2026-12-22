@@ -10,7 +10,7 @@ CARD_BUDGET = 9000
 
 TUPLE_DEP = re.compile(r'\(\s*"([A-Za-z0-9_]+)"\s*,\s*"(\.\.?/[^"]+)"\s*\)')
 PACKAGE_DEP = re.compile(r'\.package\(\s*(?:name:\s*"([^"]+)"\s*,\s*)?(?:path|url):\s*"([^"]+)"')
-TARGET_DEF = re.compile(r'\.(target|executableTarget|testTarget|binaryTarget|systemLibrary|macro)\(\s*name:\s*"([^"]+)"')
+TARGET_DEF = re.compile(r'\.(target|executableTarget|testTarget|binaryTarget|systemLibrary|macro)\(\s*name:\s*"([^"]+)"(?!\s*,\s*condition:)')
 PACKAGE_NAME = re.compile(r'Package\(\s*name:\s*"([^"]+)"')
 PRODUCT_DEF = re.compile(r'\.(library|executable)\(\s*name:\s*"([^"]+)"')
 PRODUCT_REF = re.compile(r'\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)"')
