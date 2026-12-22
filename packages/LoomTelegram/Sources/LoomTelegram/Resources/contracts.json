@@ -7137,6 +7137,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"\", width: 96, height: 96"
     },
+    "CanvasBadge": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "A weather or location badge on a story in the media editor: a rounded plate, an icon and one line of text. The plan carries the measured size, radius, icon square, emoji and title positions. The icon is the image, the emoji when there is no image, or with tints the image used as a mask for a diagonal gradient.",
+      "parameters": ["plan", "fill", "ink", "image = \"\"", "tints = []"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "plan: [\"w\": 120, \"h\": 40, \"r\": 8, \"icon\": [\"x\": 6, \"y\": 6, \"side\": 28], \"emoji\": [\"text\": \"🌤\", \"size\": 24, \"w\": 32, \"x\": 0, \"y\": 0], \"title\": [\"font\": [\"size\": 26, \"weight\": \"semibold\"], \"text\": \"18°C\", \"x\": 42, \"y\": 4, \"room\": 400]], fill: \"#ffffff\", ink: \"#000000\""
+    },
     "CanvasItemHandle": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A 12 point resize handle of an image pasted on the photo editor canvas: a dot in the editor's day accent with a 1 point white rim inside it. The caller places one at each corner and edge and handles the drags.",

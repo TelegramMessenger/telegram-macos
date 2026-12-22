@@ -1,5 +1,5 @@
 {
-  "total": 660,
+  "total": 656,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,9 +8,9 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 587,
+    "appkit-import": 585,
     "appkit-value": 0,
-    "cg-drawing": 73
+    "cg-drawing": 71
   },
   "files": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"appkit-import": 1},
@@ -338,13 +338,11 @@
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasControls.swift": {"appkit-import": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasLink.swift": {"appkit-import": 1, "cg-drawing": 2},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasLinkPreview.swift": {"appkit-import": 1, "cg-drawing": 1},
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasLocation.swift": {"appkit-import": 1, "cg-drawing": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasModel.swift": {"appkit-import": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasRenderer.swift": {"appkit-import": 1, "cg-drawing": 12},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasStickerAnimation.swift": {"cg-drawing": 2},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasTypes.swift": {"appkit-import": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": {"appkit-import": 1},
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasWeather.swift": {"appkit-import": 1, "cg-drawing": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift": {"appkit-import": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCutoutController.swift": {"cg-drawing": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCutoutLoomController.swift": {"appkit-import": 1},

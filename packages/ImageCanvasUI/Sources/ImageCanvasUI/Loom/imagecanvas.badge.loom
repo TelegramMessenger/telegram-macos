@@ -1,0 +1,76 @@
+import text
+
+state plan = nil
+state style = "white"
+state ink = "#ffffff"
+state alpha = 1
+state lightness = 1
+state image = ""
+
+func badgeFill() = style == "white" ? "#ffffff" : style == "black" ? "#000000" : style == "transparent" ? "#000000@0.2" : ink + "@" + str(alpha)
+func badgeInk() = style == "white" || (style == "custom" && lightness > 0.705) ? "#000000" : "#ffffff"
+func pinTints() = style == "white" ? ["#1ebd5e", "#1c92ff"] : style == "black" ? ["#3ef588", "#4faaff"] : ["#ffffff", "#ffffff"]
+
+func label(value, font, x, h, room) {
+    let glyphs = text.clusters(value, font, room, 1) ?? []
+    let glyph = first(glyphs)
+    let rise = glyph == nil ? 0 : (glyph.lineAscent - glyph.lineDescent) / 2 - glyph.baseline
+    return ["font": font, "text": value, "x": x, "y": h / 2 + rise, "w": glyph == nil ? 0 : last(glyphs).x + last(glyphs).width, "room": room]
+}
+
+func colorful(emoji, colored, size) {
+    let glyph = first(text.clusters(emoji, size) ?? [])
+    return glyph == nil || contains(glyph.font, "ColorEmoji") ? emoji : colored
+}
+
+func stampAt(value, size, x, y) = ["text": value, "size": size, "w": text.size(value, size)[0] + 1, "x": x, "y": y - (first(text.lines(value, size) ?? []).baseline ?? 0)]
+
+func centeredStamp(value, side) {
+    let ink = text.ink(value, side * 0.9) ?? [0, 0, 0, 0]
+    return stampAt(value, side * 0.9, side / 2 - ink[0] - ink[2] / 2, side / 2 - ink[1] - ink[3] / 2)
+}
+
+func flagStamp(value, side) {
+    let size = side * 0.87
+    let ink = text.ink(value, size) ?? [0]
+    let native = text.ink(value, ["size": size, "name": "AppleColorEmoji"]) ?? ink
+    return stampAt(value, size, native[0] - ink[0], side * 0.83)
+}
+
+func badgeUnit(d) = max(1, d / 3840)
+func badgePlan(width, height, k, radius, title, icon, emoji) =
+    ["width": ceil(width), "height": height, "unit": k, "w": ceil(width) / k, "h": height / k, "r": height * radius / k, "title": title, "icon": icon, "emoji": emoji]
+
+func weatherPlan(temperature, emoji, colored, reference) {
+    let d = max(reference[0], reference[1])
+    let k = badgeUnit(d)
+    let full = max(14, ceil(d * 0.055))
+    let h = full / k
+    let side = h * 0.71
+    let title = label(temperature, ["size": h * 0.69, "weight": "semibold", "digits": true, "kern": -h / 38], h * 0.263 + side, h, 100000)
+    return badgePlan((title.x + title.w + h * 0.2) * k, full, k, 0.17, title,
+        ["x": h * 0.558 - side / 2, "y": (h - side) / 2, "side": side], centeredStamp(colorful(emoji, colored, side), side))
+}
+
+func locationPlan(name, length, flag, reference) {
+    let full = max(reference[0], reference[1])
+    let k = badgeUnit(full)
+    let d = full / k
+    let low = max(10, d * 0.025)
+    let size = low + (max(10, d * 0.25) - low) * max(0.01, 0.07 - max(0, length - 10) / 100)
+    let height = ceil(size * k * 1.33)
+    let h = height / k
+    let side = min(d * (flag == nil ? 76 : 80) / 1920, h * (flag == nil ? 0.6 : 0.7))
+    let inset = side * (flag == nil ? 0.3 : 0.2)
+    let x = inset + side + size * 0.18
+    let title = label(name, ["size": size, "weight": "semibold", "digits": false, "kern": -d * 3.5 / 1920], x, h, max(1, reference[0] / k * 0.88 - x - size * 0.25))
+    return badgePlan((x + title.w + size * 0.25) * k, height, k, 0.2, title,
+        ["x": inset, "y": (h - side) / 2, "side": side], flag == nil ? nil : flagStamp(flag, side))
+}
+
+on weather(temperature, emoji, colored, reference) { plan = weatherPlan(temperature, emoji, colored, reference) }
+on location(name, length, flag, reference) { plan = locationPlan(name, length, flag, reference) }
+
+if plan != nil {
+    CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? pinTints() : []).id("badge")
+}

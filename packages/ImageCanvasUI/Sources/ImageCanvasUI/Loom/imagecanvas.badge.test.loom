@@ -1,0 +1,47 @@
+test "a weather badge grows with its temperature in both units" {
+    expect(weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).height == 106)
+    expect(abs(weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).r - 18.02) < 0.001)
+    expect(weatherPlan("18°C", "🌤", "🌤", [1920, 1080]).width == weatherPlan("18°C", "🌤", "🌤", [1080, 1920]).width)
+    expect(weatherPlan("64°F", "🌤", "🌤", [1080, 1920]).width > 200)
+    expect(weatherPlan("-104°F", "🌤", "🌤", [1080, 1920]).width > weatherPlan("64°F", "🌤", "🌤", [1080, 1920]).width + 40)
+    expect(weatherPlan("18°C", "🌤", "🌤", [20, 20]).height == 14)
+}
+
+test "a weather symbol without color takes its emoji form" {
+    expect(colorful("☀", "☀️", 40) == "☀️")
+    expect(colorful("🌤", "wrong", 40) == "🌤")
+    expect(centeredStamp("🌤", 60).size == 54)
+}
+
+test "a long location title stops at the edge in either direction" {
+    expect(locationPlan("مقهى ومطعم النخيل الكبير في وسط المدينة القديمة", 47, nil, [540, 960]).width <= 476)
+    expect(locationPlan("مقهى ومطعم النخيل الكبير في وسط المدينة القديمة", 47, nil, [540, 960]).width > 440)
+    expect(locationPlan("THE QUITE LONG NAME OF A COFFEE HOUSE ON THE CORNER", 51, "🇳🇴", [540, 960]).width <= 476)
+    expect(locationPlan("بيت", 3, nil, [540, 960]).width < 200)
+    expect(locationPlan("OSLO", 4, nil, [540, 960]).title.y == locationPlan("OSLO", 4, "🇳🇴", [540, 960]).title.y)
+}
+
+test "a flag replaces the pin and takes more room" {
+    expect(locationPlan("OSLO", 4, nil, [1080, 1920]).emoji == nil)
+    expect(locationPlan("OSLO", 4, "🇳🇴", [1080, 1920]).emoji.text == "🇳🇴")
+    expect(locationPlan("OSLO", 4, "🇳🇴", [1080, 1920]).icon.side > locationPlan("OSLO", 4, nil, [1080, 1920]).icon.side)
+}
+
+test "large photos measure the text at a size fonts support" {
+    expect(locationPlan("OSLO", 4, nil, [7680, 7680]).unit == 2)
+    expect(locationPlan("OSLO", 4, nil, [7680, 7680]).title.font.size == locationPlan("OSLO", 4, nil, [3840, 3840]).title.font.size)
+    expect(abs(locationPlan("OSLO", 4, nil, [7680, 7680]).width - 2 * locationPlan("OSLO", 4, nil, [3840, 3840]).width) <= 2)
+}
+
+test "styles choose readable text and pin colors" {
+    set(style: "white")
+    expect(badgeFill() == "#ffffff" && badgeInk() == "#000000" && pinTints()[0] == "#1ebd5e")
+    set(style: "black")
+    expect(badgeFill() == "#000000" && badgeInk() == "#ffffff" && pinTints()[1] == "#4faaff")
+    set(style: "transparent")
+    expect(badgeFill() == "#000000@0.2" && badgeInk() == "#ffffff" && pinTints()[0] == "#ffffff")
+    set(style: "custom", ink: "#E6BF33", alpha: 0.5, lightness: 0.71)
+    expect(badgeFill() == "#E6BF33@0.5" && badgeInk() == "#000000")
+    set(lightness: 0.7)
+    expect(badgeInk() == "#ffffff")
+}

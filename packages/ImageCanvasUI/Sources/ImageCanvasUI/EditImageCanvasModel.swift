@@ -396,7 +396,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     public var storyMediaArea: MediaArea? {
         switch content {
         case let .location(location):
-            let layout = location.badge.layout(referenceSize: referenceSize)
+            let layout = location.layout(referenceSize: referenceSize)
             return .venue(coordinates: badgeCoordinates(size: layout.size, radius: layout.radius), venue: location.venue)
         case let .link(link):
             let geometry = link.geometry(referenceSize: referenceSize)
@@ -512,7 +512,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case let .sticker(sticker):
             return sticker.baseSize
         case let .location(location):
-            return location.badge.layout(referenceSize: referenceSize).size
+            return location.layout(referenceSize: referenceSize).size
         case let .link(link):
             return link.geometry(referenceSize: referenceSize).size
         case .reaction:

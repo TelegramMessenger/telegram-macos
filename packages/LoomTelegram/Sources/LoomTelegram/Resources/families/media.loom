@@ -792,6 +792,25 @@ component CanvasReaction(image, width, height, dark = false, template = false, m
             .offset(x: (width - iconSide) / 2 + side * (mirrored ? 0.01 : -0.01), y: (height - iconSide) / 2 - side * 0.03)
     }.frame(width: width, height: height).accessibility(role: "none")
 }
+component CanvasBadge(plan, fill, ink, image = "", tints = []) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(fill).frame(width: plan.w, height: plan.h).cornerRadius(plan.r)
+        ZStack(alignment: .topLeading) {
+            if count(tints) > 0 {
+                Rect().gradient(colors: tints, start: [1, 0], end: [0, 1]).frame(width: plan.icon.side, height: plan.icon.side).mask {
+                    Image(image).contentMode("stretch").frame(width: plan.icon.side, height: plan.icon.side)
+                }
+            } else if image != "" {
+                Image(image).contentMode("stretch").frame(width: plan.icon.side, height: plan.icon.side)
+            } else if plan.emoji != nil {
+                Text(plan.emoji.text).font(size: plan.emoji.size).lineLimit(1).frame(width: plan.emoji.w).pixelSnap(false).offset(x: plan.emoji.x, y: plan.emoji.y)
+            }
+        }.frame(width: plan.icon.side, height: plan.icon.side).offset(x: plan.icon.x, y: plan.icon.y).pixelSnap(false)
+        Text(plan.title.text).font(size: plan.title.font.size, weight: plan.title.font.weight).kerning(plan.title.font.kern)
+            .monospaced(plan.title.font.digits ? "digits" : false).smoothFonts(true).color(ink).lineLimit(1)
+            .frame(maxWidth: plan.title.room).pixelSnap(false).offset(x: plan.title.x, y: plan.title.y)
+    }.frame(width: plan.w, height: plan.h).accessibility(role: "none")
+}
 component CanvasItemHandle() {
     Rect()
         .fill("#2481cc")

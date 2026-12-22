@@ -65,7 +65,7 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
     private var badge: EditImageCanvasBadge {
         let blue = NSColor(srgbRed: 10.0 / 255, green: 132.0 / 255, blue: 1, alpha: 1)
         let cyan = NSColor(srgbRed: 100.0 / 255, green: 210.0 / 255, blue: 1, alpha: 1)
-        return EditImageCanvasBadge(title: displayTitle, fontLength: url.count, flag: nil,
+        return EditImageCanvasBadge(title: displayTitle, fontLength: url.count,
             textColor: style.foreground(customColor: customColor, light: blue, dark: cyan),
             backgroundColor: style.background(customColor: customColor))
     }
@@ -102,6 +102,6 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
         }
         let badge = self.badge
         let iconColor = style == .white || style == .black ? badge.textColor : NSColor.white.cgColor
-        badge.draw(in: context, referenceSize: referenceSize, icon: Self.chainImage, colors: [iconColor])
+        badge.draw(in: context, referenceSize: referenceSize, icon: Self.chainImage, color: iconColor)
     }
 }
