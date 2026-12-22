@@ -120,6 +120,19 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
     }
 
+    func testOverviewKeepsTheFirstPageWriteError() throws {
+        let directory = try makeDirectory()
+        let writer = ExportOverviewWriter(baseURL: directory)
+        writer.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: [])
+        XCTAssertNil(writer.writeError)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("export_results.html"), withIntermediateDirectories: false)
+        writer.writeIndex(fileName: "export_results.html", title: "Export", accountName: nil, accountAvatarSrc: nil, accountColorIndex: 0, accountInitials: "", menu: [], chatsHeader: nil, chats: [])
+        let first = try XCTUnwrap(writer.writeError as NSError?)
+        XCTAssertEqual(first.domain, NSCocoaErrorDomain)
+        writer.writeListPage(fileName: "missing/contacts.html", title: "Contacts", about: nil, entries: [])
+        XCTAssertTrue(writer.writeError as NSError? === first)
+    }
+
     func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
         XCTAssertEqual(ChatExportHtmlWriter.renderEntities(text: "", entities: []), "")
         XCTAssertTrue(ChatExportHtmlWriter.textEntitiesJSON(text: "", entities: []).isEmpty)

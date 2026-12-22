@@ -76,6 +76,7 @@ struct ExportChatPaneItem {
 final class ExportOverviewWriter {
     let baseURL: URL
     private let themeColors: ExportThemeColors?
+    private(set) var writeError: Error?
 
     init(baseURL: URL, themeColors: ExportThemeColors? = nil) {
         self.baseURL = baseURL
@@ -90,14 +91,13 @@ final class ExportOverviewWriter {
 
     @discardableResult
     func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
-        guard let body = try? indexBody(menu: menu, chatsHeader: chatsHeader, chats: chats) else { return fileName }
         var headerOverride: String?
         if let accountName = accountName, !accountName.isEmpty {
             let avatar = ChatExportHtmlWriter.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
             headerOverride = "<div class=\"page_header chat_header\">\n<div class=\"content bubble\">\n\(avatar)<div class=\"body\">\n<div class=\"name bold\">\(esc(accountName))</div>\n<div class=\"subtitle details\">\(esc(title))</div>\n</div>\n</div>\n</div>"
         }
 
-        write(fileName: fileName, title: title, backLink: nil, bodyClass: "list_page", body: body, headerOverride: headerOverride)
+        write(fileName: fileName, title: title, backLink: nil, bodyClass: "list_page", body: try indexBody(menu: menu, chatsHeader: chatsHeader, chats: chats), headerOverride: headerOverride)
         return fileName
     }
 
@@ -111,48 +111,41 @@ final class ExportOverviewWriter {
                 "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"profile_photo_thumb\" src=\"\(esc($0))\"/>\n</a>\n"
             }.joined() + "</div>\n"
             : ""
-        guard let renderedRows = try? rows.filter({ !$0.value.isEmpty }).map({
-            try ExportHTMLTemplate.profileRow.render(["label": esc($0.label), "value": escMultiline($0.value)])
-        }).joined(), let body = try? ExportHTMLTemplate.profile.render([
+        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: nil, body: try ExportHTMLTemplate.profile.render([
             "avatar": avatar,
-            "rows": renderedRows,
+            "rows": rows.filter { !$0.value.isEmpty }.map {
+                try ExportHTMLTemplate.profileRow.render(["label": esc($0.label), "value": escMultiline($0.value)])
+            }.joined(),
             "photos": photos,
-        ]) else { return fileName }
-
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: nil, body: body)
+        ]))
         return fileName
     }
 
     @discardableResult
     func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) -> String {
-        guard let content = try? entryListHtml(entries) else { return fileName }
-        let body = textBlock(about, className: "page_about details") + content
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: body)
+        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + entryListHtml(entries))
         return fileName
     }
 
     @discardableResult
     func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) -> String {
-        guard let cells = try? items.map(storyCell).joined() else { return fileName }
-        let body = textBlock(about, className: "page_about details") + "<div class=\"stories_grid\">\n" + cells + "</div>\n"
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: body)
+        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + "<div class=\"stories_grid\">\n" + items.map(storyCell).joined() + "</div>\n")
         return fileName
     }
 
     @discardableResult
     func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) -> String {
-        guard let dialogs = try? chats.enumerated().map({ index, chat in
-            try ExportHTMLTemplate.dialog.render([
-                "active": index == 0 ? " active" : "",
-                "href": esc(chat.messagesHref),
-                "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
-                "name": esc(chat.title),
-                "subtitle": textBlock(chat.subtitle, className: "subname details"),
-            ])
-        }).joined() else { return fileName }
         write(fileName: fileName, template: .chatsPane, fields: [
             "title": esc(title),
-            "sidebar": "<div class=\"dialog_list\">\n" + dialogs + "</div>\n",
+            "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in
+                try ExportHTMLTemplate.dialog.render([
+                    "active": index == 0 ? " active" : "",
+                    "href": esc(chat.messagesHref),
+                    "avatar": ChatExportHtmlWriter.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
+                    "name": esc(chat.title),
+                    "subtitle": textBlock(chat.subtitle, className: "subname details"),
+                ])
+            }.joined()) + "</div>\n",
             "initialPage": esc(chats.first?.messagesHref ?? ""),
         ])
         return fileName
@@ -219,7 +212,7 @@ final class ExportOverviewWriter {
         return "<div class=\"\(className)\">\(esc(value))</div>\n"
     }
 
-    private func write(fileName: String, title: String, backLink: String?, bodyClass: String?, body: String, headerOverride: String? = nil) {
+    private func write(fileName: String, title: String, backLink: String?, bodyClass: String?, body: @autoclosure () throws -> String, headerOverride: String? = nil) {
         let headerBlock: String
         if let headerOverride = headerOverride {
             headerBlock = headerOverride
@@ -237,13 +230,14 @@ final class ExportOverviewWriter {
             "title": esc(title),
             "header": headerBlock,
             "bodyClass": bodyClassAttr,
-            "body": body,
+            "body": try body(),
         ])
     }
 
-    private func write(fileName: String, template: ExportHTMLTemplate, fields: [String: String]) {
-        guard let html = try? template.render(fields) else { return }
-        try? Data(html.utf8).write(to: baseURL.appendingPathComponent(fileName))
+    private func write(fileName: String, template: ExportHTMLTemplate, fields: @autoclosure () throws -> [String: String]) {
+        do {
+            try Data(template.render(fields()).utf8).write(to: baseURL.appendingPathComponent(fileName))
+        } catch { writeError = writeError ?? error }
     }
 
     // MARK: - Escaping
