@@ -149,11 +149,11 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         let lock = NSLock()
         var prefetchAttempts = 0, prefetchBusy = true, readerAttempts = 0, readerBusy = true
         let prefetchDelivered = expectation(description: "prefetch"), readerDelivered = expectation(description: "reader")
-        let buffer = MediaDecodePrefetch<Int>(capacity: 1, read: { completion in
+        let buffer = MediaDecodePrefetch<Int, Int>(capacity: 1, read: { completion in
             lock.lock(); prefetchAttempts += 1; let refuse = prefetchBusy; lock.unlock()
             if refuse { completion(.failure(.busy)) } else { completion(.success(1)); prefetchDelivered.fulfill() }
         }, seek: { _, done in done(true) })
-        let reader = MediaDecodeBufferedReader<Int>(capacity: 1, read: { completion in
+        let reader = MediaDecodeBufferedReader<Int, Int>(capacity: 1, read: { completion in
             lock.lock(); readerAttempts += 1; let refuse = readerBusy; lock.unlock()
             completion(refuse ? .failure(.busy) : .success(1))
         }, seek: { _, done in done(true) })

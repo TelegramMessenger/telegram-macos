@@ -2,6 +2,31 @@
 import PackageDescription
 import Foundation
 
+#if os(Windows)
+let package = Package(
+    name: "MediaDecodeXPC",
+    products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
+    targets: [
+        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeXPC", exclude: [
+            "MediaDecodeAudioBatch.swift", "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
+            "MediaDecodeImages.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
+            "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift", "MediaDecodeTiming.swift"
+        ]),
+        .target(name: "MediaDecodeServer", exclude: [
+            "MediaDecodeAssetReader.swift", "MediaDecodeMetadataProbe.swift", "MediaDecodeResources.swift",
+            "MediaDecodeService.swift", "MediaDecodeServiceActivity.swift", "MediaDecodeThumbnail.swift",
+            "MediaDecodeTimingProbe.swift", "MediaDecodeWatchdog.swift"
+        ]),
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer"], exclude: [
+            "MediaDecodeAdmissionTests.swift", "MediaDecodeAssetTests.swift", "MediaDecodeAudioTests.swift",
+            "MediaDecodeBoardTests.swift", "MediaDecodeCancellationTests.swift", "MediaDecodeClientTests.swift",
+            "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift",
+            "MediaDecodeWatchdogTests.swift", "Support.swift"
+        ])
+    ]
+)
+#else
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]
 
@@ -39,3 +64,4 @@ let package = Package(
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")])
     ]
 )
+#endif

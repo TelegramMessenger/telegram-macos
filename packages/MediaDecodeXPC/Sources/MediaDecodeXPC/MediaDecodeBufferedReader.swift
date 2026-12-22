@@ -1,12 +1,11 @@
 import Foundation
-import CoreMedia
 
-final class MediaDecodeBufferedReader<Element> {
+final class MediaDecodeBufferedReader<Element, Position> {
     typealias Reply = (Result<Element?, MediaDecodeError>) -> Void
     private let lock = NSLock()
     private let capacity: Int
     private let readInput: (@escaping Reply) -> Void
-    private let seekInput: (CMTime, @escaping (Bool) -> Void) -> Void
+    private let seekInput: (Position, @escaping (Bool) -> Void) -> Void
     private var values: [Element] = []
     private var waiter: Reply?
     private var pending = false
@@ -14,12 +13,12 @@ final class MediaDecodeBufferedReader<Element> {
     private var ended = false
     private var failure: MediaDecodeError?
     private var generation: UInt64 = 0
-    private var seekRequest: (CMTime, (Bool) -> Void)?
+    private var seekRequest: (Position, (Bool) -> Void)?
     private var retryWork: DispatchWorkItem?
     private var retryToken: UInt64 = 0
     private var busy = MediaDecodeBackoff(initial: 0.001, maximum: 0.032)
 
-    init(capacity: Int, read: @escaping (@escaping Reply) -> Void, seek: @escaping (CMTime, @escaping (Bool) -> Void) -> Void) {
+    init(capacity: Int, read: @escaping (@escaping Reply) -> Void, seek: @escaping (Position, @escaping (Bool) -> Void) -> Void) {
         self.capacity = max(1, min(4, capacity))
         self.readInput = read
         self.seekInput = seek
@@ -65,7 +64,7 @@ final class MediaDecodeBufferedReader<Element> {
         pump()
     }
 
-    func seek(to time: CMTime, completion: @escaping (Bool) -> Void) {
+    func seek(to time: Position, completion: @escaping (Bool) -> Void) {
         lock.lock()
         guard failure == nil else { lock.unlock(); completion(false); return }
         generation &+= 1
