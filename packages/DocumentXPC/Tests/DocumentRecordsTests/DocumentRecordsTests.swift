@@ -3,6 +3,24 @@ import DocumentRecords
 import XCTest
 
 final class DocumentRecordsTests: XCTestCase {
+    func testVCardUnfoldsUTF8CharactersWithoutAcceptingInvalidBytes() throws {
+        let prefix = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:René\r\nORG:".utf8)
+        let suffix = Data("\r\nEMAIL:rene@example.org\r\nEND:VCARD\r\n".utf8)
+        let padding = String(repeating: "a", count: 70)
+        for (character, whitespace) in [("é", UInt8(32)), ("界", 9), ("😀", 32)] {
+            let bytes = Array(character.utf8)
+            for i in 1..<bytes.count {
+                let folded = Data(bytes[..<i]) + Data([13, 10, whitespace]) + Data(bytes[i...])
+                let contact = try XCTUnwrap(DocumentVCardParser.contact(prefix + Data(padding.utf8) + folded + suffix) { $0 })
+                XCTAssertEqual(contact.organizationName, padding + character)
+                XCTAssertEqual(contact.fields.first?.value, "rene@example.org")
+            }
+        }
+        for bytes: [UInt8] in [[0xc3, 10, 32, 0xa9], [0xc3, 13, 10, 0xa9], [0xc3, 13, 10, 32, 32, 0xa9], [0xc3, 13, 10, 9, 0xff], [0xc0, 13, 10, 32, 0x80]] {
+            XCTAssertNil(DocumentVCardParser.contact(prefix + Data(bytes) + suffix) { $0 })
+        }
+    }
+
     func testValidVCardKeepsDisplayedFields() throws {
         let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
         let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
