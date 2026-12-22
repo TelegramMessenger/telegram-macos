@@ -6,6 +6,7 @@ import LoomUI
 import Cocoa
 import CoreLocation
 import MapKit
+import PlatformServices
 import AppAnalytics
 import LoomAppKit
 import Postbox
@@ -72,7 +73,7 @@ public struct StoryCanvasSetup {
     public final class Output { public var edits: (any StoryCanvasEdits)? }
     public let output = Output()
     public let tool: StoryCreationTool
-    public let sourceLocation: CLLocationCoordinate2D?
+    public let sourceLocation: PlatformCoordinate?
     public let legacyLink: StoryCreationLink?
     public let previewFrame: (CGSize) -> CGRect
 }

@@ -26,14 +26,21 @@ let coreLibraries: [(path: String, name: String)] = [
 let coreXprojects = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects").standardized
 let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.appendingPathComponent($0.path).path, "-l\($0.name)"] }
 
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let package = Package(
     name: "TelegramCallsCore",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "CallDeviceRouting", targets: ["CallDeviceRouting"]),
+    ] + (portableOnly ? [] : [
         .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
-    ],
-    dependencies: [
+    ]),
+    dependencies: portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
@@ -49,8 +56,8 @@ let package = Package(
     targets: [
         .target(name: "CallDeviceRouting"),
         .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
-        .target(
-            name: "TelegramCallsCore",
+    ] + (portableOnly ? [] : [
+        .target(name: "TelegramCallsCore",
             dependencies: [
                 "CallDeviceRouting",
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -67,8 +74,7 @@ let package = Package(
             ],
             path: "Sources/TelegramCallsCore",
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]),
-        .testTarget(
-            name: "TelegramCallsCoreTests",
+        .testTarget(name: "TelegramCallsCoreTests",
             dependencies: [
                 "TelegramCallsCore",
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -79,16 +85,10 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),
-                .linkedFramework("VideoToolbox"),
-                .linkedFramework("CoreMedia"),
-                .linkedFramework("AudioToolbox"),
-                .linkedFramework("CoreAudio"),
-                .linkedFramework("AVFoundation"),
-                .linkedFramework("ScreenCaptureKit"),
-                .linkedLibrary("z"),
-                .linkedLibrary("bz2"),
-                .linkedLibrary("iconv"),
-                .linkedLibrary("c++"),
+                .linkedFramework("VideoToolbox"), .linkedFramework("CoreMedia"),
+                .linkedFramework("AudioToolbox"), .linkedFramework("CoreAudio"),
+                .linkedFramework("AVFoundation"), .linkedFramework("ScreenCaptureKit"),
+                .linkedLibrary("z"), .linkedLibrary("bz2"), .linkedLibrary("iconv"), .linkedLibrary("c++"),
             ]),
-    ]
+    ])
 )

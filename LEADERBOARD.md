@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2832 | Legend | 436 | 1 | 10 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 56 | 20 | – |
 | 4 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 5 | [@null-nick](https://github.com/null-nick) | 1357 | Legend | 79 | 12 | 6 |
+| 5 | [@null-nick](https://github.com/null-nick) | 1360 | Legend | 80 | 12 | 6 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 12 | [@Devilumen](https://github.com/Devilumen) | 321 | Core | 11 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 309 | Core | 19 | 3 | – |
-| 14 | [@TheStalin1](https://github.com/TheStalin1) | 284 | Regular | 36 | 1 | – |
+| 14 | [@TheStalin1](https://github.com/TheStalin1) | 287 | Regular | 37 | 1 | – |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 259 | Regular | 31 | 0 | – |
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
@@ -58,10 +58,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 184 | Regular | 37 | 0 | – |
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 24 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 164 | Regular | 22 | 1 | – |
-| 26 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
-| 27 | [@tazhate](https://github.com/tazhate) | 159 | Regular | 51 | 0 | 6 |
+| 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 167 | Regular | 23 | 1 | – |
+| 25 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 26 | [@tazhate](https://github.com/tazhate) | 162 | Regular | 52 | 0 | 6 |
+| 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
@@ -111,10 +111,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
 | 75 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 77 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 78 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 79 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 80 | [@sashcheka](https://github.com/sashcheka) | 12 | Newcomer | 3 | 0 | 3 |
+| 77 | [@sashcheka](https://github.com/sashcheka) | 15 | Newcomer | 4 | 0 | 3 |
+| 78 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 79 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 80 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 81 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 82 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 83 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
