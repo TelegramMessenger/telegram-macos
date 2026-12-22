@@ -301,8 +301,9 @@ def path_result(root, data, query):
     lines = ["%s%s" % (path, (":" + line) if line else "") + (("  (module %s; tgdocs module %s)" % (module, module)) if module else "")]
     if line and os.path.isfile(full):
         try:
-            with open(full, encoding="utf-8", errors="replace") as handle:
-                source = handle.read().split("\n")
+            import tgdocs_core
+            text = tgdocs_core.read_text(full)
+            source = (text or "").split("\n")
             number = int(line)
             for index in range(max(1, number - 3), min(len(source), number + 3) + 1):
                 lines.append("%5d%s %s" % (index, ">" if index == number else " ", shorten(source[index - 1])))

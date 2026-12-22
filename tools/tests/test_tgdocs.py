@@ -340,6 +340,35 @@ class TgdocsCommandTests(unittest.TestCase):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
+    def test_where_utf16_previews(self):
+        import tempfile
+        import tgdocs_where
+        cases = [
+            ("utf8.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-8"), "second"),
+            ("le.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-16"), "second"),
+            ("be.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), "second"),
+            ("blank.txt", "first\nsecond\n".encode("utf-16-le"), ""),
+            ("blankbe.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), ""),
+        ]
+        with tempfile.TemporaryDirectory() as root:
+            for name, data, text in cases:
+                path = Path(root) / name
+                if name.startswith("blank"):
+                    raw = data
+                    if name == "blank.txt":
+                        raw = b"\xff\xfe" + raw
+                    path.write_bytes(raw)
+                    result = tgdocs_where.path_result(root, {"modules": {}}, "%s:3" % name)
+                    self.assertEqual(result[0]["lines"][3].strip(), "3>")
+                    continue
+                path.write_bytes(data)
+                result = tgdocs_where.path_result(root, {"modules": {}}, "%s:2" % name)
+                lines = result[0]["lines"]
+                self.assertTrue(any(("2> " + text) in line for line in lines), lines)
+                self.assertNotIn("\x00", "\n".join(lines))
+                if "utf8" not in name:
+                    self.assertTrue(any("first" in line for line in lines), lines)
+
     def test_where_root_file_line(self):
         result = self.run_json("where", "CONTRIBUTING.md:1")
         self.assertEqual(result["kinds"], ["path"])
