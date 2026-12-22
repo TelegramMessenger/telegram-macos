@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 enum DocumentWireError: Error { case invalid }
 

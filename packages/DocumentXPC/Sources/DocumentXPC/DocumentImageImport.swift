@@ -1,4 +1,5 @@
 import AppKit
+import DocumentRecords
 
 public final class DocumentImageImport {
     public enum Source {

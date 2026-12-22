@@ -1,18 +1,7 @@
 import BoundedMemory
+import DocumentRecords
 
-public struct DocumentImagePreview: Codable {
-    public let data: Data
-    public let width: Int
-    public let height: Int
-    public let size: CGSize
-
-    public init(data: Data, width: Int, height: Int, size: CGSize) {
-        self.data = data
-        self.width = width
-        self.height = height
-        self.size = size
-    }
-
+extension DocumentImagePreview {
     public init?(image: CGImage, size: CGSize) {
         guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), image.width * image.height * 4 <= DocumentTextAttachment.maximumBytes,
               let pixels = Self.pixels(of: image) else { return nil }
@@ -26,10 +15,6 @@ public struct DocumentImagePreview: Codable {
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return true
         }
-    }
-
-    public var isValid: Bool {
-        width > 0 && width <= 8192 && height > 0 && height <= 8192 && data.count <= DocumentTextAttachment.maximumBytes && data.count == width * height * 4 && size.width.isFinite && size.height.isFinite && size.width > 0 && size.height > 0 && size.width <= 8192 && size.height <= 8192
     }
 
     public func makeImage(maximumDimension: Int? = nil) -> CGImage? {

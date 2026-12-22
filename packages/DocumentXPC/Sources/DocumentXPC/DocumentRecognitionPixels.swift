@@ -1,4 +1,5 @@
 import QuartzCore
+import DocumentRecords
 
 public enum DocumentRecognitionPixels {
     static func snapshot(_ image: CGImage) -> DocumentMappedData? {

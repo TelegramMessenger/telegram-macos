@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 enum DocumentImageWire {
     private static let inputMagic = Data([68, 79, 67, 73, 78, 80, 0, 1])

@@ -1,5 +1,6 @@
 import QuartzCore
 import IOSurface
+import DocumentRecords
 
 public struct DocumentSubject: Codable {
     public let width: Int

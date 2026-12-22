@@ -3,6 +3,7 @@ import IOSurface
 import CommonCrypto
 import BoundedMemory
 import DocumentNative
+import DocumentRecords
 
 public final class DocumentCancellation {
     public init() {}

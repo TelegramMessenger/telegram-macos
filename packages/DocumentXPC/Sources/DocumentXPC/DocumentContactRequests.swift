@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 final class DocumentContactRequests {
     private final class Request {

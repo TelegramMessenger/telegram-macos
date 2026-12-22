@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 enum DocumentWallpaperWire {
     private static let inputMagic = Data([68, 79, 67, 87, 65, 76, 73, 2])

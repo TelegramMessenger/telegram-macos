@@ -1,5 +1,6 @@
 import Foundation
 import Contacts
+import DocumentContactCore
 import DocumentXPC
 import DocumentNative
 
@@ -17,34 +18,29 @@ enum DocumentContactParser {
         #endif
         var parsed: [CNContact]?
         guard document_catch_exception({ parsed = try? CNContactVCardSerialization.contacts(with: data) }), let contacts = parsed, contacts.count <= DocumentContactLimits.maximumCards, let contact = contacts.first else { return nil }
-        let counts = [contact.phoneNumbers.count, contact.emailAddresses.count, contact.urlAddresses.count, contact.postalAddresses.count, contact.socialProfiles.count, contact.instantMessageAddresses.count]
-        guard counts.allSatisfy({ $0 <= DocumentContactLimits.maximumFieldsPerKind }), counts.reduce(0, +) <= DocumentContactLimits.maximumFields else { return nil }
-        var fields: [DocumentContact.Field] = []
-        for item in contact.phoneNumbers {
-            guard item.value.stringValue.utf16.prefix(2049).count <= 2048, let formatted = formatPhone(item.value.stringValue) else { return nil }
-            fields.append(.init(kind: .phone, label: item.label, value: formatted.formatted, identifier: item.identifier))
+        var source = DocumentContactSource()
+        source.phones = items(contact.phoneNumbers) { $0.stringValue }
+        source.emails = items(contact.emailAddresses) { $0 as String }
+        source.urls = items(contact.urlAddresses) { $0 as String }
+        source.postalAddresses = items(contact.postalAddresses) { DocumentContactSource.postalText(street: $0.street, city: $0.city, country: $0.country) }
+        source.socialProfiles = items(contact.socialProfiles, label: { $0.service }) { $0.urlString }
+        source.instantMessages = items(contact.instantMessageAddresses, label: { $0.service }) { $0.username }
+        if let birthday = contact.birthday {
+            source.birthday = DateComponents(era: birthday.era, year: birthday.year, month: birthday.month, day: birthday.day)
         }
-        for item in contact.emailAddresses {
-            fields.append(.init(kind: .email, label: item.label, value: item.value as String, identifier: item.identifier))
-        }
-        for item in contact.urlAddresses {
-            fields.append(.init(kind: .url, label: item.label, value: item.value as String, identifier: item.identifier))
-        }
-        for item in contact.postalAddresses {
-            fields.append(.init(kind: .postal, label: item.label, value: item.value.street + "\n" + item.value.city + "\n" + item.value.country, identifier: item.identifier))
-        }
-        for item in contact.socialProfiles {
-            fields.append(.init(kind: .social, label: item.value.service, value: item.value.urlString, identifier: item.identifier))
-        }
-        for item in contact.instantMessageAddresses {
-            fields.append(.init(kind: .instantMessage, label: item.value.service, value: item.value.username, identifier: item.identifier))
-        }
-        var birthday: DateComponents?
-        if let source = contact.birthday {
-            birthday = DateComponents(era: source.era, year: source.year, month: source.month, day: source.day)
-        }
-        let result = DocumentContact(fields: fields, organizationName: contact.organizationName, jobTitle: contact.jobTitle, birthday: birthday, givenName: contact.givenName, familyName: contact.familyName, middleName: contact.middleName, namePrefix: contact.namePrefix, nameSuffix: contact.nameSuffix)
-        return result.isValid ? result : nil
+        source.organizationName = contact.organizationName
+        source.jobTitle = contact.jobTitle
+        source.givenName = contact.givenName
+        source.familyName = contact.familyName
+        source.middleName = contact.middleName
+        source.namePrefix = contact.namePrefix
+        source.nameSuffix = contact.nameSuffix
+        return source.contact { formatPhone($0)?.formatted }
     }
 
+    private static func items<Value: NSCopying & NSSecureCoding>(_ values: [CNLabeledValue<Value>], label: ((Value) -> String)? = nil, text: (Value) -> String) -> [DocumentContactSource.Item] {
+        values.prefix(DocumentContactSource.maximumItemsPerKind).map {
+            .init(label: label?($0.value) ?? $0.label, value: text($0.value), identifier: $0.identifier)
+        }
+    }
 }

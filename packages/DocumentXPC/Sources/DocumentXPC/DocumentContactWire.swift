@@ -1,12 +1,5 @@
 import Foundation
-
-public enum DocumentContactLimits {
-    public static let maximumFields = 64
-    public static let maximumFieldsPerKind = 16
-    public static let maximumTextUnits = 32768
-    public static let maximumReplyBytes = 256 * 1024
-    public static let maximumCards = 16
-}
+import DocumentRecords
 
 enum DocumentContactWire {
     private static let magic = Data([68, 79, 67, 67, 65, 82, 68, 1])

@@ -1,5 +1,6 @@
 import Foundation
 import DocumentNative
+import DocumentRecords
 
 public struct DocumentMappedData {
     public let data: NSData

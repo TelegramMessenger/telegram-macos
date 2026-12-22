@@ -1,4 +1,5 @@
 import Foundation
+import DocumentRecords
 
 @available(macOS 12.0, *)
 public struct DocumentMarkdownText: Codable {
