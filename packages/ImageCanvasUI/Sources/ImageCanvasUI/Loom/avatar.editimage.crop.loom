@@ -225,32 +225,38 @@ on deleteSelectedItem() {
 on itemMovePress(id, pressed) {
     let it = itemAt(id)
     if it != nil {
-        itemDrag = pressed ? ["id": id, "x": it.x, "y": it.y, "w": it.w, "h": it.h, "dir": ""] : nil
-        emit("itemChanged", id, it.x, it.y, it.w, it.h, pressed)
+        itemDrag = pressed ? ["id": id, "x": it.x, "y": it.y, "w": it.w, "h": it.h, "dir": "", "moved": false] : nil
+        emit("itemOrder", nil, id)
     }
 }
 
 on itemMoveDrag(id, dx, dy) {
     if itemDrag != nil && itemDrag.id == id && itemDrag.dir == "" {
-        emit("itemChanged", id, itemDrag.x + dx, itemDrag.y + dy, itemDrag.w, itemDrag.h, false)
+        emit("itemDragged", rect(itemDrag.x + dx, itemDrag.y + dy, itemDrag.w, itemDrag.h))
     }
 }
 
 on itemResizePress(id, dir) {
     let it = itemAt(id)
     if it != nil {
-        itemDrag = ["id": id, "x": it.x, "y": it.y, "w": it.w, "h": it.h, "dir": dir]
-        emit("itemChanged", id, it.x, it.y, it.w, it.h, true)
+        itemDrag = ["id": id, "x": it.x, "y": it.y, "w": it.w, "h": it.h, "dir": dir, "moved": false]
+        emit("itemOrder", nil, id)
     }
 }
 
 on itemResizeDrag(id, dir, dx, dy, aspect, ended) {
     if itemDrag != nil && itemDrag.id == id && itemDrag.dir == dir {
-        let next = resizedItem(itemDrag, dir, dx, dy, aspect)
-        emit("itemChanged", id, next.x, next.y, next.w, next.h, false)
+        emit("itemDragged", resizedItem(itemDrag, dir, dx, dy, aspect))
         if ended {
             itemDrag = nil
         }
+    }
+}
+
+on itemDragged(next) {
+    if itemDrag.moved || next.x != itemDrag.x || next.y != itemDrag.y || next.w != itemDrag.w || next.h != itemDrag.h {
+        emit("itemChanged", itemDrag.id, next.x, next.y, next.w, next.h, !itemDrag.moved)
+        itemDrag = [...itemDrag, "moved": true]
     }
 }
 
