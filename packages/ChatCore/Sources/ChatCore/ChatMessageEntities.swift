@@ -64,6 +64,25 @@ public enum ChatMessageEntities {
         }
     }
 
+    public static func originalHashtag(_ shown: String, in message: Message) -> String {
+        func hashtags(_ text: String, _ entities: [MessageTextEntity]) -> Set<String> {
+            Set(entities.compactMap { entity in
+                guard entity.type == .Hashtag, entity.range.upperBound <= text.utf16.count else { return nil }
+                return (text as NSString).substring(with: NSRange(location: entity.range.lowerBound, length: entity.range.count))
+            })
+        }
+        let original = hashtags(message.text, message.textEntitiesAttribute?.entities ?? [])
+        guard !original.contains(shown) else { return shown }
+        for case let translation as TranslationMessageAttribute in message.attributes {
+            let translated = hashtags(translation.text, translation.entities)
+            let sources = original.subtracting(translated)
+            if translated.contains(shown), sources.count == 1, translated.subtracting(original).count == 1 {
+                return sources.first ?? shown
+            }
+        }
+        return shown
+    }
+
     public static func linkValue(_ type: MessageTextEntityType, text: String, message: Message?, context: any AccountContextProtocol,
                                  openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
                                  hashtag: @escaping (String) -> Void, applyProxy: @escaping (ProxyServerSettings) -> Void, openBank: @escaping (String) -> Void,
@@ -89,7 +108,7 @@ public enum ChatMessageEntities {
                 LoomAppUI.toast(L.share.linkCopied, for: context.window)
             })
         case .Hashtag:
-            return ChatHistoryLink.hashtag(text, hashtag)
+            return ChatHistoryLink.hashtag(message.map { originalHashtag(text, in: $0) } ?? text, hashtag)
         case .BankCard:
             return LinkHooks.shared.callbackLink(text, openBank)
         case .PhoneNumber:

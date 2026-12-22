@@ -41,6 +41,22 @@ final class ChatPresentationStateTests: XCTestCase {
         for (msg, latest) in [(revised as Message?, false), (nil, false), (original, true)] { XCTAssertNotEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: msg, isLatest: latest)) }
     }
 
+    func testTranslatedHashtagResolvesToOriginal() {
+        func tags(_ text: String) -> [MessageTextEntity] {
+            text.split(separator: " ").filter { $0.hasPrefix("#") }.map { tag in
+                MessageTextEntity(range: text.utf16.distance(from: text.startIndex, to: tag.startIndex) ..< text.utf16.distance(from: text.startIndex, to: tag.endIndex), type: .Hashtag)
+            }
+        }
+        func resolved(_ shown: String, _ original: String, _ translated: String) -> String {
+            let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: tags(original)),
+                                                  TranslationMessageAttribute(text: translated, entities: tags(translated), toLang: "ru")]
+            return ChatMessageEntities.originalHashtag(shown, in: message(1, version: 0, text: original).withUpdatedAttributes(attributes))
+        }
+        XCTAssertEqual(resolved("#ошибка", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#bug")
+        XCTAssertEqual(resolved("#macOS", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#macOS")
+        XCTAssertEqual(resolved("#ошибка", "#bug #fix", "#ошибка #исправить"), "#ошибка")
+    }
+
     func testSelectionPrecedesPreviewAndPreservesFields() {
         _ = NSApplication.shared
         let first = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), second = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
