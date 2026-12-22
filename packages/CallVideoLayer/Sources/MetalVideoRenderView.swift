@@ -10,54 +10,27 @@ import TelegramVoip
 import YuvConversion
 
 private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
-    guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else {
-        return false
-    }
-    guard CVPixelBufferGetWidthOfPlane(pixelBuffer, 0) == buffer.width else {
-        return false
-    }
-    guard CVPixelBufferGetHeightOfPlane(pixelBuffer, 0) == buffer.height else {
-        return false
-    }
-    guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2, CVPixelBufferGetWidthOfPlane(pixelBuffer, 1) >= layout.chroma.width, CVPixelBufferGetHeightOfPlane(pixelBuffer, 1) >= layout.chroma.height else {
-        return false
-    }
+    guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+          CVPixelBufferGetPlaneCount(pixelBuffer) == 2,
+          CVPixelBufferGetWidthOfPlane(pixelBuffer, 0) == buffer.width,
+          CVPixelBufferGetHeightOfPlane(pixelBuffer, 0) == buffer.height,
+          CVPixelBufferGetWidthOfPlane(pixelBuffer, 1) >= layout.chroma.width,
+          CVPixelBufferGetHeightOfPlane(pixelBuffer, 1) >= layout.chroma.height,
+          CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess else { return false }
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
 
-    let cvRet = CVPixelBufferLockBaseAddress(pixelBuffer, [])
-    if cvRet != kCVReturnSuccess {
-        return false
-    }
-    defer {
-        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-    }
-
-    guard let dstY = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else {
-        return false
-    }
     let dstStrideY = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
-
-    guard let dstUV = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
-        return false
-    }
     let dstStrideUV = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
-    guard layout.acceptsNV12(strideY: dstStrideY, strideUV: dstStrideUV) else {
-        return false
-    }
+    guard layout.acceptsNV12(strideY: dstStrideY, strideUV: dstStrideUV),
+          let dstY = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+          let dstUV = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else { return false }
 
-    
-    
     buffer.y.withUnsafeBytes { srcYBuffer in
-        guard let srcY = srcYBuffer.baseAddress else {
-            return
-        }
+        guard let srcY = srcYBuffer.baseAddress else { return }
         buffer.u.withUnsafeBytes { srcUBuffer in
-            guard let srcU = srcUBuffer.baseAddress else {
-                return
-            }
+            guard let srcU = srcUBuffer.baseAddress else { return }
             buffer.v.withUnsafeBytes { srcVBuffer in
-                guard let srcV = srcVBuffer.baseAddress else {
-                    return
-                }
+                guard let srcV = srcVBuffer.baseAddress else { return }
                 LibYUVConverter.i420ToNV12(withSrcY: srcY.assumingMemoryBound(to: UInt8.self), srcStrideY: Int32(buffer.strideY), srcU: srcU.assumingMemoryBound(to: UInt8.self), srcStrideU: Int32(buffer.strideU), srcV: srcV.assumingMemoryBound(to: UInt8.self), srcStrideV: Int32(buffer.strideV), dstY: dstY.assumingMemoryBound(to: UInt8.self), dstStrideY: Int32(dstStrideY), dstUV: dstUV.assumingMemoryBound(to: UInt8.self), dstStrideUV: Int32(dstStrideUV), width: Int32(buffer.width), height: Int32(buffer.height))
             }
         }
@@ -98,42 +71,49 @@ extension CallVideoFrame {
 }
 
 private func biPlanarLayout(_ pixelBuffer: CVPixelBuffer) -> CallVideoFrame.PixelLayout? {
-    guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2 else {
-        return nil
-    }
+    guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2 else { return nil }
     return .biPlanar(
         y: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)),
         uv: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 1), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
     )
 }
 
+public final class VideoSourceOutput: CallVideoOutput<MTLTexture, CVMetalTexture> {
+    public final class NativeDataBuffer: DataBuffer {
+        private let pixelBufferValue: CVPixelBuffer
+
+        public init(pixelBuffer: CVPixelBuffer) { self.pixelBufferValue = pixelBuffer }
+    }
+
+    private let textureCache: CVMetalTextureCache?
+
+    public init(frame: CallVideoFrame, textureLayout: TextureLayout, dataBuffer: DataBuffer, textureReferences: [CVMetalTexture] = [], textureCache: CVMetalTextureCache? = nil) {
+        self.textureCache = textureCache
+        super.init(frame: frame, textureLayout: textureLayout, dataBuffer: dataBuffer, textureReferences: textureReferences)
+    }
+}
+
+public protocol VideoSource: AnyObject {
+    typealias Output = VideoSourceOutput
+    var currentOutput: Output? { get }
+    func addOnUpdated(_ f: @escaping () -> Void) -> Disposable
+}
+
 private func makeOutput(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> VideoSourceOutput? {
-    func makeTexture(_ plane: CallVideoFrame.Plane, _ format: MTLPixelFormat, index: Int) -> (reference: CVMetalTexture, texture: MTLTexture)? {
+    let textures = VideoSourceOutput.textures(for: frame) { plane, channel, index in
+        let format: MTLPixelFormat
+        switch channel {
+        case .color: format = colorFormat
+        case .luma: format = .r8Unorm
+        case .chroma: format = .rg8Unorm
+        }
         var reference: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, format, plane.width, plane.height, index, &reference)
-        guard status == kCVReturnSuccess, let reference, let texture = CVMetalTextureGetTexture(reference) else {
-            return nil
-        }
+        guard status == kCVReturnSuccess, let reference, let texture = CVMetalTextureGetTexture(reference) else { return nil }
         return (reference, texture)
     }
-    
-    let textureLayout: VideoSourceOutput.TextureLayout
-    let textureReferences: [CVMetalTexture]
-    switch frame.pixelLayout {
-    case let .bgra(plane):
-        guard let bgra = makeTexture(plane, colorFormat, index: 0) else {
-            return nil
-        }
-        textureLayout = .bgra(.init(bgra: bgra.texture))
-        textureReferences = [bgra.reference]
-    case let .biPlanar(yPlane, uvPlane):
-        guard let y = makeTexture(yPlane, .r8Unorm, index: 0), let uv = makeTexture(uvPlane, .rg8Unorm, index: 1) else {
-            return nil
-        }
-        textureLayout = .biPlanar(.init(y: y.texture, uv: uv.texture))
-        textureReferences = [y.reference, uv.reference]
-    }
-    return VideoSourceOutput(frame: frame, textureLayout: textureLayout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: textureReferences, textureCache: textureCache)
+    guard let textures else { return nil }
+    return VideoSourceOutput(frame: frame, textureLayout: textures.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: textures.references, textureCache: textureCache)
 }
 
 private final class AdaptedCallVideoSource: VideoSource {
@@ -146,9 +126,7 @@ private final class AdaptedCallVideoSource: VideoSource {
             self.width = width
             self.height = height
             
-            let bufferOptions: [String: Any] = [
-                kCVPixelBufferPoolMinimumBufferCountKey as String: 4 as NSNumber
-            ]
+            let bufferOptions = [kCVPixelBufferPoolMinimumBufferCountKey as String: 4 as NSNumber]
             let pixelBufferOptions: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange as NSNumber,
                 kCVPixelBufferWidthKey as String: width as NSNumber,
@@ -158,9 +136,7 @@ private final class AdaptedCallVideoSource: VideoSource {
             
             var pool: CVPixelBufferPool?
             CVPixelBufferPoolCreate(nil, bufferOptions as CFDictionary, pixelBufferOptions as CFDictionary, &pool)
-            guard let pool else {
-                return nil
-            }
+            guard let pool else { return nil }
             self.pool = pool
         }
     }
@@ -178,9 +154,7 @@ private final class AdaptedCallVideoSource: VideoSource {
             if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
                 self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
             }
-            guard let pool = self.pool else {
-                return nil
-            }
+            guard let pool = self.pool else { return nil }
             let auxAttributes: [String: Any] = [kCVPixelBufferPoolAllocationThresholdKey as String: 5 as NSNumber]
             var pixelBuffer: CVPixelBuffer?
             let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool.pool, auxAttributes as CFDictionary, &pixelBuffer)
@@ -208,25 +182,17 @@ private final class AdaptedCallVideoSource: VideoSource {
     init(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) {
         let queue = Queue(name: "AdaptedCallVideoSource")
         self.queue = queue
-        let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: {
-            return PixelBufferPoolState()
-        })
+        let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: { PixelBufferPoolState() })
         self.pixelBufferPoolState = pixelBufferPoolState
         
         CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
         
         self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] videoFrameData in
-            guard let self, let textureCache = self.textureCache else {
-                return
-            }
-            if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 {
-                return
-            }
+            guard let self, let textureCache = self.textureCache else { return }
+            if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 { return }
             
             queue.async { [weak self] in
-                if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 {
-                    return
-                }
+                if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 { return }
                 let pixelBuffer: CVPixelBuffer
                 let pixelLayout: CallVideoFrame.PixelLayout
                 var colorFormat = MTLPixelFormat.bgra8Unorm
@@ -239,9 +205,7 @@ private final class AdaptedCallVideoSource: VideoSource {
                     pixelBuffer = nativeBuffer.pixelBuffer
                     pixelLayout = .bgra(.init(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer)))
                 case let .native(nativeBuffer):
-                    guard let layout = biPlanarLayout(nativeBuffer.pixelBuffer) else {
-                        return
-                    }
+                    guard let layout = biPlanarLayout(nativeBuffer.pixelBuffer) else { return }
                     pixelBuffer = nativeBuffer.pixelBuffer
                     pixelLayout = layout
                 case let .i420(i420Buffer):
@@ -258,12 +222,8 @@ private final class AdaptedCallVideoSource: VideoSource {
                 }
                 
                 DispatchQueue.main.async {
-                    guard let self else {
-                        return
-                    }
-                    if CallVideoTuning.isOptimized && self.onUpdatedListeners.isEmpty {
-                        return
-                    }
+                    guard let self else { return }
+                    if CallVideoTuning.isOptimized && self.onUpdatedListeners.isEmpty { return }
                     self.currentOutput = output
                     for onUpdated in self.onUpdatedListeners.copyItems() {
                         onUpdated()
@@ -279,9 +239,7 @@ private final class AdaptedCallVideoSource: VideoSource {
         
         return ActionDisposable { [weak self] in
             DispatchQueue.main.async {
-                guard let self else {
-                    return
-                }
+                guard let self else { return }
                 self.onUpdatedListeners.remove(index)
                 let count = self.listenerCount.modify { max(0, $0 - 1) }
                 if count == 0 && CallVideoTuning.isOptimized {
