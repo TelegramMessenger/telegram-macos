@@ -47,7 +47,8 @@ public struct PrivacyRuleInput {
 
 extension PrivacyRuleInput {
     public init(shortcut kind: SelectivePrivacySettingsKind, settings: AccountPrivacySettings) {
-        self.init(kind: kind, current: settings[keyPath: kind.path], calls: kind == .voiceCalls ? settings.voiceCallsP2P : nil)
+        self.init(kind: kind, current: settings[keyPath: kind.path], calls: kind == .voiceCalls ? settings.voiceCallsP2P : nil,
+                  discovery: kind == .phoneNumber ? settings.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : settings.globalSettings)
     }
 
     public init(birthday: SelectivePrivacySettings, context: any AccountContextProtocol) {
