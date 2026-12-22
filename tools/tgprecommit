@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import importlib.machinery
+import importlib.util
 import os
 import re
 import subprocess
@@ -515,18 +517,32 @@ def tgtest_command(command):
     return " ".join('"%s"' % argument for argument in arguments)
 
 
+def library_sources(paths):
+    loader = importlib.machinery.SourceFileLoader("tgcheck", os.path.join(HERE, "tgcheck"))
+    tgcheck = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(tgcheck)
+    sources = []
+    for path in paths:
+        if "/Tests/" in path or os.path.basename(path) == "Package.swift":
+            package = tgcheck.package_dir_of(tgcheck.nearest_existing(os.path.join(ROOT, path)))
+            if not package or not any(path.startswith(target["path"] + "/") for target in tgcheck.targets_of(package)):
+                continue
+        sources.append(path)
+    return sources
+
+
 def typecheck_targets(change, report):
-    files = [p for p in change.paths((".swift",), include_deleted=True) if p.startswith("packages/") or p.startswith("Telegram-Mac/")]
+    files = [p for p in library_sources(change.paths((".swift",), include_deleted=True)) if p.startswith("packages/") or p.startswith("Telegram-Mac/")]
     if not files:
-        report.add("typecheck", "skip", ["no package or app Swift files"])
+        report.add("typecheck", "skip", ["no package or app library Swift files"])
         return
     run_tool("typecheck touched targets (tools/tgcheck)", [sys.executable, "-B", os.path.join(HERE, "tgcheck")] + files, report, timeout=1800)
 
 
 def check_1013(change, report):
-    files = [p for p in change.paths((".swift",), include_deleted=True) if p.startswith("packages/") and p.count("/") > 2]
+    files = [p for p in library_sources(change.paths((".swift",), include_deleted=True)) if p.startswith("packages/") and p.count("/") > 2]
     if not files:
-        report.add("macOS 10.13 build", "skip", ["no package Swift files"])
+        report.add("macOS 10.13 build", "skip", ["no package library Swift files"])
         return
     run_tool("macOS 10.13 build of the touched targets", [sys.executable, "-B", os.path.join(HERE, "tgcheck"), "--1013"] + files, report, timeout=3600)
 

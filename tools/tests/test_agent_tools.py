@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/tgdocs"))
@@ -94,6 +95,18 @@ class PrecommitTests(unittest.TestCase):
         tgprecommit.check_comments(change, report)
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
+
+    def test_a_test_only_change_skips_the_builds(self):
+        change = FakeChange([{"path": "packages/FeatureScreensUI/Tests/FeatureScreensUITests/RemovedTests.swift", "status": "D", "old_mode": "100644", "new_mode": "000000"},
+                             {"path": "packages/FeatureScreensUI/Package.swift", "status": "M", "old_mode": "100644", "new_mode": "100644"}])
+        report = SilentReport()
+        with mock.patch.object(tgprecommit, "run_tool") as build:
+            tgprecommit.typecheck_targets(change, report)
+            tgprecommit.check_1013(change, report)
+        build.assert_not_called()
+        self.assertEqual([row[1] for row in report.rows], ["skip", "skip"], report.rows)
+        support = "packages/FeatureScreensUI/Tests/CrashSignalMarkerTestSupport/Removed.swift"
+        self.assertEqual(tgprecommit.library_sources([support]), [support])
 
     def test_affected_tests_for_a_screen_and_a_package(self):
         change = FakeChange([
