@@ -528,6 +528,18 @@ class TgdocsCommandTests(unittest.TestCase):
                 if "utf8" not in name:
                     self.assertTrue(any("first" in line for line in lines), lines)
 
+    def test_where_escaped_swift_declaration(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            Path(root, "Example.swift").write_text(
+                "enum Mode {\n    case `default`\n    case defaultValue\n}\nlet mode = Mode.default\n"
+            )
+            subprocess.run(["git", "add", "Example.swift"], cwd=root, check=True)
+            result = tgdocs_where.identifier_result(root, {"modules": {}}, "default")
+            self.assertEqual(result[0]["title"], "Declarations of default")
+            self.assertEqual(result[0]["lines"], ["Example.swift:2:    case `default`"])
+
     def test_where_literal_flags(self):
         for query, expected in [("--changed", "tgcheck"), ("-skipPackagePluginValidation", "run-tests.sh")]:
             result = self.run_json("where", query)
