@@ -70,8 +70,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 34 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 44 | Newcomer | 5 | 0 | – |
 | 35 | [@Zhelobov](https://github.com/Zhelobov) | 38 | Newcomer | 7 | 0 | 3 |
-| 36 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
-| 37 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 32 | Newcomer | 5 | 0 | 10 |
+| 36 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 35 | Newcomer | 6 | 0 | 10 |
+| 37 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 38 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 39 | [@MrMeddox](https://github.com/MrMeddox) | 30 | Newcomer | 3 | 0 | – |
 | 40 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
