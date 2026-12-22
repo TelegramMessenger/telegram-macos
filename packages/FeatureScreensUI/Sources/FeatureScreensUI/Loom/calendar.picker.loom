@@ -44,7 +44,7 @@ on appear() {
 func pixel(value) = floor(value * backingScale) / backingScale
 func cellWidth() = pixel(276 / 7)
 func rowHeight() = pixel((height - 84) / 6)
-func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture]
+func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture, "limit": limit]
 func monthPrevious(year, monthNumber, today, opts) = dates.previous(year, monthNumber, today, opts)
 func monthNext(year, monthNumber, today, opts) = dates.next(year, monthNumber, today, opts)
 func monthEnabledFlags(year, monthNumber, daysCount, today, opts, lim) = map(range(1, daysCount + 1), day => dates.dayEnabled(year, monthNumber, day, today, opts, lim))

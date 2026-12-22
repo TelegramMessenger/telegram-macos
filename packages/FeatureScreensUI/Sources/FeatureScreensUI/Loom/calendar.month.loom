@@ -65,6 +65,7 @@ func previous(year, month, today, options) = year == nil || month == nil || toda
 
 func next(year, month, today, options) = year == nil || month == nil || today == nil || options == nil ? nil : (
     (options.onlyFuture ? monthKey(year, month) < monthKey(today.year + 1, today.month)
+        && (options.limit == nil || monthKey(year, month) < monthKey(options.limit.year, options.limit.month))
         : hiddenYear(year) ? month < 12 : monthKey(year, month) < monthKey(today.year, today.month))
         ? stepMonth(year, month, 1) : nil
 )
