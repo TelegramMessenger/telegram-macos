@@ -615,7 +615,7 @@ component Page(footer) {
                     List(spacing: 0) {
                         for row in gridRows(groups, gridColumns()) key row.id {
                             GridRow(row: row)
-                        }
+                        }.rowHeight(row.height)
                     }
                 }
                 Spacer().frame(height: footer ? 8 : bottomInset).fillWidth()
