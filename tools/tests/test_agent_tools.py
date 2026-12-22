@@ -192,6 +192,23 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
 
+    def test_deletions_trigger_the_relevant_generator_checks(self):
+        l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
+        bindings = [sys.executable, "-B", "tools/loom-bindings", "--check"]
+        for path, quick, expected in [
+            ("packages/Example/Sources/Example/Strings+Example.swift", False, [l10n, bindings]),
+            ("packages/Example/Sources/Example/LoomBindings+Example.generated.swift", True, [bindings]),
+            ("packages/Example/Sources/Example/Loom/page.loom", False, [l10n]),
+            ("TelegramLibraries.json", False, [bindings]),
+            ("notes.txt", False, []),
+        ]:
+            with self.subTest(path=path, quick=quick), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = FakeChange([{"path": path, "status": "D"}])
+                report = SilentReport()
+                tgprecommit.check_l10n(change, report, quick)
+                tgprecommit.check_loom_bindings(change, report)
+                self.assertEqual([call.args[1] for call in run.call_args_list], expected)
+
     def test_a_test_only_change_skips_the_builds(self):
         change = FakeChange([{"path": "packages/FeatureScreensUI/Tests/FeatureScreensUITests/RemovedTests.swift", "status": "D", "old_mode": "100644", "new_mode": "000000"},
                              {"path": "packages/FeatureScreensUI/Package.swift", "status": "M", "old_mode": "100644", "new_mode": "100644"}])
