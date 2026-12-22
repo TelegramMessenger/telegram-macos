@@ -31,8 +31,8 @@ func balanceUsd(balance, isTon) = balance.usd ?? (isTon ? tonUsd(balance.amount 
 func txAmountText(row) = row.amount ?? (row.isTon == true ? tonAmountText(row.amountValue ?? 0, 2) : starsAmountText(row.amountValue ?? 0, row.amountNanos ?? 0))
 
 func txNegativeAmount(row) = row.amountValue != nil ? (row.amountValue < 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) < 0)) : row.negative == true
-func txValueNegative(row) = row.amountValue != nil ? row.amountValue < 0 : row.negative == true
-func txValuePositive(row) = row.amountValue != nil ? row.amountValue > 0 : row.positive == true
+func txValueNegative(row) = row.amountValue != nil ? (row.amountValue < 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) < 0)) : row.negative == true
+func txValuePositive(row) = row.amountValue != nil ? (row.amountValue > 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) > 0)) : row.positive == true
 func txOutgoingTon(row) = row.isTon == true && txNegativeAmount(row)
 
 func transactionTitle(row) = row.source == "peer"

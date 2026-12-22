@@ -49,3 +49,10 @@ test "stars dashboard formats raw usdRate and transaction amounts without prefor
     expect(element("tx-stars-frac").text == "Channel Stars Top-Up Nov 21 +12.50")
     expect(element("tx-ton-raw").text == "Fragment Nov 21 -2.5")
 }
+
+test "zero whole stars transactions use amountNanos sign" {
+    expect(txValueNegative(["amountValue": 0, "amountNanos": -500000000, "isTon": false]))
+    expect(!txValuePositive(["amountValue": 0, "amountNanos": -500000000, "isTon": false]))
+    expect(txValuePositive(["amountValue": 0, "amountNanos": 500000000, "isTon": false]))
+    expect(!txValueNegative(["amountValue": 0, "amountNanos": 500000000, "isTon": false]))
+}
