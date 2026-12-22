@@ -86,3 +86,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Stolasbaby](https://github.com/Stolasbaby) | 3 | Newcomer | 1 | 0 | – |
 | 50 | [@niikmynick](https://github.com/niikmynick) | 3 | Newcomer | 1 | 0 | – |
 | 51 | [@Shk337](https://github.com/Shk337) | 3 | Newcomer | 1 | 0 | – |
+| 52 | [@viteax](https://github.com/viteax) | 3 | Newcomer | 1 | 0 | – |
