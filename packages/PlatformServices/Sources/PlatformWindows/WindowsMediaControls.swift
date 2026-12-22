@@ -96,6 +96,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
     private var isApplying = false
     private var needsSync = false
     private var controlsGeneration = 0
+    private var controlsPresent = true
     private var refresh: PlatformObservation?
     private var observation: PlatformObservation?
 
@@ -160,12 +161,14 @@ public final class WindowsMediaControls: PlatformMediaControls {
         isApplying = false
         let previous = refresh
         refresh = nil
+        let generation = controlsGeneration
         let delay = refreshDelay()
         lock.unlock()
         previous?.cancel()
         guard let delay = delay else { return }
         let next = schedule(delay) { [weak self] in self?.sync() }
         let replaced: PlatformObservation? = lock.withLock {
+            guard generation == controlsGeneration else { return next }
             defer { refresh = next }
             return refresh
         }
@@ -173,6 +176,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
     }
 
     private func nextStep() -> Step? {
+        guard controlsPresent else { return nil }
         let time = now()
         guard let next = snapshot(at: time) else { return shown == nil ? nil : .clear }
         guard let last = shown else { return .apply(next, .all) }
@@ -221,9 +225,10 @@ public final class WindowsMediaControls: PlatformMediaControls {
         case .controlsAvailable, .controlsLost:
             lock.withLock {
                 controlsGeneration += 1
+                controlsPresent = event == .controlsAvailable
                 shown = nil
             }
-            if event == .controlsAvailable { sync() }
+            sync()
         case .button, .positionRequested:
             guard let command = lock.withLock({ command(for: event) }) else { return }
             _ = handlers.send(command)
