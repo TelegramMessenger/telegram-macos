@@ -121,3 +121,24 @@ scenario "adding" {
     ])
     state(adding: "add")
 }
+
+scenario "slowRemoval" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canBanMembers": true,
+        "isCreator": true,
+        "accountId": "10",
+        "removingId": nil,
+        "contacts": [],
+        "recent": [
+            ["id": "30", "title": "First", "presence": nil, "isBot": false, "role": "member", "rank": nil, "promotedBy": nil],
+            ["id": "32", "title": "Second", "presence": nil, "isBot": false, "role": "member", "rank": nil, "promotedBy": nil]
+        ]
+    ])
+    library("peers.setBanned", ["value": nil, "delayMs": 100])
+}
