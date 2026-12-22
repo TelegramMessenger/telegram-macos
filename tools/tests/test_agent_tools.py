@@ -66,6 +66,26 @@ class PrecommitTests(unittest.TestCase):
             self.assertIn(b"missing-base", missing.stderr)
             self.assertNotIn(b"Nothing to check", missing.stdout)
 
+    def test_explicit_symlink_fails_the_same_forbidden_file_check(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool = Path(root, "tools", "tgprecommit")
+            tool.parent.mkdir()
+            tool.write_bytes((ROOT / "tools/tgprecommit").read_bytes())
+            source = Path(root, "notes.txt")
+            source.write_text("notes")
+            link = Path(root, "link.txt")
+            try:
+                link.symlink_to(source.name)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(str(error))
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "tools/tgdocs"))
+            command = [sys.executable, "-B", tool]
+            regular = subprocess.run(command + [source.name], cwd=root, env=env, capture_output=True)
+            self.assertEqual(regular.returncode, 0, regular.stderr)
+            linked = subprocess.run(command + [link.name], cwd=root, env=env, capture_output=True)
+            self.assertEqual(linked.returncode, 1, linked.stdout + linked.stderr)
+            self.assertIn(b"link.txt: a symlink", linked.stdout)
+
     def test_piped_diagnostics_preserve_unicode_paths_and_exit_codes(self):
         with tempfile.TemporaryDirectory() as root:
             tool = Path(root, "tools", "tgprecommit")
