@@ -17,3 +17,11 @@ test "a read only group admin closes without saving" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "opening inactive channels on upgrade limit passes the upgrade reason" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false])
+    handle("change", args: ["info"])
+    handle("saved", args: ["convert.tooManyChannels"])
+    handle("transferUpgraded", args: ["convert.tooManyChannels", nil])
+    expectCall("ui.open", args: ["channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal"], count: 2)
+}

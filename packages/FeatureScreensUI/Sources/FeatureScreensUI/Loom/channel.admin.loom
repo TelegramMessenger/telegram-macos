@@ -253,7 +253,7 @@ on transferUpgraded(e, upgradedId) {
     if e == "" {
         if upgradedId != nil { peerId = upgradedId }
         channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors())
-    } else if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["mode": "upgrade"], "modal") }
+    } else if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
     else { ui.info(l10n("UnknownError")) }
 }
 
@@ -327,7 +327,7 @@ on saved(e) {
         updating = false
         busy = ""
         button = primaryButton()
-        if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["mode": "upgrade"], "modal") }
+        if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
         else if e == "convert.generic" { ui.info(l10n("UnknownError")) }
         else if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
     }
