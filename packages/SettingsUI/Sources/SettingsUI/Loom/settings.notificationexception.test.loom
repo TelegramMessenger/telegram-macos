@@ -1,3 +1,12 @@
+test "the default row names the saved tone inherited from the category or app" {
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "categoryTone": "cloud.7", "appTone": "modern.1", "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(element("default").text == "Default (Night)")
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "categoryTone": "default", "appTone": "cloud.8", "cloud": [["id": "cloud.8", "fileName": "Rain.mp3"]], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(element("default").text == "Default (Rain)")
+}
+
 test "saved tone selection previews and saves its original file ID" {
     set(peer: "42", settings: ["ready": true, "mute": "unmuted", "enabled": true, "tone": "cloud.7",
         "cloud": [["id": "cloud.7", "fileName": "Night.m4a"], ["id": "cloud.8", "fileName": nil, "voice": true]], "maxSaved": 2])
