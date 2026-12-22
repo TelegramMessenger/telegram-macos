@@ -43,14 +43,15 @@ package struct StoryStripScrollRouter {
 
     package mutating func route(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, dy: CGFloat, precise: Bool, expanded: Bool, time: Double, composeAtLeadingEdge: Bool = false) -> StoryStripScrollRoute {
         let route = decide(phase: phase, momentum: momentum, dx: dx, dy: dy, precise: precise, expanded: expanded, time: time)
-        let canPull = ownsGesture && axis == .horizontal && expanded && composeAtLeadingEdge
+        let pull = routeComposePull(phase: phase, momentum: momentum, dx: dx, precise: precise, expanded: expanded, atLeadingEdge: composeAtLeadingEdge)
         if phase == .ended || phase == .cancelled { ownsGesture = false }
-        return routeComposePull(phase: phase, momentum: momentum, dx: dx, precise: precise, canPull: canPull) ?? route
+        return pull ?? route
     }
 
-    private mutating func routeComposePull(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, precise: Bool, canPull: Bool) -> StoryStripScrollRoute? {
+    private mutating func routeComposePull(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, precise: Bool, expanded: Bool, atLeadingEdge: Bool) -> StoryStripScrollRoute? {
         if phase == .mayBegin || phase == .began { composePull = nil }
-        if !canPull || phase == .cancelled {
+        let lostGesture = phase != .none && (!ownsGesture || axis != .horizontal)
+        if !expanded || !atLeadingEdge || phase == .cancelled || lostGesture {
             guard composePull != nil else { return nil }
             composePull = nil
             return .composePull(distance: 0, open: false)

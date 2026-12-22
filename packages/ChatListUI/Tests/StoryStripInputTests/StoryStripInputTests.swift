@@ -85,6 +85,13 @@ final class StoryStripInputTests: XCTestCase {
         XCTAssertEqual(route(&r, .changed, dx: 85, atLeadingEdge: true), .native)
     }
 
+    func testExpiredPullDoesNotConsumeTheNextWheelTick() {
+        var r = StoryStripScrollRouter()
+        XCTAssertEqual(route(&r, .began, dx: 70, atLeadingEdge: true), .composePull(distance: 70, open: false))
+        XCTAssertEqual(route(&r, .none, dy: -2, precise: false, atLeadingEdge: true, after: 0.301), .scrollHorizontally(-2))
+        XCTAssertEqual(route(&r, .ended, atLeadingEdge: true), .composePull(distance: 0, open: false))
+    }
+
     func testLeadingEdgeComposePullReleaseCancelAndSingleOpen() {
         var r = StoryStripScrollRouter()
         XCTAssertEqual(route(&r, .began, atLeadingEdge: true), .forward)
