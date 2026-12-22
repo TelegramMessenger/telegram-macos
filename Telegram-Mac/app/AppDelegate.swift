@@ -10,7 +10,6 @@ import HiddenChats
 import TelegramCore
 import ObjcUtils
 import LoomAppKit
-import TelegramIconsTheme
 import AppAnalytics
 import Quartz
 import NetworkPrimitives
@@ -1370,7 +1369,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let windowColorSpace = WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : screenColorSpace
         setDisplayColorSpace(windowColorSpace)
         setDisplayColorSpace(screenColorSpace, target: .viewer)
-        TelegramIconsDisplay.setColorSpace(windowColorSpace)
+        setIconColorSpace(windowColorSpace)
     }
 
     private func updateRenderingVisibility() {

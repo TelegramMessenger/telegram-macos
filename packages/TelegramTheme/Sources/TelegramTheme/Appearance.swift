@@ -10,6 +10,8 @@ import ThemeSettings
 import LoomUI
 import ThemeInk
 
+public typealias TelegramIconsTheme = ThemeIconStore<LoomPixelImage>
+
 private func themeAssetImage(_ name: String) -> LoomImage? {
     #if SHARE
     return LoomImageNames.named(name)
@@ -581,7 +583,7 @@ public enum ThemeIconRoles {
 #if !SHARE
 public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
-    return TelegramIconsTheme { key in TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) } }
+    return TelegramIconsTheme { key in displayIconImage(TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) }) }
 }
 #endif
 
@@ -590,13 +592,13 @@ public func generateIcons(from palette: ColorPalette, bubbled _: Bool) -> Telegr
     #if !SHARE
     if let skin = TelegramVectorIcons.skin {
         return TelegramIconsTheme { key in
-            TelegramVectorIcons.drawing(with: skin) {
+            displayIconImage(TelegramVectorIcons.drawing(with: skin) {
                 themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
-            }
+            })
         }
     }
     #endif
-    return TelegramIconsTheme { themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue]) }
+    return TelegramIconsTheme { displayIconImage(themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue])) }
 }
 
 #if !SHARE
