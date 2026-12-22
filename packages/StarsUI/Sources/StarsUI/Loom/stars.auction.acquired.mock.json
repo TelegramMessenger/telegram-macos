@@ -5,8 +5,8 @@
     "total": 2,
     "gift": { "title": "Desk Calendar", "perRound": 50, "sticker": "sticker:1" },
     "items": [
-      { "round": 3, "position": 4, "peerId": "42", "date": 1765800000, "bidAmount": 1250 },
-      { "round": 4, "position": 9, "peerId": "43", "date": 1765800060, "bidAmount": 1100 }
+      { "round": 3, "position": 4, "number": 600, "peerId": "42", "date": 1765800000, "bidAmount": 1250 },
+      { "round": 4, "position": 9, "number": 1800, "peerId": "43", "date": 1765800060, "bidAmount": 1100 }
     ],
     "people": [
       { "id": "42", "kind": "user", "title": "Alice", "avatar": "" },
