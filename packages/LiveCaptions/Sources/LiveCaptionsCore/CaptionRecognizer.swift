@@ -1,11 +1,8 @@
 import Foundation
+import LiveCaptionsStreams
 import TinyASR
 
-public enum CaptionRecognizerError: Error, Equatable {
-    case loadFailed(String)
-}
-
-public final class CaptionModels: @unchecked Sendable {
+public final class CaptionModels: CaptionStreamModels, @unchecked Sendable {
     let handle: OpaquePointer
     public let languages: [String]
 
@@ -25,13 +22,17 @@ public final class CaptionModels: @unchecked Sendable {
     deinit {
         tinyasr_free(handle)
     }
+
+    public func openDecoder(languages: [String]) -> CaptionStreamDecoder? {
+        return CaptionSession(models: self, languages: languages)
+    }
 }
 
 private func captionClock() -> Double {
     return ProcessInfo.processInfo.systemUptime
 }
 
-public final class CaptionSession {
+public final class CaptionSession: CaptionStreamDecoder {
     public static let leadInSamples = 3_200
 
     private let models: CaptionModels

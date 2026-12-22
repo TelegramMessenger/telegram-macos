@@ -27,11 +27,20 @@ let package = Package(
                 .linkedLibrary("tinyasr"),
             ]),
         .target(
+            name: "LiveCaptionsContract",
+            path: "Sources/LiveCaptionsContract"),
+        .target(
+            name: "LiveCaptionsStreams",
+            dependencies: ["LiveCaptionsContract"],
+            path: "Sources/LiveCaptionsStreams"),
+        .target(
             name: "LiveCaptions",
+            dependencies: ["LiveCaptionsContract"],
             path: "Sources/LiveCaptions"),
         .target(
             name: "LiveCaptionsCore",
             dependencies: [
+                "LiveCaptionsStreams",
                 "TinyASR",
             ],
             path: "Sources/LiveCaptionsCore"),
@@ -40,11 +49,16 @@ let package = Package(
             dependencies: [
                 "LiveCaptions",
                 "LiveCaptionsCore",
+                "LiveCaptionsStreams",
             ],
             path: "Sources/LiveCaptionsServer"),
         .testTarget(
+            name: "LiveCaptionsStreamsTests",
+            dependencies: ["LiveCaptionsContract", "LiveCaptionsStreams"],
+            path: "Tests/LiveCaptionsStreamsTests"),
+        .testTarget(
             name: "LiveCaptionsCoreTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsServer"],
+            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsStreams"],
             path: "Tests/LiveCaptionsCoreTests"),
     ]
 )
