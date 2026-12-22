@@ -40,6 +40,32 @@ private func int16(_ samples: [Float]) -> Data {
 }
 
 final class CaptionResamplerTests: XCTestCase {
+    func testUnevenChunksPreserveFilterHistoryAndPhase() throws {
+        for rate in [8_000, 16_000, 44_100, 48_000, 192_000] {
+            let input = tone(frequency: 700, rate: rate, seconds: 0.1, amplitude: 0.3)
+            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let expected = whole.process(input)
+            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            var output: [Float] = []
+            var offset = 0
+            for size in [1, 7, 45, 193, 479, input.count] {
+                let end = min(offset + size, input.count)
+                output += chunked.process(Array(input[offset ..< end]))
+                offset = end
+            }
+            XCTAssertEqual(output.count, expected.count, "\(rate)")
+            for (a, b) in zip(output, expected) {
+                XCTAssertEqual(a, b, accuracy: 0.00001, "\(rate)")
+            }
+        }
+    }
+
+    func testRMSIncludesSilenceAndBothPolarities() {
+        XCTAssertEqual(CaptionResampler.rms([]), 0)
+        XCTAssertEqual(CaptionResampler.rms([0, 0, 0]), 0)
+        XCTAssertEqual(CaptionResampler.rms([-0.5, 0, 0.5, 0]), Float(0.125).squareRoot(), accuracy: 0.000001)
+    }
+
     func testDecimationKeepsSpeechBandAndRemovesAliases() {
         for rate in [48_000, 32_000, 44_100, 24_000] {
             let speech = self.resample(tone(frequency: 1_000, rate: rate, seconds: 1, amplitude: 0.5), rate: rate)
