@@ -58,6 +58,15 @@ test "after dismissing the last loaded request at the top the unfiltered list fe
     expectCall("peers.moreJoinRequests", count: 1)
 }
 
+test "search stops loading when its only match is hidden and no page remains" {
+    scenario("searchEmpty")
+    set(matches: ["query": "zed", "loaded": true, "count": 1, "more": false, "requests": []])
+    handle("change", args: ["matches"])
+    expect(element("search-empty").exists)
+    expect(!element("search-loading").exists)
+    expectCall("peers.moreJoinRequests", count: 0)
+}
+
 test "a completely reviewed list needs no additional page" {
     set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 0, "more": true, "requests": []])
     handle("change", args: ["data"])
