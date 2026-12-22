@@ -876,20 +876,20 @@ test "Business hours local time pill right-aligns with today hours and keeps 4 p
 }
 
 test "channel disclosure rows format positive counts and keep empty context, spacing, actions and accessible values" {
-    let missing = ["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let zero = ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let negative = ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let positive = ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let card = ["icon": "", "width": 260, "fill": "card", "rows": [missing, zero, negative, positive]]
-    set(data: card)
-    expect(call("actionContext", [missing]) == nil)
-    expect(call("actionContext", [zero]) == nil)
-    expect(call("actionContext", [negative]) == nil)
-    expect(call("actionContext", [positive]) == "42")
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [missing, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [zero, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [negative, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [positive, card])]) == "42")
+    set(data: ["icon": "", "width": 260, "fill": "card", "rows": [
+        ["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20],
+        ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20],
+        ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20],
+        ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
+    ]])
+    expect(call("actionContext", [data.rows[0]]) == nil)
+    expect(call("actionContext", [data.rows[1]]) == nil)
+    expect(call("actionContext", [data.rows[2]]) == nil)
+    expect(call("actionContext", [data.rows[3]]) == "42")
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [data.rows[0], data])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [data.rows[1], data])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [data.rows[2], data])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [data.rows[3], data])]) == "42")
     expect(!element("value:m").exists && !element("value:z").exists && !element("value:n").exists)
     expect(element("value:p").exists && element("value:p").text == "42")
     expect(element("value:p").frame.x + element("value:p").frame.width <= element("next:p").frame.x)
