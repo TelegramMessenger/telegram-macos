@@ -1,3 +1,12 @@
+test "selecting a sticker pack exits category search before scrolling" {
+    set(category: ["id": "cats", "identifiers": ["🐈"]], search: ["request": "🐈", "loading": true])
+    handle("selectTab", args: ["pack.1_7"])
+    expect(!searching() && search == nil)
+    expectCall("stickers.cancelSearch")
+    expect(selected == "pack.1_7" && scrollPin.section == selected)
+    expectCall("app.scrollMedia", args: ["h.pack.1_7", "pack.1_7", scrollRequest, "scrollPositioned"])
+}
+
 test "pack moves retain the destination and direction" {
     set(packs: ["installed": [["packId": "1_7", "items": []], ["packId": "1_9", "items": []]]])
     handle("movePack", args: [0, 1])
