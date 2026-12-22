@@ -155,6 +155,20 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertFalse(any(use["path"] == extra for use in filtered))
         self.assertFalse(any(use["path"] == feature for use in filtered))
 
+    def test_path_filter_counts_only_selected_baseline_entries(self):
+        deleted = "packages/Feature/Sources/Feature/Deleted.swift"
+        added = "packages/Feature/Sources/Feature/Added.swift"
+        self.write(deleted, "let cursor = NSCursor.arrow\n")
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        os.remove(os.path.join(self.root, deleted))
+        self.write(added, "let cursor = NSCursor.arrow\n")
+        code, output = self.run_lint("--json", "--paths", added, deleted, os.path.join(self.root, deleted))
+        result = json.loads(output)
+        self.assertEqual(code, 1)
+        self.assertEqual(result["ceiling"], 1)
+        self.assertEqual(result["fixed"], 1)
+        self.assertEqual([entry["path"] for entry in result["new"]], [added])
+
     def test_path_filter_reads_only_the_selected_file(self):
         first = "packages/Feature/Sources/Feature/Feature.swift"
         second = "packages/Feature/Sources/Feature/Other.swift"

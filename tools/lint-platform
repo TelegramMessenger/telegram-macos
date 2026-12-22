@@ -287,9 +287,8 @@ def main(argv):
         print("error: --paths is a local scan; --ci and --update-baseline use the full scan")
         return 1
     started = time.time()
-    selected = selected_paths(root, args.paths) if args.paths is not None else None
     try:
-        uses = scan(root, selected)
+        uses = scan(root, args.paths)
         ceilings = load_baseline(root)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
@@ -304,8 +303,9 @@ def main(argv):
     elif ceilings is None:
         print(f"error: {BASELINE} is missing; run python3 -B tools/lint-platform --update-baseline to create it")
         return 1
-    if selected is not None:
-        ceilings = {path: found for path, found in ceilings.items() if path in set(selected)}
+    if args.paths is not None and ceilings:
+        selected = selected_paths(root, args.paths)
+        ceilings = {path: ceilings[path] for path in selected if path in ceilings}
     current, new, fixed = evaluate(uses, ceilings)
     totals, limits = totals_of(current), totals_of(ceilings)
     seconds = time.time() - started
