@@ -131,7 +131,7 @@
   "packages/LottiePlayer:tests": 614,
   "packages/MediaDecodeXPC:sources": 4553,
   "packages/MediaDecodeXPC:tests": 3133,
-  "packages/MediaPlayerCore:sources": 3332,
+  "packages/MediaPlayerCore:sources": 3268,
   "packages/MediaPlayerCore:tests": 1514,
   "packages/MediaRecorder:sources": 2596,
   "packages/MediaRecorder:tests": 370,
