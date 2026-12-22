@@ -104,7 +104,6 @@ final class StoryListView {
         chrome?.commit()
     }
     private var musicFile: TelegramMediaFile?
-    private var seekPaused = false
     private var interactiveMedias = View(frame: .zero)
     private(set) var inputView: StoryInputBar?
     let container = View()
@@ -302,13 +301,10 @@ final class StoryListView {
         switch name {
         case "seekStart":
             arguments?.interaction.update { $0.isSeeking = true }
-            if case .playing = current?.state { seekPaused = true; current?.pause() } else { seekPaused = false }
         case "seek":
             if let value = values.first?.asDouble { current?.seek(toProgress: value) }
         case "seekFinish":
             arguments?.interaction.update { $0.isSeeking = false }
-            if case .paused = current?.state, seekPaused { current?.play() }
-            seekPaused = false
         case "pauseOverlay": resetInputView()
         case "pauseOverlayEnded":
             let transition: ContainedViewLayoutTransition = values.first?.isTruthy == true ? .animated(duration: 0.2, curve: .easeOut) : .immediate
@@ -337,7 +333,7 @@ final class StoryListView {
         case "music": showMusicMenu(anchor: chrome?.headerAnchor(values.first))
         case "captionToggle":
             if let revealed = chrome?.captionState.revealed {
-                arguments?.interaction.update { $0.readingText = !revealed; $0.isSpacePaused = false }
+                arguments?.interaction.update { $0.readingText = !revealed }
             }
         case "repost": openChromeRepost()
         case "rightDown":
@@ -363,7 +359,7 @@ final class StoryListView {
     private func applyStoryState(_ value: StoryInteraction.State, previous oldValue: StoryInteraction.State, animated: Bool) {
         guard let context = arguments?.context else { return }
         let isPaused: Bool
-        if let current, current.mediaId == value.focusedStoryId, !value.isPaused {
+        if let current, current.mediaId == value.focusedStoryId, !value.isPaused, !value.closed {
             current.play()
             isPaused = false
         } else {
@@ -612,7 +608,6 @@ final class StoryListView {
         applyMessages(arguments.interaction.presentation, animated: true)
         updateLayout(size: frame.size, transition: .immediate)
         syncChromeHeader(animated: false)
-        arguments.interaction.flushPauses()
 
         current.onStateUpdate = { [weak self] in self?.updateStoryState($0) }
         current.onLoading = { [weak self] in self?.chrome?.setLoading($0) }
