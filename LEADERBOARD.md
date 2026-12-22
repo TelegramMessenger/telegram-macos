@@ -145,3 +145,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 108 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 109 | [@markovvii](https://github.com/markovvii) | 3 | Newcomer | 1 | 0 | – |
 | 110 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 3 | Newcomer | 1 | 0 | – |
+| 111 | [@expl9dE](https://github.com/expl9dE) | 3 | Newcomer | 1 | 0 | – |
