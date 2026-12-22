@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -22,11 +23,37 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
 ONE_AT_A_TIME = ["--parallel", "--num-workers", "1"]
 ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if PLATFORM == "windows" else []
+
+WEBP = ROOT / "core-xprojects" / "libwebp" / "libwebp-1.6.0.tar.gz"
+WEBP_MANIFEST = """// swift-tools-version:5.6
+import PackageDescription
+
+func library(_ name: String, _ sources: [String]) -> Target {
+    return .target(name: name, path: ".", exclude: ["src/utils/utils.c"], sources: sources, publicHeadersPath: "src/webp", cSettings: [.headerSearchPath("."), .define("HAVE_CONFIG_H")])
+}
+
+let package = Package(
+    name: "webp",
+    products: ["webp", "webpdemux", "sharpyuv"].map { .library(name: $0, type: .static, targets: [$0]) },
+    targets: [
+        library("webp", ["src/dec", "src/dsp", "src/enc", "src/utils"]),
+        library("webpdemux", ["src/demux"]),
+        library("sharpyuv", ["sharpyuv"]),
+    ]
+)
+"""
+WEBP_CONFIG = """#if defined(__SSE2__)
+#define WEBP_HAVE_SSE2 1
+#elif defined(__aarch64__)
+#define WEBP_HAVE_NEON 1
+#endif
+"""
 
 FILTER = """
 let portableTargets: Set<String> = %s
@@ -95,11 +122,23 @@ def sibling_keeping_relative_paths(package):
     return package.with_name(f"{package.name}.{PLATFORM}")
 
 
+def build_webp(scratch, prefix):
+    source, build = scratch / WEBP.name.removesuffix(".tar.gz"), scratch / "webp"
+    shutil.rmtree(source, ignore_errors=True)
+    with tarfile.open(WEBP) as archive:
+        archive.extractall(scratch, filter="data")
+    (source / "Package.swift").write_text(WEBP_MANIFEST, encoding="utf-8")
+    (source / "src" / "webp" / "config.h").write_text(WEBP_CONFIG, encoding="utf-8")
+    subprocess.run([*prefix, "swift", "build", "-c", "release", "--package-path", str(source), "--scratch-path", str(build)], check=True)
+    return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
+
+
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
     dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
+    libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
     report.unlink(missing_ok=True)
@@ -107,7 +146,7 @@ def run(entry, scratch, prefix):
     try:
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         (copy / "Package.swift").write_text(portable_manifest((package / "Package.swift").read_text(encoding="utf-8"), targets, products, packages), encoding="utf-8")
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
+        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     finally:
         shutil.rmtree(copy, ignore_errors=True)
     count = executed(report)

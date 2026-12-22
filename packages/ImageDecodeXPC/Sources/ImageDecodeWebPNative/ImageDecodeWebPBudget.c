@@ -1,6 +1,6 @@
 #include "ImageDecodeWebPBudget.h"
+#include "ImageDecodeWebPThreads.h"
 #include "encode.h"
-#include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
