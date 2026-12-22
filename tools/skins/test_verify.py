@@ -36,6 +36,23 @@ class MatrixTests(unittest.TestCase):
         settings.start()
         self.addCleanup(settings.stop)
 
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_partial_update_does_not_relabel_other_versions(self, _):
+        path = verify.golden_path("child")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = {"one/a": "old", "two/b": "keep"}
+        path.write_text(json.dumps({"macOS": "14", "shots": old}))
+        before = path.read_bytes()
+        shots = {"one/a": "new"}
+        errors = verify.compare("child", True, None, [], {}, shots, {"one"})
+        self.assertTrue(any("--update" in error for error in errors))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(verify.compare("child", True, None, [], {}, old), [])
+        self.assertEqual(verify.compare("child", True, None, [], {}, shots, {"one"}), [])
+        recorded = json.loads(path.read_text())
+        self.assertEqual(recorded["macOS"], "15")
+        self.assertEqual(recorded["shots"], {"one/a": "new", "two/b": "keep"})
+
     def screen(self, name, source, folder=None):
         file = (folder or self.folder) / (name + ".loom")
         file.parent.mkdir(parents=True, exist_ok=True)
