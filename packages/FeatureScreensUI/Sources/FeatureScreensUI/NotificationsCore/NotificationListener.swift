@@ -139,7 +139,7 @@ public final class NotificationListener {
         self.activeAccounts = accounts
     }
 
-    private enum Source {
+    enum Source {
         case messages([Message], PeerGroupId, MessageHistoryThreadData?)
         case reaction(Message, Peer, MessageReaction.Reaction, Int32, TelegramMediaFile?, MessageHistoryThreadData?)
         var messages:[Message] {
@@ -159,6 +159,15 @@ public final class NotificationListener {
             case let .messages(_, groupId, _): return groupId
             case .reaction: return nil
             }
+        }
+        func sender(of message: Message) -> Peer? {
+            switch self {
+            case let .reaction(_, peer, _, _, _, _): return peer
+            case .messages: return message.author
+            }
+        }
+        func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
+            return sender(of: message)?.id != accountPeerId || message.wasScheduled
         }
         func key(for message: Message) -> String {
             switch self {
@@ -230,7 +239,7 @@ public final class NotificationListener {
                     var photos: [(MessageId, Signal<CGImage?, NoError>)] = []
                     for source in sources {
                         for message in source.messages {
-                            var peer = message.author
+                            var peer = source.sender(of: message)
                             if let mainPeer = coreMessageMainPeer(message) {
                                 if mainPeer is TelegramChannel || mainPeer is TelegramGroup || message.wasScheduled { peer = mainPeer }
                             }
@@ -288,7 +297,7 @@ public final class NotificationListener {
                         let presentation = presentations[key] ?? NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: false)
                         if presentation.muted { if message.consumableMention == nil { continue } }
                         if let thread = source.threadData, thread.notificationSettings.isMuted { if message.consumableMention == nil { continue } }
-                        if message.author?.id != account.peerId || message.wasScheduled {
+                        if source.shouldNotify(message, accountPeerId: account.peerId) {
                             if !self.shouldPresent(accountId: account.id, wasScheduled: message.wasScheduled) {
                                 alreadyNotified.record(key)
                                 continue
