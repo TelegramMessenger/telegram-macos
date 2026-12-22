@@ -26,17 +26,49 @@ public struct LinuxKeyModifiers: OptionSet, Hashable {
 
 public final class LinuxInputEvent: PlatformInputEvent {
     public let typeMask: UInt64
+    public let kind: PlatformEventKind
+    public let timestamp: TimeInterval
+    public let hostWindow: PlatformWindow?
+    public let clickCount: Int
+    public let stage: Int
+    public let isARepeat: Bool
+    public let characters: String?
+    public let charactersIgnoringModifiers: String?
+    public let scrollingDeltaX: CGFloat
+    public let scrollingDeltaY: CGFloat
+    public let hasPreciseScrollingDeltas: Bool
     public let keyCode: UInt32
+    public let keyPress: UInt16?
     public let xkbModifiers: LinuxKeyModifiers
     public let location: CGPoint
     public let buttonCount: Int
+    public let scrollPhase: PlatformScrollPhase
+    public let momentumScrollPhase: PlatformScrollPhase
+    public let deltaX: CGFloat
+    public let deltaY: CGFloat
 
-    public init(typeMask: UInt64, keyCode: UInt32 = 0, modifiers: LinuxKeyModifiers = [], location: CGPoint, buttonCount: Int = 0) {
+    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: LinuxKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
         self.typeMask = typeMask
+        self.kind = kind
+        self.timestamp = timestamp.isFinite ? timestamp : 0
+        self.hostWindow = hostWindow
+        self.clickCount = max(0, clickCount)
+        self.stage = max(0, stage)
+        self.isARepeat = isARepeat
+        self.characters = characters
+        self.charactersIgnoringModifiers = charactersIgnoringModifiers
+        self.scrollingDeltaX = scrollingDeltaX.isFinite ? scrollingDeltaX : 0
+        self.scrollingDeltaY = scrollingDeltaY.isFinite ? scrollingDeltaY : 0
+        self.hasPreciseScrollingDeltas = hasPreciseScrollingDeltas
         self.keyCode = keyCode
+        self.keyPress = keyPress
         self.xkbModifiers = modifiers
         self.location = CGPoint(x: location.x.isFinite ? location.x : 0, y: location.y.isFinite ? location.y : 0)
         self.buttonCount = max(0, buttonCount)
+        self.scrollPhase = scrollPhase
+        self.momentumScrollPhase = momentumScrollPhase
+        self.deltaX = deltaX.isFinite ? deltaX : 0
+        self.deltaY = deltaY.isFinite ? deltaY : 0
     }
 
     public var modifiers: PlatformModifierFlags {
@@ -47,13 +79,55 @@ public final class LinuxInputEvent: PlatformInputEvent {
         location
     }
 
-    public func copy(typeMask: UInt64? = nil, keyCode: UInt32? = nil, modifiers: LinuxKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil) -> LinuxInputEvent {
+    public static func mask(for kind: PlatformEventKind) -> UInt64 {
+        let type: UInt64
+        switch kind {
+        case .mouseDown: type = 1
+        case .mouseUp: type = 2
+        case .rightMouseDown: type = 3
+        case .rightMouseUp: type = 4
+        case .mouseMoved: type = 5
+        case .mouseDragged: type = 6
+        case .rightMouseDragged: type = 7
+        case .mouseEntered: type = 8
+        case .mouseExited: type = 9
+        case .keyDown: type = 10
+        case .keyUp: type = 11
+        case .modifiersChanged: type = 12
+        case .scroll: type = 22
+        case .otherMouseDown: type = 25
+        case .otherMouseUp: type = 26
+        case .otherMouseDragged: type = 27
+        case .swipe: type = 31
+        case .pressure: type = 34
+        case .other: return 0
+        }
+        return 1 << type
+    }
+
+    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: LinuxKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> LinuxInputEvent {
         LinuxInputEvent(
             typeMask: typeMask ?? self.typeMask,
+            kind: kind ?? self.kind,
+            timestamp: timestamp ?? self.timestamp,
+            hostWindow: hostWindow ?? self.hostWindow,
+            clickCount: clickCount ?? self.clickCount,
+            stage: stage ?? self.stage,
+            isARepeat: isARepeat ?? self.isARepeat,
+            characters: characters ?? self.characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers ?? self.charactersIgnoringModifiers,
+            scrollingDeltaX: scrollingDeltaX ?? self.scrollingDeltaX,
+            scrollingDeltaY: scrollingDeltaY ?? self.scrollingDeltaY,
+            hasPreciseScrollingDeltas: hasPreciseScrollingDeltas ?? self.hasPreciseScrollingDeltas,
             keyCode: keyCode ?? self.keyCode,
+            keyPress: keyPress ?? self.keyPress,
             modifiers: modifiers ?? xkbModifiers,
             location: location ?? self.location,
-            buttonCount: buttonCount ?? self.buttonCount
+            buttonCount: buttonCount ?? self.buttonCount,
+            scrollPhase: scrollPhase ?? self.scrollPhase,
+            momentumScrollPhase: momentumScrollPhase ?? self.momentumScrollPhase,
+            deltaX: deltaX ?? self.deltaX,
+            deltaY: deltaY ?? self.deltaY
         )
     }
 }
@@ -62,6 +136,10 @@ public protocol LinuxInputHost: AnyObject {
     var currentEvent: LinuxInputEvent? { get }
     var mouseLocation: CGPoint { get }
     var pressedMouseButtons: Int { get }
+    var keyboardLanguages: [String] { get }
+    var keyboardLanguage: String? { get }
+    var keyboardSelectionDidChange: Notification.Name { get }
+    var idleTime: TimeInterval { get }
     func postEvent(_ event: LinuxInputEvent, atStart: Bool)
 }
 
@@ -81,8 +159,29 @@ public final class LinuxInput: PlatformInput {
         self.host = host
     }
 
+    public var keyboardLanguages: [String] {
+        host.keyboardLanguages
+    }
+
+    public var keyboardLanguage: String? {
+        host.keyboardLanguage
+    }
+
+    public var keyboardSelectionDidChange: Notification.Name {
+        host.keyboardSelectionDidChange
+    }
+
+    public var idleTime: TimeInterval {
+        let idleTime = host.idleTime
+        return idleTime.isFinite ? max(0, idleTime) : 0
+    }
+
     public var currentEvent: PlatformInputEvent? {
         host.currentEvent
+    }
+
+    public func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
+        LinuxInputEvent(typeMask: LinuxInputEvent.mask(for: kind), kind: kind, timestamp: PlatformClock.now, hostWindow: window, clickCount: 1, location: point)
     }
 
     public var mouseLocation: CGPoint {
