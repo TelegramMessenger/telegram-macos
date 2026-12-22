@@ -3,6 +3,7 @@ import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
+import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramContext
@@ -41,6 +42,17 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
             XCTAssertTrue(["position", "length", "fraction", "songLength", "begin", "offset"].allSatisfy { facts[$0] == nil })
         }
         XCTAssertTrue(isMusicPlaybackControllerType(APChatMusicController.self) && isMusicPlaybackControllerType(APProfileSavedController.self) && !isMusicPlaybackControllerType(APChatController.self))
+    }
+
+    func testStartedMessageReplacesTheSharedPlayer() {
+        let context = FeatureTestAccountContext(), peerId = testPeerId(Namespaces.Peer.CloudUser, 7)
+        let players = (0 ..< 2).map { _ in APChatMusicController(context: context, chatLocationInput: .peer(peerId: peerId, threadId: nil), isScheduled: false, index: nil) }
+        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        var shared: APController = players[0], hooks = AudioPlayerUIHooks()
+        hooks.getAudioPlayer = { _ in shared }
+        hooks.showInlinePlayer = { player, _ in shared = player }
+        XCTAssertTrue(hooks.playOrToggle(message, context) { players[1] } === players[1])
+        XCTAssertTrue(shared === players[1])
     }
 
     func testLibraryFollowsOnePlayerAndLetsGoOfTheWindow() throws {
