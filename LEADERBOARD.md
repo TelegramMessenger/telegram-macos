@@ -55,9 +55,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 19 | [@tazhate](https://github.com/tazhate) | 117 | Contributor | 39 | 0 | – |
 | 20 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
-| 22 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 23 | [@yakushevhk](https://github.com/yakushevhk) | 100 | Contributor | 14 | 0 | – |
+| 21 | [@yakushevhk](https://github.com/yakushevhk) | 110 | Contributor | 15 | 0 | – |
+| 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
+| 23 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 24 | [@starsinc1708](https://github.com/starsinc1708) | 97 | Contributor | 30 | 0 | – |
 | 25 | [@oviron](https://github.com/oviron) | 91 | Contributor | 10 | 0 | – |
 | 26 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
