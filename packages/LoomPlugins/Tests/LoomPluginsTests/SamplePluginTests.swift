@@ -94,6 +94,45 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertEqual(view.runtime.value(of: "notice"), .string("Template saved to your library."))
     }
 
+    func testChatInsightsRangesEndToday() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("chat-insights", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = RangeBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        func queries(days: Int32) -> Bool {
+            view.updateNow()
+            let end = Int32(Date().timeIntervalSince1970) / 86400 * 86400 + 86399
+            return backend.range == [end + 1 - days * 86400, end]
+        }
+
+        XCTAssertTrue(waitFor { queries(days: 7) })
+        XCTAssertTrue(waitFor {
+            view.updateNow()
+            return view.element(id: "daily-chart") != nil
+        })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "range-day"))))
+        XCTAssertTrue(waitFor { queries(days: 2) })
+    }
+
+
+private final class RangeBackend: TelegramReadBackend {
+    private let fallback = TelegramReadMockBackend(mode: .populated)
+    private(set) var range: [Int32] = []
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        if case .messagesInRange = source { range = [arguments.int32(1), arguments.int32(2)].compactMap { $0 } }
+        return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
+    }
+}
+
     func testInboxZeroMarkAllReadReachesAReplyNewerThanTheMention() throws {
         let folder = pluginSamplesDirectory().appendingPathComponent("inbox-zero", isDirectory: true)
         let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
