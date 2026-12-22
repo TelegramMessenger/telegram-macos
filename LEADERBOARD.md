@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 2193 | Legend | 69 | 12 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1787 | Legend | 236 | 0 | – |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 1790 | Legend | 237 | 0 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1267 | Legend | 69 | 11 | – |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1244 | Legend | 54 | 7 | 150 |
@@ -60,13 +60,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 24 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 25 | [@starsinc1708](https://github.com/starsinc1708) | 37 | Newcomer | 10 | 0 | – |
-| 26 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 27 | [@yakushevhk](https://github.com/yakushevhk) | 31 | Newcomer | 3 | 0 | – |
-| 28 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 29 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 30 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 31 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
-| 32 | [@citr00n](https://github.com/citr00n) | 23 | Newcomer | 3 | 0 | – |
+| 26 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
+| 27 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
+| 28 | [@yakushevhk](https://github.com/yakushevhk) | 31 | Newcomer | 3 | 0 | – |
+| 29 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
+| 30 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
+| 32 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
 | 33 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 34 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
 | 35 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
