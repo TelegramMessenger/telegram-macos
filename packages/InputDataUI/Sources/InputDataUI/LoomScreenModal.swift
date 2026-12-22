@@ -358,8 +358,16 @@ open class LoomScreenModal: NSObject, ModalPresentable {
         presentationWindow = nil
     }
     public func modalWhenReady(_ ready: @escaping () -> Void) -> () -> Void {
-        let disposable = (screen.ready.get() |> take(1)).start(next: { _ in ready() })
-        return { disposable.dispose() }
+        let presentation = DispatchWorkItem(block: ready)
+        let disposable = (screen.ready.get() |> take(1)).start(next: { [weak self] _ in
+            guard let self, let modal = self.modal, self.meta["ready"] != nil else { return ready() }
+            if self.dynamicSize { self.modalMeasure(modal.rootView.bounds.size) }
+            DispatchQueue.main.async(execute: presentation)
+        })
+        return {
+            disposable.dispose()
+            presentation.cancel()
+        }
     }
     public func modalWillAppear() { viewWillAppear(true) }
     public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
