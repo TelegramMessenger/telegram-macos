@@ -115,6 +115,7 @@ final class PortalFileChooserTests: XCTestCase {
 
 private final class Window: PortalParentWindow {
     let portalIdentifier = "x11:1a"
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
 private struct Recording: Decodable {

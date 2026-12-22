@@ -26,14 +26,14 @@ public final class PortalFilePanels: PlatformFilePanels {
                      completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         let token = Self.makeToken()
         let request = PortalFileChooserRequest(open: request, host: host, token: token)
-        return present(request, token: token, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
+        return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
         let token = Self.makeToken()
         let request = PortalFileChooserRequest(save: request, host: host, token: token)
-        return present(request, token: token, willPresent: willPresent, result: { $0.file(for: request) }, completion: completion)
+        return present(request, token: token, host: host, willPresent: willPresent, result: { $0.file(for: request) }, completion: completion)
     }
 
     public func cancelAll() {
@@ -41,7 +41,7 @@ public final class PortalFilePanels: PlatformFilePanels {
         panels.forEach { $0.cancel() }
     }
 
-    private func present<Value>(_ request: PortalFileChooserRequest, token: String, willPresent: ((PlatformPanel) -> Void)?,
+    private func present<Value>(_ request: PortalFileChooserRequest, token: String, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                 result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>,
                                 completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
         let panel = PortalPanel(bus: bus, result: result) { [weak self, deliver] panel, result in
@@ -49,6 +49,9 @@ public final class PortalFilePanels: PlatformFilePanels {
             deliver { completion(result) }
         }
         lock.withLock { active[ObjectIdentifier(panel)] = panel }
+        if case let .sheet(window) = host, let parent = window as? PortalParentWindow {
+            panel.keep(parent.observeClose { [weak panel] in panel?.cancel() })
+        }
         willPresent?(panel)
         panel.start(request, expectedHandle: PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token))
         return panel
@@ -105,7 +108,7 @@ private final class PortalPanel<Value>: PlatformPanel {
         })
     }
 
-    private func keep(_ observation: PlatformObservation) {
+    func keep(_ observation: PlatformObservation) {
         let isOpen: Bool = lock.withLock {
             if finish != nil { observations.append(observation) }
             return finish != nil

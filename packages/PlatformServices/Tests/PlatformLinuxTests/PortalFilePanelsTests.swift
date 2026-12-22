@@ -107,6 +107,23 @@ final class PortalFilePanelsTests: XCTestCase {
         XCTAssertEqual(bus.observers, 0)
     }
 
+    func testClosingTheParentCancelsItsPanelOnly() {
+        let window = Window()
+        panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { [self] in results.append(describe($0) { _ in "sheet" }) }
+        XCTAssertEqual(bus.sent.last?.parent, "x11:2b")
+        bus.reply(handle: "/sheet")
+        open()
+        bus.reply()
+        window.close()
+        window.close()
+        XCTAssertEqual(results, ["cancelled"])
+        XCTAssertEqual(bus.closed, ["/sheet"])
+        XCTAssertEqual(window.observers, 0)
+        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]))
+        XCTAssertEqual(results, ["cancelled", "/a"])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
     func testCancelRacingAResponseCompletesOnce() {
         for _ in 0..<500 {
             let bus = FakeBus()
@@ -137,6 +154,21 @@ private func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Val
     case .cancelled: return "cancelled"
     case .failed: return "failed"
     }
+}
+
+private final class Window: PortalParentWindow {
+    let portalIdentifier = "x11:2b"
+    private var handlers: [UUID: () -> Void] = [:]
+
+    var observers: Int { handlers.count }
+
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
+        let id = UUID()
+        handlers[id] = handler
+        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
+    }
+
+    func close() { Array(handlers.values).forEach { $0() } }
 }
 
 private final class FakeBus: PortalBus {
