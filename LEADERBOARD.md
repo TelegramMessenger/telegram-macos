@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@akamevsworld](https://github.com/akamevsworld) | 142 | Contributor | 10 | 0 | 10 |
 | 32 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 140 | Contributor | 6 | 1 | 10 |
 | 33 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
-| 34 | [@Vantorrr](https://github.com/Vantorrr) | 136 | Contributor | 14 | 1 | – |
+| 34 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 35 | [@starsinc1708](https://github.com/starsinc1708) | 130 | Contributor | 41 | 0 | – |
 | 36 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
