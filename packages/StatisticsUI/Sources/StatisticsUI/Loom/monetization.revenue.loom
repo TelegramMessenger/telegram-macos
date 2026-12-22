@@ -87,7 +87,7 @@ on withdrawStars() {
 }
 
 on withdrawalChosen(value) {
-    if !checking {
+    if value != nil && !checking {
         withdrawal = value
         checking = true
         emit("checkWithdrawal")
