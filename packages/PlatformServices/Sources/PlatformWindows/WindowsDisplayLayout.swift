@@ -1,0 +1,114 @@
+import Foundation
+import PlatformServices
+
+/// Maps Windows monitors, in physical pixels with y down, to screens in logical pixels with y up from the bottom of the primary screen.
+public struct WindowsDisplayLayout: Equatable {
+    public let screens: [PlatformScreen]
+    private let monitors: [WindowsMonitor]
+
+    public init(_ monitors: [WindowsMonitor]) {
+        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty })
+        let origins = Self.origins(monitors)
+        let ids = Self.displayIDs(monitors)
+        let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
+        self.monitors = monitors
+        screens = monitors.indices.map { index in
+            let monitor = monitors[index]
+            func frame(_ rect: WindowsRect) -> CGRect { Self.frame(rect, on: monitor, origin: origins[index], primaryHeight: height) }
+            return PlatformScreen(displayID: ids[index], frame: frame(monitor.bounds), visibleFrame: frame(monitor.workArea),
+                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond)
+        }
+    }
+
+    /// Compares physical pixels, because logical areas on screens with different scales are not comparable.
+    public func screen(for window: WindowsRect) -> PlatformScreen? {
+        index(for: window).map { screens[$0] }
+    }
+
+    /// The logical frame of a window, measured from the screen it overlaps most.
+    public func frame(of window: WindowsRect) -> CGRect? {
+        index(for: window).map { index in
+            let monitor = monitors[index]
+            let screen = screens[index].frame
+            let x = screen.minX + CGFloat(window.left - monitor.bounds.left) / monitor.scale
+            let y = screen.maxY - CGFloat(window.bottom - monitor.bounds.top) / monitor.scale
+            return CGRect(x: x, y: y, width: CGFloat(window.width) / monitor.scale, height: CGFloat(window.height) / monitor.scale)
+        }
+    }
+
+    private func index(for window: WindowsRect) -> Int? {
+        guard !window.isEmpty else { return monitors.firstIndex { $0.bounds.contains(x: window.left, y: window.top) } }
+        var best: Int?
+        var bestArea = 0
+        for (index, monitor) in monitors.enumerated() {
+            let overlap = monitor.bounds.intersection(window)
+            let area = overlap.width * overlap.height
+            if area > bestArea {
+                best = index
+                bestArea = area
+            }
+        }
+        return best
+    }
+
+    private static func ordered(_ monitors: [WindowsMonitor]) -> [WindowsMonitor] {
+        let sorted = monitors.sorted { ($0.bounds.left, $0.bounds.top, $0.devicePath) < ($1.bounds.left, $1.bounds.top, $1.devicePath) }
+        guard let primary = sorted.firstIndex(where: \.isPrimary) ?? sorted.firstIndex(where: { $0.bounds.contains(x: 0, y: 0) }) else { return sorted }
+        return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
+    }
+
+    private static func displayIDs(_ monitors: [WindowsMonitor]) -> [UInt32] {
+        var ids = [UInt32](repeating: 0, count: monitors.count)
+        var used: Set<UInt32> = []
+        for index in monitors.indices.sorted(by: { monitors[$0].devicePath < monitors[$1].devicePath }) {
+            var id = monitors[index].devicePath.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
+            while !used.insert(id).inserted { id &+= 1 }
+            ids[index] = id
+        }
+        return ids
+    }
+
+    private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, primaryHeight: CGFloat) -> CGRect {
+        let y = origin.y + CGFloat(rect.bottom - monitor.bounds.top) / monitor.scale
+        return CGRect(x: origin.x + CGFloat(rect.left - monitor.bounds.left) / monitor.scale, y: primaryHeight - y,
+                      width: CGFloat(rect.width) / monitor.scale, height: CGFloat(rect.height) / monitor.scale)
+    }
+
+    /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.
+    private static func origins(_ monitors: [WindowsMonitor]) -> [CGPoint] {
+        guard let primary = monitors.first else { return [] }
+        var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
+        origins[0] = .zero
+        var reached = [0]
+        var next = 0
+        while next < reached.count {
+            let parent = reached[next]
+            next += 1
+            guard let origin = origins[parent] else { continue }
+            for child in monitors.indices where origins[child] == nil {
+                guard let offset = offset(of: monitors[child], from: monitors[parent]) else { continue }
+                origins[child] = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
+                reached.append(child)
+            }
+        }
+        return monitors.indices.map { index in
+            let bounds = monitors[index].bounds
+            return origins[index] ?? CGPoint(x: CGFloat(bounds.left - primary.bounds.left) / primary.scale,
+                                             y: CGFloat(bounds.top - primary.bounds.top) / primary.scale)
+        }
+    }
+
+    private static func offset(of child: WindowsMonitor, from parent: WindowsMonitor) -> CGPoint? {
+        let (a, b) = (parent.bounds, child.bounds)
+        func along(_ distance: Int) -> CGFloat { CGFloat(distance) / (distance < 0 ? child.scale : parent.scale) }
+        if a.top <= b.bottom, b.top <= a.bottom {
+            if b.left == a.right { return CGPoint(x: CGFloat(a.width) / parent.scale, y: along(b.top - a.top)) }
+            if b.right == a.left { return CGPoint(x: -CGFloat(b.width) / child.scale, y: along(b.top - a.top)) }
+        }
+        if a.left <= b.right, b.left <= a.right {
+            if b.top == a.bottom { return CGPoint(x: along(b.left - a.left), y: CGFloat(a.height) / parent.scale) }
+            if b.bottom == a.top { return CGPoint(x: along(b.left - a.left), y: -CGFloat(b.height) / child.scale) }
+        }
+        return nil
+    }
+}
