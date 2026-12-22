@@ -8,6 +8,7 @@ final class WindowsScreensTests: XCTestCase {
         var monitors: [WindowsMonitor]
         private var handlers: [() -> Void] = []
         var monitorsAtSubscription: [WindowsMonitor]?
+        var afterSnapshot: (() -> Void)?
         var cancelledObservations = 0
 
         init(_ monitors: [WindowsMonitor]) {
@@ -15,7 +16,11 @@ final class WindowsScreensTests: XCTestCase {
         }
 
         func currentMonitors() -> [WindowsMonitor] {
-            monitors
+            let snapshot = monitors
+            let change = afterSnapshot
+            afterSnapshot = nil
+            change?()
+            return snapshot
         }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
@@ -74,6 +79,42 @@ final class WindowsScreensTests: XCTestCase {
         let screens = WindowsScreens(source: source)
         XCTAssertEqual(screens.currentLayout(), WindowsDisplayLayout([primary]))
         XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
+    }
+
+    func testDisplayChangeDuringEnumerationKeepsTheLatestLayout() {
+        let primary = monitor("main", 0, 0, 1920, 1080, primary: true)
+        let side = monitor("side", 1920, 0, 1920, 1080)
+        let source = DisplaySource([])
+        let screens = WindowsScreens(source: source)
+        var layouts: [WindowsDisplayLayout] = []
+        let observation = screens.observeParameters { layouts.append(screens.currentLayout()) }
+        defer { observation.cancel() }
+
+        source.monitors = [primary]
+        source.afterSnapshot = {
+            source.monitors = [primary, side]
+            source.emitChange()
+        }
+        source.emitChange()
+        let latest = WindowsDisplayLayout([primary, side])
+        XCTAssertEqual(screens.currentLayout(), latest)
+        source.emitChange()
+        XCTAssertEqual(layouts, [latest])
+    }
+
+    func testCancellationCanReleaseAnotherScreenObservation() {
+        let screens = WindowsScreens(source: DisplaySource([]))
+        let observation = screens.observeParameters { [other = screens.observeParameters({})] in
+            other.cancel()
+        }
+        let cancelled = expectation(description: "nested screen observation cancelled")
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(screens) {
+            wait(for: [cancelled], timeout: 2)
+        }
     }
 
     func testNotifiesOnlyWhenLayoutChangesAndRespectsCancellation() {

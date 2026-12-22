@@ -10,6 +10,7 @@ public final class WindowsScreens: PlatformScreens {
     private let source: WindowsDisplaySource
     private let lock = NSLock()
     private var layout: WindowsDisplayLayout
+    private var refreshGeneration: UInt64 = 0
     private var observers: [UInt64: () -> Void] = [:]
     private var nextObserverID: UInt64 = 1
     private var sourceObservation: PlatformObservation?
@@ -71,24 +72,22 @@ public final class WindowsScreens: PlatformScreens {
     }
 
     public func refresh() {
-        let updated = WindowsDisplayLayout(source.currentMonitors())
-        let handlers: [() -> Void]
-        lock.lock()
-        guard updated != layout else {
-            lock.unlock()
-            return
+        let generation = lock.withLock {
+            refreshGeneration &+= 1
+            return refreshGeneration
         }
-        layout = updated
-        handlers = Array(observers.values)
-        lock.unlock()
+        let updated = WindowsDisplayLayout(source.currentMonitors())
+        let handlers: [() -> Void] = lock.withLock {
+            guard generation == refreshGeneration, updated != layout else { return [] }
+            layout = updated
+            return Array(observers.values)
+        }
         for handler in handlers {
             handler()
         }
     }
 
     private func removeObserver(id: UInt64) {
-        lock.lock()
-        observers.removeValue(forKey: id)
-        lock.unlock()
+        _ = lock.withLock { observers.removeValue(forKey: id) }
     }
 }
