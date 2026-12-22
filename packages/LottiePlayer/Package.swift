@@ -18,6 +18,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(path: "../ApiCredentials"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: frameStorage + [
@@ -25,6 +26,7 @@ let package = Package(
             name: "LottiePlayer",
             dependencies: [
                 "LottieFrameStorage",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
@@ -35,6 +37,7 @@ let package = Package(
             name: "LottiePlayerTests",
             dependencies: [
                 "LottiePlayer",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/LottiePlayerTests"),
