@@ -189,7 +189,7 @@ func details(data) = [
     detail("rounds", "Star.Auction.Preview.Rounds", format.number(data.totalRounds))
 ] + map(range(count(data.rounds)), i => roundDetail(data.rounds, data.totalRounds, i)) : !data.finished ? [
     detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", str(data.currentRound), str(data.totalRounds))),
-    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.dropSize * (data.totalRounds - data.currentRound)), str(data.dropSize * data.totalRounds)))
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.giftsLeft), str(data.dropSize * data.totalRounds)))
 ] : data.availability != nil ? [
     detail("price", "Star.Auction.Preview.AveragePrice", format.number(data.averagePrice)),
     detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.availability.remains), str(data.availability.total)))
