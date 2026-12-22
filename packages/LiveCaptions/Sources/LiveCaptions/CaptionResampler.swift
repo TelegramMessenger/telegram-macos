@@ -8,27 +8,21 @@ public struct CaptionResampler {
 
     public let inputRate: Int
     private let factor: Int
-    private let step: Double
     private let filter: [Float]
     private var pending: [Float] = []
-    private var position: Double = 0
+    private var phase = 0
 
     public init?(inputRate: Int) {
         guard inputRate >= 8_000, inputRate <= 192_000 else {
             return nil
         }
         self.inputRate = inputRate
-        if inputRate % CaptionResampler.outputRate == 0 {
-            self.factor = inputRate / CaptionResampler.outputRate
-            self.step = Double(self.factor)
-        } else {
-            self.factor = 0
-            self.step = Double(inputRate) / Double(CaptionResampler.outputRate)
-        }
+        self.factor = inputRate % Self.outputRate == 0 ? inputRate / Self.outputRate : 0
         if inputRate <= CaptionResampler.outputRate {
             self.filter = [1]
         } else {
-            self.filter = CaptionResampler.lowPass(cutoff: 7_200 / Double(inputRate), taps: 16 * Int(self.step.rounded(.up)) + 1)
+            let stride = (inputRate + Self.outputRate - 1) / Self.outputRate
+            self.filter = CaptionResampler.lowPass(cutoff: 7_200 / Double(inputRate), taps: 16 * stride + 1)
         }
     }
 
@@ -98,22 +92,19 @@ public struct CaptionResampler {
             return output
         }
         var output: [Float] = []
-        output.reserveCapacity(Int(Double(samples.count) / self.step) + 2)
+        output.reserveCapacity(samples.count * Self.outputRate / self.inputRate + 2)
         var window: [Float] = []
-        while true {
-            let base = Int(self.position)
-            guard base + taps + 1 <= self.pending.count else {
-                break
-            }
+        var base = 0
+        while base + taps < self.pending.count {
             let first = CaptionResampler.dot(self.pending, from: base, self.filter, window: &window)
             let second = CaptionResampler.dot(self.pending, from: base + 1, self.filter, window: &window)
-            let fraction = Float(self.position - Double(base))
+            let fraction = Float(self.phase) / Float(Self.outputRate)
             output.append(first + (second - first) * fraction)
-            self.position += self.step
+            self.phase += self.inputRate
+            base += self.phase / Self.outputRate
+            self.phase %= Self.outputRate
         }
-        let consumed = min(Int(self.position), self.pending.count)
-        self.pending.removeFirst(consumed)
-        self.position -= Double(consumed)
+        self.pending.removeFirst(base)
         return output
     }
 

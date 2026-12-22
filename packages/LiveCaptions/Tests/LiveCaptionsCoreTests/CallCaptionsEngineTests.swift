@@ -60,6 +60,24 @@ final class CaptionResamplerTests: XCTestCase {
         }
     }
 
+    func testFractionalRatesWaitForTheNextInterpolationWindow() throws {
+        for (rate, lookahead, expected) in [(44_100, 49, 480), (22_050, 33, 960), (11_025, 1, 1_920)] {
+            let input = [Float](repeating: 0.25, count: 3 * 441 + lookahead)
+            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let reference = whole.process(input)
+            var output: [Float] = []
+            for start in stride(from: 0, to: input.count, by: 441) {
+                output += chunked.process(Array(input[start...].prefix(441)))
+            }
+            XCTAssertEqual(reference.count, expected, "\(rate)")
+            XCTAssertEqual(output.count, expected, "\(rate)")
+            let nextCount = rate < CaptionResampler.outputRate ? 2 : 1
+            XCTAssertEqual(whole.process([0]).count, nextCount, "\(rate)")
+            XCTAssertEqual(chunked.process([0]).count, nextCount, "\(rate)")
+        }
+    }
+
     func testRMSIncludesSilenceAndBothPolarities() {
         XCTAssertEqual(CaptionResampler.rms([]), 0)
         XCTAssertEqual(CaptionResampler.rms([0, 0, 0]), 0)
