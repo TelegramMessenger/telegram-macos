@@ -105,7 +105,7 @@ def evaluate_ios():
     rows = []
     for query, ios_expected, mac_expected in IOS_EVALS:
         started = time.perf_counter()
-        result = subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         latency = time.perf_counter() - started
         lines = result.stdout.decode("utf-8", "replace").split("\n")
         ios_rank = next((n for n, line in enumerate((l for l in lines if "telegram-ios/" in l), 1) if any(e in line for e in ios_expected)), None)
@@ -160,7 +160,7 @@ def matches(target, expected):
 
 def run_cli(command, query):
     started = time.perf_counter()
-    result = subprocess.run([str(TGDOCS), command, query], cwd=str(ROOT / "packages"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), command, query], cwd=str(ROOT / "packages"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return time.perf_counter() - started, len(result.stdout), result.returncode
 
 
@@ -215,7 +215,7 @@ class TgdocsRecipeRankingTests(unittest.TestCase):
 class TgdocsEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run([str(TGDOCS), "search", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "search", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.rows = evaluate()
         cls.summary = summary(cls.rows)
 
@@ -236,7 +236,7 @@ class TgdocsEvalTests(unittest.TestCase):
 class TgdocsIosEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run([str(TGDOCS), "ios", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.rows = evaluate_ios()
         cls.summary = ios_summary(cls.rows)
 
@@ -254,7 +254,7 @@ class TgdocsIosEvalTests(unittest.TestCase):
         self.assertTrue(any("Conversation.StatusMembers_3_10" in line and "_one and _other" in line for line in lines), lines)
 
     def test_json_shape(self):
-        result = subprocess.run([str(TGDOCS), "ios", "Conversation.Pin", "--json"], cwd=str(ROOT), stdout=subprocess.PIPE, check=True)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", "Conversation.Pin", "--json"], cwd=str(ROOT), stdout=subprocess.PIPE, check=True)
         value = json.loads(result.stdout)
         self.assertEqual(value["kinds"], ["ios string"])
         self.assertTrue(value["ios_root"])
@@ -263,7 +263,7 @@ class TgdocsIosEvalTests(unittest.TestCase):
 class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def run_without_ios(self, query):
         environment = dict(os.environ, TGDOCS_IOS="none")
-        return subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+        return subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
 
     def test_degrades_to_the_macos_half(self):
         result = self.run_without_ios("FreezeAccount.Title")

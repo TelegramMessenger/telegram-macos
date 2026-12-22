@@ -1,8 +1,8 @@
 import os
 import re
-import select
 import subprocess
-import time
+
+from tgdocs_where import read_grep_lines, stop_grep
 
 IOS_STRINGS = "Telegram/Telegram-iOS/en.lproj/Localizable.strings"
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
@@ -13,7 +13,6 @@ STRINGS_USE = re.compile(r"\bstrings\.([A-Z][A-Za-z0-9_]*)")
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
-GREP_TIMEOUT_SECONDS = 20
 CACHE_NAME = "ios.marshal"
 IOS_CACHE_VERSION = 3
 
@@ -264,43 +263,6 @@ def mac_keys_for(ios_key, ios_strings, mac_table, by_value, context=()):
         if len(found) >= 3:
             break
     return found[:4]
-
-
-def read_grep_lines(process, limit):
-    lines = []
-    buffer = b""
-    fd = process.stdout.fileno()
-    deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
-    while len(lines) <= limit:
-        while b"\n" in buffer and len(lines) <= limit:
-            raw, buffer = buffer.split(b"\n", 1)
-            lines.append(raw)
-        if len(lines) > limit:
-            break
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        ready, _, _ = select.select([fd], [], [], remaining)
-        if not ready:
-            break
-        chunk = os.read(fd, 65536)
-        if not chunk:
-            if buffer:
-                lines.append(buffer)
-            break
-        buffer += chunk
-    return lines
-
-
-def stop_grep(process):
-    if process.poll() is None:
-        process.kill()
-    process.stdout.close()
-    try:
-        process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
 
 
 def grep_command(directory):
