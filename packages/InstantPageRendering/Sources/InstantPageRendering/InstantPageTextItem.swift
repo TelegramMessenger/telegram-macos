@@ -75,11 +75,6 @@ public struct InstantPageTextButtonItem {
     public let attachment: InstantPageInlineButtonAttachment
 }
 
-public struct InstantPageTextAnchorItem {
-    public let name: String
-    public let empty: Bool
-}
-
 public final class InstantPageTextLine {
     public let line: CTLine
     public let range: NSRange
