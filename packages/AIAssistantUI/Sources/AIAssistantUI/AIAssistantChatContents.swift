@@ -3263,8 +3263,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func replyRecord(_ id: MessageId) -> Int32? {
-        let record = recordId(id)
-        return self.record(withId: record) != nil ? record : nil
+        AIAssistantChatContents.replyRecordId(id, base: messageIdBase).flatMap { record(withId: $0)?.id }
+    }
+
+    static func replyRecordId(_ id: MessageId, base: Int32) -> Int32? {
+        guard id.peerId == peerId, id.namespace == Namespaces.Message.Local else { return nil }
+        return id.id - base
     }
 
     private func replyPrefix(_ replyTo: Int32?) -> String {
