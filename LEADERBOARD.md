@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 13 | [@TheStalin1](https://github.com/TheStalin1) | 314 | Core | 46 | 1 | – |
 | 14 | [@oviron](https://github.com/oviron) | 312 | Core | 20 | 3 | – |
-| 15 | [@yakushevhk](https://github.com/yakushevhk) | 308 | Core | 37 | 0 | 10 |
+| 15 | [@yakushevhk](https://github.com/yakushevhk) | 311 | Core | 38 | 0 | 10 |
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 18 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
