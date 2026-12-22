@@ -126,19 +126,4 @@ final class LottieFrameBytesTests: XCTestCase {
         XCTAssertNil(makeDirectFrameImage(source: [], width: 0, height: 0, bytesPerRow: 0))
         XCTAssertNil(makeDirectFrameImage(source: pixels, width: 37, height: Int.max / 2, bytesPerRow: 192))
     }
-
-    func testPoolHandsOutExactSizesAndIgnoresMismatchedReturns() throws {
-        let pool = LottieFrameBufferPool(byteLimit: 64 * 1024, idleTrim: 10)
-        let buffer = try XCTUnwrap(pool.take(1000))
-        XCTAssertEqual(buffer.count, 1000)
-        XCTAssertEqual(try XCTUnwrap(pool.take(0)).count, 1)
-        pool.give([UInt8](repeating: 0, count: 999), size: 1000)
-        XCTAssertEqual(pool.pooled, 0)
-        pool.give(buffer, size: 1000)
-        XCTAssertEqual(pool.pooled, 1000)
-        XCTAssertEqual(try XCTUnwrap(pool.take(1000)).count, 1000)
-        XCTAssertEqual(pool.pooled, 0)
-        pool.give([UInt8](repeating: 0, count: 128 * 1024), size: 128 * 1024)
-        XCTAssertEqual(pool.pooled, 0)
-    }
 }

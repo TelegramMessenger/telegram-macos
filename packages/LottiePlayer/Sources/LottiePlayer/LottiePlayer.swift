@@ -1,3 +1,4 @@
+import LottieFrameStorage
 import ColorPalette
 import Strings
 import ImageDecodeXPC
