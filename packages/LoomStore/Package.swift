@@ -34,7 +34,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
             ],
             path: "Tests/LoomStoreTests"),
         .target(
