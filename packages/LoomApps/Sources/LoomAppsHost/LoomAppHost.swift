@@ -234,7 +234,7 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         _ = view.automationTap(element)
     }
 
-    private func makeMenu() -> NSMenu {
+    func makeMenu() -> NSMenu {
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
@@ -245,6 +245,10 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         menu.addItem(appItem)
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit") //TODOLANG
+        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        editMenu.addItem(NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"))
+        editMenu.addItem(.separator())
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
         editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")) //TODOLANG
         editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")) //TODOLANG
         editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")) //TODOLANG
