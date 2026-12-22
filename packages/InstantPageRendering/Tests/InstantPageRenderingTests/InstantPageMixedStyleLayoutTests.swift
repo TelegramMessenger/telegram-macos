@@ -19,7 +19,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
             .superscript(.plain("2")),
             .plain(" along a sentence long enough to wrap across the column more than once at both reader sizes."),
         ])),
-        .heading(.concat([.plain("After the "), .italic(.plain("flood"))]), 3),
+        .heading(text: .concat([.plain("After the "), .italic(.plain("flood"))]), level: 3),
     ]
 
     private func theme(size: CGFloat) -> InstantPageTheme {
@@ -230,7 +230,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
                 XCTAssertEqual(currentLines.baselines, previousLines.baselines, "size \(size)")
                 XCTAssertEqual(pageLines.starts, currentLines.starts, "size \(size)")
                 XCTAssertEqual(pageLines.baselines, currentLines.baselines, "size \(size)")
-                XCTAssertEqual(current.string, previous.string, "size \(size)")
+                XCTAssertEqual(current.text.string, previous.text.string, "size \(size)")
                 XCTAssertGreaterThan(current.lines.count, 0, "size \(size)")
                 wrapped += current.lines.count
                 if case .paragraph = block {
