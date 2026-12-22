@@ -139,3 +139,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 102 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 103 | [@ZHURIk29](https://github.com/ZHURIk29) | 3 | Newcomer | 1 | 0 | – |
 | 104 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3 | Newcomer | 1 | 0 | – |
+| 105 | [@set-night](https://github.com/set-night) | 3 | Newcomer | 1 | 0 | – |
