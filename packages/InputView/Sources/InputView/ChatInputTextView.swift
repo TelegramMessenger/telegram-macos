@@ -1044,7 +1044,7 @@ extension ChatInputTextView {
             quoteDecoration = decoration
         }
         let surfaceFrame = CGRect(x: 0, y: textView.frame.minY, width: self.textView.bounds.width, height: self.textView.bounds.height)
-        quoteDecoration?.update(quotes, frame: surfaceFrame, editor: editorMount.view, theme: theme.quote)
+        quoteDecoration?.update(quotes, frame: surfaceFrame, editorBounds: editorMount.view.bounds, theme: theme.quote) { editorMount.view.addSubview($0) }
     }
 
     private static let editableMenuDocument = EditableLoom.document("input.editable.menu")
