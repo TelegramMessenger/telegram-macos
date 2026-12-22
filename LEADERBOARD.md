@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 18 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 19 | [@tazhate](https://github.com/tazhate) | 123 | Contributor | 41 | 0 | – |
-| 20 | [@yakushevhk](https://github.com/yakushevhk) | 120 | Contributor | 16 | 0 | – |
+| 20 | [@yakushevhk](https://github.com/yakushevhk) | 123 | Contributor | 17 | 0 | – |
 | 21 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 106 | Contributor | 33 | 0 | – |
 | 23 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
@@ -75,9 +75,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@ludislav](https://github.com/ludislav) | 34 | Newcomer | 4 | 0 | – |
 | 39 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 40 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 41 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 42 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 27 | Newcomer | 8 | 0 | 3 |
-| 43 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 27 | Newcomer | 9 | 0 | – |
+| 41 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 30 | Newcomer | 10 | 0 | – |
+| 42 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
+| 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 27 | Newcomer | 8 | 0 | 3 |
 | 44 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
 | 46 | [@zetgame123](https://github.com/zetgame123) | 24 | Newcomer | 8 | 0 | – |
