@@ -8,7 +8,6 @@
 
 import Cocoa
 import CoreText
-import SwiftUI
 
 public class MTDisplay:NSObject {
     /// Draws itself in the given graphics context.
@@ -194,8 +193,6 @@ class MTFractionDisplay : MTDisplay {
         self.position = position;
 
         // CRITICAL FIX: Handle invalid ranges gracefully
-        // When table cells are typeset independently with maxWidth, atoms may have
-        // ranges that are invalid in the cell's context (e.g., (0,0) or other issues)
         // Instead of crashing with assertion, normalize the range
         if range.length == 0 {
             // Create a dummy range with length 1 at the given location

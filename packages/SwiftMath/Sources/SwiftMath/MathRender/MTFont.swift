@@ -78,6 +78,10 @@ public class MTFont {
     
     /** The size of this font in points. */
     public var fontSize:CGFloat { CTFontGetSize(self.ctFont) }
+
+    func width(of text: String) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(MTTextLine.make(text, font: ctFont), nil, nil, nil))
+    }
     
     deinit {
         self.ctFont = nil

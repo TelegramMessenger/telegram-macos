@@ -1,8 +1,5 @@
 import Foundation
-import CoreGraphics
-import CoreText
 
-/// Generates MTDisplay objects from fitted lines of breakable elements
 class MTDisplayGenerator {
 
     // MARK: - Properties
@@ -21,47 +18,9 @@ class MTDisplayGenerator {
 
     // MARK: - Display Generation
 
-    /// Generate displays from fitted lines
-    func generateDisplays(from lines: [[MTBreakableElement]], startPosition: CGPoint) -> [MTDisplay] {
-        var allDisplays: [MTDisplay] = []
-        var currentY = startPosition.y
-
-        // Minimum spacing between lines (20% of font size for breathing room)
-        let minimumLineSpacing = font.fontSize * 0.2
-
-        for (index, line) in lines.enumerated() {
-            let (lineDisplays, currentLineMetrics) = generateLine(line, at: CGPoint(x: startPosition.x, y: currentY))
-            allDisplays.append(contentsOf: lineDisplays)
-
-            // Calculate spacing for next line based on actual content heights
-            if index < lines.count - 1 {
-                let nextLine = lines[index + 1]
-                let nextLineAscent = nextLine.map { $0.ascent }.max() ?? 0
-
-                // Space needed = current line's descent + minimum spacing + next line's ascent
-                let spaceNeeded = currentLineMetrics.descent + minimumLineSpacing + nextLineAscent
-
-                // Ensure minimum spacing of 1.2x font size for readability
-                let minSpacing = font.fontSize * 1.2
-                currentY -= max(spaceNeeded, minSpacing)
-            }
-        }
-
-        return allDisplays
-    }
-
-    struct LineMetrics {
-        let descent: CGFloat
-    }
-
-    private func generateLine(_ elements: [MTBreakableElement], at position: CGPoint) -> ([MTDisplay], LineMetrics) {
+    func generateDisplays(from elements: [MTFormulaElement]) -> [MTDisplay] {
         var displays: [MTDisplay] = []
         var xOffset: CGFloat = 0
-
-        let lineDescent = elements.map { $0.descent }.max() ?? 0
-
-        // Baseline y position
-        let baseline = position.y
 
         var i = 0
         while i < elements.count {
@@ -70,7 +29,7 @@ class MTDisplayGenerator {
             // Check if this is part of a group (base + scripts)
             if let groupId = element.groupId {
                 // Collect all elements in this group
-                var groupElements: [MTBreakableElement] = []
+                var groupElements: [MTFormulaElement] = []
                 var j = i
                 while j < elements.count && elements[j].groupId == groupId {
                     groupElements.append(elements[j])
@@ -78,7 +37,7 @@ class MTDisplayGenerator {
                 }
 
                 // Render the group
-                let groupAdvance = renderGroup(groupElements, at: CGPoint(x: position.x + xOffset, y: baseline), displays: &displays)
+                let groupAdvance = renderGroup(groupElements, at: CGPoint(x: xOffset, y: 0), displays: &displays)
                 xOffset += groupAdvance
                 i = j
             } else {
@@ -95,7 +54,7 @@ class MTDisplayGenerator {
                     spacingBefore = totalSpacing / 2
                 }
 
-                let elementPosition = CGPoint(x: position.x + xOffset + spacingBefore, y: baseline)
+                let elementPosition = CGPoint(x: xOffset + spacingBefore, y: 0)
 
                 switch element.content {
                 case .text(let text):
@@ -126,11 +85,11 @@ class MTDisplayGenerator {
             }
         }
 
-        return (displays, LineMetrics(descent: lineDescent))
+        return displays
     }
 
     /// Render a group of elements (base + scripts) and return the horizontal advance
-    private func renderGroup(_ groupElements: [MTBreakableElement], at position: CGPoint, displays: inout [MTDisplay]) -> CGFloat {
+    private func renderGroup(_ groupElements: [MTFormulaElement], at position: CGPoint, displays: inout [MTDisplay]) -> CGFloat {
         var baseWidth: CGFloat = 0
         var superscriptWidth: CGFloat = 0
         var subscriptWidth: CGFloat = 0
@@ -336,7 +295,7 @@ class MTDisplayGenerator {
     }
 
     /// Create a text display for a character or string
-    private func createTextDisplay(_ text: String, at position: CGPoint, element: MTBreakableElement) -> MTDisplay {
+    private func createTextDisplay(_ text: String, at position: CGPoint, element: MTFormulaElement) -> MTDisplay {
         let atoms: [MTMathAtom]
         if !element.originalAtom.fusedAtoms.isEmpty {
             atoms = element.originalAtom.fusedAtoms
@@ -347,7 +306,7 @@ class MTDisplayGenerator {
         let display = MTCTLineDisplay(
             text: text,
             position: position,
-            range: element.indexRange,
+            range: element.originalAtom.indexRange,
             font: font,
             atoms: atoms
         )
