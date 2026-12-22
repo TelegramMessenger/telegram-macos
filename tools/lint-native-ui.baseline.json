@@ -1,5 +1,5 @@
 {
-  "total": 685,
+  "total": 682,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,7 +8,7 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 600,
+    "appkit-import": 597,
     "appkit-value": 0,
     "cg-drawing": 85
   },
@@ -41,7 +41,6 @@
     "packages/AuthUI/Sources/AuthUI/AuthController.swift": {"appkit-import": 1},
     "packages/AuthUI/Sources/AuthUI/AuthFieldLoomControl.swift": {"appkit-import": 1},
     "packages/AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneFieldLoomControl.swift": {"appkit-import": 1},
-    "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarEditorAppActions.swift": {"appkit-import": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarImageRendering.swift": {"cg-drawing": 3},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarPatternLoomImages.swift": {"appkit-import": 1, "cg-drawing": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoImagePreparation.swift": {"appkit-import": 1},
@@ -167,7 +166,6 @@
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputRecordingPanel.swift": {"appkit-import": 1},
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift": {"appkit-import": 1},
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendProvider.swift": {"appkit-import": 1},
-    "packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift": {"appkit-import": 1},
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputView.swift": {"appkit-import": 1},
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatRecorderOverlayWindow.swift": {"appkit-import": 1},
     "packages/ChatInputPanel/Sources/ChatInputPanel/ChatRecordingBlobView.swift": {"appkit-import": 1},
@@ -277,7 +275,6 @@
     "packages/ChatUI/Sources/ChatUI/ChatSelectText.swift": {"appkit-import": 1},
     "packages/ChatUI/Sources/ChatUI/ChatTextSendFlight.swift": {"appkit-import": 1},
     "packages/ChatUI/Sources/ChatUI/ChatTopicSeparatorItem.swift": {"appkit-import": 1},
-    "packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift": {"appkit-import": 1},
     "packages/ChatUI/Sources/ChatUI/EmojiScreenEffect.swift": {"appkit-import": 1},
     "packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift": {"appkit-import": 1},
     "packages/ChatUI/Sources/ChatUI/LoomChatRows.swift": {"appkit-import": 1},

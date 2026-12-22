@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import Postbox
@@ -15,7 +15,7 @@ public extension AppAction where Input == Void, Output == (any AvatarEditorStick
     static var avatarEditorMakeStickerPremiumPreview: Self { .init("avatarEditor.makeStickerPremiumPreview") }
 }
 
-public extension AppAction where Input == ((TelegramMediaFile) -> Void, (TelegramMediaFile, NSView) -> Void), Output == LoomScreenHost? {
+public extension AppAction where Input == ((TelegramMediaFile) -> Void, (TelegramMediaFile, AnyObject) -> Void), Output == LoomScreenHost? {
     static var avatarEditorMakeStickerPicker: Self { .init("avatarEditor.makeStickerPicker") }
     static var avatarEditorMakeEmojiPicker: Self { .init("avatarEditor.makeEmojiPicker") }
 }

@@ -14,8 +14,8 @@ final class AvatarEditorAppActionsTests: XCTestCase {
     }
 
     func testAvatarEditorAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<((TelegramMediaFile) -> Void, (TelegramMediaFile, NSView) -> Void), LoomScreenHost?>.avatarEditorMakeStickerPicker.name, "avatarEditor.makeStickerPicker")
-        XCTAssertEqual(AppAction<((TelegramMediaFile) -> Void, (TelegramMediaFile, NSView) -> Void), LoomScreenHost?>.avatarEditorMakeEmojiPicker.name, "avatarEditor.makeEmojiPicker")
+        XCTAssertEqual(AppAction<((TelegramMediaFile) -> Void, (TelegramMediaFile, AnyObject) -> Void), LoomScreenHost?>.avatarEditorMakeStickerPicker.name, "avatarEditor.makeStickerPicker")
+        XCTAssertEqual(AppAction<((TelegramMediaFile) -> Void, (TelegramMediaFile, AnyObject) -> Void), LoomScreenHost?>.avatarEditorMakeEmojiPicker.name, "avatarEditor.makeEmojiPicker")
         AppActions.register(.avatarEditorMakeStickerPicker) { _, _ in nil }
         AppActions.register(.avatarEditorMakeEmojiPicker) { _, _ in nil }
         XCTAssertTrue(AppActions.isRegistered(.avatarEditorMakeStickerPicker))
