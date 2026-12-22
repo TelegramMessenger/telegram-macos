@@ -1,6 +1,6 @@
 export func messageConfigured(mute, tone) = mute != "default" || tone != "default"
 
-export func storiesConfigured(kind, mute, hideSender) = kind != "community" && (mute != "default" || hideSender != "default")
+export func storiesConfigured(kind, mute, hideSender, sound) = kind != "community" && (mute != "default" || hideSender != "default" || (sound ?? "default") != "default")
 
 export func belongsToCategory(kind, category) =
     category == "privateChats" ? contains(["user", "secretChat"], kind) :
@@ -9,7 +9,7 @@ export func belongsToCategory(kind, category) =
 
 export func orderedExceptions(list, category) {
     let configured = category == "stories"
-        ? filter(list, e => storiesConfigured(e.kind, e.storyMute, e.hideSender))
+        ? filter(list, e => storiesConfigured(e.kind, e.storyMute, e.hideSender, e.storySound))
         : filter(list, e => belongsToCategory(e.kind, category) && messageConfigured(e.mute, e.tone))
     return sortBy(configured, e => lower(e.title))
 }

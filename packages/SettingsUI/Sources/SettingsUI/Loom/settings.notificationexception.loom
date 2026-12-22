@@ -128,11 +128,12 @@ on select(id) {
     if id == "alwaysOn" || id == "alwaysOff" { mute = id == "alwaysOn" ? "on" : "off" } else { previews = id == "previewOn" ? "on" : "off" }
 }
 
+func hideRemove() = isNew || chat.automatic == true
 func tonesShown() = muteOn() || !stories
 
 FillPage(bottom: 0, ready: settings.ready, sections: [
-    ["hidden": isNew || automatic, "rows": [["kind": "remove", "id": "remove", "title": l10n("NotificationSettings.Exceptions.Remove")]]],
-    ["gap": isNew || automatic ? 10 : sectionGap, "header": stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"), "rows": [
+    ["hidden": hideRemove(), "rows": [["kind": "remove", "id": "remove", "title": l10n("NotificationSettings.Exceptions.Remove")]]],
+    ["gap": hideRemove() ? 10 : sectionGap, "header": stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"), "rows": [
         ["kind": "check", "id": "alwaysOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": muteOn(), "event": "select"],
         ["kind": "check", "id": "alwaysOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": !muteOn(), "event": "select"]
     ]],
