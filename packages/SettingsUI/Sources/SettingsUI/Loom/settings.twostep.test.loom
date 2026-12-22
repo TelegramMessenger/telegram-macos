@@ -1,0 +1,14 @@
+test "a finished reset wait resets the password even with a recovery email" {
+    set(now: 2000, config: ["set": true, "hint": "", "hasRecoveryEmail": true, "hasSecureValues": false, "resetAt": 1000])
+    expect(contains(passwordFooter(), "(reset)") && !contains(passwordFooter(), "(forgot)"))
+    handle("link", args: ["reset"])
+    expectCall("account.twoStepReset", count: 1)
+    expectCall("account.twoStepRecoveryCode", count: 0)
+}
+
+test "a forgotten password still uses the recovery email" {
+    set(config: ["set": true, "hint": "", "hasRecoveryEmail": true, "hasSecureValues": false, "resetAt": nil])
+    handle("link", args: ["forgot"])
+    expectCall("account.twoStepRecoveryCode", count: 1)
+    expectCall("account.twoStepReset", count: 0)
+}
