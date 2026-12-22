@@ -1,3 +1,10 @@
+test "the first searchable viewer count reserves space for the field" {
+    set(story: [...story, "channel": false, "views": ["seen": 14]], isPremium: true)
+    expect(!showSearch() && bodyHeight() == 450)
+    set(story: [...story, "views": ["seen": 15]])
+    expect(showSearch() && bodyHeight() == 410)
+}
+
 test "a Premium change updates the expired viewer list" {
     set(story: [...story, "timestamp": 86401, "expiresAt": 0], isPremium: false)
     expect(expired())
