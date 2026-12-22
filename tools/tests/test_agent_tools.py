@@ -2,6 +2,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import ntpath
 import os
 from pathlib import Path
 import shutil
@@ -303,6 +304,18 @@ class TgtestTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
         self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))
+
+    @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
+    @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))
+    def test_package_on_another_drive(self, build, run):
+        package = r"D:\Packages\Example"
+        with mock.patch.object(tgtest, "ROOT", r"C:\Checkout"), mock.patch.object(os.path, "relpath", ntpath.relpath):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertTrue(tgtest.run_package(package, [], 2, True, True, self.root))
+        self.assertIn(package, output.getvalue())
+        self.assertEqual(build.call_args.args[0], package)
+        self.assertEqual(run.call_args.args[0], package)
+        self.assertEqual(os.path.dirname(run.call_args.args[2]), self.root)
 
     def locate(self, *names):
         with mock.patch.object(tgtest, "ROOT", self.root):
