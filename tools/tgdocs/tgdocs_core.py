@@ -773,7 +773,11 @@ def resolve_show(index, target):
         paths = show_path_candidates(target_path)
         best = None
         for number, section in enumerate(index.sections):
-            if section[2] in paths and section[3] <= line and (best is None or section[3] >= index.sections[best][3]):
+            if section[2] not in paths or section[3] > line:
+                continue
+            if section[3] == line:
+                return number
+            if best is None or section[3] >= index.sections[best][3]:
                 best = number
         if best is not None:
             return best
