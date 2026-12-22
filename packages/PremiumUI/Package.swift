@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "PremiumUI", targets: ["PremiumUI"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -27,6 +28,7 @@ let package = Package(
         .target(
             name: "PremiumUI",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
