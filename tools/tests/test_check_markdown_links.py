@@ -9,6 +9,20 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-markdown-links.py"
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_data_attributes_do_not_hide_missing_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text('<a data-id="row" data-name="label" id="real"></a>\n'
+                            "<a\tNAME='legacy'></a>\n\n"
+                            "[row](#row) [label](#label) [real](#real) [legacy](#legacy)\n",
+                            encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("missing anchor #row", result.stdout)
+            self.assertIn("missing anchor #label", result.stdout)
+            self.assertEqual(result.stdout.count("missing anchor"), 2, result.stdout)
+
     def test_inline_html_examples_do_not_create_anchors(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"
