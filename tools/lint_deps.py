@@ -83,11 +83,15 @@ class Target:
         return self.kind == "test"
 
 
+def _relpath(path, start):
+    return os.path.relpath(path, start).replace(os.sep, "/")
+
+
 class Package:
     def __init__(self, root, directory):
         self.root = root
         self.directory = directory
-        self.rel = os.path.relpath(directory, root)
+        self.rel = _relpath(directory, root)
         self.manifest = os.path.join(directory, "Package.swift")
         with open(self.manifest, encoding="utf-8") as fh:
             self.text = fh.read()
@@ -309,7 +313,7 @@ class Graph:
             optional = any(level[3] for level in stack)
             info = target.imports.get(module)
             if info is None or (info["optional"] and not optional):
-                target.imports[module] = {"file": os.path.relpath(path, self.root), "optional": optional}
+                target.imports[module] = {"file": _relpath(path, self.root), "optional": optional}
             if "@_exported" in attributes:
                 target.exports.add(module)
 
@@ -708,7 +712,7 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
             if product.endswith("Share"):
                 add("share_product", f"Telegram.xcodeproj:{target}", product, {"package": "Telegram.xcodeproj"})
     for package in graph.packages.values():
-        if not graph.linted(package) or not package.rel.startswith("packages" + os.sep):
+        if not graph.linted(package) or not package.rel.startswith("packages/"):
             continue
         size = package_lines(package)
         if 0 < size < SMALL_PACKAGE_LINES:
@@ -761,7 +765,7 @@ def check_package_declarations(graph, package, members, add):
             add("unused", f"{package.dir_name} (package)", ref["name"], {"package": package.rel})
     for path in sorted(set(paths)):
         if paths.count(path) > 1:
-            add("duplicate", package.dir_name, os.path.relpath(path, package.directory), {"package": package.rel})
+            add("duplicate", package.dir_name, _relpath(path, package.directory), {"package": package.rel})
     for target in package.targets.values():
         seen = {}
         for dep in target.dependencies:
@@ -894,7 +898,7 @@ def write_grouped_json(path, data):
         else:
             lines.append(f"  {json.dumps(key)}: {json.dumps(value)}{tail}")
     lines.append("}")
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
 
 
@@ -1267,9 +1271,9 @@ def fix_unused(root, result, include_tests, only_packages):
                 skipped.append(f"{package.rel}: the edit changed more than intended in {name.strip() or 'package dependencies'}; fix it by hand")
                 break
         else:
-            rel = os.path.relpath(package.manifest, root)
+            rel = _relpath(package.manifest, root)
             diffs.append("".join(difflib.unified_diff(text.splitlines(True), new_text.splitlines(True), f"a/{rel}", f"b/{rel}")))
-            with open(package.manifest, "w", encoding="utf-8") as fh:
+            with open(package.manifest, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(new_text)
     return diffs, skipped
 

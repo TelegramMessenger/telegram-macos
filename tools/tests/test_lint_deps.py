@@ -171,7 +171,7 @@ class RuleTests(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(self)
 
-    def core(self, members=("LoomNative",)):
+    def core(self, members=("LoomAppKit",)):
         repo = self.repo
         for member in members:
             repo.package(member, simple(member), repo.swift(member, "Foundation"))
@@ -217,7 +217,7 @@ class RuleTests(unittest.TestCase):
     def test_shared_core_is_an_umbrella(self):
         self.core()
         repo = self.repo
-        repo.package("Feature", simple("Feature", ["SharedCore"]), repo.swift("Feature", "LoomNative", "TelegramCore"))
+        repo.package("Feature", simple("Feature", ["SharedCore"]), repo.swift("Feature", "LoomAppKit", "TelegramCore"))
         result = repo.analyze()
         self.assertNotIn(("Feature", "SharedCore"), found(result, "unused"))
         self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
@@ -235,10 +235,10 @@ class RuleTests(unittest.TestCase):
     def test_undeclared_member_suggests_shared_core(self):
         self.core()
         repo = self.repo
-        repo.package("Lib", simple("Lib", ["SharedCore"]), repo.swift("Lib", "LoomNative"))
-        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib", "LoomNative"))
+        repo.package("Lib", simple("Lib", ["SharedCore"]), repo.swift("Lib", "LoomAppKit"))
+        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib", "LoomAppKit"))
         result = repo.analyze()
-        self.assertEqual(result["details"][("undeclared", "Feature", "LoomNative")]["suggest"], "SharedCore")
+        self.assertEqual(result["details"][("undeclared", "Feature", "LoomAppKit")]["suggest"], "SharedCore")
 
     def test_conditional_imports(self):
         repo = self.repo
@@ -277,11 +277,11 @@ class RuleTests(unittest.TestCase):
         self.core()
         repo = self.repo
         repo.package("Colors", simple("Colors"), repo.swift("Colors"))
-        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomNative", "Colors"))
-        repo.package("ThingXPC", simple("ThingXPC", ["LoomNative"]), repo.swift("ThingXPC", "LoomNative"))
+        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomAppKit", "Colors"))
+        repo.package("ThingXPC", simple("ThingXPC", ["LoomAppKit"]), repo.swift("ThingXPC", "LoomAppKit"))
         result = repo.analyze()
         self.assertEqual(found(result, "foundation_ui"), {("FoundationUtils", "SharedCore")})
-        self.assertEqual(found(result, "xpc_ui"), {("ThingXPC", "LoomNative")})
+        self.assertEqual(found(result, "xpc_ui"), {("ThingXPC", "LoomAppKit")})
 
     def test_share_products_are_for_share_targets(self):
         repo = self.repo
@@ -320,7 +320,10 @@ class RuleTests(unittest.TestCase):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
         directory = repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Foundation"))
-        (directory / "Sources/Feature/Linked.swift").symlink_to(repo.root / "submodules/missing/Linked.swift")
+        try:
+            (directory / "Sources/Feature/Linked.swift").symlink_to(repo.root / "submodules/missing/Linked.swift")
+        except OSError as error:
+            self.skipTest(f"symlinks unavailable: {error}")
         self.assertNotIn(("Feature", "Lib"), found(repo.analyze(), "unused"))
 
     def test_package_cycles(self):
@@ -332,16 +335,42 @@ class RuleTests(unittest.TestCase):
     def test_shared_core_member_declared_directly(self):
         self.core()
         repo = self.repo
-        repo.package("Feature", simple("Feature", ["SharedCore", "LoomNative"]), repo.swift("Feature", "LoomNative"))
+        repo.package("Feature", simple("Feature", ["SharedCore", "LoomAppKit"]), repo.swift("Feature", "LoomAppKit"))
         result = repo.analyze()
-        self.assertEqual(found(result, "core_member"), {("Feature", "LoomNative")})
-        self.assertTrue(result["details"][("core_member", "Feature", "LoomNative")]["redundant"])
+        self.assertEqual(found(result, "core_member"), {("Feature", "LoomAppKit")})
+        self.assertTrue(result["details"][("core_member", "Feature", "LoomAppKit")]["redundant"])
 
     def test_duplicate_declarations(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
         repo.package("Feature", simple("Feature", ["Lib", "Lib"]), repo.swift("Feature", "Lib"))
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
+
+    def test_relative_paths_use_forward_slashes(self):
+        repo = self.repo
+        repo.package("Base", simple("Base"), repo.swift("Base"))
+        repo.package("Mid", simple("Mid", ["Base"]), repo.swift("Mid", "Base"))
+        repo.package("Unused", simple("Unused"), repo.swift("Unused"))
+        manifest = simple("Feature", ["Mid", "Unused"]).replace(
+            "deps.map { .package(name: $0.0, path: $0.1) }",
+            'deps.map { .package(name: $0.0, path: $0.1) } + [.package(name: "MidDup", path: "../Mid")]')
+        directory = repo.package("Feature", manifest, repo.swift("Feature", "Mid", "Base"))
+        result = repo.analyze()
+        self.assertEqual(result["graph"].packages["Feature"].rel, "packages/Feature")
+        self.assertEqual(result["details"][("undeclared", "Feature", "Base")]["file"], "packages/Feature/Sources/Feature/Feature.swift")
+        self.assertIn(("Feature", "../Mid"), found(result, "duplicate"))
+        code, out = repo.run("--json")
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["rules"]["undeclared"]["all"][0]["package"], "packages/Feature")
+        self.assertEqual(report["rules"]["undeclared"]["all"][0]["file"], "packages/Feature/Sources/Feature/Feature.swift")
+        code, diff = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("--- a/packages/Feature/Package.swift", diff)
+        self.assertIn("+++ b/packages/Feature/Package.swift", diff)
+        self.assertNotIn(b"\r\n", (directory / "Package.swift").read_bytes())
+        repo.run("--update-baseline", "--accept-new")
+        self.assertNotIn(b"\r\n", (repo.root / lint_deps.BASELINE).read_bytes())
 
 
 class NewEdgeTests(unittest.TestCase):
