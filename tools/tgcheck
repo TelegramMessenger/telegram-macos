@@ -436,7 +436,7 @@ def typecheck_app(flavours, explicit_dd, warnings, verbose, scratch):
         arguments, missing = app_arguments(recorded, flavour, scratch)
         arguments += package_framework_flags(os.path.join(build, "Products", "Debug"))
         if verbose:
-            print(" ".join(arguments[:40]) + " …")
+            print(" ".join(arguments[:40]) + " вЂ¦")
         started = time.time()
         result = subprocess.run(arguments, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         output = result.stdout.decode("utf-8", "replace")
@@ -517,7 +517,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     command += target.get("flags", [])
     command += module_map_flags(build) + files + extra
     if verbose:
-        print(" ".join(command[:40]) + " …")
+        print(" ".join(command[:40]) + " вЂ¦")
     started = time.time()
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = result.stdout.decode("utf-8", "replace")
@@ -527,7 +527,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     header = "%s: %s in %.1f s against %s" % (name, "ok" if result.returncode == 0 else "%d problem(s)" % len(lines), time.time() - started, build)
     if stale:
         header += "\n  the DerivedData modules don't match this compiler or tree; pass a newer --dd"
-    return (0 if result.returncode == 0 else 1), [header] + lines[:60] + (["… %d more" % (len(lines) - 60)] if len(lines) > 60 else [])
+    return (0 if result.returncode == 0 else 1), [header] + lines[:60] + (["вЂ¦ %d more" % (len(lines) - 60)] if len(lines) > 60 else [])
 
 
 def check_1013(arguments, scratch):
@@ -576,20 +576,25 @@ def main(argv):
     flavour_value = None
     iterator = iter(argv)
     for argument in iterator:
-        if argument == "--dd":
-            explicit = next(iterator, None)
-        elif argument == "--base":
-            base = next(iterator, "HEAD")
+        if argument in ("--dd", "--base", "--flavour", "--flavor") or argument.startswith(("--flavour=", "--flavor=")):
+            option, separator, value = argument.partition("=")
+            if not separator:
+                value = next(iterator, None)
+            if not value or value.startswith("--"):
+                print("%s requires a value" % option, file=sys.stderr)
+                return 2
+            if option == "--dd":
+                explicit = value
+            elif option == "--base":
+                base = value
+            else:
+                flavour_value = value
         elif argument == "--changed":
             changed = True
         elif argument == "--1013":
             mode_1013 = True
         elif argument == "--app":
             app = True
-        elif argument == "--flavour" or argument == "--flavor":
-            flavour_value = next(iterator, None)
-        elif argument.startswith("--flavour=") or argument.startswith("--flavor="):
-            flavour_value = argument.split("=", 1)[1]
         elif argument == "--list-dd":
             for build in dd_candidates():
                 origin = "this tree" if built_from_this_tree(build) else (os.path.dirname(dd_workspace(build)) or "unknown tree")
