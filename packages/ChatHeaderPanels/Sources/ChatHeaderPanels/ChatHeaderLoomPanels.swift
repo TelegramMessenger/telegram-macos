@@ -243,16 +243,7 @@ public enum ChatHeaderLoomPanels {
     }
 }
 
-struct ChatHeaderLoomMotion: Equatable {
-    let duration: Double
-    let curve: String
-    static let none = ChatHeaderLoomMotion(duration: 0, curve: "easeOut")
-
-    init(duration: Double, curve: String) {
-        self.duration = duration
-        self.curve = curve
-    }
-
+extension ChatHeaderLoomMotion {
     init(_ transition: ContainedViewLayoutTransition) {
         switch transition {
         case .immediate: self = .none
