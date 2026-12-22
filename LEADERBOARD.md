@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 19 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
 | 20 | [@sozidatel](https://github.com/sozidatel) | 50 | Contributor | 5 | 0 | – |
-| 21 | [@MakStashkevich](https://github.com/MakStashkevich) | 40 | Newcomer | 2 | 0 | – |
-| 22 | [@vedma1337](https://github.com/vedma1337) | 35 | Newcomer | 2 | 0 | – |
+| 21 | [@vedma1337](https://github.com/vedma1337) | 45 | Newcomer | 3 | 0 | – |
+| 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 40 | Newcomer | 2 | 0 | – |
 | 23 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
 | 24 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 25 | [@kesha1225](https://github.com/kesha1225) | 20 | Newcomer | 2 | 0 | – |
