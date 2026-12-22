@@ -26,7 +26,7 @@ state dragOffset = 0
 state boost = nil
 state appliedBoost = nil
 state boostReady = false
-state volumeOpen = false
+state popoverOpen = false
 state glyph = [:]
 state progress = 0
 state progressAtResize = 0
@@ -153,7 +153,8 @@ on rateMove(distance) {
 }
 
 on playerChanged() { glyph = [...glyph, "held": true] }
-on volumeVisibility(visible) { volumeOpen = visible }
+on popoverVisibility(visible) { popoverOpen = visible }
+on openMode() { emit("control", playerBar(bar).playlist ? "playlist" : "repeat") }
 on volumeWheel(dx, dy, precise) {
     let current = bar.volume ?? 1
     let level = playlist.scrolledVolume(current, dx, dy, precise)
@@ -168,7 +169,7 @@ on transportPointer(inside) {
     debounce("transportExit", 0.016) { if !inside { transportHover = false } }
 }
 on playlistHover(inside) {
-    debounce("playlist", 0.3) { if inside && playerBar(bar).playlist { emit("control", "mode") } }
+    debounce("playlist", 0.3) { if inside && playerBar(bar).playlist { emit("control", "playlist") } }
 }
 on previewAt(fraction) {
     tooltip = compact ? nil : timeTip(player.timeline.duration ?? 0, fraction)
@@ -210,8 +211,8 @@ component PlayerIcon(control, x) {
         .pressScale(1.03).pressOpacity(1)
         .accessibility(control.label, value: control.value, role: "button")
         .disabled(!control.enabled)
-        .onTap { if control.enabled { emit("control", control.id) } }
-        .onHover { if hovering && control.id == "volume" { emit("hover", control.id) } }
+        .onTap { if control.enabled { if control.id == "mode" { emit("openMode") } else { emit("control", control.id) } } }
+        .onHover { if hovering && control.id == "volume" { emit("popover", "volume", "media.volume") } }
         .margin(leading: x, top: floor((40 - control.h) / 2))
         .id(control.id)
 }
@@ -221,9 +222,9 @@ component PlayerRateIcon(control, rate, x) {
         .pressScale(1.03).pressOpacity(1)
         .accessibility(control.label, value: control.value, role: "button")
         .disabled(!control.enabled)
-        .onTap { emit("control", control.id) }
+        .onTap { emit("menu", "rate", "audio.rate.menu") }
         .margin(leading: x, top: floor((40 - control.h) / 2))
-        .onMenu { emit("control", control.id) }
+        .onMenu { emit("menu", "rate", "audio.rate.menu") }
         .id(control.id)
 }
 
@@ -237,7 +238,7 @@ component CompactTransport(bar, view, w) {
     let orderX = repeatX - (bar.canRepeat ? 30 : 0)
     let volumeX = orderX - 34
     let positions = ["close": w - 39, "mode": repeatX, "volume": volumeX]
-    let expanded = w >= 460 || transportHover || volumeOpen || rateHeld
+    let expanded = w >= 460 || transportHover || popoverOpen || rateHeld
     let controls = filter(bar.controls, c => (expanded || c.id == "close") && c.id != "rate")
     let images = ["close": "xmark", "mode": bar.repeat == "one" ? "repeat.1" : "repeat",
         "volume": bar.muted ? "speaker.slash.fill" : (bar.volume ?? 1) < 0.66 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"]
@@ -259,12 +260,12 @@ component CompactTransport(bar, view, w) {
                 .disabled(!control.enabled)
                 .onTap {
                     if control.id == "volume" { emit("control", "volume", lastVolume) }
-                    else if control.enabled { emit("control", control.id == "mode" ? "repeat" : control.id) }
+                    else if control.enabled { if control.id == "mode" { emit("control", "repeat", true) } else { emit("control", control.id) } }
                 }
                 .onScroll { if control.id == "volume" { emit("volumeWheel", dx, dy, precise) } }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering && control.id == "volume" { emit("hover", "volume") }
+                    if hovering && control.id == "volume" { emit("popover", "volume", "media.volume") }
                 }
                 .margin(leading: positions[control.id]).id(control.id)
         }
@@ -274,20 +275,20 @@ component CompactTransport(bar, view, w) {
                 .onPress { emit("ratePress", pressed) }
                 .onDrag { if !ended { emit("rateMove", dx) } }.dragThreshold(boost == nil ? 4 : 0)
                 .onTap { emit("toggleRate") }
-                .onMenu { emit("control", "rate") }
+                .onMenu { emit("menu", "rate", "audio.rate.menu") }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering && boost == nil { emit("hover", "rate") }
+                    if hovering && boost == nil { emit("popover", "rate", "audio.rate.menu") }
                 }
                 .margin(leading: rateX).id("rate")
         }
         PlayerTransport(part: "play", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: skips ? 34 : 9).id("play")
         if expanded && bar.canRepeat {
             MusicToggleButton(image: bar.order == "random" ? "shuffle" : "icon.playlist.order." + (bar.order ?? "normal"), on: bar.order == "random" || bar.order == "reversed", palette: ["transport": true])
-                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("control", "order") }
+                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("menu", "order", "audio.rate.menu") }
                 .onHover {
                     emit("transportPointer", hovering)
-                    if hovering { emit("hover", "order") }
+                    if hovering { emit("popover", "order", "audio.rate.menu") }
                 }
                 .margin(leading: orderX).id("order")
         }
@@ -353,7 +354,7 @@ component PlayerBar(bar, geometry, artistFade) {
                     .frame(height: 40)
                     .accessibility(bar.artist == "" ? bar.title : bar.title + ", " + bar.artist, role: bar.playlist || bar.canOpen ? "button" : "text")
                     .onTap {
-                        if bar.playlist { emit("control", "mode") }
+                        if bar.playlist { emit("control", "playlist") }
                         else if bar.canOpen { emit("message") }
                     }
                     .margin(leading: 134).id("track")

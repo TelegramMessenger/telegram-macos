@@ -176,9 +176,7 @@ public enum FeatureLoomScreens {
             case let .profile(peer, _, _, _): ["palette": AudioPlaylistScope.profilePalette(peer._asPeer(), context: context)]
             case .chat: ["chatQueue": true]
             }
-            let anchored = args.state["inlinePanel"] == .bool(true)
-            let compact = LoomSkinHost.token("compactPlayer", screen: "audio.profileplayer") == 1
-            let meta: [String: Value] = compact ? ["presentation": anchored ? "popover" : "modal", "width": 344, "height": 290] : [:]
+            let meta: [String: Value] = args.state["inlinePanel"] == .bool(true) ? ["presentation": "popover"] : [:]
             return LoomScreenConfiguration(state: state, images: images, meta: meta, configure: {
                 _ = (($0 as? LoomScreenController) ?? ($0 as? LoomScreenModal)?.screen)?.hostObject("audioPlaylist") { scope }
             })

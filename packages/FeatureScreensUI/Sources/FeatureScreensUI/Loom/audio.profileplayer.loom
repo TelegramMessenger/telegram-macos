@@ -1,8 +1,8 @@
 title "Telegram.PlayerListController"
 meta assistantTitle = "VoiceOver.Common.Playlist"
 meta presentation = "modal"
-meta width = 380
-meta height = 636
+meta width = compactPlayer == 1 ? 344 : 380
+meta height = compactPlayer == 1 ? 290 : 636
 meta popoverHeightState = "queueHeight"
 meta popoverHoverState = "panelHover"
 meta size = "fixed"
@@ -22,6 +22,7 @@ import ui
 
 state compact = compactPlayer == 1
 state inlinePanel = false
+state placement = ["x": -7, "y": -5, "animation": "bottomRight"]
 state queueHeight = nil
 state panelHover = compactPlayer == 1 ? ["margin": 10, "delay": 0.3] : nil
 state palette = nil

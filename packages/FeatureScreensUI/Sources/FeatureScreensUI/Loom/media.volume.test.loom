@@ -15,3 +15,15 @@ test "desktop wheel uses the dominant axis and clamps volume" {
 test "only the compact slider uses the smaller hover area" {
     expect(compact ? panelHover.margin == 8.5 && panelHover.top == 6 && panelHover.bottom == 10 && panelHover.delay == 0.3 : panelHover == nil)
 }
+
+test "a chosen level reaches the player once and an outside change only moves the slider" {
+    set(volume: 0.5)
+    focus("slider")
+    key("right")
+    expect(volume > 0.5)
+    expectEvent("control", args: ["setVolume", volume], count: 1)
+    handle("sync", args: [0])
+    expect(volume == 0)
+    expectEvent("control", count: 1)
+    expect(placement.y == (compact ? -1 : -50))
+}
