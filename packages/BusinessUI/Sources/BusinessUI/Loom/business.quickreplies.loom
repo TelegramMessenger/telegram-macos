@@ -22,7 +22,7 @@ state removing = ""
 func replySpans(shortcut, preview) = slice([["text": "/" + shortcut + " ", "color": "text"]] + preview, 0, 512)
 func moreCount(total) = max(0, total - 1)
 func hasShortcut(a, b) = any(replies.items, r => r.id == a || r.id == b)
-func limit() = replies.configured - 2 + (hasShortcut("greeting", "_greeting") ? 1 : 0) + (hasShortcut("away", "_away") ? 1 : 0)
+func limit() = replies.configured - 2 + (hasShortcut("hello", "_hello") ? 1 : 0) + (hasShortcut("away", "_away") ? 1 : 0)
 func shortcutId(name) = (first(source ?? [], r => r.shortcut == name) ?? ["id": nil]).id
 func derived() = ["ready": true, "configured": limitConfig ?? 20, "avatar": me == nil ? "" : me.avatar + ":letters:10",
     "items": map(source, r => ["id": r.shortcut, "preview": r.preview, "total": r.total])]
