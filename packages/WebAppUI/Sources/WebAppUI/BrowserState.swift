@@ -140,7 +140,7 @@ public final class BrowserStateContext {
         let keyCodes: [KeyboardKey] = [.Escape, .Zero, .One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
         var invoked = false
         for value in accountHolder.with({ $0.values }) where value.browser?.window == event.window {
-            if event.keyCode == KeyboardKey.W.rawValue {
+            if isCloseTabKey(event) {
                 value.browser?.closeTab()
                 invoked = true
             } else if keyCodes.contains(where: { $0.rawValue == event.keyCode }) {
@@ -149,6 +149,10 @@ public final class BrowserStateContext {
             }
         }
         return invoked ? nil : event
+    }
+
+    static func isCloseTabKey(_ event: NSEvent) -> Bool {
+        event.characters?.lowercased() == "w"
     }
 
     public private(set) var browser: WebappBrowserController? = nil
