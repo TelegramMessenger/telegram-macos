@@ -146,8 +146,10 @@ final class ChatListShell {
         dockLayout.input.removeAll()
     }
 
-    func decide(_ event: String, _ args: Value...) -> Value {
-        runtime.handle(event, args)
+    func decide(_ event: String, _ args: Value...) -> Value { decide(event, arguments: args) }
+
+    func decide(_ event: String, arguments: [Value]) -> Value {
+        runtime.handle(event, arguments)
         return runtime.value(of: "decision") ?? .null
     }
 

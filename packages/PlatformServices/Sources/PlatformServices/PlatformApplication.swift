@@ -61,9 +61,15 @@ public struct PlatformModifierFlags: OptionSet, Hashable {
     public static let function = PlatformModifierFlags(rawValue: 1 << 23)
 }
 
+public enum PlatformScrollPhase: Equatable, Sendable {
+    case none, mayBegin, began, active, ended, cancelled
+}
+
 public protocol PlatformInputEvent: AnyObject {
     var modifiers: PlatformModifierFlags { get }
     var locationInWindow: CGPoint { get }
+    var scrollPhase: PlatformScrollPhase { get }
+    var momentumScrollPhase: PlatformScrollPhase { get }
 }
 
 public protocol PlatformInput: AnyObject {

@@ -706,7 +706,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 startsInCenter = canPageFolders(at: location)
             }
         }
-        if folderSwipe.consumesUnpagedScroll(phase: event.phase, momentum: event.momentumPhase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, startsInCenter: startsInCenter) {
+        if folderSwipe.consumesUnpagedScroll(phase: event.scrollPhase, momentum: event.momentumScrollPhase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, startsInCenter: startsInCenter) {
             _ = processScroll(event)
             return true
         }

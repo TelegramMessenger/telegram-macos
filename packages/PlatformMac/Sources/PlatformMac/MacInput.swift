@@ -5,6 +5,21 @@ extension NSEvent: PlatformInputEvent {
     public var modifiers: PlatformModifierFlags {
         PlatformModifierFlags(rawValue: modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)
     }
+    public var scrollPhase: PlatformScrollPhase { type == .scrollWheel ? PlatformScrollPhase(phase) : .none }
+    public var momentumScrollPhase: PlatformScrollPhase { type == .scrollWheel ? PlatformScrollPhase(momentumPhase) : .none }
+}
+
+public extension PlatformScrollPhase {
+    init(_ phase: NSEvent.Phase) {
+        switch phase {
+        case []: self = .none
+        case .mayBegin: self = .mayBegin
+        case .began: self = .began
+        case .ended: self = .ended
+        case .cancelled: self = .cancelled
+        default: self = .active
+        }
+    }
 }
 
 public extension PlatformInput {
