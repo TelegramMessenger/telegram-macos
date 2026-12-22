@@ -184,7 +184,11 @@ def library_result(root, data, query):
         function = match[0]
         lines.append("%s:%d  %s.%s(%s) %s, access %s" % (LIBRARIES_PATH, function[5], library_name, function[0], function[1], function[2], function[3]))
         lines.append("    " + function[4][:300])
-        implementations, _ = grep(root, ["-F", '"%s.%s"' % (library_name, function_name)], ["*.swift"], limit=8)
+        qualified = "%s.%s" % (library_name, function_name)
+        typed_pattern = r"\.bind\." + re.escape(qualified) + r"([^[:alnum:]_]|$)"
+        typed, _ = grep(root, ["-E", typed_pattern], ["*.swift"], limit=8)
+        legacy, _ = grep(root, ["-F", '"%s"' % qualified], ["*.swift"], limit=8)
+        implementations = list(dict.fromkeys(typed + legacy))[:8]
         callers, more = grep(root, ["-F", "%s.%s(" % (library_name, function_name)], ["*.loom"], limit=10)
         sections = [{"title": "Loom library function %s.%s" % (library_name, function_name), "lines": lines}]
         if implementations:
