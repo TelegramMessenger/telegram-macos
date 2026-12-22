@@ -236,6 +236,28 @@ final class CallVideoRendererTests: XCTestCase {
         }
     }
 
+    func testPauseDuringMetricsDefersFrameAcrossResizeAndRestore() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        let window = NSObject()
+        windows.update(window) { $0.isVisible = true }
+        var widths: [Int] = [], callbacks = 0
+        let video = CallVideoWindow(window: window) { if let image = $0 { widths.append(image.width) } }
+        video.firstFrameRendered = { callbacks += 1 }
+        video.videoMetricsDidUpdate = { [weak video] _ in video?.isPaused = true }
+        video.display(try XCTUnwrap(CallVideoFrame(pixelLayout: layout)), pixels: pixels)
+        video.resize(to: try XCTUnwrap(CallVideoViewport(width: 2, height: 2, gravity: .aspectFit)))
+        windows.update(window) { $0.isMinimized = true }
+        windows.update(window) { $0.isMinimized = false }
+        XCTAssertEqual(widths, [])
+        XCTAssertEqual(callbacks, 0)
+        video.isPaused = false
+        XCTAssertEqual(widths, [2])
+        XCTAssertEqual(callbacks, 1)
+    }
+
     func testPresentationLifecycle() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }

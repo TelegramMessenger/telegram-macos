@@ -7,14 +7,14 @@ public final class CallVideoWindow: CallVideo {
     private var present: ((PlatformImage?) -> Void)?
     private var visible = false
     private var lastImage: PlatformImage?
-    private var pendingFrame = false
+    private var pendingImage: PlatformImage?
     private var viewport: CallVideoViewport?
     private var watch: PlatformWindowWatch?
 
     public override var isPaused: Bool {
         didSet {
             guard oldValue != isPaused else { return }
-            if pendingFrame, wantsFrames, let lastImage { show(lastImage) }
+            if pendingImage != nil, wantsFrames { show() }
             updateSubscription()
         }
     }
@@ -53,10 +53,12 @@ public final class CallVideoWindow: CallVideo {
     public func resize(to viewport: CallVideoViewport?) {
         guard self.viewport != viewport else { return }
         self.viewport = viewport
-        if visible, let lastImage { show(lastImage) }
+        if visible { show() }
     }
 
-    private func show(_ image: PlatformImage) {
+    private func show() {
+        let next = wantsFrames ? pendingImage : nil
+        guard let image = next ?? lastImage else { return }
         let result: PlatformImage
         if let viewport {
             guard let scaled = viewport.render(image) else { return }
@@ -64,17 +66,19 @@ public final class CallVideoWindow: CallVideo {
         } else {
             result = image
         }
-        let notify = pendingFrame
-        pendingFrame = false
+        if next != nil {
+            lastImage = image
+            pendingImage = nil
+        }
         present?(result)
-        if notify { notifyFirstFrameIfReady() }
+        if next != nil { notifyFirstFrameIfReady() }
     }
 
     private func update(_ state: PlatformWindowState) {
         let shown = state.showsCallVideo
         guard present != nil, shown != visible else { return }
         visible = shown
-        if shown, let lastImage { show(lastImage) }
+        if shown { show() }
         updateSubscription()
     }
 
@@ -99,11 +103,9 @@ public final class CallVideoWindow: CallVideo {
             return
         }
         guard wantsFrames, let image = frame.render(pixels) else { return }
-        lastImage = image
-        pendingFrame = true
+        pendingImage = image
         videoMetrics = frame.metrics
-        guard pendingFrame, wantsFrames, lastImage == image else { return }
-        show(image)
+        if pendingImage != nil, wantsFrames { show() }
     }
 
     public func close() {
@@ -115,7 +117,7 @@ public final class CallVideoWindow: CallVideo {
         watch?.watch(nil)
         watch = nil
         lastImage = nil
-        pendingFrame = false
+        pendingImage = nil
         videoMetrics = nil
         clear(nil)
     }
