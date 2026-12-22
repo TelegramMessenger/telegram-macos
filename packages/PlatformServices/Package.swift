@@ -2,7 +2,7 @@
 
 import PackageDescription
 
-#if os(Windows)
+#if !os(macOS)
 let linkage: Product.Library.LibraryType? = nil
 #else
 let linkage: Product.Library.LibraryType? = .dynamic
