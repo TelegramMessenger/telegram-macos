@@ -576,20 +576,25 @@ def main(argv):
     flavour_value = None
     iterator = iter(argv)
     for argument in iterator:
-        if argument == "--dd":
-            explicit = next(iterator, None)
-        elif argument == "--base":
-            base = next(iterator, "HEAD")
+        if argument in ("--dd", "--base", "--flavour", "--flavor") or argument.startswith(("--flavour=", "--flavor=")):
+            option, separator, value = argument.partition("=")
+            if not separator:
+                value = next(iterator, None)
+            if not value or value.startswith("--"):
+                print("%s requires a value" % option, file=sys.stderr)
+                return 2
+            if option == "--dd":
+                explicit = value
+            elif option == "--base":
+                base = value
+            else:
+                flavour_value = value
         elif argument == "--changed":
             changed = True
         elif argument == "--1013":
             mode_1013 = True
         elif argument == "--app":
             app = True
-        elif argument == "--flavour" or argument == "--flavor":
-            flavour_value = next(iterator, None)
-        elif argument.startswith("--flavour=") or argument.startswith("--flavor="):
-            flavour_value = argument.split("=", 1)[1]
         elif argument == "--list-dd":
             for build in dd_candidates():
                 origin = "this tree" if built_from_this_tree(build) else (os.path.dirname(dd_workspace(build)) or "unknown tree")

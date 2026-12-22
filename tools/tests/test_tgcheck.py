@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +17,22 @@ def git(root, *args):
         "git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.org",
         "-c", "commit.gpgSign=false", *args
     ], text=True).strip()
+
+
+class OptionTests(unittest.TestCase):
+    def test_missing_values_stop_before_changed_checks(self):
+        main = tgcheck["main"]
+        with patch.object(subprocess, "run") as run, patch("sys.stderr", new_callable=StringIO) as errors:
+            for option in ("--base", "--dd", "--flavour", "--flavor"):
+                for suffix in ([], ["--verbose"], [""]):
+                    with self.subTest(option=option, suffix=suffix):
+                        errors.seek(0)
+                        errors.truncate()
+                        self.assertEqual(main(["--changed", option, *suffix]), 2)
+                        self.assertIn(option, errors.getvalue())
+            for option in ("--flavour=", "--flavor="):
+                self.assertEqual(main(["--changed", option]), 2)
+            run.assert_not_called()
 
 
 class SourceTests(unittest.TestCase):
