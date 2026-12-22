@@ -266,8 +266,9 @@ class ShareViewController: NSViewController {
         
         let rootPath = containerUrl.path
 
+        let application = Platform.current.application
         let appData: Signal<Data?, NoError> = Signal { subscriber in
-            subscriber.putNext(ApiEnvironment.appData)
+            subscriber.putNext(ApiEnvironment.appData(certificateDigest: application.signingCertificateDigest))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.concurrentBackgroundQueue())

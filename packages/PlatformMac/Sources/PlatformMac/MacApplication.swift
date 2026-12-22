@@ -163,6 +163,8 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
     }
 
+    var signingCertificateDigest: String? { MacCodeSignature.certificateDigest(of: Bundle.main.bundleURL) }
+
     func hasWindow(named name: String) -> Bool {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true
     }

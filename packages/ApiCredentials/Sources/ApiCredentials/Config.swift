@@ -61,9 +61,8 @@ public final class ApiEnvironment {
         return teamId + "." + bundleId
     }
     
-    public static var appData: Data {
-        let apiData = evaluateApiData() ?? ""
-        let dict:[String: String] = ["bundleId": bundleId, "data": apiData]
+    public static func appData(certificateDigest: String?) -> Data {
+        let dict:[String: String] = ["bundleId": bundleId, "data": certificateDigest ?? ""]
         return try! JSONSerialization.data(withJSONObject: dict, options: [])
     }
     public static var language: String {
