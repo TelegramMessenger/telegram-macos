@@ -466,3 +466,9 @@ test "stacked group appearance keeps the status picker separate from the profile
     tap("icon_profile")
     expectCall("selectColor.showEmojiPanel", args: ["profile", "icon_profile_anchor"])
 }
+
+test "resetting the profile color takes off a worn gift" {
+    set(data: ["ready": true, "source": "account", "destination": "all", "profileCover": ["main": "#112233"], "selection": ["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "255", "profileIcon": "71", "status": "gift:9", "statusGift": "9"]])
+    tap("reset_color_profile")
+    expectCall("selectColor.select", args: [["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "", "profileIcon": "", "status": "", "statusGift": ""]], count: 1)
+}
