@@ -55,6 +55,7 @@ public final class HLSBandwidthStore {
         var busyStart: Double?
         var lastEnd: Double?
         var latestStart: Double?
+        var latestCancellation: Double?
     }
 
     private let configuration: Configuration
@@ -171,11 +172,15 @@ public final class HLSBandwidthStore {
             state.busyStart = nil
             state.lastEnd = nil
             state.latestStart = nil
-        } else if !isCancelled {
+            state.latestCancellation = nil
+        } else if isCancelled {
+            state.latestCancellation = max(state.latestCancellation ?? now, now)
+        } else {
             let lastEnd = max(state.lastEnd ?? now, now)
             state.lastEnd = lastEnd
-            // #1733: Проверяем разрыв, только когда видели старт позже последнего завершения.
+            // #1733: Отмена могла перекрыть разрыв после последнего учтённого завершения.
             if let latestStart = state.latestStart, latestStart > lastEnd,
+               lastEnd >= (state.latestCancellation ?? lastEnd),
                let nextStart = state.activeLoads.values.min(), nextStart > lastEnd {
                 state.busyStart = nextStart
             }

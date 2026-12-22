@@ -139,6 +139,28 @@ final class HLSBandwidthStoreTests: XCTestCase {
         XCTAssertEqual(store.endLoad(third, now: 30.0), 20.0, accuracy: 1e-9)
     }
 
+    func testAnOutOfOrderCancellationPreservesTheBusyPeriodUntilItIsCharged() {
+        let store = HLSBandwidthStore()
+        let first = store.beginLoad(networkClass: self.wifi, now: 0.0)
+        let bridge = store.beginLoad(networkClass: self.wifi, now: 4.0)
+        let third = store.beginLoad(networkClass: self.wifi, now: 10.0)
+        store.cancelLoad(bridge, now: 12.0)
+        XCTAssertEqual(store.endLoad(first, now: 5.0), 5.0, accuracy: 1e-9)
+        let fourth = store.beginLoad(networkClass: self.wifi, now: 30.0)
+        XCTAssertEqual(store.endLoad(third, now: 20.0), 15.0, accuracy: 1e-9)
+        XCTAssertEqual(store.endLoad(fourth, now: 31.0), 1.0, accuracy: 1e-9)
+    }
+
+    func testACompletionProcessedBeforeCancellationPreservesTheBusyPeriod() {
+        let store = HLSBandwidthStore()
+        let first = store.beginLoad(networkClass: self.wifi, now: 0.0)
+        let bridge = store.beginLoad(networkClass: self.wifi, now: 4.0)
+        let third = store.beginLoad(networkClass: self.wifi, now: 10.0)
+        XCTAssertEqual(store.endLoad(first, now: 5.0), 5.0, accuracy: 1e-9)
+        store.cancelLoad(bridge, now: 12.0)
+        XCTAssertEqual(store.endLoad(third, now: 20.0), 15.0, accuracy: 1e-9)
+    }
+
     func testClassesHaveSeparateLinks() {
         let store = HLSBandwidthStore()
         let first = store.beginLoad(networkClass: self.wifi, now: 0.0)
