@@ -49,6 +49,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
+                .product(name: "PlatformFormulaMac", package: "PlatformMac"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
             ]),
     ])

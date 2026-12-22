@@ -56,7 +56,7 @@ struct UnicodeSymbol {
 
 extension Character {
     
-    var utf32Char: UTF32Char { self.unicodeScalars.map { $0.value }.reduce(0, +) }
+    var utf32Char: UInt32 { self.unicodeScalars.map { $0.value }.reduce(0, +) }
     var isLowerEnglish : Bool { self >= "a" && self <= "z" }
     var isUpperEnglish : Bool { self >= "A" && self <= "Z" }
     var isNumber : Bool { self >= "0" && self <= "9" }
@@ -72,7 +72,7 @@ extension Character {
     }
 
     var greekSymbolOrder : UInt32? {
-        let greekSymbols : [UTF32Char] = [0x03F5, 0x03D1, 0x03F0, 0x03D5, 0x03F1, 0x03D6]
+        let greekSymbols : [UInt32] = [0x03F5, 0x03D1, 0x03F0, 0x03D5, 0x03F1, 0x03D6]
         let index = greekSymbols.firstIndex(of: self.utf32Char)
         if let pos = index { return UInt32(pos) }
         return nil

@@ -5,6 +5,7 @@ final class HeadlessPlatform: PlatformServicing {
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard = MemoryPasteboard()
     let screens: PlatformScreens = HeadlessScreens()
+    let formulaFonts: PlatformFormulaFonts = HeadlessFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
     let sounds: PlatformSounds = HeadlessFeedback()
@@ -165,6 +166,10 @@ private final class HeadlessScreens: PlatformScreens {
     var main: PlatformScreen? { return nil }
     var all: [PlatformScreen] { return [] }
     func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+}
+
+private final class HeadlessFormulaFonts: PlatformFormulaFonts {
+    func font(contentsOf url: URL) -> PlatformFormulaFont? { nil }
 }
 
 private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {

@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
+        .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -22,11 +23,23 @@ let package = Package(
             name: "IsolatedXPC",
             dependencies: ["ServiceSandbox", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
+            name: "PlatformFormulaMac",
+            dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .testTarget(
+            name: "PlatformFormulaMacTests",
+            dependencies: [
+                "PlatformFormulaMac",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
             name: "PlatformMac",
             dependencies: [
                 "IsolatedXPC",
                 "PlatformMacSystem",
                 "MacKeyboardLayout",
+                "PlatformFormulaMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),

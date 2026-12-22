@@ -1,6 +1,4 @@
 import Foundation
-import CoreText
-import CoreGraphics
 
 /// Calculates widths for breakable elements with appropriate spacing
 class MTElementWidthCalculator {
@@ -23,8 +21,7 @@ class MTElementWidthCalculator {
     func measureText(_ text: String) -> CGFloat {
         guard !text.isEmpty else { return 0 }
 
-        let line = MTTextLine.make(text, font: font.ctFont)
-        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return font.width(of: text)
     }
 
     // MARK: - Operator Width Measurement

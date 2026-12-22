@@ -157,5 +157,6 @@
  "packages/SceneEffects:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/SceneEffects:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/HLSPlayback:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/UniqueGiftRenderer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/UniqueGiftRenderer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/SwiftMath:tests": "Check the marks of a laid-out formula against a stand-in font, so the layout tests need no Core Text (#1542)"
 }

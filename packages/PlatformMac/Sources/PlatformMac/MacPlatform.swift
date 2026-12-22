@@ -2,6 +2,7 @@ import AppKit
 import IsolatedXPC
 import LocalAuthentication
 import MapKit
+import PlatformFormulaMac
 import PlatformMacSystem
 @_exported import PlatformServices
 
@@ -30,6 +31,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
     public let fonts: PlatformFonts = MacFonts()
+    public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let network: PlatformNetwork = MacNetwork()

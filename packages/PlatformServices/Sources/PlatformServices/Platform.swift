@@ -19,6 +19,7 @@ public protocol PlatformServicing: AnyObject {
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
     var fonts: PlatformFonts { get }
+    var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
