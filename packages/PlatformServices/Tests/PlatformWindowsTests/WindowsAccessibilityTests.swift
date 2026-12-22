@@ -154,6 +154,33 @@ final class WindowsAccessibilityTests: XCTestCase {
         XCTAssertEqual(assistive.announcements, ["hither", "12345"])
     }
 
+    func testCancellingObserverCanReleaseAnotherObservation() {
+        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
+        let accessibility = WindowsAccessibility(appearance: appearance, assistive: AssistiveSource(), deliver: { $0() })
+        let observation = accessibility.observeAssistiveTechnology { [other = accessibility.observeAssistiveTechnology({})] in
+            other.cancel()
+        }
+        let cancelled = expectation(description: "nested observation cancelled")
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(accessibility) {
+            wait(for: [cancelled], timeout: 2)
+        }
+    }
+
+    func testRemovesNullsBeforeTrimmingAndLimitingAnnouncements() {
+        let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
+        let source = AssistiveSource(WindowsAssistiveState(screenReaderEnabled: true))
+        let accessibility = WindowsAccessibility(appearance: appearance, assistive: source, maxAnnouncementUTF16Units: 4)
+        accessibility.announce("\0 \n \0")
+        accessibility.announce("\0   test  \0")
+        accessibility.announce("ok \0")
+        accessibility.announce("abcx\0\u{301}")
+        XCTAssertEqual(source.announcements, ["test", "ok", "abc"])
+    }
+
     func testReadingOrderPrependsHeaderItems() {
         let appearance = WindowsAppearanceCenter(source: SettingsSource(), deliver: { $0() })
         let accessibility = WindowsAccessibility(appearance: appearance, assistive: AssistiveSource(), deliver: { $0() })
