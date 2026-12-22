@@ -60,6 +60,11 @@ _STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
 ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
 OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN_TO_CLOSE.values())
+REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
+REGEX_PREFIX_WORDS = frozenset((
+    "await", "case", "default", "else", "guard", "if", "in", "let", "return",
+    "throw", "try", "var", "where", "while",
+))
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
@@ -121,7 +126,7 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
         content.append(source[cursor:marker.start()])
         cursor = marker.end()
         if marker[0] == closing:
-            kind = "interpolated" if interpolations or len(quotes) == 3 else "string"
+            kind = "interpolated" if interpolations else "string"
             return Token("".join(content), start, cursor, kind, tuple(interpolations))
         if cursor == source_len:
             break
@@ -142,6 +147,35 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
         else:
             content.append(ESCAPE.get(escaped, escaped))
     return Token("", start, source_len, "interpolated", tuple(interpolations))
+
+
+def _regex_literal_end(source: str, start: int) -> int | None:
+    in_character_class = False
+    index = start
+    while index < len(source):
+        character = source[index]
+        if character == "\n":
+            return None
+        if character == "\\":
+            index += 2
+            continue
+        if character == "[":
+            in_character_class = True
+        elif character == "]":
+            in_character_class = False
+        elif character == "/" and not in_character_class:
+            return index + 1
+        index += 1
+    return None
+
+
+def _regex_can_start(tokens: list[Token]) -> bool:
+    if not tokens:
+        return True
+    token = tokens[-1]
+    if token.kind == "symbol":
+        return token.text in REGEX_PREFIX_SYMBOLS
+    return token.kind == "word" and token.text in REGEX_PREFIX_WORDS
 
 
 def _tokenize(
@@ -173,6 +207,12 @@ def _tokenize(
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
                     return tokens, cursor
+            if text == "/" and not loom and not interpolation and _regex_can_start(tokens):
+                end = _regex_literal_end(source, cursor)
+                if end is not None:
+                    append(token_cls("", start, end, "interpolated"))
+                    cursor = end
+                    continue
             append(token_cls(text, start, cursor, "symbol"))
         elif group == 3:
             token = _string(source, start, match[3], loom)
@@ -764,14 +804,6 @@ def scan_source(path: Path, source: str) -> list[Reference]:
 
 def scan_file(path: Path) -> tuple[Path, list[Reference]]:
     return path, scan_source(path, path.read_bytes().decode("utf-8"))
-
-
-def scan(target: Target) -> list[Reference]:
-    return [
-        reference for path in target.sources
-        if not (target.name == "Localization" and path.name == "Localizable.swift")
-        for reference in scan_source(path, path.read_bytes().decode("utf-8"))
-    ]
 
 
 def rewrite(source: str, references: list[Reference], legacy: dict) -> str:

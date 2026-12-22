@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(TOOLS))
 
 from l10n_catalog import Catalog, CatalogError, ENGLISH_CATALOG, parameter_types
-from l10n_generate import is_generated, localization_hash, render
+from l10n_generate import hash_arguments, is_generated, localization_hash, render
 
 
 class LocalizationGeneratorTests(unittest.TestCase):
@@ -43,8 +43,8 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
-    def test_last_catalog_entry_and_named_positional_arguments(self):
-        self.catalog('"Chat.Invoice" = "%@";\n// l10n-params: sender, amount\n"Chat.Invoice" = "%2$d from %1$@";\n')
+    def test_named_positional_arguments_use_catalog_annotations(self):
+        self.catalog('// l10n-params: sender, amount\n"Chat.Invoice" = "%2$d from %1$@";\n')
         catalog = Catalog.load(self.catalog_path)
         entry = catalog.entries["Chat.Invoice"]
         self.assertEqual(entry.typed, "chat.invoice")
@@ -52,6 +52,83 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.catalog_path.write_text('"Chat.Invoice" = "%@";', encoding="utf-8")
         with self.assertRaisesRegex(CatalogError, "UTF-16"):
             Catalog.load(self.catalog_path)
+
+    def test_duplicate_catalog_keys_are_rejected(self):
+        for duplicate in (
+            '"Chat.Invoice" = "%@";\n"Chat.Invoice" = "%@";\n',
+            '"Chat.Invoice" = "%@";\n"Chat.Invoice" = "%d";\n',
+        ):
+            with self.subTest(duplicate=duplicate):
+                self.catalog(duplicate)
+                with self.assertRaisesRegex(CatalogError, "already defined on line 1"):
+                    Catalog.load(self.catalog_path)
+        self.catalog('"Chat.Title" = "Title";\n"Chat.Invoice" = "%@";\n"Chat.Invoice" = "%@";\n')
+        result = self.run_tool("gen", "--check", expected=1)
+        self.assertIn("Localizable.strings:3: duplicate localization key 'Chat.Invoice' already defined on line 2", result.stderr)
+        localized = self.root / "TelegramShare/de.lproj/Localizable.strings"
+        localized.parent.mkdir(parents=True)
+        localized.write_text('"ShareExtension.Label" = "A";\n"ShareExtension.Label" = "B";\n', encoding="utf-16")
+        self.catalog('"ShareExtension.Label" = "A";\n')
+        result = self.run_tool("gen", "--check", "--check-translations", expected=1)
+        self.assertIn("de.lproj", result.stderr)
+        self.assertIn(":2: duplicate localization key 'ShareExtension.Label' already defined on line 1", result.stderr)
+
+    def test_localization_hash_matches_prehashed_localization_constants(self):
+        # the same keys and hashes are asserted against the runtime table in packages/Localization/Tests/LocalizationTests/PrehashedLocalizationTests.swift
+        for key, expected in (
+            ("", 0x7D0CAE22B0AFC763),
+            ("App", 0x66A9F0C495DE30B7),
+            ("App.Zero", 0xF631BA8F0F218F37),
+            ("App.Format", 0x17A280197E3EF5DA),
+            ("Very.Long.Key.For.The.English.Fallback", 0xCCBFA987AAC30B79),
+            ("App.Missing", 0xB415773069432358),
+            ("App.Empty", 0x55B803C747FA50FF),
+            ("Live.Title", 0xF80B4710119E4702),
+            ("Live.Added", 0x7D02D8F7E8C56318),
+        ):
+            with self.subTest(key=key):
+                self.assertEqual(localization_hash(key), expected)
+        for label, expected in (
+            ("zeroHolder", 0x8F6448CA26699C95),
+            ("zero", 0x9DA7C5FCA5684C58),
+            ("one", 0x3A6C149A92F71B17),
+            ("two", 0xEF5B38431ED798F1),
+            ("few", 0x93A1EB0F29DCC393),
+            ("many", 0xF806C9A8D427089C),
+            ("other", 0x7683F3A63A612E0B),
+        ):
+            with self.subTest(form=label):
+                self.assertIn(f"{label}: 0x{expected:016x}", hash_arguments("Test.Count_other"))
+
+    def test_localization_hash_matches_the_runtime_tail_load(self):
+        mask = (1 << 64) - 1
+
+        def reference(key):
+            data = key.encode("utf-8")
+            count = len(data)
+            value = 0x243F6A8885A308D3 ^ count
+            offset = 0
+            while offset + 8 <= count:
+                word = int.from_bytes(data[offset:offset + 8], "little")
+                value = ((value ^ word) * 0x9E3779B97F4A7C15) & mask
+                value ^= value >> 29
+                offset += 8
+            rest = count - offset
+            if rest:
+                if count >= 8:
+                    word = int.from_bytes(data[count - 8:count], "little") >> (8 * (8 - rest))
+                else:
+                    word = int.from_bytes(data[offset:count], "little")
+                value = ((value ^ word) * 0x9E3779B97F4A7C15) & mask
+                value ^= value >> 29
+            value ^= value >> 32
+            value = (value * 0xD6E8FEB86659FD93) & mask
+            return value ^ (value >> 32)
+
+        for length in range(41):
+            key = ("AaBbCcDdEeFfGgHh" * 3)[:length]
+            with self.subTest(length=length):
+                self.assertEqual(localization_hash(key), reference(key))
 
     def test_surrogate_escapes_in_catalog_entries(self):
         self.catalog(r'"Chat.Title" = "\UD83D\UDE00";')

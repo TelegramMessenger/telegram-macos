@@ -281,6 +281,28 @@ Text(l10n("Real.\rBack"))
             [(1, "Real.Key"), (2, "Real.u{004B}ey"), (3, "Real.rBack")],
         )
 
+    def test_swift_bare_regex_literals_are_not_localization_references(self):
+        source = r'''let pattern = /strings().chatTitle/
+let match = text.firstMatch(of: /L.chat.title/)
+let mixed = "\(a / b)" + "\(c / d)" + L.chat.title
+let ratio = a / b / c
+let half = width / 2 + total / 4
+let visible = L.alert.ok
+'''
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(3, "chat.title"), (6, "alert.ok")],
+        )
+
+    def test_swift_multiline_string_keys_are_static_strings(self):
+        source = r'''let key = translate(key: """Some.Key""", [])
+let dynamic = translate(key: """Another.\(name)""", [])
+'''
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(1, "Some.Key")],
+        )
+
     def test_direct_swift_calls_with_injected_language_use_fixture_catalog(self):
         source = '''let fixture = translate(key: "Test.Missing", hash: nil, [], language: french)
 let normal = Localization.translate(key: "App.Present", [])
