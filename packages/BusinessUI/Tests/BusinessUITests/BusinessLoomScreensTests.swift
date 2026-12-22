@@ -49,6 +49,12 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertNil(LoomScreens.controller("business.location", environment: environment, account: nil))
     }
 
+    func testQuickReplyShortcutLimitCountsCharactersNotBytes() {
+        XCTAssertTrue(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "\u{3042}", count: 40)))
+        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "a", count: 41)))
+        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(""))
+    }
+
     func testBusinessAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(ChatMode, ChatInitialAction?), Void>.businessOpenCustomChat.name, "business.openCustomChat")
         XCTAssertEqual(AppAction<BusinessSelectChatsRequest, Void>.businessSelectChats.name, "business.selectChats")

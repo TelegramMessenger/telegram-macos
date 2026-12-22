@@ -919,7 +919,7 @@ let telegramLoomLibraries: LoomLibraries = {
         BusinessLinkChats.open(context: context, url: url)
     }
     accountAction("navigate.quickReply") { context, args, _ in
-        guard let shortcut = args.first?.asString, !shortcut.isEmpty, shortcut.utf8.count <= 64 else { return }
+        guard let shortcut = args.first?.asString, BusinessCustomChats.acceptsQuickReplyShortcut(shortcut) else { return }
         BusinessCustomChats.openQuickReply(context: context, shortcut: shortcut, id: args.count > 1 ? args[1].asInt.flatMap(Int32.init(exactly:)) : nil)
     }
     accountAction("navigate.craftModels") { _, _, call in (call.ownerScreen?.hostObject("giftCraft") as GiftCraftMedia?)?.models(call) }
