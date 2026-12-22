@@ -99,3 +99,11 @@ test "my account offers story creation near the last row and avoids duplicate al
     expect(!showStoryAction())
     expect(!element("account-album").exists)
 }
+
+test "only the profile menu offers to pin a story" {
+    set(data: ["archive": false, "items": []])
+    expect(count(where(storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false]), "title", "Pin")) == 1)
+    set(data: ["archive": true, "items": []])
+    expect(count(where(storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false]), "title", "Pin")) == 0)
+    expect(count(where(storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false]), "title", "Select")) == 1)
+}

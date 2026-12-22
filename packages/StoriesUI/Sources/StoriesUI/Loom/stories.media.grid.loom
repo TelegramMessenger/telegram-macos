@@ -130,7 +130,7 @@ func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [["title": l10n
 
 func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
     + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id], "icon": "menu_save_to_profile"]]
-    + [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]]
+    + (data.archive ? [] : [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]])
     + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
     + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
 
