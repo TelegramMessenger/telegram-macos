@@ -60,10 +60,19 @@ public struct PlatformMediaCommands: OptionSet, Hashable {
     }
 }
 
+public enum PlatformPlaybackStatus: Equatable {
+    case playing, paused, waitingToPlayAtSpecifiedRate
+}
+
 public protocol PlatformMediaControls: AnyObject {
     func publish(_ item: PlatformNowPlaying?)
     func setAvailable(_ commands: PlatformMediaCommands)
     func observeCommands(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation
+    func observePlayback(_ player: AnyObject, _ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation?
+}
+
+public extension PlatformMediaControls {
+    func observePlayback(_ player: AnyObject, _ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation? { nil }
 }
 
 public final class PlatformMediaCommandHandlers {

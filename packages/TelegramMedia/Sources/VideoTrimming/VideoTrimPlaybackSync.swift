@@ -1,25 +1,21 @@
-import Foundation
-import AVFoundation
+import PlatformServices
 
 public final class VideoTrimPlaybackSync {
     private let time: () -> Double
     private let isActive: () -> Bool
     private let handler: (Bool, Double) -> Void
-    private var observation: NSKeyValueObservation?
+    private var observation: PlatformObservation?
 
-    public init(player: AVPlayer, time: @escaping () -> Double, isActive: @escaping () -> Bool, handler: @escaping (Bool, Double) -> Void) {
+    public init(player: AnyObject, time: @escaping () -> Double, isActive: @escaping () -> Bool, handler: @escaping (Bool, Double) -> Void) {
         self.time = time
         self.isActive = isActive
         self.handler = handler
-        observation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            let status = player.timeControlStatus
-            DispatchQueue.main.async {
-                self?.handle(status)
-            }
+        observation = Platform.current.mediaControls.observePlayback(player) { [weak self] status in
+            self?.handle(status)
         }
     }
 
-    public convenience init(player: AVPlayer, timeline: VideoTrimTimeline, time: @escaping () -> Double, isActive: @escaping () -> Bool) {
+    public convenience init(player: AnyObject, timeline: VideoTrimTimeline, time: @escaping () -> Double, isActive: @escaping () -> Bool) {
         self.init(player: player, time: time, isActive: isActive, handler: { [weak timeline] playing, position in
             guard let timeline, !timeline.isInteracting else {
                 return
@@ -33,20 +29,12 @@ public final class VideoTrimPlaybackSync {
     }
 
     deinit {
-        observation?.invalidate()
+        observation?.cancel()
     }
 
-    func handle(_ status: AVPlayer.TimeControlStatus) {
-        guard isActive() else {
-            return
-        }
-        switch status {
-        case .playing:
-            handler(true, time())
-        case .paused, .waitingToPlayAtSpecifiedRate:
-            handler(false, time())
-        @unknown default:
-            break
+    func handle(_ status: PlatformPlaybackStatus) {
+        if isActive() {
+            handler(status == .playing, time())
         }
     }
 }
