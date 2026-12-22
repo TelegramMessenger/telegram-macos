@@ -129,7 +129,10 @@ def inline_destinations(line: str) -> Iterator[tuple[int, int, str]]:
     i = 0
     n = len(clean)
     while i < n:
-        if clean[i] == "[" and (i == 0 or clean[i - 1] != "\\"):
+        if clean[i] == "\\":
+            i += 2
+            continue
+        if clean[i] == "[":
             depth = 1
             j = i + 1
             while j < n and depth > 0:
@@ -261,6 +264,9 @@ def main() -> int:
             path_part = unquote(re.sub(r"\\([()\\])", r"\1", path_part.split("?", 1)[0]))
             anchor_part = unquote(anchor_part)
 
+            if "\x00" in path_part:
+                broken.append((md_file, lineno, raw_target, "invalid path: NUL byte"))
+                continue
             target_path = resolve_target(md_file, path_part)
 
             if not target_path.exists():
