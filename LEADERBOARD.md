@@ -51,7 +51,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
 | 15 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 16 | [@yakushevhk](https://github.com/yakushevhk) | 311 | Core | 38 | 0 | 10 |
-| 17 | [@atvrd](https://github.com/atvrd) | 254 | Regular | 19 | 0 | 3 |
+| 17 | [@atvrd](https://github.com/atvrd) | 257 | Regular | 20 | 0 | 3 |
 | 18 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 20 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
