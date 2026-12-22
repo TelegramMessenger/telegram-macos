@@ -32,6 +32,20 @@ final class DocumentImporterTests: XCTestCase {
         return false
     }
 
+    func testHTMLTableKeepsCellAndRowBoundaries() throws {
+        let source = "<table><tr><th>Qty</th>\n <th>Unit</th></tr><tr><td><b>😀</b><td></td><td><a href='https://example.org'>34</a></table>"
+        for format in [DocumentTextFormat.html, .sanitizedHTML] {
+            let result = try XCTUnwrap(text(source, format))
+            XCTAssertEqual(result.text, "Qty\tUnit\n😀\t\t34\n")
+            let bold = try XCTUnwrap(result.runs.first(where: \.bold))
+            XCTAssertEqual(NSRange(location: bold.location, length: bold.length), NSRange(location: 9, length: 2))
+            let link = try XCTUnwrap(result.runs.first(where: { $0.link == "https://example.org" }))
+            XCTAssertEqual(NSRange(location: link.location, length: link.length), NSRange(location: 13, length: 2))
+            let nested = "<table><tr><td>A<table><tr><td>B<td>C</table><td>D</table>"
+            XCTAssertEqual(try text(nested, format)?.text, "A\nB\tC\n\tD\n")
+        }
+    }
+
     func testHTMLKeepsTextAndDropsOutsideResources() throws {
         let source = "<p>Hello <b>bold</b> <a href=\"https://example.org\">site</a> 😀</p><script>alert(1)</script><img src=\"https://evil.example/x.png\"><a href=\"javascript:alert(1)\">bad</a>"
         let value = try XCTUnwrap(text(source))
