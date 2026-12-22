@@ -244,6 +244,19 @@ test "month headers format the section timestamp at render time with stable ids"
     expect(element("date_first").frame.y < element("date_next").frame.y)
 }
 
+test "the profile row opens the page shown in its preview even when it is the second link" {
+    set(data: ["selecting": false, "rows": [
+        ["id": "preview", "kind": "link", "directory": true, "headline": "Trip", "thumb": "", "instant": false, "pageURL": "https://example.org/trip", "links": [
+            ["id": 0, "url": "https://example.net/other", "webURL": "https://example.net/other"],
+            ["id": 1, "url": "https://example.org/trip", "webURL": "https://example.org/trip"]
+        ]]
+    ]])
+    tap("preview")
+    expectCall("navigate.link", args: ["https://example.org/trip"], count: 1)
+    tap("link_preview_0")
+    expectCall("navigate.link", args: ["https://example.net/other"], count: 1)
+}
+
 test "an Instant View article does not take over other links in the message" {
     set(data: ["selecting": false, "rows": [
         ["id": "article", "kind": "link", "thumb": "", "instant": true, "pageURL": "https://example.org/article", "links": [
