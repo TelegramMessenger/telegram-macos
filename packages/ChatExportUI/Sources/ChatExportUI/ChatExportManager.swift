@@ -138,6 +138,33 @@ func chatExportMessageId(_ id: MessageId, in peerId: PeerId) -> Int32 {
     return id.peerId == peerId ? id.id : -id.id
 }
 
+func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
+    switch media {
+    case let dice as TelegramMediaDice:
+        return .unsupported(title: dice.emoji, status: dice.value.map { "Value: \($0)" })
+    case let invoice as TelegramMediaInvoice:
+        return .unsupported(title: invoice.title, status: invoice.description)
+    case let paid as TelegramMediaPaidContent:
+        return .unsupported(title: "Paid media", status: "Items: \(paid.extendedMedia.count), Stars: \(paid.amount)")
+    case is TelegramMediaStory:
+        return .unsupported(title: "Story", status: nil)
+    case let giveaway as TelegramMediaGiveaway:
+        return .unsupported(title: "Giveaway", status: "Winners: \(giveaway.quantity)")
+    case let results as TelegramMediaGiveawayResults:
+        return .unsupported(title: "Giveaway results", status: "Winners: \(results.winnersCount)")
+    case let game as TelegramMediaGame:
+        return .unsupported(title: game.title, status: game.description)
+    case is TelegramMediaWidget:
+        return .unsupported(title: "Widget", status: nil)
+    case is TelegramMediaLiveStream:
+        return .unsupported(title: "Live stream", status: nil)
+    case is TelegramMediaExpiredContent:
+        return .unsupported(title: "Expired media", status: nil)
+    default:
+        return .unsupported(title: "Unsupported media", status: nil)
+    }
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
@@ -667,10 +694,8 @@ final class ChatExportRun {
                     }
                     result.append(.webpage(siteName: content.websiteName, title: content.title, text: content.text, url: content.url, photo: photoSrc, accent: webpageAccentHex(colorIndex)))
                 }
-            } else if let dice = media as? TelegramMediaDice {
-                result.append(.unsupported(title: dice.emoji, status: dice.value.map { "Value: \($0)" }))
-            } else if let invoice = media as? TelegramMediaInvoice {
-                result.append(.unsupported(title: invoice.title, status: invoice.description))
+            } else {
+                result.append(chatExportPlaceholder(media))
             }
         }
         return result
@@ -1096,8 +1121,8 @@ final class ChatExportRun {
             if let url = url { web["url"] = url }
             if let photo = prefixed(photo) { web["photo"] = photo }
             return web.isEmpty ? [:] : ["webpage": web]
-        case .unsupported:
-            return [:]
+        case let .unsupported(title, status):
+            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status)
         }
     }
 

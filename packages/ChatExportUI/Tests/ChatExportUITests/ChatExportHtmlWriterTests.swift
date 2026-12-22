@@ -111,6 +111,38 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]]])
     }
 
+    func testMediaWithoutAnExporterLeavesAPlaceholder() throws {
+        let messageId = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let media: [Media] = [
+            TelegramMediaPaidContent(amount: 50, extendedMedia: [.preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: nil)]),
+            TelegramMediaStory(storyId: StoryId(peerId: PeerId(1), id: 1), isMention: false),
+            TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGiveawayResults(flags: [], launchMessageId: messageId, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGame(gameId: 1, accessHash: 1, name: "cars", title: "Cars", description: "Race", image: nil, file: nil),
+            TelegramMediaWidget(width: 0, height: 0, payload: Data()),
+            TelegramMediaExpiredContent(data: .image),
+            TelegramMediaUnsupported(),
+        ]
+        let placeholders = media.map(chatExportPlaceholder)
+        let objects = placeholders.compactMap { render -> NSDictionary? in
+            guard case let .unsupported(title, status) = render else { return nil }
+            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status) as NSDictionary
+        }
+        XCTAssertEqual(objects, [
+            ["media_type": "unsupported", "title": "Paid media", "status": "Items: 1, Stars: 50"],
+            ["media_type": "unsupported", "title": "Story"],
+            ["media_type": "unsupported", "title": "Giveaway", "status": "Winners: 3"],
+            ["media_type": "unsupported", "title": "Giveaway results", "status": "Winners: 2"],
+            ["media_type": "unsupported", "title": "Cars", "status": "Race"],
+            ["media_type": "unsupported", "title": "Widget"],
+            ["media_type": "unsupported", "title": "Expired media"],
+            ["media_type": "unsupported", "title": "Unsupported media"],
+        ])
+        let page = try String(decoding: exportedPage(textHtml: "", media: placeholders), as: UTF8.self)
+        XCTAssertTrue(page.contains("Paid media"))
+        XCTAssertTrue(page.contains("Giveaway results"))
+    }
+
     func testLargeMultibyteMessageKeepsItsExactBytes() throws {
         let marker = "0123456789"
         let text = String(repeating: "Ж字🌍é", count: 200_000)

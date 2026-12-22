@@ -452,6 +452,12 @@ final class ChatExportHtmlWriter {
         return ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
     }
 
+    static func unsupportedJSON(title: String, status: String?) -> [String: Any] {
+        var object: [String: Any] = ["media_type": "unsupported", "title": title]
+        if let status { object["status"] = status }
+        return object
+    }
+
     static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
         var runs: [[String: Any]] = []
         for (piece, active) in entitySegments(text: text, entities: entities) {
