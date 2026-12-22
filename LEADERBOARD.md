@@ -54,9 +54,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 270 | Regular | 8 | 2 | 80 |
 | 18 | [@atvrd](https://github.com/atvrd) | 257 | Regular | 20 | 0 | 3 |
 | 19 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 21 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 22 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 214 | Regular | 6 | 1 | 113 |
+| 20 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 239 | Regular | 7 | 1 | 113 |
+| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 22 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 23 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 24 | [@Alkury](https://github.com/Alkury) | 192 | Regular | 13 | 2 | – |
 | 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 188 | Regular | 30 | 1 | – |
