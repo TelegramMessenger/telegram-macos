@@ -937,14 +937,14 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             }
         case "web_app_request_theme": sendThemeChangedEvent()
         case "web_app_verify_age":
-            let verifyAgeBot = context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "")
-            if let json, let passed = json["passed"] as? Bool, let age = json["age"] as? Double, bot?.addressName == verifyAgeBot {
+            if let json, let passed = json["passed"] as? Bool, let age = json["age"] as? Double, bot?.addressName == context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "") {
                 let verified = passed && context.appConfiguration.getGeneralValue("verify_age_min", orElse: 18) <= Int32(age)
                 LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.window)
+                FastSettings.lastAgeVerification = Date().timeIntervalSince1970
+                guard verified else { break }
                 services.enableSensitive()
                 context.contentConfig.sensitiveContentEnabled = true
                 NotificationCenter.default.post(name: NSNotification.Name("external_age_verify"), object: nil)
-                FastSettings.lastAgeVerification = Date().timeIntervalSince1970
             }
         case "web_app_request_chat":
             if let requestId = json?["req_id"] as? String, let botPeerId = bot?.id {
