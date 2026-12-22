@@ -1,37 +1,57 @@
 import XCTest
-@testable import TelegramCallsCore
+import CallDeviceRouting
 
 final class CallDeviceSelectionTests: XCTestCase {
     private let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltInMicrophoneDevice", isAvailable: true)
     private let usb = CaptureDeviceCandidate(uniqueID: "USBMic", isAvailable: true)
     private let suspendedUsb = CaptureDeviceCandidate(uniqueID: "USBMic", isAvailable: false)
 
+    func testDefaultReplacesAllStaleCopiesAndPreservesOtherDevices() {
+        let other = CaptureDeviceCandidate(uniqueID: "Other", isAvailable: true)
+        let devices = [other, suspendedUsb, builtIn, suspendedUsb]
+        XCTAssertEqual(CallDeviceSelection.defaultFirst(devices, defaultDevice: usb, id: \.uniqueID), [usb, other, builtIn])
+        XCTAssertEqual(CallDeviceSelection.defaultFirst(devices, defaultDevice: nil, id: \.uniqueID), devices)
+        XCTAssertEqual(CallDeviceSelection.defaultFirst([], defaultDevice: usb, id: \.uniqueID), [])
+        XCTAssertEqual(CallDeviceSelection.defaultFirst([other], defaultDevice: usb, id: \.uniqueID), [usb, other])
+    }
+
+    func testSimultaneousOutputLossAndRateChange() {
+        var tracker = DevicesChangeTracker()
+        _ = tracker.update(camera: "cam", input: "mic", output: "usb", sampleIndex: 1)
+        let fallback = CallDeviceSelection.resolveOutputDeviceId(selectedId: "usb", available: ["speaker"], defaultId: "speaker")
+        let change = tracker.update(camera: "cam", input: "mic", output: fallback, sampleIndex: 2)
+        XCTAssertNil(change.camera)
+        XCTAssertEqual(change.input, "mic")
+        XCTAssertEqual(change.output, "speaker")
+        XCTAssertEqual(change.sampleUpdateIndex, 2)
+    }
+
     func testSelectedAvailableMicrophoneWins() {
-        XCTAssertEqual(DevicesContext.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "USBMic")
+        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "USBMic")
     }
 
     func testDefaultUsedWhenNothingSelected() {
-        XCTAssertEqual(DevicesContext.resolveCaptureDeviceId(selectedId: nil, candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
+        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [builtIn, usb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
     }
 
     func testDefaultUsedWhenSelectedMicrophoneUnplugged() {
-        XCTAssertEqual(DevicesContext.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
+        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
     }
 
     func testDefaultUsedWhenSelectedMicrophoneSuspended() {
-        XCTAssertEqual(DevicesContext.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, suspendedUsb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
+        XCTAssertEqual(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [builtIn, suspendedUsb], defaultId: "BuiltInMicrophoneDevice"), "BuiltInMicrophoneDevice")
     }
 
     func testNoMicrophoneAtAll() {
-        XCTAssertNil(DevicesContext.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [], defaultId: nil))
-        XCTAssertNil(DevicesContext.resolveCaptureDeviceId(selectedId: nil, candidates: [], defaultId: nil))
+        XCTAssertNil(CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USBMic", candidates: [], defaultId: nil))
+        XCTAssertNil(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [], defaultId: nil))
     }
 
     func testSelectedOutputWinsOnlyWhenPresent() {
-        XCTAssertEqual(DevicesContext.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Headphones")
-        XCTAssertEqual(DevicesContext.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers"], defaultId: "Speakers"), "Speakers")
-        XCTAssertEqual(DevicesContext.resolveOutputDeviceId(selectedId: nil, available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Speakers")
-        XCTAssertNil(DevicesContext.resolveOutputDeviceId(selectedId: "Headphones", available: [], defaultId: nil))
+        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Headphones")
+        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: ["Speakers"], defaultId: "Speakers"), "Speakers")
+        XCTAssertEqual(CallDeviceSelection.resolveOutputDeviceId(selectedId: nil, available: ["Speakers", "Headphones"], defaultId: "Speakers"), "Speakers")
+        XCTAssertNil(CallDeviceSelection.resolveOutputDeviceId(selectedId: "Headphones", available: [], defaultId: nil))
     }
 }
 
@@ -93,11 +113,11 @@ final class DevicesChangeTrackerTests: XCTestCase {
         var tracker = DevicesChangeTracker()
         let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltIn", isAvailable: true)
         let usb = CaptureDeviceCandidate(uniqueID: "USB", isAvailable: true)
-        let plugged = DevicesContext.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
+        let plugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
         XCTAssertEqual(tracker.update(camera: nil, input: plugged, output: "spk", sampleIndex: 0).input, "USB")
-        let unplugged = DevicesContext.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn], defaultId: "BuiltIn")
+        let unplugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn], defaultId: "BuiltIn")
         XCTAssertEqual(tracker.update(camera: nil, input: unplugged, output: "spk", sampleIndex: 0).input, "BuiltIn")
-        let replugged = DevicesContext.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
+        let replugged = CallDeviceSelection.resolveCaptureDeviceId(selectedId: "USB", candidates: [builtIn, usb], defaultId: "BuiltIn")
         XCTAssertEqual(tracker.update(camera: nil, input: replugged, output: "spk", sampleIndex: 0).input, "USB")
     }
 }

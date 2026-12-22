@@ -30,6 +30,7 @@ let package = Package(
     name: "TelegramCallsCore",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "CallDeviceRouting", targets: ["CallDeviceRouting"]),
         .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
     ],
     dependencies: [
@@ -46,9 +47,12 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
     ],
     targets: [
+        .target(name: "CallDeviceRouting"),
+        .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
         .target(
             name: "TelegramCallsCore",
             dependencies: [
+                "CallDeviceRouting",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
