@@ -175,6 +175,17 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertEqual(recordField(rt.value(of: "evStory"), "storyId"), .int(404))
     }
 
+    func testIncomingCallEventMatchesItsScope() {
+        func scopes(_ state: String, isGroup: Bool = false) -> [String] {
+            let event = TelegramEvent.incomingCall(timestamp: 1, peerId: "peer:0:9", callId: "c", state: state, isVideo: false, isGroup: isGroup)
+            return ["incoming", "missed", "group"].filter { TelegramEventFilter(scope: $0).matches(event) }
+        }
+
+        XCTAssertEqual(scopes("ringing"), ["incoming"])
+        XCTAssertEqual(scopes("ringing", isGroup: true), ["group"])
+        XCTAssertEqual(scopes("missed"), ["missed"])
+    }
+
     func testEventStreamsReleaseUpstreamOnCancelAndBusTeardown() throws {
         final class Resource {}
         var bus: TelegramEventBus? = TelegramEventBus()
