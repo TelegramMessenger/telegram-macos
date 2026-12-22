@@ -9,12 +9,7 @@ let package = Package(
         .library(name: "PlatformServices", targets: ["PlatformServices"]),
     ],
     targets: [
-        .target(
-            name: "PlatformServices",
-            path: "Sources/PlatformServices"),
-        .testTarget(
-            name: "PlatformServicesTests",
-            dependencies: ["PlatformServices"],
-            path: "Tests/PlatformServicesTests"),
+        .target(name: "PlatformServices"),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["PlatformServices"]),
     ]
 )

@@ -1,5 +1,6 @@
 import Cocoa
 import Colors
+import PlatformServices
 
 @available(macOS 10.14, *)
 final class LiveSystemPalette: ColorPalette {
@@ -12,8 +13,8 @@ final class LiveSystemPalette: ColorPalette {
         })
     }
 
-    private static var controlAccentColor: NSColor {
-        return NSColor.controlAccentColor.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+    private static var systemAccent: NSColor? {
+        Platform.current.application.accentColor.map { NSColor(deviceRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) }
     }
 
     private static func deviceColor(_ color: NSColor) -> NSColor {
@@ -32,11 +33,11 @@ final class LiveSystemPalette: ColorPalette {
             return window
         case .link, .accent, .accentIcon, .webPreviewActivity, .fileActivityBackground, .waveformForeground, .chatReplyTitle,
              .bubbleBackgroundHighlight_outgoing, .linkBubble_incoming, .fileActivityForegroundBubble_outgoing:
-            return controlAccentColor
+            return systemAccent
         case .selectText, .selectTextBubble_incoming:
-            return controlAccentColor.darker()
+            return systemAccent?.darker()
         case .accentSelect, .bubbleBorder_outgoing:
-            return controlAccentColor.darker(amount: 0.2)
+            return systemAccent?.darker(amount: 0.2)
         case .grayIcon, .grayText:
             return secondaryLabel
         case .listGrayText:
@@ -86,15 +87,13 @@ final class LiveSystemPalette: ColorPalette {
     }
 
     override var bubbleBackground_outgoing: [NSColor] {
-        return [LiveSystemPalette.controlAccentColor.darker(amount: 0.2)]
+        return LiveSystemPalette.systemAccent.map { [$0.darker(amount: 0.2)] } ?? outgoing
     }
 
     override var underSelectedColor: NSColor {
         let accent = self.accent
         underSelectedLock.lock()
-        defer {
-            underSelectedLock.unlock()
-        }
+        defer { underSelectedLock.unlock() }
         if let cache = underSelectedCache, cache.accent.isEqual(accent) {
             return cache.value
         }

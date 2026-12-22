@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import ColorPalette
+@testable import PlatformServices
 
 final class PaletteGoldenTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("palette-golden.json")
@@ -228,12 +229,30 @@ final class PaletteGoldenTests: XCTestCase {
         return lines.joined(separator: "\n")
     }
 
+    private let installed = Platform.current, headless = HeadlessPlatform()
+    private var platform: HeadlessApplication { headless.application as! HeadlessApplication }
+    override func setUp() {
+        Platform.install(headless)
+        platform.accentColor = (0.1, 0.2, 0.9, 1)
+    }
+    override func tearDown() { Platform.install(installed) }
+
     func testTheLiveSystemPaletteFollowsTheSystemColors() {
-        guard #available(macOS 10.14, *) else {
-            return
-        }
+        guard #available(macOS 10.14, *) else { return }
+        let first = paletteGoldenKeys.map { Self.describe(systemPalette[keyPath: $0.path]) }
+        assertLivePalette(follows: NSColor(deviceRed: 0.1, green: 0.2, blue: 0.9, alpha: 1))
+        platform.accentColor = (1, 0.85, 0.3, 0.75)
+        assertLivePalette(follows: NSColor(deviceRed: 1, green: 0.85, blue: 0.3, alpha: 0.75))
+        let accented = zip(paletteGoldenKeys, first).filter { Self.describe(systemPalette[keyPath: $0.path]) != $1 }.map(\.0)
+        platform.accentColor = nil
+        let stored = PaletteFile.builtin("system")
+        for key in accented { XCTAssertEqual(Self.describe(systemPalette[keyPath: key.path]), Self.describe(stored[keyPath: key.path]), key.name) }
+        XCTAssertEqual(accented.count, 15)
+        XCTAssertEqual(systemPalette.bubbleBackground_outgoing, stored.bubbleBackground_outgoing)
+    }
+
+    private func assertLivePalette(follows accent: NSColor) {
         let palette = systemPalette
-        let accent = NSColor.controlAccentColor.usingColorSpaceName(.deviceRGB)!
         let window = NSColor(0x323232)
         let secondary = NSColor(0xffffff, 0.55)
         let text = NSColor(0xffffff, 0.85)
