@@ -211,15 +211,21 @@ def main():
         with open(args.output, "wb") as f:
             f.write(png)
         response["path"] = os.path.abspath(args.output)
-    if args.cmd == "fling" and not args.json:
-        log = response.pop("log", [])
-        samples = response.pop("samples", None)
+    if args.cmd == "fling":
+        samples = response.get("samples")
         if args.events:
             with open(args.events, "w") as f:
-                json.dump({"log": log, "samples": samples or [], "viewport": response.get("viewport")}, f)
-            response["eventsPath"] = os.path.abspath(args.events)
-        if samples is not None:
-            response["sampleCount"] = len(samples)
+                json.dump(
+                    {"log": response.get("log", []), "samples": samples or [], "viewport": response.get("viewport")},
+                    f,
+                )
+        if not args.json:
+            response.pop("log", None)
+            response.pop("samples", None)
+            if args.events:
+                response["eventsPath"] = os.path.abspath(args.events)
+            if samples is not None:
+                response["sampleCount"] = len(samples)
     if args.cmd == "stubs" and not args.json:
         for item in response.get("stubs", []):
             print("%s%s" % (item.get("line"), ("  [" + item["screen"] + "]") if item.get("screen") else ""))
