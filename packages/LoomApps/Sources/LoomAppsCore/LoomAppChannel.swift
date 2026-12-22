@@ -1,10 +1,13 @@
-import Darwin
 import Foundation
 
 public enum LoomAppChannelEnd: Equatable {
     case closed
     case malformed
     case overloaded
+}
+
+private func closeDescriptor(_ descriptor: Int32) {
+    _ = close(descriptor)
 }
 
 public final class LoomAppChannel {
@@ -30,13 +33,17 @@ public final class LoomAppChannel {
         let read = dup(readDescriptor)
         let write = dup(writeDescriptor)
         guard read >= 0, write >= 0 else {
-            if read >= 0 { Darwin.close(read) }
-            if write >= 0 { Darwin.close(write) }
+            if read >= 0 { closeDescriptor(read) }
+            if write >= 0 { closeDescriptor(write) }
             return nil
         }
         _ = fcntl(read, F_SETFD, FD_CLOEXEC)
         _ = fcntl(write, F_SETFD, FD_CLOEXEC)
+        #if os(macOS)
         _ = fcntl(write, F_SETNOSIGPIPE, 1)
+        #else
+        _ = signal(SIGPIPE, SIG_IGN)
+        #endif
         self.readDescriptor = read
         self.writeDescriptor = write
         self.deliveryQueue = deliveryQueue
@@ -45,16 +52,15 @@ public final class LoomAppChannel {
     }
 
     public func start() {
+        lock.lock()
+        guard !ended, !started else {
+            lock.unlock()
+            return
+        }
         let source = DispatchSource.makeReadSource(fileDescriptor: readDescriptor, queue: readQueue)
         let descriptor = readDescriptor
         source.setEventHandler { [weak self] in self?.readAvailable() }
-        source.setCancelHandler { Darwin.close(descriptor) }
-        lock.lock()
-        guard !ended else {
-            lock.unlock()
-            Darwin.close(descriptor)
-            return
-        }
+        source.setCancelHandler { closeDescriptor(descriptor) }
         started = true
         self.source = source
         lock.unlock()
@@ -83,7 +89,7 @@ public final class LoomAppChannel {
         queuedBytes += data.count
         lock.unlock()
         writeQueue.async { [weak self] in
-            self?.write(data)
+            self?.flush(data)
         }
         return true
     }
@@ -94,7 +100,7 @@ public final class LoomAppChannel {
 
     private func readAvailable() {
         var buffer = [UInt8](repeating: 0, count: Self.readChunk)
-        let count = Darwin.read(readDescriptor, &buffer, buffer.count)
+        let count = read(readDescriptor, &buffer, buffer.count)
         if count < 0 && (errno == EINTR || errno == EAGAIN) { return }
         guard count > 0 else {
             finish(.closed)
@@ -116,11 +122,11 @@ public final class LoomAppChannel {
         }
     }
 
-    private func write(_ data: Data) {
+    private func flush(_ data: Data) {
         let bytes = [UInt8](data)
         var offset = 0
         while offset < bytes.count {
-            let written = Darwin.write(writeDescriptor, Array(bytes[offset...]), bytes.count - offset)
+            let written = write(writeDescriptor, Array(bytes[offset...]), bytes.count - offset)
             if written < 0 {
                 if errno == EINTR { continue }
                 finish(.closed)
@@ -145,9 +151,9 @@ public final class LoomAppChannel {
         self.source = nil
         lock.unlock()
         source?.cancel()
-        if readOpen { Darwin.close(readDescriptor) }
+        if readOpen { closeDescriptor(readDescriptor) }
         let descriptor = writeDescriptor
-        writeQueue.async { Darwin.close(descriptor) }
+        writeQueue.async { closeDescriptor(descriptor) }
         deliveryQueue.async { [weak self] in
             self?.onEnd?(reason)
             self?.onEnd = nil
