@@ -78,9 +78,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@zetgame123](https://github.com/zetgame123) | 18 | Newcomer | 6 | 0 | – |
 | 42 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
 | 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
-| 44 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
-| 45 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
-| 46 | [@TheStalin1](https://github.com/TheStalin1) | 12 | Newcomer | 4 | 0 | – |
+| 44 | [@TheStalin1](https://github.com/TheStalin1) | 15 | Newcomer | 5 | 0 | – |
+| 45 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
+| 46 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 47 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 48 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 49 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
