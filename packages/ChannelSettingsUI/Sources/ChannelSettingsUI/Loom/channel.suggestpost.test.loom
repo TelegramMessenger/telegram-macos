@@ -1,5 +1,6 @@
 test "the switch toggles twice and done saves the price" {
-    set(peerId: "42", data: ["directMessages": true, "paidMessageStars": 500])
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: ["paidMessageStars": 500])
     tap("toggle")
     tap("toggle")
     handle("update", args: ["price", 0.25])
@@ -8,8 +9,24 @@ test "the switch toggles twice and done saves the price" {
     expectCall("ui.done", count: 1)
 }
 
+test "done keeps the price stored on the direct messages chat" {
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43", "paidMessageStars": nil])
+    set(monoforum: ["paidMessageStars": 1000])
+    expect(savedPrice() == 1000)
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", true, 1000], count: 1)
+}
+
+test "done waits for the direct messages chat" {
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: nil)
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+}
+
 test "turning messages off saves them off" {
-    set(peerId: "42", data: ["directMessages": true, "paidMessageStars": 0])
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: ["paidMessageStars": 0])
     tap("toggle")
     handle("done")
     expectCall("chats.setDirectMessages", args: ["42", false, 0], count: 1)
@@ -33,7 +50,8 @@ test "the dollar estimate truncates to cents as the legacy formatter did" {
 }
 
 test "charge scale keeps the original price between the regular steps" {
-    set(data: ["directMessages": true, "paidMessageStars": 123])
+    set(data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: ["paidMessageStars": 123])
     expect(extraIndex() == 103)
     expect(sliderPrice(102, 103) == 120)
     expect(sliderPrice(103, 103) == 123)
