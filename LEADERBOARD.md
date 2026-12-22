@@ -75,10 +75,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@Hqzdev](https://github.com/Hqzdev) | 9 | Newcomer | 3 | 0 | – |
 | 39 | [@Zhelobov](https://github.com/Zhelobov) | 9 | Newcomer | 3 | 0 | – |
 | 40 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 41 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
-| 42 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
-| 43 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
-| 44 | [@viteax](https://github.com/viteax) | 6 | Newcomer | 2 | 0 | – |
+| 41 | [@viteax](https://github.com/viteax) | 9 | Newcomer | 3 | 0 | – |
+| 42 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
+| 43 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 6 | Newcomer | 2 | 0 | – |
+| 44 | [@xOrb1t](https://github.com/xOrb1t) | 6 | Newcomer | 2 | 0 | – |
 | 45 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 46 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
 | 47 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
