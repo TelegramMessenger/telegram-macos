@@ -188,6 +188,7 @@
   "LocalAnimations -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
   "LoomDeveloperBridge -> ContentDigest": "Stores pairing tokens as SHA-256 hashes without CommonCrypto",
   "ModelPreviewCore -> ContentDigest": "Fingerprints quarantined model bytes with SHA-256 without CommonCrypto",
+  "MediaDecodeXPC -> ContentDigest": "Fingerprints media input bytes and cache keys with SHA-256 without CommonCrypto",
   "LoomStore -> ContentDigest": "Derives store namespace ids with SHA-256 without CommonCrypto",
   "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
   "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
