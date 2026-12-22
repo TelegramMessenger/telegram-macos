@@ -63,8 +63,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 27 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 28 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 29 | [@tazhate](https://github.com/tazhate) | 144 | Contributor | 47 | 0 | 3 |
-| 30 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 143 | Contributor | 15 | 1 | – |
+| 29 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 146 | Contributor | 16 | 1 | – |
+| 30 | [@tazhate](https://github.com/tazhate) | 144 | Contributor | 47 | 0 | 3 |
 | 31 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 32 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
