@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
 | 52 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 53 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 54 | [@Zeosp](https://github.com/Zeosp) | 56 | Contributor | 3 | 1 | – |
+| 54 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
 | 55 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
 | 56 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 57 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 50 | Contributor | 10 | 0 | 13 |
