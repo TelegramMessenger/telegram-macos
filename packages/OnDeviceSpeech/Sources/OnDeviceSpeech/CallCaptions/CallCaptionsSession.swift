@@ -188,14 +188,11 @@ public final class CallCaptionsSession {
         }
     }
 
-    public func setEnabled(_ enabled: Bool) {
+    public func setEnabled(_ enabled: Bool, remember: Bool = false) {
         assert(Queue.mainQueue().isCurrent())
+        if remember { CallCaptionsSettings.isEnabled = enabled }
         guard enabled != isEnabled else { return }
-        if enabled {
-            self.start()
-        } else {
-            self.stop(.off)
-        }
+        if enabled { self.start() } else { self.stop(.off) }
     }
 
     public func setSuspended(_ suspended: Bool) {
