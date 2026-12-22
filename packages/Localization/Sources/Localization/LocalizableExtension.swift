@@ -1,4 +1,3 @@
-import os
 import SwiftSignalKit
 import TelegramCore
 import NumberPluralization
@@ -617,15 +616,29 @@ private func initialLanguage() -> TelegramLocalization {
     return TelegramLocalization(primaryLanguage: Language(languageCode: "en", customPluralizationCode: nil, strings: [:]), secondaryLanguage: nil, localizedName: "English")
 }
 
-@available(macOS 13.0, *)
-private let currentLanguageLock = OSAllocatedUnfairLock(initialState: initialLanguage())
-private let fallbackCurrentLanguage = Atomic(value: initialLanguage())
+private final class CurrentLanguage {
+    private let lock = NSLock()
+    private var language = initialLanguage()
+
+    var value: TelegramLocalization {
+        lock.lock()
+        defer { lock.unlock() }
+        return language
+    }
+
+    func replace(with next: TelegramLocalization) -> TelegramLocalization {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = language
+        language = next
+        return previous
+    }
+}
+
+private let currentLanguage = CurrentLanguage()
 
 public var appCurrentLanguage: TelegramLocalization {
-    if #available(macOS 13.0, *) {
-        return currentLanguageLock.withLock { $0 }
-    }
-    return fallbackCurrentLanguage.modify { $0 }
+    return currentLanguage.value
 }
 
 private final class LanguageObservers {
@@ -636,16 +649,7 @@ private final class LanguageObservers {
 
     func publish(_ language: TelegramLocalization) {
         lock.lock()
-        let previous: TelegramLocalization
-        if #available(macOS 13.0, *) {
-            previous = currentLanguageLock.withLock { current in
-                let old = current
-                current = language
-                return old
-            }
-        } else {
-            previous = fallbackCurrentLanguage.swap(language)
-        }
+        let previous = currentLanguage.replace(with: language)
         revision += 1
         let revision = self.revision
         let targets = subscribers.copyItems()
@@ -732,6 +736,10 @@ private func resolveEnglishCatalogDirectory() -> URL? {
     return nil
 }
 
+private func propertyListStrings(_ data: Data) -> [String: String]? {
+    return (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: String]
+}
+
 enum EnglishFallbackCatalog {
     case packed(BinaryPlistStringTable)
     case table(LocalizedStringTable)
@@ -748,24 +756,8 @@ enum EnglishFallbackCatalog {
                 self = .packed(packed)
                 return
             }
-            let table: LocalizedStringTable? = autoreleasepool {
-                guard let dictionary = (try? PropertyListSerialization.propertyList(from: data as Data, options: [], format: nil)) as? NSDictionary else {
-                    return nil
-                }
-                var builder = LocalizedStringTable.Builder(capacity: dictionary.count)
-                var valid = true
-                dictionary.enumerateKeysAndObjects { key, value, stop in
-                    if let key = key as? String, let value = value as? String {
-                        builder.set(value, forKey: key)
-                    } else {
-                        valid = false
-                        stop.pointee = true
-                    }
-                }
-                return valid ? LocalizedStringTable(builder) : nil
-            }
-            if let table = table {
-                self = .table(table)
+            if let strings = propertyListStrings(data as Data) {
+                self = .table(LocalizedStringTable(strings))
                 return
             }
         }
@@ -796,16 +788,9 @@ private let _englishFallback = EnglishFallbackCatalog(directory: resolveEnglishC
 private let _checkoutEnglishEdits = Atomic<LocalizedStringTable?>(value: nil)
 
 public func reloadEnglishCatalog(from file: URL) -> [String: String]? {
-    let edits: [String: String]? = autoreleasepool {
-        guard let data = try? Data(contentsOf: file),
-              let strings = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: String] else {
-            return nil
-        }
-        return strings.filter { key, value in _englishFallback.resolve(key) != value }
-    }
-    if let edits {
-        _ = _checkoutEnglishEdits.swap(edits.isEmpty ? nil : LocalizedStringTable(edits))
-    }
+    guard let data = try? Data(contentsOf: file), let strings = propertyListStrings(data) else { return nil }
+    let edits = strings.filter { key, value in _englishFallback.resolve(key) != value }
+    _ = _checkoutEnglishEdits.swap(edits.isEmpty ? nil : LocalizedStringTable(edits))
     return edits
 }
 #endif
