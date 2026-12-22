@@ -26,6 +26,16 @@ func giftPurchaseMessage(_ message: Updated_ChatTextInputState?) -> (String?, [M
     return (message.string, entities.isEmpty ? nil : entities)
 }
 
+func starGiftOriginalDetailsRemovalOutcome(_ removal: Signal<Never, DropStarGiftOriginalDetailsError>) -> Signal<Bool, NoError> {
+    return (removal
+    |> map { _ -> Bool in }
+    |> then(.single(true))
+    |> `catch` { _ -> Signal<Bool, NoError> in
+        return .single(false)
+    }
+    |> deliverOnMainQueue)
+}
+
 extension StarGiftNftSource {
     var screenPresentation: (mode: String, analytics: AnalyticsScreen) {
         switch self {
@@ -175,6 +185,7 @@ public final class GiftPresentation {
     private var state: State
 
     private var started = false
+    private var removingOriginalInfo = false
     private var observers: [UUID: () -> Void] = [:]
     private let files = LoomStickerFiles()
     private let seed = Int.random(in: 1...0x3fffffff)
@@ -958,8 +969,8 @@ public final class GiftPresentation {
         }
     }
 
-    public func deleteOriginalInfo(_ details: Value, call: LoomCall, remove: @escaping (StarGiftReference) -> Void) {
-        guard let price = state.dropDetailsStars, let reference else { return }
+    public func deleteOriginalInfo(_ details: Value, call: LoomCall, remove: @escaping (StarGiftReference) -> Signal<Never, DropStarGiftOriginalDetailsError>) {
+        guard !removingOriginalInfo, let price = state.dropDetailsStars, let reference else { return }
         let window = resolveWindow(call)
         do {
             let data = ModalAlertData(
@@ -972,12 +983,20 @@ public final class GiftPresentation {
                 footer: StarGiftOriginalDetailsFooter.footer(context: self.context, details: details)
             )
             showModalAlert(for: window, data: data, completion: { [weak self, weak window] _ in
-                guard let self, window != nil else { return }
-                remove(reference)
-                self.updateState { current in
-                    current.droppedInfo = true
-                }
-                self.notice("originalInfoDeleted")
+                guard let self, window != nil, !self.removingOriginalInfo else { return }
+                self.removingOriginalInfo = true
+                _ = starGiftOriginalDetailsRemovalOutcome(remove(reference)).startStandalone(next: { [weak self] removed in
+                    guard let self else { return }
+                    self.removingOriginalInfo = false
+                    guard removed else {
+                        self.notice("failed")
+                        return
+                    }
+                    self.updateState { current in
+                        current.droppedInfo = true
+                    }
+                    self.notice("originalInfoDeleted")
+                })
             })
         }
     }

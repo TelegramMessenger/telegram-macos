@@ -60,7 +60,7 @@ public protocol LoomGiftDetails: AnyObject {
     func openSender(call: LoomCall)
     func authorMenu(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ call: LoomCall)
     func openTablePeer(target: String, call: LoomCall)
-    func deleteOriginalInfo(_ details: Value, call: LoomCall, remove: @escaping (StarGiftReference) -> Void)
+    func deleteOriginalInfo(_ details: Value, call: LoomCall, remove: @escaping (StarGiftReference) -> Signal<Never, DropStarGiftOriginalDetailsError>)
     func openOnSale(call: LoomCall)
     var ownerPeer: EnginePeer? { get }
     var isWorn: Bool { get }
@@ -414,7 +414,7 @@ extension LoomAppDataAccountBackend {
         case .giftSender: host.openSender(call: call)
         case .dropOriginal:
             guard case let .unique(gift) = host.gift, let details = originalGiftInfo(host, gift) else { return }
-            host.deleteOriginalInfo(details, call: call) { [engine] in _ = engine.payments.dropStarGiftOriginalDetails(reference: $0).startStandalone() }
+            host.deleteOriginalInfo(details, call: call) { [engine] in engine.payments.dropStarGiftOriginalDetails(reference: $0) }
         case .giftSale: host.openOnSale(call: call)
         case .giftOffer: host.offer(call)
         case .editGiftSale(let inputChangePrice): host.editSale(inputChangePrice, call)
