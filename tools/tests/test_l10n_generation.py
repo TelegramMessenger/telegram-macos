@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(TOOLS))
 
 from l10n_catalog import Catalog, CatalogError, ENGLISH_CATALOG, parameter_types
-from l10n_generate import localization_hash
+from l10n_generate import is_generated, localization_hash, render
 
 
 class LocalizationGeneratorTests(unittest.TestCase):
@@ -145,6 +145,59 @@ class LocalizationGeneratorTests(unittest.TestCase):
         output.write_bytes(ordinary)
         self.assertIn("ordinary source", self.run_tool("gen", expected=1).stderr)
         self.assertEqual(output.read_bytes(), ordinary)
+
+    def test_generated_file_check_accepts_renderer_output(self):
+        self.catalog(
+            '"Profile.Count_other" = "%d items";\n'
+            '// l10n-params: from, to\n"Profile.Move" = "%@ to %f";\n'
+            '"Type.default" = "Default";\n'
+            '"Menu.Café" = "Café";\n'
+        )
+        entries = Catalog.load(self.catalog_path).entries.values()
+        for import_runtime in (True, False):
+            self.assertTrue(is_generated(render(entries, import_runtime=import_runtime).encode()))
+
+    def test_generation_preserves_handwritten_code_in_accessor_files(self):
+        self.catalog('"Example.Title" = "Title";\n')
+        source = self.target("Example")
+        view = source / "Title.swift"
+        view.write_text("let title = L.example.title\n")
+        self.run_tool("gen")
+        output = source / "Strings+Example.swift"
+        generated = output.read_bytes()
+        edits = {
+            "extension": generated + b"\nextension L.example { static var badge: String { title.uppercased() } }\n",
+            "member": generated.replace(b"    }\n", b"        static let fallback = 1\n    }\n"),
+            "expression": generated.replace(b") }\n", b").uppercased() }\n"),
+        }
+        for name, mixed in edits.items():
+            with self.subTest(edit=name):
+                output.write_bytes(mixed)
+                self.assertIn("ordinary source", self.run_tool("gen", expected=1).stderr)
+                self.assertEqual(output.read_bytes(), mixed)
+        output.write_bytes(edits["extension"])
+        view.write_text("let title = strings().exampleTitle\n")
+        self.run_tool("migrate", "Example", expected=1)
+        self.assertEqual(view.read_text(), "let title = strings().exampleTitle\n")
+        view.write_text("")
+        self.run_tool("gen", expected=1)
+        self.assertEqual(output.read_bytes(), edits["extension"])
+
+    def test_orphan_cleanup_keeps_mixed_files(self):
+        self.catalog('"Example.Title" = "Title";\n')
+        source = self.target("Example")
+        (source / "Title.swift").write_text("let title = L.example.title\n")
+        self.run_tool("gen")
+        output = source / "Strings+Example.swift"
+        mixed = output.read_bytes() + b"let customTitle = L.example.title\n"
+        output.write_bytes(mixed)
+        inventory = source / "Strings+Old.swift"
+        old = b'private let generatedLoomLocalizationKeys = [\n    "Example.Title",\n]\nlet custom = 1\n'
+        inventory.write_bytes(old)
+        (source.parent.parent / "Package.swift").unlink()
+        self.run_tool("gen")
+        self.assertEqual(output.read_bytes(), mixed)
+        self.assertEqual(inventory.read_bytes(), old)
 
     def test_generation_removes_old_loom_key_inventory(self):
         self.catalog('"Example.Title" = "Title";\n')
