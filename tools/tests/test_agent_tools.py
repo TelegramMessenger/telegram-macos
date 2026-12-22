@@ -263,6 +263,26 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))
+    def test_swift_testing_failures_require_a_matching_retry(self, build):
+        def run(package, arguments, log):
+            Path(log).touch()
+            report = Path(arguments[arguments.index("--xunit-output") + 1])
+            swift = report.with_name(report.stem + "-swift-testing.xml")
+            if "--parallel" in arguments:
+                report.write_text('<testsuite><testcase classname="ExampleTests.Panel" name="testOK"/></testsuite>')
+                swift.write_text('<testsuite><testcase classname="ExampleTests.Group" name="open()"><failure/></testcase></testsuite>')
+                return 1, 0
+            self.assertEqual(arguments[arguments.index("--filter") + 1], r"^ExampleTests\.Group/open\(\)")
+            swift.write_text('<testsuite>%s</testsuite>' % retry)
+            return 0, 0
+
+        for retry, passed in [("", False), ('<testcase classname="ExampleTests.Group" name="open()"><skipped/></testcase>', False),
+                              ('<testcase classname="ExampleTests.Group" name="open()"/>', True)]:
+            with self.subTest(retry=retry), mock.patch.object(tgtest, "run_swift_test", run), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(tgtest.run_package(self.package, [], 2, False, True, self.root), passed)
+                self.assertIn("2 tests", output.getvalue())
+
     @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
     def test_each_filter_must_match_a_discovered_test(self, run):
         listing = subprocess.CompletedProcess([], 0, stdout="OtherTests.Other/testA\nExampleTests.PanelTests/testOpen\n")
