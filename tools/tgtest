@@ -32,8 +32,10 @@ def default_workers():
     return max(2, (os.cpu_count() or 8) - 4)
 
 
-def class_pattern(name):
-    return re.compile(r"^\s*(?:final\s+)?(?:@\w+\s+)*(?:final\s+)?class\s+%s\b" % re.escape(name), re.M)
+def defines_tests(source, name):
+    attribute = r"@\w+(?:\((?:[^()\n]|\([^()\n]*\))*\))?"
+    match = re.search(r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+%s\b" % (attribute, re.escape(name)), source, re.M)
+    return match is not None and (match.group(1) == "class" or re.search(r"^\s*import\s+Testing\b", source, re.M) is not None)
 
 
 def test_packages():
@@ -47,22 +49,16 @@ def locate(names):
     missing = []
     for name in names:
         targets = glob.glob(os.path.join(ROOT, "packages", "*", "Tests", name))
-        if targets:
-            found.setdefault(os.path.dirname(os.path.dirname(targets[0])), []).append(name)
-            continue
-        pattern = class_pattern(name)
-        owner = None
-        for package in test_packages():
+        owners = [os.path.dirname(os.path.dirname(target)) for target in targets]
+        for package in [] if owners else test_packages():
             for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
                 with open(path, encoding="utf-8", errors="replace") as handle:
-                    if pattern.search(handle.read()):
-                        owner = package
+                    if defines_tests(handle.read(), name):
+                        owners.append(package)
                         break
-            if owner:
-                break
-        if owner is None:
+        if not owners:
             missing.append(name)
-        else:
+        for owner in owners:
             found.setdefault(owner, []).append(name)
     return found, missing
 
