@@ -1,13 +1,19 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let package = Package(
     name: "RichTextEditorViews",
     platforms: [.macOS(.v10_13)],
-    products: [
+    products: portableOnly ? [] : [
         .library(name: "RichTextEditorViews", targets: ["RichTextEditorViews"]),
     ],
-    dependencies: [
+    dependencies: portableOnly ? [] : [
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -17,9 +23,13 @@ let package = Package(
         .package(name: "SwiftMath", path: "../SwiftMath"),
     ],
     targets: [
+        .target(name: "EditorButtonColors"),
+        .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
+    ] + (portableOnly ? [] : [
         .target(
             name: "RichTextEditorViews",
             dependencies: [
+                "EditorButtonColors",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ThemeInk", package: "TelegramTheme"),
@@ -38,5 +48,5 @@ let package = Package(
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
             ]),
-    ]
+    ])
 )
