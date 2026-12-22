@@ -34,7 +34,7 @@ func sizeText(b) = byteSize.label(b, 1000)
 func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
 func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
 func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
-func present() = sortBy(filter(["photos", "videos", "files", "music", "stickers", "avatars", "misc"], id => any(data.categories, c => c.id == id)), id => -bytes(id))
+func present() = sortBy(filter(["photos", "videos", "files", "music", "stickers", "avatars", "misc", "stories"], id => any(data.categories, c => c.id == id)), id => -bytes(id))
 func otherIndex(p, o) = findIndex(p, id => contains(o, id))
 func withOther(p, o) = otherIndex(p, o) >= 0 && otherBytes(o) > 0
 func pieOrder(p, o) = withOther(p, o) ? slice(p, 0, otherIndex(p, o)) + ["other"] + slice(p, otherIndex(p, o), count(p)) : p

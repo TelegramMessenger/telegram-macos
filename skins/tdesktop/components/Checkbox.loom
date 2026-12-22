@@ -3,7 +3,7 @@ component Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselect
         let storage = startsWith(selectedImage, "icon.storageUsage.check.")
         if storage || (selectedImage == "icon.chatToggleSelected" && unselectedImage == "icon.chatToggleUnselected") {
             let side = storage ? 20 : 22
-            let colors = ["photos": "#5ac8fa", "videos": "#3478f6", "files": "#34c759", "music": "#ff2d55", "other": "#c4c4c6", "stickers": "#5856d6", "avatars": "#af52de", "misc": "#ff9500"]
+            let colors = ["photos": "#5ac8fa", "videos": "#3478f6", "files": "#34c759", "music": "#ff2d55", "other": "#c4c4c6", "stickers": "#5856d6", "avatars": "#af52de", "misc": "#ff9500", "stories": "#3478f6"]
             let ink = storage ? (colors[split(selectedImage, ".")[3]] ?? "accentFill") : "#40A7E3|#5288C1"
             Rect().frame(width: side, height: side).background(selected ? ink : "clear").border(selected ? ink : "#B3B3B3|#4F6276", width: 2).cornerRadius(3)
             Path("M1.6 4.8 L4.8 8.2 L12.2 1.2").border("accentText", 2).lineCap("round").lineJoin("round").frame(width: 14, height: 10).margin(leading: storage ? 3 : 4, top: storage ? 5 : 6).opacity(selected ? 1 : 0)
