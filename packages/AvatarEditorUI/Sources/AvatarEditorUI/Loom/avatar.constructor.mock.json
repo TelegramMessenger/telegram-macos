@@ -9,6 +9,7 @@
     "solid": {"state": {"optionS": "b", "color": "solid"}},
     "reversed": {"state": {"optionS": "b", "color": "reversed"}},
     "three": {"state": {"optionS": "b", "color": "three"}},
-    "four-zoomed": {"state": {"item": "m", "optionM": "b", "seeded": true, "monogram": "AB", "color": "four", "zoom": 0.25}}
+    "four-zoomed": {"state": {"item": "m", "optionM": "b", "seeded": true, "monogram": "AB", "color": "four", "zoom": 0.25}},
+    "pattern": {"state": {"item": "m", "optionM": "b", "seeded": true, "monogram": "AB", "color": "p1-a-n", "zoom": 0.5, "patternRows": [["p1-a-d", "p2-b-d", "p1-a-n"], ["p2-b-n"]]}}
   }
 }

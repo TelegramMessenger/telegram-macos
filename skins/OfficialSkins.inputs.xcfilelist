@@ -110,7 +110,6 @@ $(SRCROOT)/skins/desktop-base/components/AvatarBadge.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarEditorBar.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarEditorChoice.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarOverflow.loom
-$(SRCROOT)/skins/desktop-base/components/AvatarPatternDisc.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarPreviewDisc.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarPreviewMonogram.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarPreviewSticker.loom

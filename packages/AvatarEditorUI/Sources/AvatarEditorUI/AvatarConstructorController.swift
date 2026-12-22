@@ -19,9 +19,7 @@ public enum AvatarConstructor {
             guard let context = args.context else { return nil }
             let session = AvatarConstructorSession(context: context, videoSignal: args.native("deliver") ?? { deliver(args, $0) })
             let libraries = LoomTelegramLibraries.requests { command, args, call in
-                if command == "set", args.count >= 6 {
-                    session.set(file: args[0].text, color: args[1].text, text: args[2].text, scale: CGFloat(args[3].asDouble ?? 0.8), offset: NSMakePoint(CGFloat(args[4].asDouble ?? 0), CGFloat(args[5].asDouble ?? 0)))
-                }
+                if command == "set", case let .record(still)? = args.first { session.set(still) }
                 call.reply(.null)
             }
             return LoomScreenConfiguration(state: ["peerId": .string(String(context.peerId.toInt64())), "gradients": session.gradientSwatches],
@@ -37,7 +35,6 @@ private final class AvatarConstructorSession {
     private static let stickerPrefix = "avatarConstructor:sticker:"
     private let context: any AccountContextProtocol
     private let videoSignal: (MediaObjectToAvatar) -> Void
-    private var backgrounds: [String: MediaObjectToAvatar.Object.Background] = [:]
     let gradientSwatches: Value
     private var files: [String: TelegramMediaFile] = [:]
     private var pickers: [String: LoomScreenHost] = [:]
@@ -56,9 +53,7 @@ private final class AvatarConstructorSession {
         for index in 0 ..< 7 {
             let pair = dayClassicPalette.peerColors(index)
             let colors = [pair.top, pair.bottom].map { Self.deviceRGB($0.cgColor) }
-            let id = "g\(index)"
-            backgrounds[id] = .colors(colors)
-            swatches.append(.record(["id": .string(id), "colors": .list(colors.map { .int($0) })]))
+            swatches.append(.record(["id": .string("g\(index)"), "colors": .list(colors.map { .int($0) })]))
         }
         self.gradientSwatches = .list(swatches)
     }
@@ -76,12 +71,7 @@ private final class AvatarConstructorSession {
                 guard case let .file(file) = raw, file.isPattern else { continue }
                 let wallpaper = Wallpaper(raw)
                 guard case let .file(slug, mediaFile, settings, _, _) = wallpaper, !settings.colors.isEmpty else { continue }
-                let key = "p\(mediaFile.fileId.id)-\(slug)"
-                for palette in [dayClassicPalette, nightAccentPalette] {
-                    let id = key + (palette.isDark ? "-n" : "-d")
-                    self.backgrounds[id] = .pattern(wallpaper, palette)
-                    _ = self.images.register(id, wallpaper: wallpaper, palette: palette)
-                }
+                self.images.patterns["p\(mediaFile.fileId.id)-\(slug)"] = wallpaper
             }
         }))
     }
@@ -168,10 +158,16 @@ private final class AvatarConstructorSession {
         return (component(components[0]) << 16) | (component(components[1]) << 8) | component(components[2])
     }
 
-    func set(file key: String, color: String, text: String, scale: CGFloat, offset: NSPoint) {
-        guard let background = backgrounds[color] ?? backgrounds["g1"] else { return }
+    func set(_ still: LoomRecord) {
+        let number = { (key: String) in CGFloat(still[key]?.asDouble ?? 0) }
+        let background: MediaObjectToAvatar.Object.Background
+        if let wallpaper = images.patterns[still["pattern"]?.text ?? ""] {
+            background = .pattern(wallpaper, avatarPatternPalette(dark: still["dark"]?.isTruthy == true))
+        } else {
+            background = .colors(still["colors"]?.asList?.compactMap(\.asInt) ?? [])
+        }
         let source: MediaObjectToAvatar.Object.Foreground.Source
-        if let file = resolveFile(key) {
+        if let file = resolveFile(still["file"]?.text ?? "") {
             if file.isAnimated && file.isVideo {
                 source = .gif(file)
             } else if file.isVideoSticker || file.isAnimatedSticker || file.isVideoEmoji {
@@ -180,9 +176,9 @@ private final class AvatarConstructorSession {
                 source = .sticker(file)
             }
         } else {
-            source = .emoji(text, .white)
+            source = .emoji(still["text"]?.text ?? "", size: number("textSize"))
         }
-        let object = MediaObjectToAvatar(context: context, object: .init(foreground: .init(type: source, zoom: scale, offset: offset), background: background))
+        let object = MediaObjectToAvatar(context: context, object: .init(foreground: .init(type: source, zoom: number("scale"), offset: CGPoint(x: number("x"), y: number("y"))), background: background))
         videoSignal(object)
     }
 }

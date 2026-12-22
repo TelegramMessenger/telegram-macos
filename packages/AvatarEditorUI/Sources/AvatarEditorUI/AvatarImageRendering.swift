@@ -8,8 +8,8 @@ func avatarDrawingFrame(size: CGSize, zoom: CGFloat, offset: CGPoint) -> CGRect?
     let width = size.width * zoom
     let height = size.height * zoom
     var frame = CGRect(x: ((size.width - width) / 2).rounded(), y: ((size.height - height) / 2).rounded(), width: width, height: height)
-    frame.origin.x += frame.origin.x * offset.x * 2 * zoom / 3
-    frame.origin.y -= frame.origin.y * offset.y * 2 * zoom / 3
+    frame.origin.x += frame.origin.x * offset.x
+    frame.origin.y -= frame.origin.y * offset.y
     guard frame.origin.x.isFinite, frame.origin.y.isFinite, frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0 else { return nil }
     return frame
 }

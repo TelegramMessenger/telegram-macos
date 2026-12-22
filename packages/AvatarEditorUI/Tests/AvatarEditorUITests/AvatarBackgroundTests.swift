@@ -19,4 +19,11 @@ final class AvatarBackgroundTests: XCTestCase {
             }
         }
     }
+
+    func testStillMovesTheForegroundByTheSameShareOfItsMarginAtEverySize() {
+        for size in [CGSize(width: 160, height: 160), CGSize(width: 640, height: 640), CGSize(width: 512, height: 256)] {
+            XCTAssertEqual(avatarDrawingFrame(size: size, zoom: 0.5, offset: CGPoint(x: 0.5, y: -0.25)),
+                CGRect(x: size.width * 0.375, y: size.height * 0.3125, width: size.width / 2, height: size.height / 2))
+        }
+    }
 }
