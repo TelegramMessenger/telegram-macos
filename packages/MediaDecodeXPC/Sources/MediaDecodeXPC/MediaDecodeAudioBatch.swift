@@ -12,30 +12,6 @@ public enum MediaDecodeAudioBatch {
         let ptsTimescale: Int32
     }
 
-    private static func writeLittleEndian(_ value: Int64, to buffer: inout [UInt8], at offset: Int) {
-        let bits = UInt64(bitPattern: value)
-        buffer[offset] = UInt8(truncatingIfNeeded: bits)
-        buffer[offset + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-        buffer[offset + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-        buffer[offset + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-        buffer[offset + 4] = UInt8(truncatingIfNeeded: bits >> 32)
-        buffer[offset + 5] = UInt8(truncatingIfNeeded: bits >> 40)
-        buffer[offset + 6] = UInt8(truncatingIfNeeded: bits >> 48)
-        buffer[offset + 7] = UInt8(truncatingIfNeeded: bits >> 56)
-    }
-
-    private static func readLittleEndianInt64(_ buffer: Data, at offset: Data.Index) -> Int64 {
-        let b0 = UInt64(buffer[offset])
-        let b1 = UInt64(buffer[offset + 1]) << 8
-        let b2 = UInt64(buffer[offset + 2]) << 16
-        let b3 = UInt64(buffer[offset + 3]) << 24
-        let b4 = UInt64(buffer[offset + 4]) << 32
-        let b5 = UInt64(buffer[offset + 5]) << 40
-        let b6 = UInt64(buffer[offset + 6]) << 48
-        let b7 = UInt64(buffer[offset + 7]) << 56
-        return Int64(bitPattern: b0 | b1 | b2 | b3 | b4 | b5 | b6 | b7)
-    }
-
     static func encodePackets<Packets: Collection>(_ records: Packets, channels: Int) -> Data? where Packets.Element == Packet {
         guard (1 ... maximumCount).contains(records.count), (1 ... 2).contains(channels) else { return nil }
         let maxSamples = MediaDecodeLimits.audioCapacity / (channels * 2)
@@ -50,10 +26,10 @@ public enum MediaDecodeAudioBatch {
         var result = Data(capacity: totalBytes)
         var header = [UInt8](repeating: 0, count: headerSize)
         for record in records {
-            writeLittleEndian(record.ptsValue, to: &header, at: 0)
-            writeLittleEndian(Int64(record.ptsTimescale), to: &header, at: 8)
-            writeLittleEndian(Int64(record.sampleCount), to: &header, at: 16)
-            writeLittleEndian(Int64(record.data.count), to: &header, at: 24)
+            MediaDecodeWire.writeLittleEndian(record.ptsValue, to: &header, at: 0)
+            MediaDecodeWire.writeLittleEndian(Int64(record.ptsTimescale), to: &header, at: 8)
+            MediaDecodeWire.writeLittleEndian(Int64(record.sampleCount), to: &header, at: 16)
+            MediaDecodeWire.writeLittleEndian(Int64(record.data.count), to: &header, at: 24)
             result.append(contentsOf: header)
             result.append(record.data)
         }
@@ -71,10 +47,10 @@ public enum MediaDecodeAudioBatch {
         for _ in 0 ..< count {
             guard headerSize <= data.count - offset else { return nil }
             let headerStart = base + offset
-            let ptsValue = readLittleEndianInt64(data, at: headerStart)
-            let ptsTimescale = readLittleEndianInt64(data, at: headerStart + 8)
-            let sampleCount = readLittleEndianInt64(data, at: headerStart + 16)
-            let byteCount = readLittleEndianInt64(data, at: headerStart + 24)
+            let ptsValue = MediaDecodeWire.readLittleEndianInt64(data, at: headerStart)
+            let ptsTimescale = MediaDecodeWire.readLittleEndianInt64(data, at: headerStart + 8)
+            let sampleCount = MediaDecodeWire.readLittleEndianInt64(data, at: headerStart + 16)
+            let byteCount = MediaDecodeWire.readLittleEndianInt64(data, at: headerStart + 24)
             guard MediaDecodeLimits.acceptsTime(value: ptsValue, timescale: ptsTimescale),
                   sampleCount > 0, sampleCount <= maxSamples,
                   byteCount == sampleCount * bytesPerSample else { return nil }
