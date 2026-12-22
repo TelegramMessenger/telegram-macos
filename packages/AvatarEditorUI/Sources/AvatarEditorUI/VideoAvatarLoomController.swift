@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 
-func presentVideoAvatar(context: any AccountContextProtocol, path: String, caption: String, quality: String, signal: (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
+public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, quality: String = AVAssetExportPresetMediumQuality, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
     let asset = AVURLAsset(url: URL(fileURLWithPath: path))
     guard let prepared = prepareEditedAvatarVideo(asset),
           canStartAvatarVideo(duration: prepared.composition.duration.seconds),
@@ -224,17 +224,15 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         export.set(generateEditedAvatarVideo(asset, composition: composition, quality: quality, leftTrim: start, rightTrim: end, keyFrame: frame))
         pendingExport = (request, export)
         let approve = { reply("exportApproved", [.int(request)]) }
-        if let confirm {
-            let thumbnail = export.get() |> mapToSignal { value -> Signal<URL, NoError> in
-                switch value {
-                case let .start(thumb), let .complete(thumb, _, _): return .single(URL(fileURLWithPath: thumb))
-                case .progress, .error: return .never()
-                }
-            }
-            confirm(thumbnail, approve)
-        } else {
+        guard let confirm else {
             approve()
+            return
         }
+        let thumbnail = export.get() |> mapToSignal { value -> Signal<URL, NoError> in
+            guard let path = value.thumbnailPath(includeCompleted: true) else { return .never() }
+            return .single(URL(fileURLWithPath: path))
+        }
+        confirm(thumbnail, approve)
     }
 
     func complete(_ value: Value) {
