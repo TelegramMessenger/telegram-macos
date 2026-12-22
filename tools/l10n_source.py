@@ -501,6 +501,16 @@ def _conditional_binding(tokens: list[Token], index: int) -> str | None:
     return None
 
 
+def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int, int]) -> int:
+    while index < len(tokens):
+        if _words(tokens, index, ",") or (_words(tokens, index, "{") and not _words(tokens, index - 1, "=")):
+            break
+        if _words(tokens, index, "}") or _words(tokens, index, ";"):
+            break
+        index = balanced.get(index, index) + 1
+    return index
+
+
 def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
@@ -567,6 +577,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
+        conditional_starts = set()
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
@@ -593,6 +604,9 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             kind = token.kind
             if kind == "symbol":
                 text = token.text
+                if index in conditional_starts:
+                    conditional_shadows.append((brace_depth, scopes[-1].get("L")))
+                    scopes[-1]["L"] = shadowed_l
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
@@ -652,7 +666,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 alias = tokens[index + 1].text
                 if alias == "L":
                     if _conditional_binding(tokens, index) in ("if", "while"):
-                        conditional_shadows.append((brace_depth, scope.get(alias)))
+                        conditional_starts.add(_conditional_binding_end(tokens, index + 2, balanced))
+                        continue
                     scope[alias] = shadowed_l
                 else:
                     scope.pop(alias, None)
@@ -672,6 +687,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             scope[alias] = declaration
             alias_declaration = scope.get(text)
             if alias_declaration is shadowed_l:
+                continue
+            if text == "L" and (_words(tokens, index - 1, "let") or _words(tokens, index - 1, "var")):
                 continue
             if alias_declaration is not None and alias_declaration[0] <= token.start < alias_declaration[1]:
                 continue
