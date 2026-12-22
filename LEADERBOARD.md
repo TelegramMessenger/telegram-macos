@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
 | 29 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 30 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
-| 31 | [@TheStalin1](https://github.com/TheStalin1) | 51 | Contributor | 17 | 0 | – |
+| 31 | [@TheStalin1](https://github.com/TheStalin1) | 54 | Contributor | 18 | 0 | – |
 | 32 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 33 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 34 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
