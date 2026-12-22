@@ -91,7 +91,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 55 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 56 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
-| 57 | [@MrJackcall](https://github.com/MrJackcall) | 53 | Contributor | 13 | 0 | – |
+| 57 | [@MrJackcall](https://github.com/MrJackcall) | 56 | Contributor | 14 | 0 | – |
 | 58 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
 | 59 | [@lincoln-study](https://github.com/lincoln-study) | 50 | Contributor | 1 | 1 | – |
 | 60 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
