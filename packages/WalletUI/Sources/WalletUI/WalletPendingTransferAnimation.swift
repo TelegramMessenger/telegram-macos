@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import FoundationUtils
 import TelegramTheme
 import SceneEffects
@@ -9,10 +9,10 @@ import InputDataUI
 public final class WalletSendTransferAnimationSource {
     public let diamond: InteractiveDiamondView
     public weak var window: PlatformWindow?
-    public let center: NSPoint
+    public let center: CGPoint
     public let width: CGFloat
 
-    init(diamond: InteractiveDiamondView, window: PlatformWindow, center: NSPoint, width: CGFloat) {
+    init(diamond: InteractiveDiamondView, window: PlatformWindow, center: CGPoint, width: CGFloat) {
         self.diamond = diamond
         self.window = window
         self.center = center
@@ -24,9 +24,9 @@ public final class WalletSendTransferAnimationSource {
             return nil
         }
         let bounds = diamond.slot.view.bounds
-        let center = diamond.slot.view.convert(NSMakePoint(bounds.midX, bounds.midY), to: nil)
-        let left = diamond.slot.view.convert(NSMakePoint(bounds.midX - width * 0.5, bounds.midY), to: nil)
-        let right = diamond.slot.view.convert(NSMakePoint(bounds.midX + width * 0.5, bounds.midY), to: nil)
+        let center = diamond.slot.view.convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
+        let left = diamond.slot.view.convert(CGPoint(x: bounds.midX - width * 0.5, y: bounds.midY), to: nil)
+        let right = diamond.slot.view.convert(CGPoint(x: bounds.midX + width * 0.5, y: bounds.midY), to: nil)
         return WalletSendTransferAnimationSource(diamond: diamond, window: window, center: center, width: hypot(right.x - left.x, right.y - left.y))
     }
 }
@@ -65,13 +65,13 @@ final class WalletPendingTransferAnimation {
     }
 
     private func attach() -> TransferControl {
-        let diamond = InteractiveDiamondView(frame: NSMakeRect(0, 0, 150, 150))
-        diamond.update(size: NSMakeSize(150, 150), diamondWidth: 34, isVisible: false, lightBackground: !theme.colors.isDark)
+        let diamond = InteractiveDiamondView(frame: CGRect(x: 0, y: 0, width: 150, height: 150))
+        diamond.update(size: CGSize(width: 150, height: 150), diamondWidth: 34, isVisible: false, lightBackground: !theme.colors.isDark)
         diamond.prepareForWalletTransfer()
         return TransferControl(diamond: diamond)
     }
 
-    func launch(_ id: String, _ source: WalletSendTransferAnimationSource, at now: CFTimeInterval) -> Bool {
+    func launch(_ id: String, _ source: WalletSendTransferAnimationSource, at now: TimeInterval) -> Bool {
         guard let home, let window = source.window, window === home.window, let document = Self.document else { return false }
         let control = TransferControl(diamond: source.diamond)
         guard let overlay = home.presentWindowOverlay(document, media: { _, _ in control }) else { return false }
