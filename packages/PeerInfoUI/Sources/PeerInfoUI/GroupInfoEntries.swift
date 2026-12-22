@@ -51,6 +51,10 @@ public func performForumAction<Context: AccountContextProtocol>(context: Context
     return ActionDisposable { withExtendedLifetime(arguments) {} }
 }
 
+func peerInfoInvitesToChannel(_ peer: Peer) -> Bool {
+    peer is TelegramChannel
+}
+
 enum PeerInfoMemberInviteFailure: Equatable {
     case none
     case privacy(ids: [PeerId], forbidden: [TelegramForbiddenInvitePeer])
@@ -237,7 +241,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
                     let result: Signal<Failures, AddGroupMemberError> = context.engine.peers.addGroupMember(peerId: peerId, memberId: memberId) |> deliverOnMainQueue |> map { _ in [] }
                     return result |> `catch` { .single([(memberId, $0.channelError)]) }
                 }
-                if peer.isSupergroup {
+                if peerInfoInvitesToChannel(peer) {
                     return context.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: peerId, memberIds: memberIds) |> deliverOnMainQueue
                 }
                 return .complete()
