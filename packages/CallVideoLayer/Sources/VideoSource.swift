@@ -33,7 +33,7 @@ public class CallVideoOutput<Texture, Reference> {
     static func presentation(for frame: CallVideoFrame, hardware: () -> (layout: TextureLayout, references: [Reference])?,
                              pixels: () -> CallVideoFrame.Pixels?) -> (layout: TextureLayout, references: [Reference])? {
         if let textures = hardware() { return textures }
-        guard let pixels = pixels(), let image = frame.render(pixels) else { return nil }
+        guard frame.fitsSoftwareRenderer, let pixels = pixels(), let image = frame.render(pixels) else { return nil }
         return (.software(image), [])
     }
 

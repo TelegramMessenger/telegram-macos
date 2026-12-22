@@ -8,6 +8,18 @@ final class CallVideoTextureTests: XCTestCase {
     }
     private typealias Output = CallVideoOutput<Int, Token>
 
+    func testOversizedSoftwareFrameDoesNotCopyPlanes() throws {
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: 8192, height: 4096), uv: .init(width: 4096, height: 2048))))
+        XCTAssertNil(Output.presentation(for: frame, hardware: { nil }, pixels: {
+            XCTFail("Copied planes for an unsupported software frame")
+            return nil
+        }))
+        let output = Output.presentation(for: frame, hardware: {
+            Output.textures(for: frame) { _, _, index in (Token(), index) }
+        }, pixels: { nil })
+        XCTAssertEqual(output?.references.count, 2)
+    }
+
     func testFailedChromaUsesSoftwareUntilTexturesRecover() throws {
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: 2, height: 1), uv: .init(width: 1, height: 1)), rotationAngle: .pi / 2))
         var conversions = 0

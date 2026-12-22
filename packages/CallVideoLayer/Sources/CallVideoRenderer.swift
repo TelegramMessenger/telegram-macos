@@ -54,7 +54,15 @@ extension CallVideoFrame {
         case i420(y: [UInt8], strideY: Int, u: [UInt8], strideU: Int, v: [UInt8], strideV: Int)
     }
 
+    var fitsSoftwareRenderer: Bool {
+        switch pixelLayout {
+        case let .bgra(size), let .biPlanar(size, _):
+            return size.width <= 16_777_216 / size.height
+        }
+    }
+
     public func render(_ pixels: Pixels) -> PlatformImage? {
+        guard fitsSoftwareRenderer else { return nil }
         switch (pixelLayout, pixels) {
         case let (.bgra(size), .bgra(bytes, stride)):
             guard size.covers(bytes, stride, 4) else { return nil }
@@ -92,7 +100,6 @@ extension CallVideoFrame {
 
     private func image(_ size: Plane, rgb: (Int, Int) -> (UInt8, UInt8, UInt8)) -> PlatformImage? {
         let w = size.width, h = size.height
-        guard w <= 16_777_216 / h else { return nil }
         let width, height: Int
         var dx, dy: Int
         switch rotationAngle {
