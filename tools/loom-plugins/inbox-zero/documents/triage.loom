@@ -34,7 +34,8 @@ func replyItems(repliesPage, mentionIds, triaged) = map(
 
 func combinedItems(mentionsPage, repliesPage, triaged) {
     let seenMentions = map(mentionsPage.items ?? [], "id")
-    return mentionItems(mentionsPage, triaged) + replyItems(repliesPage, seenMentions, triaged)
+    let items = mentionItems(mentionsPage, triaged) + replyItems(repliesPage, seenMentions, triaged)
+    return sortBy(items, item => 0 - item.timestamp)
 }
 
 func filteredItems(items, mode) =
