@@ -1,4 +1,5 @@
-import QuartzCore
+import Foundation
+import LoomGeometry
 import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
@@ -34,7 +35,7 @@ public extension AppAction where Input == CGColor, Output == TelegramMediaFile {
     static var forumMakeGeneralIconFile: Self { .init("forum.makeGeneralIconFile") }
 }
 
-public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void), Output == ForumTopicEmojiPicker? {
+public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void), Output == ForumTopicEmojiPicker? {
     static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
 }
 
@@ -125,7 +126,7 @@ private final class ForumTopicSession {
             self.onPick = changed
             return LoomViewSlot(picker.controller.view, owner: picker.controller)
         }
-        screen.layers = { [self] in ForumTopicSticker(source: $0.style.image, session: self) }
+        screen.layers = { [self] in sticker(source: $0.style.image) }
     }
 
     func syncPicker(_ raw: String) {
@@ -191,50 +192,26 @@ private enum ForumTopicIconSpec: Equatable {
     }
 }
 
-private final class ForumTopicSticker: LoomHostedLayer {
-    let layer = CALayer()
-    private let session: ForumTopicSession
-    private let spec: ForumTopicIconSpec
-    private var sticker: InlineStickerItemLayer?
-    private var tint: CGColor?
-    private var playable = false
-    var playsMedia: Bool { true }
-
-    init?(source: String, session: ForumTopicSession) {
+private extension ForumTopicSession {
+    func sticker(source: String) -> LoomHostedLayer? {
         let parts = source.split(separator: ":", maxSplits: 2)
         guard parts.count == 3, parts[0] == "forumTopic", parts[1] != "picker", let spec = ForumTopicIconSpec(parts[2]) else { return nil }
-        self.spec = spec
-        self.session = session
-    }
-
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
-        guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
-        let context = session.context
-        let file: TelegramMediaFile?
-        let fileId: Int64
-        if case let .emoji(id) = spec {
-            fileId = id
-            file = session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil }
-        } else {
-            guard let icon = spec.file(context: context, tint: tint) else { return }
-            file = icon
-            fileId = icon.fileId.id
+        return LoomInlineStickerHost { [self] size, tint in
+            let file: TelegramMediaFile?
+            let fileId: Int64
+            if case let .emoji(id) = spec {
+                fileId = id
+                file = pickedFile.flatMap { $0.fileId.id == id ? $0 : nil }
+            } else {
+                guard let icon = spec.file(context: context, tint: tint) else { return nil }
+                file = icon
+                fileId = icon.fileId.id
+            }
+            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
+                                          emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
+                guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
+                return [.init(keyPath: "", cgColor: tint)]
+            })
         }
-        let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
-            guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
-            return [.init(keyPath: "", cgColor: tint)]
-        })
-        self.tint = tint
-        sticker?.removeFromSuperlayer()
-        sticker = current
-        layer.addSublayer(current)
-        current.isPlayable = playable
     }
 }
