@@ -215,7 +215,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertTrue(state.apply(status: .Local, complete: true, videoPath: nil))
     }
 
-    func testChromeCacheRetainsIconsAcrossSteadyPublishesAndRebuildsOnThemeOrScaleChange() throws {
+    func testChromeCacheRetainsIconsAcrossSteadyPublishesAndRebuildsOnThemeOrScaleChange() {
         let pixel: NSImage = {
             let image = NSImage(size: NSSize(width: 2, height: 2))
             image.lockFocus()
@@ -224,8 +224,6 @@ final class PeerMediaHistorySupportTests: XCTestCase {
             image.unlockFocus()
             return image
         }()
-        var cgRect = CGRect(x: 0, y: 0, width: 2, height: 2)
-        let cgPixel = try XCTUnwrap(pixel.cgImage(forProposedRect: &cgRect, context: nil, hints: nil))
         var installedTheme: TelegramPresentationTheme?
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in pixel },
@@ -245,7 +243,9 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let firstRemoved = artwork.finish()
         XCTAssertTrue(first.changed)
         XCTAssertEqual(first.revision, 1)
-        XCTAssertEqual(artwork.updates.count, 8)
+        let icons = ["empty", "search", "selected", "unselected"]
+        let original = Set(icons.map { "peerMedia_1_\($0)" })
+        XCTAssertEqual(Set(artwork.updates.keys), original)
         XCTAssertTrue(firstRemoved.isEmpty)
         XCTAssertEqual(first.baseRecord["kind"], Value.string("file"))
         XCTAssertEqual(first.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_1_empty")))
@@ -264,8 +264,8 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let scaledRemoved = artwork.finish()
         XCTAssertTrue(scaled.changed)
         XCTAssertEqual(scaled.revision, 2)
-        XCTAssertEqual(artwork.updates.count, 8)
-        XCTAssertEqual(scaledRemoved.count, 8)
+        XCTAssertEqual(Set(artwork.updates.keys), Set(icons.map { "peerMedia_2_\($0)" }))
+        XCTAssertEqual(Set(scaledRemoved), original)
         XCTAssertEqual(scaled.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_2_empty")))
 
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)

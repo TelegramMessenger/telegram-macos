@@ -43,7 +43,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
