@@ -48,9 +48,11 @@ def locate(names):
     found = {}
     missing = []
     for name in names:
-        targets = glob.glob(os.path.join(ROOT, "packages", "*", "Tests", name))
-        owners = [os.path.dirname(os.path.dirname(target)) for target in targets]
-        for package in [] if owners else test_packages():
+        owners = []
+        for package in test_packages():
+            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
+                owners.append(package)
+                continue
             for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
                 with open(path, encoding="utf-8", errors="replace") as handle:
                     if defines_tests(handle.read(), name):

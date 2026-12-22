@@ -253,6 +253,13 @@ class TgtestTests(unittest.TestCase):
         shared = self.add_test("Other", "ExampleTests", "")
         self.assertEqual(self.locate("ExampleTests"), ({self.package: ["ExampleTests"], shared: ["ExampleTests"]}, []))
 
+    def test_target_does_not_hide_a_class_in_another_package(self):
+        other = self.add_test("Other", "OtherTests", "final class ExampleTests: XCTestCase {}")
+        self.add_test("Example", "ExampleTests", "final class ExampleTests: XCTestCase {}")
+        self.assertEqual(self.locate("ExampleTests"), ({self.package: ["ExampleTests"], other: ["ExampleTests"]}, []))
+        self.assertRegex("ExampleTests.PanelTests/testOpen", tgtest.selector(self.package, "ExampleTests"))
+        self.assertRegex("OtherTests.ExampleTests/testOpen", tgtest.selector(other, "ExampleTests"))
+
     def test_locates_swift_testing_suites(self):
         for declaration in ("struct", "@Suite struct", '@Suite("Panel", .tags(.ui)) @MainActor struct', "public final class", "actor", "enum"):
             with self.subTest(declaration=declaration):
