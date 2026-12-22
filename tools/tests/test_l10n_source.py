@@ -153,11 +153,51 @@ Column {
         source = '''Text(l10n("Inbox." + (isNew ? "New" : "Old") + ".Title"))
 Text(l10nPlural((isNew ? "New" : "Old") + ".Count", count))
 Text(l10n("Inbox." + state.id))
+let action = active ? "Disable" : "Enable"
+Text(l10n("Button." + action + ".Title"))
 '''
         references = scan_source(Path("view.loom"), source)
         self.assertEqual([(ref.line, ref.spelling) for ref in references], [
             (1, "Inbox.New.Title"), (1, "Inbox.Old.Title"),
             (2, "New.Count_other"), (2, "Old.Count_other"),
+            (4, "Button.Disable.Title"), (4, "Button.Enable.Title"),
+        ])
+
+    def test_loom_optional_chain_does_not_start_a_key_choice(self):
+        source = '''Text(l10n(data?.broadcast == true ? "Approve.Channel" : "Approve.Group"))
+Text(tr(flag ? model?.title ?? "Title.Fallback" : "Title.Other"))
+host?.l10n("Not.A.Lookup")
+'''
+        references = scan_source(Path("view.loom"), source)
+        self.assertEqual([(ref.line, ref.spelling) for ref in references], [
+            (1, "Approve.Channel"), (1, "Approve.Group"),
+            (2, "Title.Fallback"), (2, "Title.Other"),
+        ])
+
+    def test_loom_multiline_key_binding_stops_at_the_next_statement(self):
+        source = '''let key = running ? "Task.Running"
+    : failed ? "Task.Failed" :
+      "Task.Done"
+let other = "Unrelated.Title"
+Text(l10n(key))
+'''
+        references = scan_source(Path("view.loom"), source)
+        self.assertEqual([(ref.line, ref.spelling) for ref in references], [
+            (1, "Task.Running"), (2, "Task.Failed"), (3, "Task.Done"),
+        ])
+
+    def test_loom_coalescing_preserves_local_choices_and_the_fallback(self):
+        source = '''let key = ["limit": "Error.Limit",
+           "admin": "Error.Admin"][reason]
+Text(l10n(key ?? "Error.Generic"))
+Column {
+    let key = state.dynamic
+    Text(l10n(key ?? "Error.Other"))
+}
+'''
+        references = scan_source(Path("view.loom"), source)
+        self.assertEqual([(ref.line, ref.spelling) for ref in references], [
+            (1, "Error.Limit"), (2, "Error.Admin"), (3, "Error.Generic"), (6, "Error.Other"),
         ])
 
     def test_manifest_owns_swift_and_loom_resources(self):

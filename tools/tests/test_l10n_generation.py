@@ -234,6 +234,17 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertTrue((share / "Strings+Share.swift").is_file())
         self.run_tool("gen", "--check")
 
+    def test_missing_loom_key_in_multiline_plural_choice(self):
+        self.catalog('"Items.Channel_other" = "%d items";\n')
+        source = self.target("Example", loom=True)
+        (source / "Loom/view.loom").write_text(
+            'let key = peer?.broadcast == true ? "Items.Channel"\n'
+            '    : "Items.Group"\n'
+            'Text(l10nPlural(key, count))\n'
+        )
+        result = self.run_tool("gen", "--check", expected=1)
+        self.assertIn("Loom/view.loom:2: unknown localization key 'Items.Group_other'", result.stderr)
+
     def test_diagnostics_name_the_source_line_and_locale(self):
         self.catalog('"ShareExtension.Label" = "%@";\n')
         source = self.target("Example", loom=True)
