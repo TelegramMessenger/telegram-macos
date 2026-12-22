@@ -156,13 +156,17 @@ final class ShareExtensionFlowTests: XCTestCase {
             return {}
         }
         libraries.bindAction("shareExtension.trackSearchSelection") { (peerId: Int64, _: LoomCall) in stub.calls.append("trackSearch \(peerId)") }
-        for name in ["selectionChanged", "send"] {
-            libraries.bindAction("shareExtension." + name) { (peerIds: [Int64], threadIds: LoomRecord, _: LoomCall) in
-                let threads = threadIds.filter { !$0.value.text.isEmpty }.map { "\($0.key)=\($0.value.text)" }
-                stub.calls.append("\(name) \(peerIds.map(String.init).joined(separator: ",")) \(threads.joined(separator: ","))")
-            }
+        func picked(_ peerIds: [Int64], _ threadIds: LoomRecord) -> String {
+            let threads = threadIds.filter { !$0.value.text.isEmpty }.map { "\($0.key)=\($0.value.text)" }
+            return "\(peerIds.map(String.init).joined(separator: ",")) \(threads.joined(separator: ","))"
         }
-        for name in ["cancel", "scrollTop", "ready"] {
+        libraries.bindAction("shareExtension.selectionChanged") { (peerIds: [Int64], threadIds: LoomRecord, _: LoomCall) in
+            stub.calls.append("selectionChanged " + picked(peerIds, threadIds))
+        }
+        libraries.bindAction("shareExtension.send") { (peerIds: [Int64], threadIds: LoomRecord, comment: String, _: LoomCall) in
+            stub.calls.append("send " + picked(peerIds, threadIds) + "|" + comment)
+        }
+        for name in ["cancel", "scrollTop", "ready", "insertNewline"] {
             libraries.bindAction("shareExtension." + name) { (_: LoomCall) in stub.calls.append(name) }
         }
         libraries.bindAction("shareExtension.switchAccount") { (id: String, _: LoomCall) in stub.calls.append("switchAccount \(id)") }
@@ -198,9 +202,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(find(runtime, "sendButton")).style.disabled, true)
 
         try tap(runtime, "sendButton")
-        XCTAssertFalse(stub.calls.contains { $0.hasPrefix("send ") })
-        runtime.handle("returnPressed")
-        XCTAssertFalse(stub.calls.contains { $0.hasPrefix("send ") })
+        try tap(runtime, "comment")
+        XCTAssertEqual(stub.calls, ["ready", "insertNewline"])
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["10"])
@@ -220,11 +223,11 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(selectedPeerIds(runtime), ["10", "1"])
 
         try tap(runtime, "sendButton")
-        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("send ") }, ["send 10,1 "])
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("send ") }, ["send 10,1 |"])
 
         stub.calls.removeAll()
-        runtime.handle("returnPressed")
-        XCTAssertEqual(stub.calls, ["send 10,1 "])
+        try tap(runtime, "comment")
+        XCTAssertEqual(stub.calls, ["send 10,1 |"])
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["1"])
@@ -367,8 +370,12 @@ final class ShareExtensionFlowTests: XCTestCase {
         let checkbox = communityRow.children.first { $0.kind == .image && !$0.style.checkmark.isEmpty }
         XCTAssertEqual(checkbox?.style.value, 1)
 
-        try tap(runtime, "sendButton")
-        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("send ") }, ["send 502 502=42"])
+        for control in ["sendButton", "comment"] {
+            runtime.writeBinding(try XCTUnwrap(find(runtime, "comment")), .string(" \(control)\n日本 "))
+            stub.calls.removeAll()
+            try tap(runtime, control)
+            XCTAssertEqual(stub.calls, ["send 502 502=42| \(control)\n日本 "])
+        }
     }
 
     func testMultiAccountSwitcherAndDismiss() throws {
@@ -405,8 +412,12 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertNil(find(runtime, "accountMenu"))
         XCTAssertTrue(stub.calls.contains("switchAccount 2"))
 
+        try tap(runtime, "peer:10")
+        runtime.writeBinding(try XCTUnwrap(find(runtime, "comment")), .string("draft"))
+        stub.calls.removeAll()
         try tap(runtime, "dismiss")
-        XCTAssertTrue(stub.calls.contains("cancel"))
+        XCTAssertEqual(stub.calls, ["cancel"])
+        XCTAssertEqual(try XCTUnwrap(find(makeScreen(stub), "comment")).style.text, "")
     }
 
     func testTopicBadges() throws {

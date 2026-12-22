@@ -2,15 +2,6 @@ import Foundation
 import Localization
 
 enum L {
-    enum input {
-        static var quoteCollapsed: String { Localization.translate(key: "Input.Quote.Collapsed", hash: 0x151552785cc0ecf7) }
-        static var quoteExpanded: String { Localization.translate(key: "Input.Quote.Expanded", hash: 0x93080e173bf90266) }
-    }
-
-    enum previewSender {
-        static var commentPlaceholder: String { Localization.translate(key: "PreviewSender.CommentPlaceholder", hash: 0xfbc00381762d241d) }
-    }
-
     enum statusBar {
         static var activate: String { Localization.translate(key: "StatusBar.Activate", hash: 0x5b4099d2c34aecfd) }
         static var hide: String { Localization.translate(key: "StatusBar.Hide", hash: 0x50bf7ff1b91ab585) }

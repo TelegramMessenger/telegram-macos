@@ -38,7 +38,6 @@
 		270375F12C9CDF20003EC235 /* duck_passcode.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270375F02C9CDF20003EC235 /* duck_passcode.tgs */; };
 		270375F22C9CDF20003EC235 /* duck_passcode.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270375F02C9CDF20003EC235 /* duck_passcode.tgs */; };
 		270375FB2C9DB505003EC235 /* SELottiePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 270375FA2C9DB505003EC235 /* SELottiePlayer.swift */; };
-		270376002C9DBCFE003EC235 /* SEUIInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 270375FF2C9DBCFE003EC235 /* SEUIInputView.swift */; };
 		270376042CA1A760003EC235 /* duck_uploads.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270376032CA1A760003EC235 /* duck_uploads.tgs */; };
 		270376052CA1A760003EC235 /* duck_uploads.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270376032CA1A760003EC235 /* duck_uploads.tgs */; };
 		270376072CA1A916003EC235 /* duck_upload_complete.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270376062CA1A916003EC235 /* duck_upload_complete.tgs */; };
@@ -734,8 +733,6 @@
 		4E14BB8A8731A3C36A852D40 /* share.extension.loom in Resources */ = {isa = PBXBuildFile; fileRef = 25D12BA2D7294C25915BFB9F /* share.extension.loom */; };
 		5F8A6AA779DA4DC7BF843799 /* share.extension.progress.loom in Resources */ = {isa = PBXBuildFile; fileRef = E4E84C58E0F74FB28738B17B /* share.extension.progress.loom */; };
 		739A46F80A624AD7B0AAF9A7 /* share.extension.progress.loomb in Resources */ = {isa = PBXBuildFile; fileRef = F2B7F449388E4607BE222122 /* share.extension.progress.loomb */; };
-		998097CBFFBE4D138C77B8BB /* share.extension.toast.loom in Resources */ = {isa = PBXBuildFile; fileRef = CA307D1ABDC349B5A4BD4911 /* share.extension.toast.loom */; };
-		52F30C4ADFC24E5FBB6C303F /* share.extension.toast.loomb in Resources */ = {isa = PBXBuildFile; fileRef = C0AABCBDA99243AE8376A93E /* share.extension.toast.loomb */; };
 		8329D14474A24E6B8D750C5E /* share.extension.passcode.loom in Resources */ = {isa = PBXBuildFile; fileRef = 143457717D114F75D720E0E4 /* share.extension.passcode.loom */; };
 		4F54212A1130CE92E88F59DF /* share.extension.passcode.loomb in Resources */ = {isa = PBXBuildFile; fileRef = 86478DE553D4E6790149690C /* share.extension.passcode.loomb */; };
 		0055D16A91DDD7C443224308 /* libwebp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 27D43DA527917714006968A6 /* libwebp.a */; };
@@ -1115,7 +1112,6 @@
 		27034075282CF79E00D0156C /* SceneKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SceneKit.framework; path = System/Library/Frameworks/SceneKit.framework; sourceTree = SDKROOT; };
 		270375F02C9CDF20003EC235 /* duck_passcode.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_passcode.tgs; sourceTree = "<group>"; };
 		270375FA2C9DB505003EC235 /* SELottiePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SELottiePlayer.swift; sourceTree = "<group>"; };
-		270375FF2C9DBCFE003EC235 /* SEUIInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SEUIInputView.swift; sourceTree = "<group>"; };
 		270376032CA1A760003EC235 /* duck_uploads.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_uploads.tgs; sourceTree = "<group>"; };
 		270376062CA1A916003EC235 /* duck_upload_complete.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_upload_complete.tgs; sourceTree = "<group>"; };
 		2703762D2CA1FE62003EC235 /* libSystem.B.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libSystem.B.tbd; path = usr/lib/libSystem.B.tbd; sourceTree = SDKROOT; };
@@ -1736,8 +1732,6 @@
 		25D12BA2D7294C25915BFB9F /* share.extension.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.loom; sourceTree = "<group>"; };
 		E4E84C58E0F74FB28738B17B /* share.extension.progress.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.progress.loom; sourceTree = "<group>"; };
 		F2B7F449388E4607BE222122 /* share.extension.progress.loomb */ = {isa = PBXFileReference; lastKnownFileType = file; path = share.extension.progress.loomb; sourceTree = "<group>"; };
-		CA307D1ABDC349B5A4BD4911 /* share.extension.toast.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.toast.loom; sourceTree = "<group>"; };
-		C0AABCBDA99243AE8376A93E /* share.extension.toast.loomb */ = {isa = PBXFileReference; lastKnownFileType = file; path = share.extension.toast.loomb; sourceTree = "<group>"; };
 		143457717D114F75D720E0E4 /* share.extension.passcode.loom */ = {isa = PBXFileReference; lastKnownFileType = text; path = share.extension.passcode.loom; sourceTree = "<group>"; };
 		86478DE553D4E6790149690C /* share.extension.passcode.loomb */ = {isa = PBXFileReference; lastKnownFileType = file; path = share.extension.passcode.loomb; sourceTree = "<group>"; };
 		C232EAC61E1D4BD700C4D38C /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -2399,7 +2393,6 @@
 			isa = PBXGroup;
 			children = (
 				270375FA2C9DB505003EC235 /* SELottiePlayer.swift */,
-				270375FF2C9DBCFE003EC235 /* SEUIInputView.swift */,
 			);
 			name = utils;
 			sourceTree = "<group>";
@@ -2951,8 +2944,6 @@
 				25D12BA2D7294C25915BFB9F /* share.extension.loom */,
 				E4E84C58E0F74FB28738B17B /* share.extension.progress.loom */,
 				F2B7F449388E4607BE222122 /* share.extension.progress.loomb */,
-				CA307D1ABDC349B5A4BD4911 /* share.extension.toast.loom */,
-				C0AABCBDA99243AE8376A93E /* share.extension.toast.loomb */,
 				143457717D114F75D720E0E4 /* share.extension.passcode.loom */,
 				86478DE553D4E6790149690C /* share.extension.passcode.loomb */,
 			);
@@ -4358,8 +4349,6 @@
 				4E14BB8A8731A3C36A852D40 /* share.extension.loom in Resources */,
 				5F8A6AA779DA4DC7BF843799 /* share.extension.progress.loom in Resources */,
 				739A46F80A624AD7B0AAF9A7 /* share.extension.progress.loomb in Resources */,
-				998097CBFFBE4D138C77B8BB /* share.extension.toast.loom in Resources */,
-				52F30C4ADFC24E5FBB6C303F /* share.extension.toast.loomb in Resources */,
 				8329D14474A24E6B8D750C5E /* share.extension.passcode.loom in Resources */,
 				4F54212A1130CE92E88F59DF /* share.extension.passcode.loomb in Resources */,
 			);
@@ -5033,7 +5022,6 @@
 				D3981A001344283544000001,
 				C291E2731E8AFA2C00D397BA /* ShareApplicationContext.swift in Sources */,
 				C232EAC91E1D536200C4D38C /* SEModalProgressView.swift in Sources */,
-				270376002C9DBCFE003EC235 /* SEUIInputView.swift in Sources */,
 				C232EA981E1D07E700C4D38C /* ShareViewController.swift in Sources */,
 				5E1A0C227B1D4E2F00A1C0DE /* ShareThemeImages.swift in Sources */,
 				C232EAB01E1D110500C4D38C /* SESelectController.swift in Sources */,

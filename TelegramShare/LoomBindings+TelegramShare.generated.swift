@@ -12,7 +12,8 @@ extension LoomBind {
         func items(_ body: @escaping (_ mode: String, _ id: Int64, _ query: String, _ emit: LoomEmit) -> () -> Void) { libraries.bindSource("shareExtension.items", body) }
         func trackSearchSelection(_ body: @escaping (_ peerId: Int64, _ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.trackSearchSelection", body) }
         func selectionChanged(_ body: @escaping (_ peerIds: [Int64], _ threadIds: LoomRecord, _ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.selectionChanged", body) }
-        func send(_ body: @escaping (_ peerIds: [Int64], _ threadIds: LoomRecord, _ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.send", body) }
+        func send(_ body: @escaping (_ peerIds: [Int64], _ threadIds: LoomRecord, _ comment: String, _ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.send", body) }
+        func insertNewline(_ body: @escaping (_ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.insertNewline", body) }
         func cancel(_ body: @escaping (_ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.cancel", body) }
         func switchAccount(_ body: @escaping (_ accountId: String, _ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.switchAccount", body) }
         func scrollTop(_ body: @escaping (_ call: LoomCall) -> Void) { libraries.bindAction("shareExtension.scrollTop", body) }
