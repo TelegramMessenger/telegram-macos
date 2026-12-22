@@ -1,3 +1,4 @@
+import "./export.failure.loom"
 import ui
 
 func exportDelayText(seconds, now, locale, zone) {
@@ -10,6 +11,16 @@ func exportDelayText(seconds, now, locale, zone) {
 
 on delayed(seconds, now) {
     ui.info(exportDelayText(seconds, now, nil, nil))
+    ui.done()
+}
+
+on failed(failure) {
+    ui.toast(failureText(failure))
+    ui.done()
+}
+
+on completed() {
+    ui.toast(l10n("ChatExport.Completed"))
     ui.done()
 }
 

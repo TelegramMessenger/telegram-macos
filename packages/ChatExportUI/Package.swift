@@ -16,6 +16,7 @@ let chatExportUITests: Target = .testTarget(
     name: "ChatExportUITests",
     dependencies: [
         "ChatExportUI",
+        "ExportArchive",
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "TelegramContext", package: "TelegramContext"),
         .product(name: "InputDataUI", package: "InputDataUI"),
