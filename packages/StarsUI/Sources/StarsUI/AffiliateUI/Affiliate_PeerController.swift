@@ -6,10 +6,6 @@ import SwiftSignalKit
 import TelegramContext
 import InputDataUI
 
-public func Affiliate_PeerController(context: any AccountContextProtocol, peerId: PeerId, onlyDemo: Bool = false) -> LoomScreenHost? {
-    LoomScreens.controller("affiliate.programs", context: context, state: ["peerId": .string(String(peerId.toInt64())), "onlyDemo": .bool(onlyDemo)]) as? LoomScreenController
-}
-
 public struct AffiliateCoinSceneHost {
     public let view: NSView
     public let playAgain: () -> Void
@@ -24,13 +20,7 @@ public enum AffiliateUIHooks {
     public static var makeCoinScene: (CGSize) -> AffiliateCoinSceneHost? = { _ in nil }
 }
 
-enum AffiliateCoin {
-    static let media: LoomNativeControlFactory = { element, _ in
-        element.style.image == "affiliate:coin" ? AffiliateCoinMedia() : nil
-    }
-}
-
-private final class AffiliateCoinMedia: LoomNativeControl {
+final class AffiliateCoinMedia: LoomNativeControl {
     let view = NSView(frame: .zero)
     private var scene: AffiliateCoinSceneHost?
     private var replay: SwiftSignalKit.Timer?

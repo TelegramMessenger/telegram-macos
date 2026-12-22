@@ -4,6 +4,7 @@ import ui
 import presence from "telegram:presence"
 import peerStatus from "telegram:peerStatus"
 
+requires account
 meta analytics = "peer_info.media.members"
 meta background = "clear"
 meta ready = "data"

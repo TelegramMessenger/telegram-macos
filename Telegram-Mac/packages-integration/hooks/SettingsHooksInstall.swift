@@ -90,7 +90,7 @@ func installSettingsUIHooks() {
         inAppLink.instantView(link: link, webpage: webpage, anchor: anchor)
     }, appUpdateState: {
         #if APP_STORE
-        return .single(nil)
+        return nil
         #else
         return appUpdateStateSignal |> map { state in
             switch state.loadingState {
@@ -104,12 +104,6 @@ func installSettingsUIHooks() {
                 return .record(["status": "idle"])
             }
         }
-        #endif
-    }, makeAppUpdate: {
-        #if APP_STORE
-        return nil
-        #else
-        return LoomScreens.controller("settings.appupdate", environment: telegramLoomUI, native: ["modal": false]) as? LoomScreenHost
         #endif
     })
     hooks.makeDrawnChatPreview = { context, accent in
@@ -198,17 +192,6 @@ func loomAppUpdateAction(_ action: LoomAppDataAction) {
 }
 #endif
 
-func mapSettingsPremiumSource(_ source: SettingsPremiumSource) -> PremiumLogEventsSource {
-    switch source {
-    case .settings: .settings
-    case .business: .business
-    case .businessStandalone: .business_standalone
-    case .translations: .translations
-    case .messagePrivacy: .message_privacy
-    case .lastSeen: .last_seen
-    }
-}
-
 func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
     guard let sun = EDSunriseSet(date: Date(), timezone: NSTimeZone.local, latitude: latitude, longitude: longitude),
           let sunrise = sun.sunrise, let sunset = sun.sunset else { return .null }
@@ -218,8 +201,7 @@ func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
 func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {
     let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in
         switch result {
-        case let .success(location):
-            let point = location.coordinate
+        case let .success(point):
             return reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude)
                 |> castError(UserLocationError.self)
                 |> map { .sunrise(latitude: point.latitude, longitude: point.longitude, localizedGeo: $0?.city) }

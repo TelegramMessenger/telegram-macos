@@ -1,12 +1,8 @@
-component ScrollToBottom(b, tint, appearance, centered = false, badge = false, badgeHeight = 0, badgeX = 0) {
-    ZStack(alignment: centered ? .center : .topLeading) {
-        Icon(name: b.icon).pressImage(b.active)
-            .frame(width: b.iw, height: b.ih)
-            .margin(leading: centered ? 0 : (40 - b.iw) / 2, top: centered ? 0 : (40 - b.ih) / 2)
-        if badge {
-            ChatScreenBadge(b: b, height: badgeHeight, x: badgeX)
-        }
+component ScrollToBottom(kind, count = 0) {
+    ZStack(alignment: .topLeading) {
+        ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)
+        ChatScreenBadge(count: count)
     }
         .frame(width: 40, height: 40)
-        .glass(radius: 999, tint: tint, appearance: appearance, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+        .glass(radius: 999, tint: "background@0.3", appearance: "chrome", shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
 }

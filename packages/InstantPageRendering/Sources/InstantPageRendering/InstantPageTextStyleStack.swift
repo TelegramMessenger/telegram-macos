@@ -1,31 +1,31 @@
-import Cocoa
+import Foundation; import Colors; import LoomCore; import LoomUI
 import Postbox
 
 private extension InstantPageFontTraits {
-    var nativeFont: NSFont? {
+    var nativeFont: LoomFont? {
         switch family {
         case .sans:
-            let font: NSFont
+            let font: LoomFont
             switch weight {
-            case .bold: font = NSFont.bold(size)
-            case .semibold: font = NSFont.semibold(size)
-            case .medium: font = NSFont.medium(size)
-            case .regular: font = NSFont.normal(size)
+            case .bold: font = LoomFont.bold(size)
+            case .semibold: font = LoomFont.semibold(size)
+            case .medium: font = LoomFont.medium(size)
+            case .regular: font = LoomFont.normal(size)
             }
-            return italic ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
+            return italic ? font.italicized() : font
         case .weightedSerif:
-            let face: NSFont.Weight = weight == .bold ? .bold : weight == .semibold ? .semibold : .medium
-            return NSFont.serif(size, weight: face, italic: italic)
+            let face: LoomFontWeight = weight == .bold ? .bold : weight == .semibold ? .semibold : .medium
+            return LoomFont.serif(size, weight: face, italic: italic)
         case .serif, .fixed:
             let name = family == .serif ? "Georgia" : "Menlo"
             let suffix = (weight == .bold ? "Bold" : "") + (italic ? "Italic" : "")
-            return NSFont(name: suffix.isEmpty ? name : "\(name)-\(suffix)", size: size)
+            return LoomFont.named(suffix.isEmpty ? name : "\(name)-\(suffix)", size: size)
         }
     }
 }
 
 public final class InstantPageTextStyleStack {
-    private var styles = InstantPageTextStyles<NSColor>()
+    private var styles = InstantPageTextStyles<PlatformColor>()
 
     public let buttonsEnabled: Bool
     public let media: [MediaId: Media]
@@ -35,7 +35,7 @@ public final class InstantPageTextStyleStack {
         self.media = media
     }
     
-    public func push(_ item: InstantPageTextStyle<NSColor>) {
+    public func push(_ item: InstantPageTextStyle<PlatformColor>) {
         styles.push(item)
     }
     
@@ -45,7 +45,7 @@ public final class InstantPageTextStyleStack {
     
     func span(_ text: String, url: InstantPageUrlItem? = nil) -> InstantPageSpan {
         let style = styles.resolve()
-        var span = InstantPageSpan(face: .init(text, font: style.font.nativeFont, color: style.color ?? .black, underline: style.underline))
+        var span = InstantPageSpan(face: .init(text, font: style.font.nativeFont, color: style.color?.cgColor ?? .black, underline: style.underline))
         span.face.baseline = style.baseline.map { Double($0) }
         span.strike = style.strikethrough
         span.url = url

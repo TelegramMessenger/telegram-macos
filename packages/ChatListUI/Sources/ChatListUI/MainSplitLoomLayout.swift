@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import InputDataUI
 import LoomCore
@@ -102,7 +101,7 @@ public struct MainSplitLoomLayout: Equatable {
         fileprivate var development: LoomScreenSource.DevelopmentObservation?
         #endif
         fileprivate var override: LoomOverrideWatcher.Subscription?
-        fileprivate var skin: NSObjectProtocol?
+        fileprivate var skin: AnyObject?
         deinit {
             if let skin { NotificationCenter.default.removeObserver(skin) }
         }

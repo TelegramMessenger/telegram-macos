@@ -80,7 +80,6 @@ enum L {
     }
 
     enum star {
-        static var auctionBidPlaceCustomBid: String { Localization.translate(key: "Star.Auction.Bid.PlaceCustomBid", hash: 0x779a7fd3229de091) }
         static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
         static var listScreenAboveWithdrawalLimit: String { Localization.translate(key: "Star.ListScreen.AboveWithdrawalLimit", hash: 0xef01db6432db90b4) }
         static var listScreenAuthorizationExpired: String { Localization.translate(key: "Star.ListScreen.AuthorizationExpired", hash: 0x7f0e234b187fe1bd) }

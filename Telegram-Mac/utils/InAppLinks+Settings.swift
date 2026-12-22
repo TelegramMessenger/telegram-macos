@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import MtProtoKit
+import NetworkPrimitives
 import PremiumUI
 import SettingsUI
 import StarsUI
@@ -155,17 +155,16 @@ extension LinkResolver {
                 DispatchQueue.main.async { account?.focusSearch(animated: true) }
             })
         case let .business(subSection):
-            if let controller = PremiumBoardingController(context: context, source: .business_standalone, focusOnItemTag: subSection == .do_not_hide_ads ? .toggleAds : nil) as? LoomScreenHost {
-                navigation.push(controller)
-            }
+            LoomScreens.open("premium.boarding", context: context, state: ["sourceName": "businessStandalone"],
+                native: ["focus": (subSection == .do_not_hide_ads ? PremiumBoardingEntryTag.toggleAds : nil) as Any], presentation: .push, navigation: navigation)
         case .stars(nil): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.account]))
         case .stars(.top_up): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: nil, amount: nil)]))
         case .stars(.stats):
             LoomScreens.open("monetization.stars", context: context, native: ["peerId": context.peerId], presentation: .push, navigation: navigation)
         case .stars(.gift): multigift(context: context, type: .stars)
         case .stars(.earn):
-            if let controller = Affiliate_PeerController(context: context, peerId: context.peerId) { navigation.push(controller) }
-        case .premium: present(PremiumBoardingController(context: context, source: .settings) as? ModalPresentable)
+            LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(context.peerId.toInt64()))], presentation: .push, navigation: navigation)
+        case .premium: present(LoomScreens.controller("premium.boarding", context: context) as? ModalPresentable)
         case .language: return page("settings.language")
         case let .translation(subSection): return page("settings.language", focus: subSection == .do_not_translate ? "doNotTranslate" : "")
         case .ton: present(LoomScreens.modal("stars.list", context: context, native: ["currency": CurrencyAmount.Currency.ton, "source": Star_ListScreenSource.account]))
@@ -194,8 +193,7 @@ extension LinkResolver {
         case .change_number:
             return afterComplete(LoomScreens.open("settings.phone.intro", context: context, presentation: .modal) != nil)
         case .my_stories:
-            let list = PeerStoryListContext(account: context.account, peerId: context.peerId, isArchived: false, folderId: nil)
-            return push(StoryMediaSession.make(context: context, peerId: context.peerId, listContext: list, standalone: true))
+            return page("stories.media.grid", native: ["peerId": context.peerId, "standalone": true])
         case .general: context.bindings.mainViewController?.showPreferences()
         case .chat: context.bindings.mainViewController?.showChatList()
         }

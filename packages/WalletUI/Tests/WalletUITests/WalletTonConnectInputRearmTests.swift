@@ -14,7 +14,7 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
 
     private func connectionPage() throws -> LoomScreenController {
         let environment = walletLoomEnvironment(LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
-        return try LoomScreenController(WalletApproval.source, environment: environment)
+        return try LoomScreenController(XCTUnwrap(LoomScreenRegistry.entry("wallet.tonconnect")).source, environment: environment)
     }
 
     func testReturningFromTheConfirmationPageRearmsTheInputDelay() throws {

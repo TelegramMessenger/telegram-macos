@@ -1,10 +1,10 @@
-import LoomAppKit
+import PlatformServices
 
 public struct MediaFileSavingHooks {
-    public let savePanel: (String, String, Window, String?) -> Void
+    public let savePanel: (String, String, PlatformWindow, String?) -> Void
     public let showSavedPathSuccess: (String) -> Void
 
-    public init(savePanel: @escaping (String, String, Window, String?) -> Void = { _, _, _, _ in },
+    public init(savePanel: @escaping (String, String, PlatformWindow, String?) -> Void = { _, _, _, _ in },
                 showSavedPathSuccess: @escaping (String) -> Void = { _ in }) {
         self.savePanel = savePanel
         self.showSavedPathSuccess = showSavedPathSuccess

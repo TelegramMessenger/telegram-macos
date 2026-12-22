@@ -1,31 +1,44 @@
 import XCTest
 import InputDataUI
+import InstantPageRendering
 import LoomCore
+import Postbox
+import TelegramCore
 @testable import InstantPageUI
 
 final class InstantPageLoomScreensTests: XCTestCase {
-    private let screenIds = [
-        "instantPage.article",
-        "instantPage.instantView",
-    ]
+    func testRawBlocksKeepTheirPlaceAndTheDocumentDerivesTheArticle() throws {
+        let none = InstantPageCaption(text: .empty, credit: .empty)
+        let page = InstantPage(blocks: [
+            .title(.plain("Title")),
+            .image(id: MediaId(namespace: 0, id: 9), caption: none, url: nil, webpageId: nil, spoiler: false),
+            .paragraph(.url(text: .plain("رابط"), url: "https://example.com/rtl", webpageId: MediaId(namespace: 1, id: 7))),
+            .details(title: .plain("Open"), blocks: [
+                .details(title: .plain("Shut"), blocks: [.paragraph(.anchor(text: .plain("Hidden"), name: "deep"))], expanded: false),
+                .list(items: [.text(.plain("Row"), nil, nil), .blocks([.blockQuote(blocks: [.paragraph(.plain("Quote"))], caption: .plain("Caption"), collapsed: nil)], nil, nil)], ordered: true),
+            ], expanded: true),
+        ], media: [:], isComplete: true, rtl: false, url: "https://example.com", views: nil)
+        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        XCTAssertEqual(source.blocks.map { $0.asRecord?["kind"]?.asString }, ["text", "text", "details", "details", "text", "item", "quote"])
+        XCTAssertEqual(source.blocks[1].asRecord?["upper"], "title")
+        XCTAssertEqual(source.links["https://example.com/rtl"], "1:7")
+        XCTAssertEqual(source.anchors["deep"], .record(["block": "block_4", "empty": false]))
+        XCTAssertEqual(source.blocks[4].asRecord?["path"]?.asList?.map { $0.asRecord?["details"] }, [0, 1])
 
-    override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
-        super.tearDown()
-    }
-
-    func testRegisterPopulatesInstantPageScreensWithBundledDocuments() throws {
-        InstantPageLoomScreens.register()
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
+        let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black)
+        XCTAssertEqual(doc["partial"], true)
+        let runtime = try LoomRuntime(document: Document(data: Data(contentsOf: url), limits: .bundled), environment: DefaultEnvironment(), initialState: ["doc": .record(LoomRecord(doc))], lazy: false, trust: .app)
+        func texts() -> [String] {
+            _ = runtime.flush()
+            var result: [String] = []
+            runtime.root.forEachDescendant { if $0.kind == .text { result.append(LoomSpans.plainText($0.style.spans)) } }
+            return result.filter { !$0.isEmpty }
         }
+        XCTAssertEqual(texts(), ["Title", "رابط", "Open", "Shut", "Row", "Quote", "Caption"])
+        runtime.handle("toggleDetails", [1, false])
+        XCTAssertTrue(texts().contains("Hidden"))
+        runtime.handle("toggleDetails", [0, true])
+        XCTAssertEqual(texts(), ["Title", "رابط", "Open"])
     }
 }

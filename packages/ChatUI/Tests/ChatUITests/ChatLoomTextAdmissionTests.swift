@@ -14,7 +14,7 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
+        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
     }
 
     private func solidImage(_ gray: CGFloat) throws -> CGImage {
@@ -113,26 +113,6 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
         XCTAssertEqual(admitted.makeSpans()?.count, 1)
         admitted.unregister(from: registry)
         XCTAssertEqual(registry.count, 0)
-
-        let img = try solidImage(0.6)
-        let backdrop = ChatLoomBubbleBackdrop(frame: CGRect(x: 5, y: 6, width: 70, height: 80), fill: img, mask: img, slice: "1 2 3 4", assetScale: 2)
-        if case let .record(mark) = ChatLoomDrawnRecord.mark("m1", frame: CGRect(x: 1, y: 2, width: 3, height: 4)),
-           case let .record(media) = ChatLoomDrawnRecord.media("src:1", frame: CGRect(x: 5, y: 6, width: 7, height: 8)),
-           case let .record(part) = ChatLoomDrawnRecord.part(.int(42), origin: CGPoint(x: 9, y: 10)),
-           case let .record(box) = ChatLoomDrawnRecord.box(frame: CGRect(x: 10, y: 20, width: 100, height: 30), color: .white, radius: 6, bar: nil),
-           case let .record(rect) = ChatLoomDrawnRecord.rect(CGRect(x: 1, y: 2, width: 3, height: 4)),
-           case let .record(colored) = ChatLoomDrawnRecord.coloredRect(CGRect(x: 2, y: 3, width: 4, height: 5), color: .red),
-           case let .record(bd) = ChatLoomDrawnRecord.backdrop(backdrop, fill: "f0", mask: "m0", direct: true, fillMode: "stretch") {
-            XCTAssertTrue(mark.shape === ChatLoomDrawnRecord.markShape)
-            XCTAssertTrue(media.shape === ChatLoomDrawnRecord.mediaShape)
-            XCTAssertTrue(part.shape === ChatLoomDrawnRecord.partShape)
-            XCTAssertTrue(box.shape === ChatLoomDrawnRecord.boxShape)
-            XCTAssertTrue(rect.shape === ChatLoomDrawnRecord.rectShape)
-            XCTAssertTrue(colored.shape === ChatLoomDrawnRecord.coloredRectShape)
-            XCTAssertTrue(bd.shape === ChatLoomDrawnRecord.backdropShape)
-        } else {
-            XCTFail("Expected interned drawn record shapes")
-        }
 
         let rectCases: [(CGRect, Bool, Bool)] = [
             (CGRect(x: 1, y: 2, width: 10, height: 20), true, true),

@@ -1,7 +1,7 @@
 import AppKit
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit

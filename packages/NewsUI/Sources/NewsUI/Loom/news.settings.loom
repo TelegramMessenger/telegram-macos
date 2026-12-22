@@ -1,8 +1,10 @@
 title "News.Settings.Title"
 meta presentation = "modal"
+meta backdrop = "isolatedDim"
 meta button = "News.Settings.Done"
 meta closeButton = true
 meta width = 400
+requires account
 
 import chats
 import newsSettings
@@ -68,7 +70,7 @@ on open(id) {
     if id == "hidden" {
         ui.push("news.settings.hidden")
     } else if id == "interests" {
-        ui.push("news.settings.interests", ["picked": picked])
+        ui.push("news.settings.interests", ["picked": picked, "initialInterests": interestsFailed() ? nil : interests])
     } else if id == "modeCompact" {
         mode = 0
         newsSettings.setView(0)

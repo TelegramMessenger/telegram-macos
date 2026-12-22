@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Foundation; import LoomCore
 import Strings
 import Postbox
 import TelegramCore
@@ -17,12 +17,12 @@ public struct DetailsMessageIndex: Hashable {
 
 public struct CodeSyntaxThemeKey: Hashable {
     public let dark: Bool
-    public let textColor: NSColor
-    public let textFont: NSFont
-    public let italicFont: NSFont
-    public let mediumFont: NSFont
+    public let textColor: PlatformColor
+    public let textFont: LoomFont
+    public let italicFont: LoomFont
+    public let mediumFont: LoomFont
 
-    public init(dark: Bool, textColor: NSColor, textFont: NSFont, italicFont: NSFont, mediumFont: NSFont) {
+    public init(dark: Bool, textColor: PlatformColor, textFont: LoomFont, italicFont: LoomFont, mediumFont: LoomFont) {
         self.dark = dark; self.textColor = textColor; self.textFont = textFont; self.italicFont = italicFont; self.mediumFont = mediumFont
     }
 }
@@ -48,7 +48,7 @@ public struct CodeSyntaxKey: Hashable {
 }
 
 public struct CodeSyntaxResult: ValueEquatable {
-    public typealias Highlight = (string: String, spans: [(range: NSRange, color: NSColor)])
+    public typealias Highlight = (string: String, spans: [(range: NSRange, color: PlatformColor)])
     public let highlight: Highlight?
     public let estimatedBytes: Int
 

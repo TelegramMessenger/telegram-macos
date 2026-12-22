@@ -2083,3 +2083,68 @@ test "a disconnect toast waits for the empty sheet to close" {
     advance(20)
     expectCall("ui.toast", args: ["Fragment disconnected.", ""], count: 1)
 }
+
+test "the collectibles launch flag applies only once" {
+    set(opensCollectibles: true)
+    handle("appear")
+    expect(tab == "collectibles" && !opensCollectibles)
+    handle("selectTab", args: ["transactions"])
+    handle("appear")
+    expect(tab == "transactions")
+}
+
+test "the grid lays its tiles out again when it is resized and keeps their ids" {
+    scenario("collectibleStates")
+    expect(element("collectible_EQmissing").frame.width == 113 && element("collectible_EQgift").frame.x - element("collectible_EQmissing").frame.x == 123)
+    expect(element("collectible_EQlong").frame.y - element("collectible_EQmissing").frame.y == 123)
+    set(width: 560)
+    expect(element("collectible_EQgift").frame.width == tileSide(560) && element("collectible_EQgift").frame.width == 166)
+    expect(element("collectible_EQlong").frame.y - element("collectible_EQmissing").frame.y == 176)
+}
+
+test "missing art, a gift, an animation and a long localized title each keep a tile, and only gifts have a ribbon" {
+    scenario("collectibleStates")
+    expect(element("collectible_EQmissing").exists && element("collectible_EQgift").exists && element("collectible_EQanimated").exists && element("collectible_EQlong").exists)
+    expect(element("collectibleRibbon_EQmissing").exists && element("collectibleRibbon_EQgift").exists)
+    expect(!element("collectibleRibbon_EQanimated").exists && !element("collectibleRibbon_EQlong").exists)
+    expect(element("collectible_EQlong").frame.width == element("collectible_EQgift").frame.width && element("collectible_EQlong").frame.height == element("collectible_EQgift").frame.height)
+    expect(tileWithStage(state("tiles")["EQgift"], "EQgift").canPick && !tileWithStage(state("tiles")["EQmissing"], "EQmissing").canPick)
+}
+
+test "another account's inventory replaces every tile while it loads" {
+    scenario("collectibleStates")
+    expectCall("walletCollectibleGrid.appeared", args: ["EQgift"], count: 1)
+    set(tiles: [:])
+    expect(!element("collectibleRibbon_EQgift").exists && !tileWithStage(nil, "EQgift").canPick)
+    set(home: ["ready": true, "phase": "wallet", "hasAddress": true, "walletAddress": "B", "collectibles": [["address": "EQother", "kind": 0]], "transactions": []])
+    expect(!element("collectible_EQgift").exists && element("collectible_EQother").exists)
+    expectCall("walletCollectibleGrid.disappeared", args: ["EQgift"], count: 1)
+    expectCall("walletCollectibleGrid.appeared", args: ["EQother"], count: 1)
+}
+
+test "an image is named by its address and art revision, so a reused tile never shows the previous art" {
+    expect(assetArtKey(4, "EQgift") == "walletAsset:art:0.035:4:EQgift" && assetArtKey(5, "EQgift") != assetArtKey(4, "EQgift"))
+    expect(assetArtKey(4, "EQother") != assetArtKey(4, "EQgift") && assetArtKey(nil, "EQgift") == "walletAsset:art:0.035:0:EQgift")
+    expect(assetKey("background", 113, 4, "EQgift") != assetKey("background", 166, 4, "EQgift"))
+    expect(assetLottieKey(false, "EQa") == "walletAsset:lottie:once:0:EQa" && assetLottieKey(true, "EQa") == "walletAsset:lottie:still:0:EQa")
+}
+
+test "a tile's wiggle stops when it is interrupted and reduced motion holds every tile still" {
+    handle("tileWiggle", args: ["EQa", 10])
+    handle("tileReturn", args: ["EQb", 11])
+    expect(tileWithMotion(nil, shownMotions(), "EQa").wiggle == 10 && tileWithMotion(nil, shownMotions(), "EQb").returnAt == 11)
+    handle("tileWiggle", args: ["EQa", nil])
+    expect(tileWithMotion(nil, shownMotions(), "EQa").wiggle == nil && count(state("tileMotions")) == 1)
+    set(reduceMotion: true)
+    expect(count(shownMotions()) == 0 && tileWithMotion(nil, shownMotions(), "EQb").returnAt == nil)
+}
+
+test "the keyboard opens a collectible" {
+    scenario("collectibleStates")
+    focus("collectible_EQgift")
+    key("return")
+    expectCall("walletCollectibleGrid.open", args: ["EQgift"], count: 1)
+    focus("collectible_EQlong")
+    key("space")
+    expectCall("walletCollectibleGrid.open", args: ["EQlong"], count: 1)
+}

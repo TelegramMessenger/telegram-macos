@@ -18,10 +18,10 @@ component MarketPickerRow(item, last, on, rarity, sale, marketInteger) {
                 Label(text: sale, role: .note, tone: .secondary).lineLimit(1)
             }
             Spacer()
-            if item.floorStars != nil {
-                HStack(spacing: 3) {
-                    Picture(name: "marketplaceIcon:balanceStar").frame(width: 13, height: 13).accessibility(role: "none")
-                    Label(text: marketInteger, role: .textMedium).lineLimit(1)
+            if marketInteger != nil && marketInteger != "" {
+                HStack(spacing: 2) {
+                    MarketGramIcon()
+                    Label(text: marketInteger, role: .list).lineLimit(1)
                 }.padding(leading: 8)
             }
         }.padding(h: 14).frame(height: 58).fillWidth()

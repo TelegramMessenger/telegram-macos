@@ -4,7 +4,7 @@ import ChatListUI
 import ColorPalette
 import InAppSettings
 import InputDataUI
-import MtProtoKit
+import NetworkPrimitives
 import LoomUI
 import ObjcUtils
 import Postbox
@@ -70,12 +70,14 @@ final class ApplicationServices {
         func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
             guard let app = owner?.app else { return }
             let chat = previous.bubbled != settings.bubbled
-            let animated = switching || chat || previous.fontSize == settings.fontSize && previous.palette != settings.palette
+            let animated = !switching && (chat || previous.fontSize == settings.fontSize && previous.palette != settings.palette
                 || previous.cloudTheme?.id != settings.cloudTheme?.id || previous.palette.isDark != settings.palette.isDark
-                || previous.contentFilter != settings.contentFilter || previous.fontFamily != settings.fontFamily
+                || previous.contentFilter != settings.contentFilter || previous.fontFamily != settings.fontFamily)
             previous = settings
-            applied = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
             LoomSkinHost.unskinned = base.map(skinBaseColors)
+            let assets = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
+            if switching, applied == assets, theme.isEqual(next) { return }
+            applied = assets
             func apply(_ target: Window) { telegramUpdateTheme(next, window: target, animated: animated, chatStyleChanged: !switching && chat) }
             let commit = {
                 if app.currentApplicationContext == nil { return apply(window) }
@@ -143,7 +145,7 @@ final class ApplicationServices {
                 }
             } else if preference.systemBased {
                 isEnabled = true
-                if #available(macOS 10.14, *) { isDark = systemAppearance.name == .darkAqua }
+                if #available(macOS 10.14, *) { isDark = Platform.current.application.effectiveAppearance == .dark }
             } else {
                 isEnabled = false
             }

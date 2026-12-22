@@ -77,7 +77,7 @@ public final class ReactionsWindowController : NSObject {
         let material = configuration["material"]?.asString ?? ""
         self.material = material
         if let pickerMode = configuration["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) {
-            self.emojies = EmojiesController(context, mode: pickerMode, panel: emojiPanel, presentation: presentation, orderedTags: orderedTags, popupMaterial: material)
+            self.emojies = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(pickerMode.rawValue), "popupMaterial": .string(material)], native: ["panel": emojiPanel, "presentation": presentation as Any, "orderedTags": orderedTags as Any]) as? LoomScreenController
         } else {
             self.emojies = nil
         }
@@ -154,16 +154,16 @@ public final class ReactionsWindowController : NSObject {
                 self?.close(animated: true)
             }
             return .rejected
-        }, with: self, for: .leftMouseUp, priority: .supreme)
+        }, with: self, for: .mouseUp, priority: .supreme)
         
         parentWindow.set(handler: { [weak self] _ in
             self?.close(animated: true)
             return .invoked
         }, with: self, for: .Escape, priority: .supreme)
         
-        for type: NSEvent.EventType in [.leftMouseDown, .rightMouseDown, .leftMouseUp, .rightMouseUp] {
+        for type: PlatformEventKind in [.mouseDown, .rightMouseDown, .mouseUp, .rightMouseUp] {
             parentWindow.set(mouseHandler: { [weak self] event in
-                let pressed = event.type == .leftMouseDown || event.type == .rightMouseDown
+                let pressed = event.kind == .mouseDown || event.kind == .rightMouseDown
                 guard geometry.handle("parentPointer", [.bool(pressed)]),
                       case .bool(true)? = geometry.value(of: "dismissFromParent") else { return .rejected }
                 self?.close(animated: true)
@@ -208,23 +208,22 @@ public final class ReactionsWindowController : NSObject {
                 panel.makeMain()
             }
             LoomMenuPresenter.closeAll()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let sources = collect().compactMap { source in
-                ReactionPickerReveal.screenFrame(of: source.layer, in: initialView).map { (source, $0) }
+            withoutLayerActions {
+                let sources = collect().compactMap { source in
+                    ReactionPickerReveal.screenFrame(of: source.layer, in: initialView).map { (source, $0) }
+                }
+                reveal()
+                if raiseBy != 0 {
+                    panel.setFrame(panel.frame.offsetBy(dx: 0, dy: raiseBy), display: false)
+                }
+                popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
+                emojies.view.layoutSubtreeIfNeeded()
+                emojies.loomView?.updateNow()
+                let carried = self.emojiPanel.carryReactions?(sources) ?? [:]
+                popup.carry(carried)
+                initialView.removeFromSuperview()
+                emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
-            reveal()
-            if raiseBy != 0 {
-                panel.setFrame(panel.frame.offsetBy(dx: 0, dy: raiseBy), display: false)
-            }
-            popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
-            emojies.view.layoutSubtreeIfNeeded()
-            emojies.loomView?.updateNow()
-            let carried = self.emojiPanel.carryReactions?(sources) ?? [:]
-            popup.carry(carried)
-            initialView.removeFromSuperview()
-            emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
-            CATransaction.commit()
 
             if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow {
                 menu.setFrame(menu.frame.offsetBy(dx: 0, dy: moveMenuBy), display: true, animate: false)
@@ -336,8 +335,8 @@ private final class ReactionsPopup {
             content: content,
             backdrop: backdrop,
             dark: theme.colors.isDark,
-            fill: NSColor.clear.cgColor,
-            glassTint: presentation.glassTintColor,
+            fill: PlatformColor.clear.cgColor,
+            glassTint: presentation.glassTintColor?.cgColor,
             scale: System.backingScale,
             cornerRadius: ReactionsPopup.cornerRadius,
             rim: backdrop == .glass,
@@ -373,14 +372,13 @@ private final class ReactionsPopup {
             panel.view.alphaValue = 0
             return
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        panel.backdropRect = bar
-        if let tint {
-            tint.frame = bar
-            panel.layer?.addSublayer(tint)
+        withoutLayerActions {
+            panel.backdropRect = bar
+            if let tint {
+                tint.frame = bar
+                panel.layer?.addSublayer(tint)
+            }
         }
-        CATransaction.commit()
     }
 
     func carry(_ carried: [String: ReactionCarry]) {
@@ -398,8 +396,7 @@ private final class ReactionsPopup {
     }
 
     func appearAnimated(from bar: NSRect) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        Platform.current.compositor.begin(animated: false)
         if !usesGlass {
             CATransaction.setCompletionBlock { [weak panel] in
                 guard let panel, let layer = panel.layer, panel.window?.isVisible == true else { return }
@@ -422,7 +419,7 @@ private final class ReactionsPopup {
             if let reveal = ReactionPickerReveal(source: contentBar, target: contentView.bounds) {
                 grow(reveal)
             }
-            CATransaction.commit()
+            Platform.current.compositor.commit()
             return
         }
         let start = [ReactionPickerReveal.rectValue(contentBar), ReactionPickerReveal.rectValue(contentView.bounds), .bool(true), .double(Double(Self.cornerRadius))]
@@ -436,37 +433,36 @@ private final class ReactionsPopup {
         } else {
             panel.view.alphaValue = 1
         }
-        CATransaction.commit()
+        Platform.current.compositor.commit()
     }
 
     private func grow(_ reveal: ReactionPickerReveal) {
         guard let layer = contentView.layer, !Platform.current.accessibility.reduceMotion else { return }
         let mask = CALayer()
-        mask.backgroundColor = NSColor.black.cgColor
+        mask.backgroundColor = PlatformColor.black.cgColor
         mask.cornerRadius = ReactionsPopup.cornerRadius
         if #available(macOS 10.15, *) {
             mask.cornerCurve = .continuous
         }
-        let start = CACurrentMediaTime()
+        let start = ProcessInfo.processInfo.systemUptime
         mask.frame = reveal.source
         layer.mask = mask
         panel.backdropRect = panel.view.convert(mask.frame, from: contentView)
         let animator = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
             guard let self else { return }
-            let elapsed = CACurrentMediaTime() - start
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
             let frame = elapsed < ReactionPickerReveal.duration ? reveal.frame(at: elapsed) : nil
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            if let frame {
-                mask.frame = frame
-                self.panel.backdropRect = self.panel.view.convert(frame, from: self.contentView)
-            } else {
-                self.contentView.layer?.mask = nil
-                self.panel.backdropRect = self.panel.bodyRect
-                self.animator?.invalidate()
-                self.animator = nil
+            withoutLayerActions {
+                if let frame {
+                    mask.frame = frame
+                    self.panel.backdropRect = self.panel.view.convert(frame, from: self.contentView)
+                } else {
+                    self.contentView.layer?.mask = nil
+                    self.panel.backdropRect = self.panel.bodyRect
+                    self.animator?.invalidate()
+                    self.animator = nil
+                }
             }
-            CATransaction.commit()
         })
         self.animator = animator
     }

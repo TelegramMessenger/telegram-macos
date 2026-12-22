@@ -22,7 +22,7 @@ extension ChatHistoryMediaModeTests {
         for (render, round, forwarded) in cases {
             let context = TranscriptionTestContext(account: account.account, accountManager: account.accountManager)
             let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
-            let page = ChatController.makePage(context: context, chatLocation: .peer(peer.id))
+            let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as! LoomScreenController
             let controller = try XCTUnwrap(ChatController<TranscriptionTestContext>.binding(page))
             defer { withExtendedLifetime(page) {} }
             controller.installMessageActionsActions()
@@ -36,7 +36,7 @@ extension ChatHistoryMediaModeTests {
             let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 1), mimeType: round ? "video/mp4" : "audio/ogg", size: 4096, attributes: round ? [.Video(duration: 50, size: .init(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)] : [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
             let forward = forwarded ? MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []) : nil
             let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file], forwardInfo: forward)
-            controller.updateState { var s = $0; s.transribe[message.id] = .collapsed(true); return s }
+            controller.mutateState { $0.transribe[message.id] = .collapsed(true) }
             let links = (2...38).map { id -> ChatHistoryEntry in
                 let url = "https://example.org/\(id)"
                 return bubbleTestEntry(plainTextMessage(chat: peer, id: Int32(id), text: url).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 0..<url.utf16.count, type: .Url)])])).withUpdatedRenderType(render)
@@ -46,13 +46,12 @@ extension ChatHistoryMediaModeTests {
             @discardableResult
             func present(_ text: String, version: UInt32, pending: Bool) throws -> HostedRowItem {
                 let updated = message.withUpdatedAttributes([AudioTranscriptionMessageAttribute(id: 1, text: text, isPending: pending, didRate: false, error: nil)]).withUpdatedStableVersion(stableVersion: version)
-                let data = MessageEntryAdditionalData(transribeState: controller.uiState.with { $0.transribe[message.id] }, automaticDownload: .init(.defaultSettings.withUpdatedAutomaticDownload(false)))
+                let data = MessageEntryAdditionalData(transribeState: controller.uiState.transribe[message.id], automaticDownload: .init(.defaultSettings.withUpdatedAutomaticDownload(false)))
                 let entry = ChatHistoryEntry.MessageEntry(updated, updated.index, true, render, itemType, forwarded ? .Inside : nil, .init(nil, data))
                 let entries = ([entry] + links).map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil, commentDiscussionGroupId: .unknown) }
                 let history = ChatHistoryView(originalView: nil, filteredEntries: entries, theme: theme, locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))
-                let done = expectation(description: "apply")
-                let d = prepareEntries(from: previous, to: history, timeDifference: 0, initialSize: size, interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic), liveUpdate: false, side: nil, messagesViewQueue: .mainQueue()).start(next: { model.merge(with: $0.0) }, completed: { done.fulfill() })
-                wait(for: [done], timeout: 5); d.dispose(); previous = history
+                ChatHistoryRowBuilder(from: previous, to: history, size: size, interaction: interaction).build { transition, _, _ in model.merge(with: transition) }
+                previous = history
                 return try XCTUnwrap(model.item(stableId: entry.stableId))
             }
             let collapsed = try present("First words", version: 0, pending: true)

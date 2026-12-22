@@ -28,7 +28,7 @@ public struct UniqueGiftBackgroundLayers: Equatable {
         if hasGlyph {
             let tintFrame = geometry.patternTintFrame
             let tintEllipse = UniqueGiftEllipse(center: geometry.patternCenter, radii: CGSize(width: tintFrame.size.width / 2.0, height: tintFrame.size.height / 2.0))
-            let glyphMask = geometry.patternItems().filter { $0.alpha > 0.0 && $0.frame.intersects(bounds) }.map { UniqueGiftPatternItem(frame: $0.frame, alpha: UniqueGiftBackgroundGeometry.patternGlyphAlpha * $0.alpha) }
+            let glyphMask = geometry.patternItems().filter { $0.frame.intersects(bounds) }
             gradients.append(UniqueGiftGradientLayer(ellipse: tintEllipse, clip: tintFrame.intersection(bounds), stops: [UniqueGiftGradientStop(rgb: colors.pattern, alpha: UniqueGiftBackgroundGeometry.patternTintAlpha, location: 0.0), UniqueGiftGradientStop(rgb: colors.pattern, alpha: 0.0, location: 1.0)], glyphMask: glyphMask))
         }
         self.bounds = bounds

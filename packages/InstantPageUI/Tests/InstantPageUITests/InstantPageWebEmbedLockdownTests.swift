@@ -11,35 +11,16 @@ import TelegramTheme
 import InstantPageRendering
 @testable import InstantPageUI
 
+extension Value {
+    var asRecord: LoomRecord? { if case let .record(record) = self { record } else { nil } }
+}
+
 final class InstantPageWebEmbedLockdownTests: XCTestCase {
-    private func build() -> InstantPageBuiltDocument {
+    private func build() -> InstantPageSource {
         let page = InstantPage(blocks: [
             .webEmbed(url: "https://example.com", html: nil, dimensions: nil, caption: InstantPageCaption(text: .empty, credit: .empty), stretchToWidth: false, allowScrolling: true, coverId: nil)
         ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content))
-        let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
-        return InstantPageDocumentBuilder(
-            webPage: webpage,
-            pageTheme: pageTheme,
-            appTheme: theme,
-            boundingWidth: 320,
-            storedDetails: [:],
-            initialAnchor: "",
-            savedScrollBlockId: "",
-            savedScrollOffset: 0,
-            highlightVersion: 0
-        ).build()
-    }
-
-    private func mediaBlock(in document: InstantPageBuiltDocument) -> LoomRecord? {
-        guard case let .record(fields) = document.record, case let .list(blocks)? = fields["blocks"] else { return nil }
-        for block in blocks {
-            if case let .record(dict) = block, dict["kind"]?.asString == "media" {
-                return dict
-            }
-        }
-        return nil
+        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
     }
 
     func testWebEmbedKeepsItsElementOnlyWhileTheKeyMatches() throws {
@@ -47,9 +28,10 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         let document = try Document(data: Data(contentsOf: url), limits: .bundled)
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), lazy: false, trust: .app)
         func media(_ key: String, height: Int) throws -> Element {
-            let tile = Value.record(["key": .string(key), "native": .bool(true), "w": .int(240), "h": .int(height)])
-            let block = Value.record(["id": .string("b0"), "kind": .string("media"), "tile": tile, "detailsPath": .list([]), "embedDepth": .int(0)])
-            runtime.set("doc", .record(["blocks": .list([block])]))
+            runtime.set("doc", .record(["blocks": .list([.record([
+                "id": "b0", "kind": "media", "block": "media", "upper": "", "index": 0, "count": 1, "path": .list([]), "caption": .list([]), "credit": .list([]),
+                "size": .list([240, .int(height)]), "tile": .record(["key": .string(key), "kind": "web"]),
+            ])])]))
             _ = runtime.flush()
             var result: Element?
             runtime.root.forEachDescendant { element in
@@ -68,7 +50,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
     func testNeverExplainsTheBlockInTheDocumentWithoutCreatingAWebEmbed() throws {
         _ = NSApplication.shared
         let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
         telegramUpdateTheme(presentation, window: nil, animated: false)
         let suite = "InstantPageWebEmbedLockdownTests-\(UUID().uuidString)"
@@ -82,20 +64,21 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
 
         LockdownMode.setRule(.never, for: .webEmbeds)
         let blocked = build()
-        XCTAssertTrue(blocked.hostedEmbeds.isEmpty)
-        XCTAssertEqual(mediaBlock(in: blocked)?["blocked"]?.isTruthy, true)
+        XCTAssertTrue(blocked.embeds.isEmpty)
+        XCTAssertEqual(blocked.blocks.first?.asRecord?["blocked"]?.isTruthy, true)
 
         LockdownMode.setRule(.allow, for: .webEmbeds)
         let allowed = build()
-        XCTAssertEqual(allowed.hostedEmbeds.count, 1)
-        XCTAssertEqual(mediaBlock(in: allowed)?["blocked"]?.isTruthy, false)
+        XCTAssertEqual(allowed.embeds.count, 1)
+        XCTAssertNil(allowed.blocks.first?.asRecord?["blocked"])
 
         let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: Data(contentsOf: url), limits: .bundled)
         let message = "Web embeds are blocked by your Lockdown Mode settings."
         let environment = DefaultEnvironment(strings: ["Lockdown.Blocked.WebEmbeds": message])
+        let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
         for (page, expected) in [(blocked, [message]), (allowed, [])] {
-            let runtime = LoomRuntime(document: document, environment: environment, initialState: ["doc": page.record], lazy: false, trust: .app)
+            let runtime = LoomRuntime(document: document, environment: environment, initialState: ["doc": .record(LoomRecord(page.document(theme: pageTheme, ring: .black)))], lazy: false, trust: .app)
             _ = runtime.flush()
             var texts: [String] = []
             runtime.root.forEachDescendant { element in

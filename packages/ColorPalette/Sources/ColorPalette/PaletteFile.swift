@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Colors
 
 public struct PaletteFile {
@@ -13,10 +13,10 @@ public struct PaletteFile {
     public let wallpaper: PaletteWallpaper?
     public let copyright: String
     public let accentList: [PaletteAccentColor]
-    public let entries: [(name: String, color: NSColor)]
-    public let outgoing: [NSColor]
+    public let entries: [(name: String, color: PlatformColor)]
+    public let outgoing: [PlatformColor]
 
-    public var colors: [String: NSColor] {
+    public var colors: [String: PlatformColor] {
         return Dictionary(entries, uniquingKeysWith: { $1 })
     }
 
@@ -31,8 +31,8 @@ public struct PaletteFile {
         var wallpaper: PaletteWallpaper?
         var copyright = "Telegram"
         var accentList: [PaletteAccentColor] = []
-        var colors: [(name: String, color: NSColor)] = []
-        var outgoing: [NSColor] = []
+        var colors: [(name: String, color: PlatformColor)] = []
+        var outgoing: [PlatformColor] = []
         for (key, value) in members {
             switch (key, value) {
             case let ("name", .string(text)):
@@ -86,7 +86,7 @@ public struct PaletteFile {
     }
 
     public static func patched(_ base: ColorPalette, hexColors: [String: String]) -> ColorPalette {
-        var parsed = [String: NSColor]()
+        var parsed = [String: PlatformColor]()
         for (key, value) in hexColors {
             let digits = value.dropFirst()
             let text: String
@@ -104,7 +104,7 @@ public struct PaletteFile {
                                 outgoingColors: outgoing, from: base, color: { parsed[$0] })
     }
 
-    public static func color(_ text: String) -> NSColor? {
+    public static func color(_ text: String) -> PlatformColor? {
         let utf8 = text.utf8
         guard utf8.first == UInt8(ascii: "#") else {
             return darker(text)
@@ -123,15 +123,15 @@ public struct PaletteFile {
         }
         let rest = utf8.dropFirst(7)
         guard let separator = rest.first else {
-            return NSColor(rgb)
+            return PlatformColor(rgb)
         }
         guard separator == UInt8(ascii: ":"), let alpha = Double(String(decoding: rest.dropFirst(), as: UTF8.self)), alpha >= 0, alpha <= 1 else {
             return nil
         }
-        return NSColor(rgb, CGFloat(alpha))
+        return PlatformColor(rgb, CGFloat(alpha))
     }
 
-    private static func darker(_ text: String) -> NSColor? {
+    private static func darker(_ text: String) -> PlatformColor? {
         guard text.hasPrefix("darker("), text.hasSuffix(")") else {
             return nil
         }
@@ -194,8 +194,8 @@ public struct PaletteFile {
         case let .string(text):
             return PaletteAccentColor(try required(color(text), "accentList"))
         case let .object(members):
-            var accent: NSColor?
-            var messages: [NSColor]?
+            var accent: PlatformColor?
+            var messages: [PlatformColor]?
             for (key, value) in members {
                 switch (key, value) {
                 case let ("accent", .string(text)):

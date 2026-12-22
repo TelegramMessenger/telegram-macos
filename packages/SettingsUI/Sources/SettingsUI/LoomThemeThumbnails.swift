@@ -1,5 +1,4 @@
-import QuartzCore
-import LoomAppKit
+import Foundation; import CoreGraphics
 import TelegramCore
 import SwiftSignalKit
 import TelegramTheme

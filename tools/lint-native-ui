@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 
 BASELINE = "tools/lint-native-ui.baseline.json"
 ALLOWLIST = "tools/lint-native-ui.allow.json"
-DOC = "CONTRIBUTING.md"
+DOC = "docs/loom/native-census.md"
 HINT = ("Move it to a Loom document (views become documents with native slots, generateImage becomes Svg/Path or a theme icon, "
         "CA animations become .keyframes or transitions, legacy controllers become Loom screens, libraries hand documents tokens, "
         "hex, resource ids and raw data instead of AppKit values): " + DOC + ". "
@@ -44,7 +44,7 @@ CONTROLLER_ROOTS = frozenset(("ViewController", "NSViewController", "NSWindowCon
 LOOM_HOSTS = frozenset(("LoomScreenController",))
 
 CLASS_DECLARATION = re.compile(
-    r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|open|private|fileprivate|internal|final|indirect)\s+)*"
+    r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|open|private|fileprivate|internal|package|final|indirect)\s+)*"
     r"class\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([A-Za-z_][\w.]*)")
 CLOSURE_HEAD = re.compile(r"\{\s*\(?\s*\w+\s*,\s*(\w+)\s*\)?\s+in\b")
 TINT_CALLS = frozenset(("clear", "clip", "fill", "draw", "setFillColor", "setBlendMode", "saveGState", "restoreGState",

@@ -6,6 +6,7 @@ import LoomUI
 import Cocoa
 import CoreLocation
 import MapKit
+import PlatformServices
 import AppAnalytics
 import LoomAppKit
 import Postbox
@@ -14,7 +15,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramMedia
-
 import ChatModeTypes
 import TelegramTheme
 import TelegramUtils
@@ -70,8 +70,10 @@ public enum StoryCreationTool {
 }
 
 public struct StoryCanvasSetup {
+    public final class Output { public var edits: (any StoryCanvasEdits)? }
+    public let output = Output()
     public let tool: StoryCreationTool
-    public let sourceLocation: CLLocationCoordinate2D?
+    public let sourceLocation: PlatformCoordinate?
     public let legacyLink: StoryCreationLink?
     public let previewFrame: (CGSize) -> CGRect
 }
@@ -133,8 +135,8 @@ public protocol StoryDocumentPasteCoordinator: AnyObject {
 
 public protocol StoryCaptionSuggestionsHost: AnyObject {
     func updateLayoutIfVisible(animated: Bool)
-    func showMentions(_ peers: [Peer], in view: NSView, relativeView: NSView, animated: Bool)
-    func dismiss(in view: NSView?, relativeView: NSView)
+    func showMentions(_ peers: [Peer], in view: PlatformHost, relativeView: PlatformHost, animated: Bool)
+    func dismiss(in view: PlatformHost?, relativeView: PlatformHost)
 }
 
 public typealias StorySendAs = (view: LoomView, update: ([SendAsPeer], PeerId, any StoryChatSession, Bool, CGFloat) -> Void)
@@ -184,7 +186,7 @@ public protocol StoryChatSession: AnyObject {
     func attachFile()
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?)
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool
-    func updateInputContext(in container: NSView, relativeView: NSView, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void)
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void)
 }
 
 private final class PlaceholderStoryDocumentPasteCoordinator: StoryDocumentPasteCoordinator {
@@ -244,7 +246,7 @@ private final class PlaceholderStoryChatSession: StoryChatSession {
     func attachFile() {}
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?) {}
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool { false }
-    func updateInputContext(in container: NSView, relativeView: NSView, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {}
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {}
 }
 
 public extension AppAction where Input == Void, Output == Void {
@@ -253,14 +255,6 @@ public extension AppAction where Input == Void, Output == Void {
 
 public extension AppAction where Input == (StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext?), Output == Void {
     static var storiesShowListStory: Self { .init("stories.showListStory") }
-}
-
-public extension AppAction where Input == (CGImage, StoryCanvasSetup, (any StoryCanvasEdits)?, ((any StoryCanvasEdits)?) -> Void, () -> Void), Output == LoomScreenHost? {
-    static var storiesMakeStoryCanvas: Self { .init("stories.makeStoryCanvas") }
-}
-
-public extension AppAction where Input == (Window, URL, (URL?) -> Void), Output == Void {
-    static var storiesCropStoryPhoto: Self { .init("stories.cropStoryPhoto") }
 }
 
 public extension AppAction where Input == (String, Window), Output == Void {
@@ -299,6 +293,7 @@ public struct StoriesHooks {
     public var storySearch: ((any AccountContextProtocol, SearchStoryListContext.Source, SearchStoryListContext?, @escaping StoryImageBindings) -> (key: String, list: SearchStoryListContext, close: () -> Void)?)?
     public var storyAlbum: ((any AccountContextProtocol, StoryAlbumInput) -> (key: String, close: () -> Void)?)?
     public var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
+    public var makeStoryCanvas: (any AccountContextProtocol, CGImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
     public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
     public var configureLocationPinMap: ((MKMapView, CLLocationCoordinate2D) -> Void)?

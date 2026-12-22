@@ -1,5 +1,6 @@
-import Cocoa
+import Foundation
+import PlatformServices
 
 public enum ChatComponentsHooks {
-    public static var detachedWindowReservedWidth: (NSWindow?) -> CGFloat = { _ in 0 }
+    public static var detachedWindowReservedWidth: (PlatformWindow?) -> CGFloat = { _ in 0 }
 }

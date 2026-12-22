@@ -19,7 +19,7 @@
 
 ## 3. Write the host
 
-- Register the id with `LoomScreenRegistry` in the package's `*LoomScreens.swift` ([registry.md](registry.md)), or call `LoomScreens.make(.bundled(id:bundle: .module), …, libraries:)`. Return the controller from the existing hook or factory, and update the callers: the result is optional.
+- Declare `requires` in the header and open the screen with `LoomScreens.open` ([registry.md](registry.md)), or call `LoomScreens.make(.bundled(id:bundle: .module), …, libraries:)`. Return the controller from the existing hook or factory, and update the callers: the result is optional.
 - The package needs `.product(name: "LoomCore", package: "Loom")` (plus `LoomUI`/`LoomTelegram` when it uses their types) and the `LoomScreensPlugin` build step. A package that also needs LoomNative depends on `SharedCore` (`tools/lint-deps` checks it).
 
 ## 4. Prove it

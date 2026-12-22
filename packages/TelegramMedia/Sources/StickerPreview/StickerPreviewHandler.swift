@@ -1,4 +1,3 @@
-import Cocoa
 import Strings
 import TelegramCore
 
@@ -58,16 +57,16 @@ public enum QuickPreviewMedia : ValueEquatable {
 }
 
 public struct QuickPreviewAnchor {
-    private let view: NSView
+    private let view: PlatformHost
     private let rect: NSRect?
 
-    public init(view: NSView, rect: NSRect? = nil) {
+    public init(view: PlatformHost, rect: NSRect? = nil) {
         self.view = view
         self.rect = rect
     }
 
-    public func rect(in target: NSView? = nil) -> NSRect {
-        view.convert(rect ?? view.bounds, to: target)
+    public func rect(in target: PlatformHost? = nil) -> NSRect {
+        view.rect(rect ?? view.bounds, toHost: target)
     }
 }
 
@@ -75,17 +74,6 @@ public typealias QuickPreviewTarget = (media: QuickPreviewMedia, anchor: QuickPr
 
 public protocol QuickPreviewSource {
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget?
-}
-
-public protocol ModalPreviewProtocol: QuickPreviewSource {
-    func fileAtLocationInWindow(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)?
-}
-
-public extension ModalPreviewProtocol {
-    func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
-        guard let (media, view) = fileAtLocationInWindow(point) else { return nil }
-        return (media, view.map { QuickPreviewAnchor(view: $0) })
-    }
 }
 
 public func startModalPreviewHandle(_ global: QuickPreviewSource, window: Window, context: any AccountContextProtocol) {

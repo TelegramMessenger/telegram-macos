@@ -1,7 +1,7 @@
 import Cocoa
 import Metal
 import MetalEngine
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import TelegramTheme
 import LoomUI
 import PlatformServices
 
@@ -712,10 +712,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         context.renderToLayer(spec: RenderLayerSpec(size: size, edgeInset: edgeInset, pixelFormat: highDynamicRange ? .rgba16Float : .bgra8Unorm), state: CompositeState.self, layer: self, inputs: frame, commands: { [weak self] encoder, placement, texture in
             guard let texture else { return }
             if let self, self.renderSize != nil, self.bounds.size != canvasSize {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                self.bounds = CGRect(origin: .zero, size: canvasSize)
-                CATransaction.commit()
+                Platform.current.compositor.batch(animated: false) { self.bounds = CGRect(origin: .zero, size: canvasSize) }
             }
             let effectiveRect = placement.effectiveRect
             let contentRect = effectiveRect.insetBy(

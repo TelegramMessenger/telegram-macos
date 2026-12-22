@@ -249,6 +249,28 @@ Column {
             (1, "Error.Limit"), (2, "Error.Admin"), (3, "Error.Generic"), (6, "Error.Other"),
         ])
 
+    def test_loom_metadata_keys_are_localized(self):
+        source = '''meta button = "Example.Button"
+meta cancelButton = "Example.Cancel"
+meta done = "Example.Done"
+meta subtitle = "Example.Subtitle"
+meta assistantTitle = "Example.Assistant"
+meta assistantTitle = "Telegram.Legacy"
+meta analytics = "app.example"
+meta subtitleState = "subtitleText"
+'''
+        self.assertEqual(
+            [(ref.line, ref.spelling, ref.required) for ref in scan_source(Path("view.loom"), source)],
+            [
+                (1, "Example.Button", True), (2, "Example.Cancel", True), (3, "Example.Done", True),
+                (4, "Example.Subtitle", True), (5, "Example.Assistant", True), (6, "Telegram.Legacy", False),
+            ],
+        )
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("view.loom"), 'meta cancelButton = "Modal.Cancel"\n')],
+            [(1, "Modal.Cancel")],
+        )
+
     def test_manifest_owns_swift_and_loom_resources(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -294,6 +316,47 @@ let visible = L.alert.ok
             [(3, "chat.title"), (6, "alert.ok")],
         )
 
+    def test_swift_bare_regex_literals_inside_interpolation(self) -> None:
+        source = r"""let regex = "\(/L.chat.title/)"
+let escaped = "\(/L.chat.title\/L.alert.title\ /)"
+let nested = "\(String(describing: /((L.chat.title))[)]/)) \(L.alert.ok)"
+let raw = #"\#(/L.chat.title/)\#(L.alert.ok)"#
+let nearby = L.chat.title
+let nestedClass = /[[a])]+L.chat.title/
+let conditional = "\(ready ? /L.chat.title/ : /L.alert.title/)\(L.alert.ok)"
+let cast = "\(/L.chat.title/as Any)"
+let typeCheck = "\(/L.chat.title/is Any)"
+let called = "\(/L.chat.title/(2))"
+let comma = "\(/,L.chat.title/)"
+"""
+        references = scan_source(Path("Swift.swift"), source)
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in references],
+            [(3, "alert.ok"), (4, "alert.ok"), (5, "chat.title"), (7, "alert.ok")],
+        )
+
+    def test_swift_interpolation_keeps_division(self) -> None:
+        source = r"""let adjacent = "\(a / b)\(L.chat.count / d)\(L.alert.ok)"
+let operatorValue = "\(run(/, L.chat.count / 2))"
+let adjacentOperator = "\(run(/, 1))\(L.chat.count/2)"
+let tight = "\(run(/, L.chat.count/2))"
+let tightParenthesized = "\(run(/, (L.chat.count)/2))"
+let tightIdentifier = "\(run(/, L.chat.count/divisor))"
+"""
+        references = scan_source(Path("Swift.swift"), source)
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in references],
+            [
+                (1, "chat.count"),
+                (1, "alert.ok"),
+                (2, "chat.count"),
+                (3, "chat.count"),
+                (4, "chat.count"),
+                (5, "chat.count"),
+                (6, "chat.count"),
+            ],
+        )
+
     def test_swift_multiline_string_keys_are_static_strings(self):
         source = r'''let key = translate(key: """Some.Key""", [])
 let dynamic = translate(key: """Another.\(name)""", [])
@@ -311,6 +374,96 @@ let normal = Localization.translate(key: "App.Present", [])
             [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
             [(2, "App.Present")],
         )
+
+    def test_manifest_keeps_handwritten_strings_prefixed_sources(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            package = root / "packages/Fixture"
+            target = package / "Sources/Fixture"
+            target.mkdir(parents=True)
+            for name in ("Included.swift", "Strings+Fixture.swift", "Strings+Display.swift"):
+                (target / name).write_text("let title = L.fixture.title\n", encoding="utf-8")
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Fixture", targets: [\n'
+                '  .target(name: "Fixture")\n'
+                '])\n',
+                encoding="utf-8",
+            )
+            targets = find_targets(root)
+            self.assertEqual(len(targets), 1)
+            self.assertEqual(
+                [file.name for file in targets[0].sources],
+                ["Included.swift", "Strings+Display.swift"],
+            )
+
+    def test_xcode_discovery_keeps_handwritten_strings_prefixed_sources(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            target = root / "Telegram-Mac"
+            target.mkdir(parents=True)
+            for name in ("Strings+Telegram.swift", "Strings+Display.swift"):
+                (target / name).write_text("let title = L.telegram.title\n", encoding="utf-8")
+            project = root / "Telegram.xcodeproj"
+            project.mkdir(parents=True)
+            (project / "project.pbxproj").write_text('''
+// !$*UTF8*$!
+{
+	objects = {
+		AA0000000000000000000001 /* Telegram */ = {
+			isa = PBXNativeTarget;
+			buildPhases = (
+				AA0000000000000000000002 /* Sources */,
+			);
+			name = Telegram;
+		};
+		AA0000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				AA0000000000000000000003 /* Strings+Telegram.swift in Sources */,
+				AA0000000000000000000004 /* Strings+Display.swift in Sources */,
+			);
+		};
+		AA0000000000000000000003 /* Strings+Telegram.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000005 /* Strings+Telegram.swift */;
+		};
+		AA0000000000000000000004 /* Strings+Display.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000006 /* Strings+Display.swift */;
+		};
+		AA0000000000000000000005 /* Strings+Telegram.swift */ = {
+			isa = PBXFileReference;
+			path = "Strings+Telegram.swift";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000006 /* Strings+Display.swift */ = {
+			isa = PBXFileReference;
+			path = "Strings+Display.swift";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000007 /* Telegram-Mac */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000005 /* Strings+Telegram.swift */,
+				AA0000000000000000000006 /* Strings+Display.swift */,
+			);
+			path = "Telegram-Mac";
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000008 = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000007 /* Telegram-Mac */,
+			);
+			sourceTree = "<group>";
+		};
+	};
+	rootObject = AA0000000000000000000008;
+}
+''', encoding="utf-8")
+            targets = find_targets(root)
+            self.assertEqual(len(targets), 1)
+            self.assertEqual([file.name for file in targets[0].sources], ["Strings+Display.swift"])
 
 
 if __name__ == "__main__":

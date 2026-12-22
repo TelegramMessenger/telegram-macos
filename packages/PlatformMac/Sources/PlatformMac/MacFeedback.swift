@@ -1,5 +1,5 @@
 import AppKit
-import AudioToolbox
+import CoreAudio
 import PlatformServices
 
 public extension PlatformCursorShape {
@@ -29,51 +29,25 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
             case .top, .bottom: return .resizeUpDown
             default: return .crosshair
             }
-        case .arrow:
-            return .arrow
-        case .pointingHand:
-            return .pointingHand
-        case .iBeam:
-            return .iBeam
-        case .openHand:
-            return .openHand
-        case .closedHand:
-            return .closedHand
-        case .crosshair:
-            return .crosshair
-        case .resizeLeftRight:
-            return .resizeLeftRight
-        case .resizeUpDown:
-            return .resizeUpDown
-        case .operationNotAllowed:
-            return .operationNotAllowed
-        case .dragCopy:
-            return .dragCopy
-        case .contextualMenu:
-            return .contextualMenu
+        case .arrow: return .arrow
+        case .pointingHand: return .pointingHand
+        case .iBeam: return .iBeam
+        case .openHand: return .openHand
+        case .closedHand: return .closedHand
+        case .crosshair: return .crosshair
+        case .resizeLeftRight: return .resizeLeftRight
+        case .resizeUpDown: return .resizeUpDown
+        case .operationNotAllowed: return .operationNotAllowed
+        case .dragCopy: return .dragCopy
+        case .contextualMenu: return .contextualMenu
         }
     }
 
-    func set(_ shape: PlatformCursorShape) {
-        MacFeedback.native(shape).set()
-    }
-
-    func push(_ shape: PlatformCursorShape) {
-        MacFeedback.native(shape).push()
-    }
-
-    func pop() {
-        NSCursor.pop()
-    }
-
-    func hide() {
-        NSCursor.hide()
-    }
-
-    func unhide() {
-        NSCursor.unhide()
-    }
-
+    func set(_ shape: PlatformCursorShape) { MacFeedback.native(shape).set() }
+    func push(_ shape: PlatformCursorShape) { MacFeedback.native(shape).push() }
+    func pop() { NSCursor.pop() }
+    func hide() { NSCursor.hide() }
+    func unhide() { NSCursor.unhide() }
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {
         let nativePattern: NSHapticFeedbackManager.FeedbackPattern
         switch pattern {
@@ -126,19 +100,7 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
         return (Double(latency) + Double(safetyOffset)) / sampleRate
     }
 
-    func beep() {
-        NSSound.beep()
-    }
-
-    func playSystemSound(contentsOf url: URL) -> Bool {
-        var sound = SystemSoundID(0)
-        guard AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr else { return false }
-        var followsInterfaceSoundSetting = UInt32(0)
-        AudioServicesSetProperty(kAudioServicesPropertyIsUISound, UInt32(MemoryLayout<SystemSoundID>.size), &sound,
-                                 UInt32(MemoryLayout<UInt32>.size), &followsInterfaceSoundSetting)
-        AudioServicesPlaySystemSoundWithCompletion(sound) { [sound] in AudioServicesDisposeSystemSoundID(sound) }
-        return true
-    }
+    func beep() { NSSound.beep() }
 
     func sound(named name: String) -> PlatformSound? {
         return (NSSound(named: NSSound.Name(name))?.copy() as? NSSound).map(MacSound.init)

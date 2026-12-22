@@ -1,7 +1,6 @@
-import Cocoa
 import InputDataUI
 import Localization
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -11,12 +10,12 @@ import TelegramUtils
 
 public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private final class Load {
-        let peerId: PeerId, size: CGSize, scale: CGFloat, forceForum: Bool, font: NSFont?
+        let peerId: PeerId, size: CGSize, scale: CGFloat, forceForum: Bool, font: LoomFont?
         let update: (CGImage?, Bool) -> Void
         private var disposable: Disposable?, generation: UInt64 = 0, cancelled = false
         private(set) var hasDeliveredImage = false
 
-        init(peerId: PeerId, size: CGSize, scale: CGFloat, font: NSFont?, forceForum: Bool, update: @escaping (CGImage?, Bool) -> Void) {
+        init(peerId: PeerId, size: CGSize, scale: CGFloat, font: LoomFont?, forceForum: Bool, update: @escaping (CGImage?, Bool) -> Void) {
             self.peerId = peerId; self.size = size; self.scale = scale; self.font = font; self.forceForum = forceForum; self.update = update
         }
         func deliver(_ image: CGImage?, animated: Bool) { hasDeliveredImage = image != nil; update(image, animated) }
@@ -40,10 +39,10 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
 
     private final class LookKey: NSObject {
         struct Identity: Hashable {
-            let look: String, width: Int, height: Int, scale: CGFloat, top: NSColor, bottom: NSColor, icon: ObjectIdentifier
+            let look: String, width: Int, height: Int, scale: CGFloat, top: PlatformColor, bottom: PlatformColor, icon: ObjectIdentifier
         }
         let identity: Identity, icon: CGImage
-        init(look: String, size: CGSize, scale: CGFloat, top: NSColor, bottom: NSColor, icon: CGImage) {
+        init(look: String, size: CGSize, scale: CGFloat, top: PlatformColor, bottom: PlatformColor, icon: CGImage) {
             identity = Identity(look: look, width: Int(size.width.rounded()), height: Int(size.height.rounded()), scale: scale, top: top, bottom: bottom, icon: ObjectIdentifier(icon))
             self.icon = icon
         }
@@ -62,7 +61,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private var avatarAccounts: [PeerId: Account] = [:]
     private let fallback: LoomImageSource?
     private let roundsForumAvatars: Bool
-    private let placeholderFont: (CGSize) -> NSFont
+    private let placeholderFont: (CGSize) -> LoomFont
     public var loadsPlaceholdersSynchronously = false
     public var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: CGColor) -> LoomInlineMedia?)?
     private var peers: [PeerId: Peer] = [:]
@@ -71,7 +70,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private var resolving: [PeerId: Batch] = [:]
     private var collecting: Batch?
 
-    public init(account: Account, fallback: LoomImageSource? = nil, roundsForumAvatars: Bool = false, placeholderFont: @escaping (CGSize) -> NSFont = { _ in .avatar(.text) }) {
+    public init(account: Account, fallback: LoomImageSource? = nil, roundsForumAvatars: Bool = false, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) {
         self.account = account; self.fallback = fallback; self.roundsForumAvatars = roundsForumAvatars; self.placeholderFont = placeholderFont
         self.resolve = Self.resolver.map { r in { r(account, $0) } }
     }
@@ -79,7 +78,6 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     public static func install() {
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         LoomPeerAvatars.savedLookNameProvider = savedLookName
-        LoomPeerAvatars.inlineAvatarProvider = { TelegramInlinePeerAvatar(account: $0, peer: $1, side: $2) }
         ChatActivityPresentation.resolver = resolveChatActivity
     }
 
@@ -121,7 +119,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
 
     private static func cachedLook(_ key: LookKey, size: CGSize, scale: CGFloat, bubble: Bool, iconBox: CGSize) -> CGImage? {
         if let cached = lookCache.object(forKey: key) { return cached }
-        let rendered = renderEmptyPhoto(size, type: .icon(colors: (key.identity.top, key.identity.bottom), icon: key.icon, iconSize: key.icon.backingSize.aspectFitted(iconBox), cornerRadius: nil), bubble: bubble, scale: scale)
+        let rendered = renderEmptyPhoto(size, type: .icon((key.identity.top, key.identity.bottom), icon: key.icon, iconSize: key.icon.backingSize.aspectFitted(iconBox), cornerRadius: nil), bubble: bubble, scale: scale)
         if let rendered { lookCache.setObject(rendered, forKey: key, cost: rendered.bytesPerRow * rendered.height) }
         return rendered
     }
@@ -300,8 +298,8 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         if let cached = Self.cachedImage(peer, main: main, size: load.size, scale: load.scale, font: font, roundsForumAvatars: roundsForumAvatars, forceForum: load.forceForum) {
             load.deliver(cached, animated: false); return
         }
-        let sig = Self.avatarSignal(peer, main: main, account: acc, size: load.size, scale: load.scale, font: font, syncPlaceholder: loadsPlaceholdersSynchronously, roundsForumAvatars: roundsForumAvatars, forceForum: load.forceForum, genCap: !load.hasDeliveredImage) |> deliverOnImageDisplayQueue
-        load.subscribe(version) { update in sig.start(next: { update($0, $1) }) }
+        let sig = Self.avatarSignal(peer, main: main, account: acc, size: load.size, scale: load.scale, font: font, syncPlaceholder: loadsPlaceholdersSynchronously, roundsForumAvatars: roundsForumAvatars, forceForum: load.forceForum, genCap: !load.hasDeliveredImage)
+        load.subscribe(version) { update in sig.start(next: { image, animated in LoomImagePipeline.deliverOnMain { update(image, animated) } }) }
     }
 
     private static func deletedImage(_ peer: Peer, size: CGSize, scale: CGFloat) -> CGImage? {
@@ -311,7 +309,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         return cachedLook(key, size: size, scale: factor, bubble: peer.isMonoForum, iconBox: NSMakeSize(max(8, min(50, size.width - 20)), max(8, min(50, size.height - 20))))
     }
 
-    private static func cachedImage(_ peer: Peer, main: Peer?, size: CGSize, scale: CGFloat, font: NSFont, roundsForumAvatars: Bool, forceForum: Bool) -> CGImage? {
+    private static func cachedImage(_ peer: Peer, main: Peer?, size: CGSize, scale: CGFloat, font: LoomFont, roundsForumAvatars: Bool, forceForum: Bool) -> CGImage? {
         if peer.emptyAvatar != nil { return nil }
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return deletedImage(peer, size: size, scale: scale) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)
@@ -319,7 +317,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         return cachedPeerAvatarImage(peer: peer, representation: look.smallProfileImage, displayLetters: peerDisplayLetters(look), displayDimensions: size, scale: scale, font: font, disableForum: !isForum && !forceForum, forceForum: forceForum)
     }
 
-    private static func avatarSignal(_ peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: NSFont, syncPlaceholder: Bool, roundsForumAvatars: Bool, forceForum: Bool, genCap: Bool) -> Signal<(CGImage?, Bool), NoError> {
+    private static func avatarSignal(_ peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont, syncPlaceholder: Bool, roundsForumAvatars: Bool, forceForum: Bool, genCap: Bool) -> Signal<(CGImage?, Bool), NoError> {
         if let empty = peer.emptyAvatar { return .single((renderEmptyPhoto(size, type: empty, bubble: false, scale: scale), false)) }
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return .single((deletedImage(peer, size: size, scale: scale), false)) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)
@@ -327,30 +325,6 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         let photo: PeerPhoto = .peer(peer, rep, look.namePeerColor, peerDisplayLetters(look), nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, genCap: genCap, synchronousLoad: syncPlaceholder && rep == nil, disableForum: !isForum && !forceForum, forceForum: forceForum)
     }
-}
-
-public final class TelegramInlinePeerAvatar: LoomInlineMedia {
-    private final class Placement: NSObject, CALayerDelegate {
-        let avatar = CALayer(), side: CGFloat
-        init(side: CGFloat) { self.side = side }
-        func layoutSublayers(of layer: CALayer) {
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            avatar.frame = CGRect(x: 0, y: layer.contentsAreFlipped() ? 3 : layer.bounds.height - 3 - side, width: side, height: side)
-            CATransaction.commit()
-        }
-    }
-    private let holder = CALayer(), placement: Placement, disposable: Disposable
-    public var layer: CALayer { holder }
-    public init(account: Account, peer: Peer, side: CGFloat) {
-        placement = Placement(side: side); holder.delegate = placement; holder.addSublayer(placement.avatar)
-        placement.avatar.contentsGravity = .resize
-        let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
-        let avatar = placement.avatar
-        disposable = (peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: System.backingScale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnMainQueue).start(next: { img, _ in avatar.contents = img })
-        holder.setNeedsLayout()
-    }
-    deinit { disposable.dispose() }
-    public func setPlayable(_ playable: Bool) {}
 }
 
 private func singleChatActivity(_ activity: PeerInputActivity, name: String?) -> (ChatActivityAnimation, String) {

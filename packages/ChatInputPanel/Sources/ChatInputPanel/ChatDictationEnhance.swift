@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
@@ -100,10 +100,10 @@ final class ChatDictationEnhancer {
     deinit {
         disposable.dispose()
         stylesDisposable.dispose()
-        (view.surfaceWindow as? Window)?.removeAllHandlers(for: view.handlerKey)
+        view.surfaceWindow?.removeAllHandlers(for: view.handlerKey)
     }
 
-    private func showStyles(_ event: NSEvent) {
+    private func showStyles(_ event: PlatformInputEvent) {
         guard !isEnded, !view.isWorking else { return }
         let context = chatInteraction?.context
         let styles: [Value] = context == nil ? [] : self.styles.map { style in
@@ -196,17 +196,16 @@ final class ChatDictationEnhancer {
     }
 
     private func installOutsideClick() {
-        guard let window = view.surfaceWindow as? Window else { return }
-        let handler: (NSEvent) -> KeyHandlerResult = { [weak self] event in
+        guard let window = view.surfaceWindow else { return }
+        let handler: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self, !self.view.isWorking else { return .rejected }
             if !self.view.containsWindowPoint(event.locationInWindow) { self.end(animated: true) }
             return .rejected
         }
-        window.set(mouseHandler: handler, with: view.handlerKey, for: .leftMouseDown, priority: .supreme)
-        window.set(mouseHandler: handler, with: view.handlerKey, for: .rightMouseDown, priority: .supreme)
+        for kind: PlatformEventKind in [.mouseDown, .rightMouseDown] { window.set(kind, with: view.handlerKey, priority: .supreme, handler) }
     }
 
-    private func anchorX(in container: NSView) -> CGFloat? {
+    private func anchorX(in container: PlatformHost) -> CGFloat? {
         guard let editor else { return nil }
         let text = editor.editorString as NSString
         let range = NSIntersectionRange(self.range, NSMakeRange(0, text.length))
@@ -217,7 +216,7 @@ final class ChatDictationEnhancer {
         guard end.location != NSNotFound else { return nil }
         let last = text.rangeOfComposedCharacterSequence(at: NSMaxRange(end) - 1)
         guard let rect = editor.textRect(forCharacterRange: last) else { return nil }
-        return container.convert(editor.windowRect(fromEditor: rect), from: nil).maxX
+        return container.rect(editor.windowRect(fromEditor: rect), fromHost: nil).maxX
     }
 
     private func enhance() {
@@ -237,7 +236,7 @@ final class ChatDictationEnhancer {
             effect?.ripple(range: range, from: impact.index, after: landing - 0.06, tint: view.accentColor)
         }
         effect?.loopShimmer(range: range, after: landing > 0 ? landing + 0.6 : 0)
-        readyAt = CACurrentMediaTime() + (landing > 0 ? landing + 1.0 : 0)
+        readyAt = PlatformClock.now + (landing > 0 ? landing + 1.0 : 0)
         let context = chatInteraction.context
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let style = selectedStyle()
@@ -251,11 +250,11 @@ final class ChatDictationEnhancer {
     }
 
     private func whenReady(_ action: @escaping () -> Void) {
-        let wait = readyAt - CACurrentMediaTime()
+        let wait = readyAt - PlatformClock.now
         if wait > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: action) } else { action() }
     }
 
-    private func landingSpot(in container: NSView) -> (rect: NSRect, index: Int)? {
+    private func landingSpot(in container: PlatformHost) -> (rect: NSRect, index: Int)? {
         guard let editor else { return nil }
         let length = editor.editorString.utf16.count
         let range = NSIntersectionRange(self.range, NSMakeRange(0, length))
@@ -269,11 +268,11 @@ final class ChatDictationEnhancer {
             union = union.map { $0.union(rect) } ?? rect
         }
         guard let first, let union else { return nil }
-        let line = container.convert(editor.windowRect(fromEditor: first), from: nil)
+        let line = container.rect(editor.windowRect(fromEditor: first), fromHost: nil)
         let x = min(max(view.frameInContainer.midX, line.minX + 6), line.maxX - 6)
-        let point = editor.editorPoint(fromWindow: container.convert(NSMakePoint(x, line.midY), to: nil))
+        let point = editor.editorPoint(fromWindow: container.point(NSMakePoint(x, line.midY), toHost: nil))
         guard let index = editor.characterIndex(at: point) else { return nil }
-        return (container.convert(editor.windowRect(fromEditor: union), from: nil), min(max(index, range.location), NSMaxRange(range) - 1))
+        return (container.rect(editor.windowRect(fromEditor: union), fromHost: nil), min(max(index, range.location), NSMaxRange(range) - 1))
     }
 
     private func apply(_ improved: String) {
@@ -314,7 +313,7 @@ final class ChatDictationEnhancer {
         guard !isEnded else { return }
         isEnded = true
         hideToken += 1
-        (view.surfaceWindow as? Window)?.removeAllHandlers(for: view.handlerKey)
+        view.surfaceWindow?.removeAllHandlers(for: view.handlerKey)
         host?.hideDictationEnhanceLoom(view, animated: animated)
         let onEnd = self.onEnd
         self.onEnd = nil

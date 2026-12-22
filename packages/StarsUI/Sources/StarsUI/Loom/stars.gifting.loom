@@ -9,7 +9,9 @@ meta widthState = "width"
 meta ready = "catalog"
 meta titleState = "titleKey"
 meta analytics = "gifts.catalog"
+requires account
 
+import giftCatalog
 import account
 import gifts
 import peers

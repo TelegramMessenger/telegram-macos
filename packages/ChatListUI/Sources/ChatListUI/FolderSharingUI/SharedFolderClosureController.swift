@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public final class SharedFolderBinding {
+public final class SharedFolderBinding: LoomBoundLibrary {
     public var managesLinks: Bool { content.inviteLinks != nil }
     public let content: JoinCloudFolderMode
     public let peers: [PeerId]
@@ -17,9 +17,12 @@ public final class SharedFolderBinding {
         didSet { changes.set(links) }
     }
 
-    init(_ content: JoinCloudFolderMode, environment: FolderSharingUIEnvironment) {
-        self.content = content
-        self.environment = environment
+    private let context: any AccountContextProtocol
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let content: JoinCloudFolderMode = arguments.native("content"),
+              let environment = arguments.native("environment") ?? (context as? FolderSharingUIEnvironment) else { return nil }
+        (self.context, self.content, self.environment) = (context, content, environment)
         peers = content.peers.map(\.id)
         links = content.inviteLinks ?? []
         changes = ValuePromise(links, ignoreRepeated: true)
@@ -41,43 +44,39 @@ public final class SharedFolderBinding {
         guard case let .sharedLinks(filter, _) = content else { return .never() }
         return environment.sharingLimits(current: filter, links: links.filter { !deleting.contains($0.slug) })
     }
-}
 
-func sharedFolder(_ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-    guard let context = args.context, let host = context as? LoomUIContextProviding, let content: JoinCloudFolderMode = args.native("content"),
-          let environment = args.native("environment") ?? (context as? FolderSharingUIEnvironment) else { return nil }
-    let binding = SharedFolderBinding(content, environment: environment)
-    let avatars = FeaturePeerAvatars.make(account: context.account, fallback: host.loomImages)
-    avatars.update(content.peers)
-    let mode: String
-    var filter: ChatListFilter?
-    switch content {
-    case .join: mode = "join"
-    case .joinChats: mode = "updates"
-    case let .remove(value, _, _): mode = "remove"; filter = value
-    case let .sharedLinks(value, _): mode = "links"; filter = value
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        avatars.update(content.peers)
+        screen.images = avatars
+        let mode: String
+        var filter: ChatListFilter?
+        switch content {
+        case .join: mode = "join"
+        case .joinChats: mode = "updates"
+        case let .remove(value, _, _): mode = "remove"; filter = value
+        case let .sharedLinks(value, _): mode = "links"; filter = value
+        }
+        let joined = content.alreadyMemberPeerIds
+        screen.state["folder"] = [
+            "mode": .string(mode), "name": filter != nil && filter?.data == nil ? .null : .string(content.title),
+            "localFilterId": content.localFilterId.map { .int(Int($0)) } ?? .null,
+            "hasSharedLinks": .bool(filter?.data?.hasSharedLinks == true),
+            "defaultSelection": content.initialSelection.map { .list($0.map { .string(String($0.toInt64())) }) } ?? .null,
+            "nameEmoji": .list(content.titleEntities.compactMap { entity -> Value? in
+                guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
+                return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "emoji": .string(String(fileId))]
+            }),
+            "peers": .list(content.peers.map { peer in
+                ["id": .string(String(peer.id.toInt64())), "title": .string(FeaturePeerAvatars.peerDisplayTitle(peer)),
+                 "joined": .bool(joined.contains(peer.id)), "isChannel": .bool(peer.isChannel), "isForum": .bool(peer.isForum)]
+            })
+        ]
     }
-    let joined = content.alreadyMemberPeerIds
-    let data: Value = [
-        "mode": .string(mode), "name": filter != nil && filter?.data == nil ? .null : .string(content.title),
-        "localFilterId": content.localFilterId.map { .int(Int($0)) } ?? .null,
-        "hasSharedLinks": .bool(filter?.data?.hasSharedLinks == true),
-        "defaultSelection": content.initialSelection.map { .list($0.map { .string(String($0.toInt64())) }) } ?? .null,
-        "nameEmoji": .list(content.titleEntities.compactMap { entity -> Value? in
-            guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
-            return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "emoji": .string(String(fileId))]
-        }),
-        "peers": .list(content.peers.map { peer in
-            ["id": .string(String(peer.id.toInt64())), "title": .string(FeaturePeerAvatars.peerDisplayTitle(peer)),
-             "joined": .bool(joined.contains(peer.id)), "isChannel": .bool(peer.isChannel), "isForum": .bool(peer.isForum)]
-        })
-    ]
-    let meta: [String: Value] = mode == "links" ? ["button": .null, "analytics": "settings.folders.sharing.links"] : [:]
-    return LoomScreenConfiguration(state: ["folder": data], images: avatars, meta: meta, configure: { controller in
-        guard let modal = controller as? LoomScreenModal else { return }
-        _ = modal.screen.hostObject("sharedFolder") { binding }
-        modal.screen.onPublish = { value in
-            guard let args = value.asList, args.count == 2 else { return }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self] value in
+            guard let self, let args = value.asList, args.count == 2 else { return }
             switch args[0].text {
             case "navigate":
                 if let id = args[1].asInt.flatMap(Int32.init(exactly:)) { environment.navigateToFilter(id) }
@@ -92,13 +91,13 @@ func sharedFolder(_ args: LoomScreenArguments) -> LoomScreenConfiguration? {
                 }
             case "open":
                 guard case let .sharedLinks(filter, _) = content, filter.data != nil else { return }
-                let link = binding.link(args[1].text)
+                let link = self.link(args[1].text)
                 guard args[1] == .null || link != nil else { return }
-                LoomScreens.present("folder.sharelink", context: context, native: ["filter": filter, "link": link as Any, "updated": { [weak binding] (old: ExportedChatFolderLink, new: ExportedChatFolderLink?) in
-                    binding?.change(old.slug, new)
+                LoomScreens.present("folder.sharelink", context: context, native: ["filter": filter, "link": link as Any, "updated": { [weak self] (old: ExportedChatFolderLink, new: ExportedChatFolderLink?) in
+                    self?.change(old.slug, new)
                 }])
             default: break
             }
         }
-    })
+    }
 }

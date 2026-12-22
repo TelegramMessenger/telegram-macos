@@ -81,6 +81,6 @@ Open the bottom panel's **Plugin** tab to manage the full plugin project in the 
 
 ```sh
 swift test --package-path packages/LoomPlugins -j 4 -Xswiftc -num-threads -Xswiftc 4 --filter PluginArchiveTests
-swift test --package-path packages/Loom --filter "EditorAssistantSupportTests|LoomEditorTests"
+../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter "EditorAssistantSupportTests|LoomEditorTests"
 swift test --package-path packages/AssistantStudio -j 4 -Xswiftc -num-threads -Xswiftc 4
 ```

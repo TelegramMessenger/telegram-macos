@@ -1,7 +1,7 @@
 import InputDataUI
 import Foundation
 import LockdownDialogs
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramCore

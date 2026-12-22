@@ -15,7 +15,7 @@ import TelegramMedia
 import TelegramMediaPlayer
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import ChatModeTypes
 
 public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStickerSource {
@@ -286,12 +286,8 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
     }
 }
 
-final class ChatLoomDrawnActionVideoLayer: LoomHostedLayer {
-    let layer = CALayer()
-    let playsMedia = true
-    let playbackVisibleAncestorID: String? = "suggested-photo-video-viewport"
+final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
     private let item: () -> HostedRowItem?
-    private weak var hostView: NSView?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
     private var videoId: MediaResourceId?
@@ -300,6 +296,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedLayer {
 
     init(item: @escaping () -> HostedRowItem?) {
         self.item = item
+        super.init(visibleAncestor: "suggested-photo-video-viewport")
     }
 
     deinit {
@@ -307,11 +304,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedLayer {
         player?.pause()
     }
 
-    func hosted(in view: NSView?) {
-        hostView = view
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let item = item() as? ChatCompactActionCardItem, case let .suggestPhoto(data) = item.content, let video = data.image.videoRepresentations.last,
               !LockdownContentPolicy.restrictsAutomaticMedia, let message = item.message else {
             removePlayer()
@@ -350,8 +343,8 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedLayer {
         if wantsPlaying { player.play() }
     }
 
-    func setPlayable(_ visible: Bool) {
-        let playing = visible && (hostView?.window.map { !$0.canBecomeKey || $0.isKeyWindow } ?? false)
+    override func playbackChanged() {
+        let playing = isPlayable && (host?.hostWindow.map { !$0.canBecomeKey || $0.isKeyWindow } ?? false)
         guard playing != wantsPlaying else { return }
         wantsPlaying = playing
         if playing { player?.play() } else { player?.pause() }

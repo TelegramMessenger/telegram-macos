@@ -607,6 +607,12 @@ test "the header arrow closes the News sidebar even during search" {
     expectCall("navigate.back", count: 1)
 }
 
+test "a restored standalone page starts at the correct tab and header" {
+    set(standalone: true, page: 1)
+    handle("appear")
+    expect(pos == 1 && searchTop == 54 && headerHeight == 102)
+}
+
 test "formats News fallback dates with MMMdd while preserving explicit time and buckets" {
     set(appLocale: ["language": "en"])
     expect(homeTimeText(["date": 1763395200], 0) == formatDate(1763395200, "MMMdd", "en"))

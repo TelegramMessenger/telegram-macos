@@ -21,6 +21,11 @@ public protocol LinuxApplicationHost: AnyObject {
     func windowState(_ window: AnyObject) -> PlatformWindowState
     func windowHit(at point: CGPoint) -> PlatformWindowHit?
     func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
+    func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
+    func relaunchAfterExit() throws
+    var deviceModelName: String { get }
+    func keepDisplayAwake(reason: String) -> PlatformObservation?
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
 public final class LinuxApplication: PlatformApplication {
@@ -152,4 +157,11 @@ public final class LinuxApplication: PlatformApplication {
     public var effectiveAppearance: PlatformAppearance { host.effectiveAppearance }
     public var accentColor: PlatformDeviceRGBA? { host.accentColor }
     public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { host.observeAppearance(handler) }
+    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
+    public func relaunchAfterExit() throws { try host.relaunchAfterExit() }
+    public var deviceModelName: String { host.deviceModelName }
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { host.keepDisplayAwake(reason: reason) }
+    public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
+    }
 }

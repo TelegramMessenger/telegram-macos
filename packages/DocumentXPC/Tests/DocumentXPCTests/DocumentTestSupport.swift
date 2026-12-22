@@ -49,8 +49,8 @@ extension DocumentAttributedText {
             fields[.font] = span.font
             fields[.underlineStyle] = span.underline
             fields[.strikethroughStyle] = span.strikethrough
-            fields[.foregroundColor] = span.foreground
-            fields[.backgroundColor] = span.background
+            fields[.foregroundColor] = span.foreground.flatMap(NSColor.init(cgColor:))
+            fields[.backgroundColor] = span.background.flatMap(NSColor.init(cgColor:))
             fields[.link] = span.link
             fields[.attachment] = span.attachment
             if let alignment = span.alignment {

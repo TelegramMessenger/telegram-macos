@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InAppSettings
 import InputDataUI
 import PlatformServices
@@ -111,7 +111,7 @@ public func findPremiumBoarding(in window: Window?, isAboveTo modal: ModalPresen
     return nil
 }
 
-public func prem(with controller: LoomPresentable?, for window: Window, morphSource: (() -> NSView?)? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+public func prem(with controller: LoomPresentable?, for window: Window, morphSource: (() -> PlatformHost?)? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
     guard let controller = controller as? ModalPresentable else { return }
     if ((controller as? LoomScreenModal)?.screen.account as? any AccountContextProtocol)?.premiumIsBlocked == true {
         LoomAppUI.toast(L.premium.boardingPaymentNotAvailalbe, for: window)

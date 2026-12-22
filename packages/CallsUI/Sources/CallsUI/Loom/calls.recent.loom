@@ -7,6 +7,8 @@ meta ready = "data"
 meta widthState = "width"
 meta cancelButton = "Navigation.Close"
 meta boxMenu = "boxMenu"
+meta barHeight = 0
+requires account
 
 import calls
 import scroll

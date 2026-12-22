@@ -29,41 +29,10 @@ test "release after a ten point drag forwards to recognized text or consumes the
 }
 
 test "caption proximity uses its center and corners and respects page transitions" {
-    expect(captionHover(400, 199, 0, 0, 800, 100, false) == ["cancelAutohide": true, "opacity": 1])
-    expect(captionHover(400, 200, 0, 0, 800, 100, false) == ["cancelAutohide": false, "opacity": 0])
-    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == ["cancelAutohide": true, "opacity": nil])
-    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == ["cancelAutohide": true, "opacity": 1])
-    expect(captionDelay(true) == 5 && captionDelay(false) == 1.5)
-    expect(captionOpacity(true) == 1 && captionOpacity(false) == 0)
-}
-
-test "video overlay gives root, PiP, fullscreen clicks, menus and forced hide the original precedence" {
-    expect(videoVisibility([:]) == ["hide": false, "hideCursor": false])
-    expect(videoVisibility(["forceHidden": true]) == ["hide": true, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false]) == ["hide": true, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": true]) == ["hide": false, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false, "leftDown": true, "pip": true]) == ["hide": true, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false, "leftDown": true, "pip": false]) == ["hide": false, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true]) == ["hide": true, "hideCursor": true])
-    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "paused": true]) == ["hide": true, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "menu": true]) == ["hide": false, "hideCursor": false])
-    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "menu": true, "forceHidden": true]) ==
-        ["hide": true, "hideCursor": false])
-}
-
-test "idle visibility stays on while using controls or a menu" {
-    expect(hidesIdleVideo(false, false, false))
-    expect(!hidesIdleVideo(true, false, false))
-    expect(!hidesIdleVideo(false, true, false))
-    expect(!hidesIdleVideo(false, false, true))
-    handle("videoIdleDelay")
-    expect(state("decision") == 1)
-    handle("videoWindowAttached", args: [true, false])
-    expect(!state("decision"))
-    handle("videoWindowAttached", args: [true, true])
-    expect(state("decision"))
-    handle("videoWindowAttached", args: [false, false])
-    expect(state("decision"))
+    expect(captionHover(400, 199, 0, 0, 800, 100, false) == 1)
+    expect(captionHover(400, 200, 0, 0, 800, 100, false) == 0)
+    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == nil)
+    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == 1)
 }
 
 test "fit and focus keep the original rounding with asymmetric pager insets" {

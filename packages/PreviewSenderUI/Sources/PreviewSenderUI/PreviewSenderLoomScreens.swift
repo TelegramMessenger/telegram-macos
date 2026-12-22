@@ -1,6 +1,6 @@
 import AppAnalytics
 import ChatHistoryModel
-import Cocoa
+import Foundation
 import InputDataUI
 import InputView
 import InputTextView
@@ -63,6 +63,8 @@ public struct PreviewSenderPaintRequest {
 
 public struct PreviewSenderImageEditorHooks {
     public var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
+    public var paint: (PreviewSenderPaintRequest) -> LoomScreenModal? = { _ in nil }
+    public var editVideo: (any AccountContextProtocol, URL, Any?, AnalyticsContext, @escaping () -> Void, @escaping (URL, Any?) -> Void) -> LoomScreenModal? = { _, _, _, _, _, _ in nil }
 
     public init() {}
 
@@ -185,9 +187,9 @@ public protocol PreviewSenderChatSession: AnyObject {
     func setContextMovePeerToInput(_ handler: @escaping (Peer) -> Void)
     func observeContextUpdates(_ handler: @escaping (ChatTextInputState, ChatTextInputState, Bool, Bool) -> Void) -> Disposable
     func observeChatRestrictions(_ handler: @escaping (Bool, Bool, Bool) -> Void) -> Disposable
-    func updateContextQuery(state: ChatTextInputState, hostView: @escaping () -> NSView?, anchorView: @escaping (NSView) -> NSView)
+    func updateContextQuery(state: ChatTextInputState, hosts: @escaping () -> (PlatformHost, PlatformHost)?)
     func disposeContextQuery()
-    func launchMediaSendFlight(view: NSView, rect: NSRect)
+    func launchMediaSendFlight(view: LoomView, rect: NSRect)
     func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: PreviewSenderSchedule?)
     func sendMessageObserved(silent: Bool, atDate: PreviewSenderSchedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int)
     func sendMediasObserved(_ medias: [Media], input: ChatTextInputState, isCollage: Bool, additionalMessage: ChatTextInputState?, silent: Bool, atDate: PreviewSenderSchedule?, isSpoiler: Bool, spoilerIndices: Set<Int>, effect: AvailableMessageEffects.MessageEffect?, leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int)
@@ -216,7 +218,7 @@ public struct PreviewSenderChatHooks {
     public var verifyChatSendPayment: (Window, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
     public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
-    public var makeAgentGlow: (CALayer, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
+    public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
     public var archiveResourceReady: (LocalFileArchiveMediaResource) -> Signal<Bool, NoError> = { _ in .single(false) }
     public var removeArchiveResource: (LocalFileArchiveMediaResource) -> Void = { _ in }
 
@@ -234,16 +236,6 @@ public struct PreviewSenderChatHooks {
 public extension AppAction where Input == TelegramPresentationTheme, Output == PreviewSenderEmojies? {
     static var previewSenderMakeEmojies: Self { .init("previewSender.makeEmojies") }
 }
-public extension AppAction where Input == (URL, CGSize?, AnalyticsContext?, (URL, OpaqueEditedImageData?) -> Void, () -> Void, () -> Void, (ModalPresentable?) -> Void), Output == Void {
-    static var previewSenderLoadEditImageModal: Self { .init("previewSender.loadEditImageModal") }
-}
 public extension AppAction where Input == Void, Output == Signal<[AvailableMessageEffects.MessageEffect], NoError> {
     static var previewSenderAvailableMessageEffects: Self { .init("previewSender.availableMessageEffects") }
-}
-
-public enum PreviewSenderLoomScreens {
-    public static func register() {
-        LoomScreenRegistry.registerScreen("media.preview_sender", bundle: .module, requiresAccount: true) { _, args in AttachmentComposer.configuration(args) }
-        LoomScreenRegistry.register("media.paidprice", bundle: .module)
-    }
 }

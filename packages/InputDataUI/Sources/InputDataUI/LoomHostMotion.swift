@@ -1,11 +1,6 @@
-import QuartzCore
-import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import LoomCore
+import FoundationUtils; import Colors
 import LoomUI
-
-public extension CAMediaTimingFunctionName {
-    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
-}
 
 public final class LoomHostMotion {
     public typealias Target = LoomKeyframePlayer.Target
@@ -19,14 +14,6 @@ public final class LoomHostMotion {
         let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument()
         #endif
         player = LoomKeyframePlayer(document: document)
-    }
-
-    public static func visualPosition(of layer: CALayer?) -> CGPoint? {
-        layer.map { CGPoint(x: $0.position.x + $0.transform.m41, y: $0.position.y + $0.transform.m42) }
-    }
-
-    public static func stop(on layer: CALayer?) {
-        for key in layer?.animationKeys() ?? [] where key.hasPrefix("loom.mirror.") { layer?.removeAnimation(forKey: key) }
     }
 
     @discardableResult

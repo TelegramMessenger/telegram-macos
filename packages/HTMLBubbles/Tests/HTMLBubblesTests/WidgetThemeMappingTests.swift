@@ -1,4 +1,4 @@
-import XCTest
+import Colors; import XCTest
 import Cocoa
 import WidgetSandbox
 import TelegramTheme
@@ -42,9 +42,9 @@ final class WidgetThemeMappingTests: NovaTestCase {
         "section_bg_color", "section_header_text_color", "section_separator_color", "header_bg_color", "bottom_bar_bg_color",
     ]
 
-    private func hex(_ color: NSColor) -> String {
-        let base = palette.background.usingColorSpace(.sRGB) ?? palette.background
-        let rgb = color.usingColorSpace(.sRGB) ?? color
+    private func hex(_ color: PlatformColor) -> String {
+        let base = palette.background.sRGB
+        let rgb = color.sRGB
         let alpha = rgb.alphaComponent
         let mix: (CGFloat, CGFloat) -> Int = { value, under in
             return Int((max(0, min(1, value * alpha + under * (1 - alpha))) * 255).rounded())

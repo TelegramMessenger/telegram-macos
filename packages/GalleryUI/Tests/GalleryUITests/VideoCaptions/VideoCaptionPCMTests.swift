@@ -2,6 +2,41 @@ import XCTest
 @testable import GalleryUI
 
 final class VideoCaptionPCMTests: XCTestCase {
+    func testHLSAndLocalFramesUseTheSameSampleGrid() throws {
+        let request = try XCTUnwrap(VideoCaptionAudioWindow(0 ..< 4))
+        func check(segmentStart: Double, rate: Int, pts: Double, count: Int, firstSample: Int) throws {
+            let part = try XCTUnwrap(request.segment(start: segmentStart, end: 3))
+            let frame = Data(Array(repeating: [UInt8(0), 64], count: count).flatMap { $0 })
+            func mix(_ window: VideoCaptionAudioWindow) -> [Float] {
+                var samples = [Float](repeating: 0, count: window.sampleRange.count)
+                var mixer = VideoCaptionPCM(window: window)
+                XCTAssertTrue(mixer.mix(frame, channels: 1, sampleCount: count, sampleRate: rate, pts: pts,
+                                        start: window.origin, into: &samples))
+                return samples
+            }
+            let local = mix(request)
+            XCTAssertEqual(local.firstIndex(of: 0.5), firstSample)
+            XCTAssertTrue(local[part.sampleRange].elementsEqual(mix(part)))
+        }
+        try check(segmentStart: 2.005333, rate: 48000, pts: 97280.0 / 48000, count: 480, firstSample: 32427)
+        try check(segmentStart: 2.000007, rate: 96000, pts: 2 + 1031.0 / 96000, count: 1024, firstSample: 32172)
+    }
+
+    func testCaptionWindowsClipPaddingAndUseOneOriginForBothEnds() throws {
+        let request = try XCTUnwrap(VideoCaptionAudioWindow(10 ..< 16))
+        XCTAssertEqual(request.sampleRange, 0 ..< 96000)
+        let part = try XCTUnwrap(request.segment(start: 12.00002, end: 13.00004))
+        XCTAssertEqual(part.sampleRange, 16000 ..< 64001)
+        XCTAssertEqual(try XCTUnwrap(part.seekSeconds), 10.80002, accuracy: 1e-10)
+        XCTAssertEqual(request.segment(start: 9, end: 17)?.sampleRange, request.sampleRange)
+        XCTAssertNil(request.segment(start: 16, end: 18))
+        XCTAssertNil(request.segment(start: 1, end: 10))
+        XCTAssertNil(VideoCaptionAudioWindow(0.2 ..< 2)?.seekSeconds)
+        XCTAssertNil(VideoCaptionAudioWindow(0 ..< 0))
+        XCTAssertNil(VideoCaptionAudioWindow(0 ..< 92))
+        XCTAssertNil(VideoCaptionAudioWindow(0 ..< .infinity))
+    }
+
     func testFrameBoundaryPreservesTheLastSampleAt44100Hz() {
         var mixer = VideoCaptionPCM()
         var first = Data(repeating: 0, count: 2048)

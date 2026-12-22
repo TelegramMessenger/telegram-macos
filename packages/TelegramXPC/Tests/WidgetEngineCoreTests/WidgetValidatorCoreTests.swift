@@ -80,6 +80,14 @@ final class WidgetValidatorCoreTests: XCTestCase {
         XCTAssertEqual(try call(WidgetValidatorRequest(call: .warm)).diagnostics, [])
     }
 
+    func testLongMultibyteDiagnosticsKeepTheReplyReadable() throws {
+        XCTAssertNil(core.open { validator })
+        core.record("console", String(repeating: "Ж", count: Wire.maxDiagnosticBytes))
+        core.record("console", "a" + String(repeating: "🙂", count: Wire.maxDiagnosticBytes))
+        let cut = [String(repeating: "Ж", count: Wire.maxDiagnosticBytes / 2), "a" + String(repeating: "🙂", count: Wire.maxDiagnosticBytes / 4 - 1)]
+        XCTAssertEqual(try call(WidgetValidatorRequest(call: .warm)).diagnostics, cut.map { ["console", $0] })
+    }
+
     func testReplyRejectsTruncatedTrailingAndChangedBytes() {
         let reply = WidgetValidatorReply(text: "é🙂", canvasIds: [-1], canvasKeys: [2], nodes: 24, stopped: "limit", cpuMs: 1.25, diagnostics: [["test", "details"]])
         let bytes = Wire.encode(reply)

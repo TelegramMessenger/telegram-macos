@@ -84,7 +84,12 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
         LoomModals.closeAll(in: window)
         _ = pendingToast(create(), for: context.window).startStandalone(next: { groupCall in
             if let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-               let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["call": groupCall, "presentation": theme]) {
+               let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["conference": "\(groupCall.callInfo.id):\(groupCall.callInfo.accessHash)", "canRevoke": groupCall.callInfo.isCreator, "presentation": theme]) as? LoomScreenModal {
+                controller.screen.onPublish = { [weak controller] value in
+                    let window = controller?.window ?? context.window
+                    guard value.asString != nil, !callActionBlockedByPasscodeLock(window) else { return }
+                    LoomScreens.present("share.modal", context: context, state: ["link": value], window: window)
+                }
                 LoomScreens.present(controller, for: context.window)
             }
         }, error: { _ in CallNotices.show("createFailed", for: context.window) })

@@ -1,15 +1,15 @@
 import ChatModeTypes
 import InlineStickerLayer
 import InputTextView
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
-import LoomUI
+import LoomCore; import LoomUI
 import TelegramUtils
 
 struct PeerInfoTextSegment {
     var text: String
-    var font: NSFont?
-    var color: NSColor?
+    var font: LoomFont?
+    var color: PlatformColor?
     var link: Any?
     var strike = false
     var underline = false
@@ -43,11 +43,11 @@ struct PeerInfoRowText {
         self.message = message
     }
 
-    init(plain text: String, font: NSFont, color: NSColor, links: [(range: NSRange, value: Any)], linkColor: NSColor) {
-        var spans = LoomCoreTextBackend.Label.SpanText(text, font: font, color: color)
+    init(plain text: String, font: LoomFont, color: PlatformColor, links: [(range: NSRange, value: Any)], linkColor: PlatformColor) {
+        var spans = LoomCoreTextBackend.Label.SpanText(text, font: font, color: color.cgColor)
         var formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = []
         for link in links where link.range.location != NSNotFound && NSMaxRange(link.range) <= spans.length {
-            spans.update(link.range) { $0.color = linkColor }
+            spans.update(link.range) { $0.color = linkColor.cgColor }
             formats.append((link.range, .link(link.value)))
         }
         self.init(LoomCaptionSpans(spans: spans.spans, formats: formats))
@@ -74,7 +74,7 @@ struct PeerInfoRowText {
     var isEmpty: Bool { string.isEmpty }
     var segments: [PeerInfoTextSegment] { Self.segments(caption) }
 
-    func emphasized(_ font: NSFont) -> PeerInfoRowText {
+    func emphasized(_ font: LoomFont) -> PeerInfoRowText {
         guard string.contains("**") else { return self }
         var value = message
         if let message {
@@ -85,12 +85,12 @@ struct PeerInfoRowText {
         return PeerInfoRowText(LoomCaptionSpans.emphasized(caption, font: font), message: value)
     }
 
-    func recolored(_ color: NSColor, links: NSColor? = nil) -> PeerInfoRowText {
+    func recolored(_ color: PlatformColor, links: PlatformColor? = nil) -> PeerInfoRowText {
         var text = LoomCoreTextBackend.Label.SpanText(caption.spans)
-        text.updateAll { $0.color = color }
+        text.updateAll { $0.color = color.cgColor }
         if let links {
             for (range, format) in caption.formats {
-                if case let .link(link) = format, !(link is TextViewFormattedDateData) { text.update(range) { $0.color = links } }
+                if case let .link(link) = format, !(link is TextViewFormattedDateData) { text.update(range) { $0.color = links.cgColor } }
             }
         }
         return PeerInfoRowText(LoomCaptionSpans(spans: text.spans, formats: caption.formats), message: message)
@@ -134,7 +134,7 @@ struct PeerInfoRowText {
             let owner = bounds[index]
             let units = Array(owner.span.text.utf16)
             let text = String(decoding: units[(lower - owner.start) ..< (upper - owner.start)], as: UTF16.self)
-            var segment = PeerInfoTextSegment(text: text, font: owner.span.font, color: owner.span.color, link: owner.span.linkValue ?? owner.span.link)
+            var segment = PeerInfoTextSegment(text: text, font: owner.span.font, color: owner.span.color.map { PlatformColor($0) }, link: owner.span.linkValue ?? owner.span.link)
             segment.strike = owner.span.strikethrough || (owner.span.strikeStyle ?? 0) != 0
             segment.underline = owner.span.underline || (owner.span.underlineStyle ?? 0) != 0
             for (range, format) in caption.formats where range.location <= lower && upper <= NSMaxRange(range) {

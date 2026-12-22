@@ -47,17 +47,12 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { workspace.urlForApplication(withBundleIdentifier: bundleIdentifier) }
 
     func urlForApplication(toOpen url: URL) -> URL? { workspace.urlForApplication(toOpen: url) }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? {
-        return MacWorkspace.cgImage(workspace.icon(forFile: path), pixelSize: pixelSize)
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        return workspace.icon(forFile: path).bitmap(pixelSize: pixelSize)
     }
 
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? {
-        return MacWorkspace.cgImage(workspace.icon(forFileType: fileExtension), pixelSize: pixelSize)
-    }
-
-    private static func cgImage(_ icon: NSImage, pixelSize: CGSize) -> CGImage? {
-        var rect = CGRect(origin: .zero, size: pixelSize)
-        return icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? {
+        return workspace.icon(forFileType: fileExtension).bitmap(pixelSize: pixelSize)
     }
 
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {

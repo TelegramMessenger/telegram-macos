@@ -6,7 +6,6 @@ import TelegramContext
 import BuildConfig
 import LoomAppKit; import FoundationUtils
 import LoomUI
-import ObjcUtils
 import FeatureScreensUI
 import PasscodeCore
 import WalletContext
@@ -191,7 +190,6 @@ final class SharedNotificationManager : NSObject {
                     context.sharedContext.closeCallWindowModals()
                     _ = context.sharedContext.getAudioPlayer()?.pause()
                     let unlocked = ValuePromise<Bool>(false)
-                    PasscodeLoomScreens.ensureRegistered()
                     let session = PasscodeLock(accountManager, useTouchId: settings.useTouchId, logoutImpl: self.logout)
                     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
                           let controller = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
@@ -264,7 +262,7 @@ final class SharedNotificationManager : NSObject {
             }
             } |> map { timeout -> Bool in
                 if let timeout = timeout {
-                    return Int64(timeout) < SystemIdleTime()
+                    return Int64(timeout) < Int64(Platform.current.input.idleTime)
                 } else  {
                     return false
                 }
@@ -335,7 +333,7 @@ final class SharedNotificationManager : NSObject {
 
     static func relaunchAfterLocalWipe() {
         do {
-            try appRelaunchProcess().run()
+            try Platform.current.application.relaunchAfterExit()
         } catch {
             Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
         }

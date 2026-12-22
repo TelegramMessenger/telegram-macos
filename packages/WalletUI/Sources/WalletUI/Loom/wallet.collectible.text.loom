@@ -18,3 +18,8 @@ func collectibleSerial(name) {
     let suffix = regexExtract(name, "#[0-9]+$")
     return suffix == nil ? nil : ["prefix": substring(name, 0, count(name) - count(suffix)), "suffix": suffix, "number": parseInt(substring(suffix, 1)) ?? 0]
 }
+
+component CollectibleUsernameTile(title, side, radius) {
+    let width = collectibleMeasure(title, "rounded", 16, "bold", 1000, 1)[0]
+    WalletUsernameTile(side: side, radius: radius, title: title, fontSize: max(8, min(side * 0.14, floor(16 * (side - 28) / max(1, width)))))
+}

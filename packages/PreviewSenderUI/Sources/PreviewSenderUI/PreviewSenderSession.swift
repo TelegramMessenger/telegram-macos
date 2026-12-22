@@ -1,4 +1,4 @@
-import ChatPermissions
+import ChatPermissions; import PlatformServices
 import FoundationUtils
 import AppAnalytics
 import ChatHistoryModel
@@ -210,7 +210,7 @@ private func isPreviewPlaceholder(_ media: Media) -> Bool {
     }
 }
 
-private func writePreviewPlaceholderImage(color: NSColor, path: String) -> Bool {
+private func writePreviewPlaceholderImage(color: PlatformColor, path: String) -> Bool {
     let image = generateShapeImage(NSMakeSize(8, 8), fill: .rect(color, inset: 0), scale: 1)
     guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else {
         return false
@@ -219,7 +219,7 @@ private func writePreviewPlaceholderImage(color: NSColor, path: String) -> Bool 
     return CGImageDestinationFinalize(destination)
 }
 
-private func previewPlaceholderResource(color: NSColor) -> TelegramMediaResource? {
+private func previewPlaceholderResource(color: PlatformColor) -> TelegramMediaResource? {
     let key = color.argb
     let path = NSTemporaryDirectory() + "tg_preview_placeholder_\(key).png"
     if let current = previewPlaceholderResources.with({ $0[key] }) {
@@ -900,13 +900,13 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 if let rowView = self.rowControls[entry.key]?.value?.view {
                     let point = rowView.convert(location, from: nil)
                     if rowView.visibleRect.contains(point) {
-                        rowView.pressureChange(with: event)
+                        rowView.deliver(event)
                         return .invoked
                     }
                 }
             }
             if let firstKey = self.rowEntries.first?.key, let rowView = self.rowControls[firstKey]?.value?.view {
-                rowView.pressureChange(with: event)
+                rowView.deliver(event)
             }
             return .invoked
         }, with: self, for: .pressure, priority: .high)
@@ -1557,40 +1557,34 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             let dimensions = media.dimensions?.size
             let resultAction = self.chatSession.captureDeferredSendAction()
             let active = Atomic(value: true)
-            let loadCompletion: (ModalPresentable?) -> Void = { [weak self] editor in
+            let input = URL(fileURLWithPath: first)
+            isolatedEditorImage(contentsOf: input) { [weak self] image in
                 guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive, resultAction.isAvailable(), self._urls.contains(url) else {
                     edit.discard()
                     return
                 }
-                guard let editor else {
+                let size: Value = dimensions.map { [.double($0.width), .double($0.height)] } ?? .null
+                let editor = image.flatMap { image in
+                    LoomScreens.open("avatar.editimage", context: self.context, state: ["fixedSize": size],
+                        native: ["url": input, "image": image, "analyticsContext": self.analyticsContext], style: .alert,
+                        onClose: { _ = active.swap(false); edit.discard() }) { [weak self] result in
+                        if result == "cancelled", edit.cancel(), resultAction.takeIfCurrent() { self?.analyticsMediaJourney?.step(.cancelEditor) }
+                        guard let self, let new = result.fileURL, active.swap(false) else { return }
+                        let presentation = self.analyticsContext.beginPresentation()
+                        defer { presentation.end() }
+                        guard !self.pendingActions.isClosed, !self.sent, edit.apply(), resultAction.takeIfCurrent(), self._urls.contains(url) else { return }
+                        let previous = self.previews[url.path]
+                        self.updateCustomPreview(url.path, new.path)
+                        if previous != self.previews[url.path] { self.analyticsMediaJourney?.step(.applyCover) }
+                    }
+                }
+                guard editor != nil else {
                     edit.discard()
                     self.analyticsMediaJourney?.blocked(.preparation)
                     return
                 }
-                self.editorDisposable.set(ActionDisposable {
-                    _ = active.swap(false)
-                })
+                self.editorDisposable.set(ActionDisposable { _ = active.swap(false) })
                 self.analyticsMediaJourney?.step(.openEditor)
-                LoomScreens.present(editor, for: self.context.window, style: .alert)
-            }
-            if AppActions.perform(.previewSenderLoadEditImageModal, self.context, (URL(fileURLWithPath: first), dimensions, self.analyticsContext, { [weak self] new, _ in
-                guard let self, active.swap(false) else { return }
-                let presentation = self.analyticsContext.beginPresentation()
-                defer { presentation.end() }
-                guard !self.pendingActions.isClosed, !self.sent, edit.apply(), resultAction.takeIfCurrent(), self._urls.contains(url) else { return }
-                let previous = self.previews[url.path]
-                self.updateCustomPreview(url.path, new.path)
-                if previous != self.previews[url.path] {
-                    self.analyticsMediaJourney?.step(.applyCover)
-                }
-            }, { [weak self] in
-                guard edit.cancel(), resultAction.takeIfCurrent() else { return }
-                self?.analyticsMediaJourney?.step(.cancelEditor)
-            }, {
-                _ = active.swap(false)
-                edit.discard()
-            }, loadCompletion)) == nil {
-                loadCompletion(nil)
             }
         })
     }
@@ -1728,18 +1722,21 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                         edit.retryEditing()
                     }
                 )
-                guard let editor = LoomScreens.modal("media.image_canvas", context: self.context, native: ["image": image, "paint": request]) else {
+                guard let editor = PreviewSenderImageEditorHooks.shared.paint(request) else {
                     return
                 }
                 self.analyticsMediaJourney?.step(.openEditor)
                 LoomScreens.present(editor, for: self.context.window, style: .alert)
             } else {
                 let active = Atomic(value: true)
-                guard let editor = LoomScreens.modal("avatar.editimage", context: self.context,
+                let edits = Atomic<(any Equatable)?>(value: nil)
+                let editor = LoomScreens.open("avatar.editimage", context: self.context,
                     state: ["canCutOut": .bool(self.canSendStickers), "allowsAnimation": true],
-                    native: ["url": originalUrl, "data": existingData?.unwrap(as: Any.self) as Any, "image": image, "analytics": self.analyticsContext,
-                    "apply": { [weak self] (new: URL, editedData: (any Equatable)?) in
-                    guard let self, active.swap(false) else { return }
+                    native: ["url": originalUrl, "data": existingData?.unwrap(as: Any.self) as Any, "image": image, "analyticsContext": self.analyticsContext, "edits": edits],
+                    style: .alert, onClose: { _ = active.swap(false) }) { [weak self] result in
+                    if result == "cancelled", edit.cancel(), chatAction.takeIfCurrent() { self?.analyticsMediaJourney?.step(.cancelEditor) }
+                    guard let self, let new = result.fileURL, active.swap(false) else { return }
+                    let editedData = edits.swap(nil)
                     let presentation = self.analyticsContext.beginPresentation()
                     defer { presentation.end() }
                     guard !self.pendingActions.isClosed, !self.sent, edit.apply(), chatAction.takeIfCurrent() else { return }
@@ -1759,17 +1756,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                         self.analyticsMediaJourney?.step(.applyEditor)
                         self.logImageEdit?()
                     }
-                }, "cancelled": { [weak self] in
-                    guard edit.cancel(), chatAction.takeIfCurrent() else { return }
-                    self?.analyticsMediaJourney?.step(.cancelEditor)
-                }, "close": {
-                    _ = active.swap(false)
-                }]) else { return }
-                self.editorDisposable.set(ActionDisposable {
-                    _ = active.swap(false)
-                })
+                }
+                guard editor != nil else { return }
+                self.editorDisposable.set(ActionDisposable { _ = active.swap(false) })
                 self.analyticsMediaJourney?.step(.openEditor)
-                LoomScreens.present(editor, for: self.context.window, style: .alert)
             }
         }))
     }
@@ -1802,9 +1792,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             self.replaceUrl(at: index, with: new)
             self.analyticsMediaJourney?.step(.applyEditor)
         }
-        guard let base = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()),
-              let editor = LoomScreens.modal("media.video_editor", environment: base, native: ["context": context, "url": url, "edited": editedVideos[url] as Any,
-                "analyticsContext": analyticsContext, "onCancelled": onCancelled, "apply": completion]) else {
+        guard let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
             edit.discard()
             return
         }
@@ -1831,14 +1819,14 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         guard let view = (call.origin as? LoomView) ?? loomView, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
         guard chatSession.peer != nil, chatSession.slowMode?.hasLocked != true, chatSession.isNormalState else { return }
 
-        let triggerEvent: NSEvent?
+        let triggerEvent: PlatformInputEvent?
         if let menuEvent = view.menuEvent {
             triggerEvent = menuEvent
         } else if let current = Platform.current.input.nativeEvent, current.window === view.window, current.type == .leftMouseDown || current.type == .rightMouseDown {
             triggerEvent = current
         } else if let window = view.window {
             let point = view.convert(NSPoint(x: anchorControl.frame.midX, y: anchorControl.frame.midY), to: nil)
-            triggerEvent = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            triggerEvent = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window)
         } else { return }
         guard let triggerEvent else { return }
 
@@ -1876,7 +1864,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         })
     }
 
-    private func mediaSendFlightRect() -> (NSView, NSRect)? {
+    private func mediaSendFlightRect() -> (LoomView, NSRect)? {
         guard let view = loomView else { return nil }
         var rect: NSRect?
         for (key, item) in rowItemsByKey where item is MediaPreviewRowItem {
@@ -2170,10 +2158,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         let token = agentCaptionToken
         let disposable = MetaDisposable()
         var glow: (any PreviewSenderAgentGlowHost)?
-        if let view = loomView, let host = view.layer, let box = view.element(id: "composerBox") {
+        if let view = loomView, let box = view.element(id: "composerBox") {
             let rect = view.rect(of: box)
             if rect.width > 0, rect.height > 0 {
-                glow = PreviewSenderChatHooks.shared.makeAgentGlow(host, rect, min(18, rect.height / 2))
+                glow = PreviewSenderChatHooks.shared.makeAgentGlow(view, rect, min(18, rect.height / 2))
                 glow?.show()
             }
         }
@@ -2393,10 +2381,10 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         publishStateIfReady()
     }
 
-    private func processEnter(_ event: NSEvent) -> Bool {
+    private func processEnter(_ event: PlatformInputEvent) -> Bool {
         guard FastSettings.checkSendingAbility(for: event) else { return false }
         if !textView.hasMarkedText, isReady {
-            let via = event.modifierFlags.contains(.command) ? "cmdEnter" : "enter"
+            let via = event.modifiers.contains(.command) ? "cmdEnter" : "enter"
             _ = loomView?.handle("enterPressed", [.string(via)])
         }
         return true
@@ -2433,7 +2421,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                     guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                     insert(paste.state)
                     if !paste.attachments.isEmpty {
-                        self.receivePasteURLs(prepareTextAttachments(paste.attachments), completion: { [weak self] urls in
+                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.compactMap(\.fileWrapper)), completion: { [weak self] urls in
                             if !urls.isEmpty {
                                 self?.insertAdditionUrls(urls, route: .addPaste)
                             } else {
@@ -2509,7 +2497,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 current = existing
                 isNew = false
             } else {
-                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: captionAnchor, textContent: textView.scrollView.contentView, relativeView: view, window: context.window, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range, whole in
+                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: captionAnchor, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range, whole in
                     self?.textView.highlight(for: range, whole: whole) ?? .zero
                 })
                 textInputSuggestionsView = current
@@ -2547,13 +2535,11 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
     private func updateContextQuery() {
         let state = textView.interactions.presentation.textInputState()
-        chatSession.updateContextQuery(state: state, hostView: { [weak self] in
-            self?.loomView
-        }, anchorView: { [weak self] view in
-            guard let self, let loomView = view as? LoomView else { return view }
+        chatSession.updateContextQuery(state: state) { [weak self] in
+            guard let self, let view = self.loomView else { return nil }
             self.updateHelperLayout()
-            return self.ensureHelperAnchor(in: loomView)
-        })
+            return (view, self.ensureHelperAnchor(in: view))
+        }
     }
 
     func setCaptionPlaceholder(_ placeholder: String) {
@@ -2680,20 +2666,21 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
     }
 }
 
-public enum AttachmentComposer {
+public final class AttachmentComposer: LoomBoundLibrary {
     private static let rowPrefix = "previewSender.row:"
     private static let effectPrefix = "previewSender.effect:"
 
-    static func configuration(_ args: LoomScreenArguments) -> LoomScreenConfiguration? {
+    private let session: PreviewSenderSession
+    private let environment: LoomUIEnvironment?
+
+    public init?(_ args: LoomScreenArguments) {
         guard let interaction: AnyObject = args.native("interaction"), let chatSession = PreviewSenderChatHooks.shared.makeChatSession(interaction) else { return nil }
         let presentation: TelegramPresentationTheme? = args.native("presentation")
         let caption: Updated_ChatTextInputState? = args.native("caption")
-        let session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chatSession: chatSession,
+        session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chatSession: chatSession,
             asMedia: args.state["asMedia"]?.isTruthy ?? true, caption: caption?.textInputState(), presentation: presentation,
             analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true)
-        var config = buildConfig(session: session, openEditorOnAppear: args.state["openEditor"]?.isTruthy == true)
-        config.environment = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) }
-        return config
+        environment = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) }
     }
 
     public static func validated(_ preview: LoomScreenModal?, journey: AnalyticsMediaJourney?, validate: @escaping () -> Bool) -> LoomScreenModal? {
@@ -2732,11 +2719,11 @@ public enum AttachmentComposer {
     }
 
     private static func session(for controller: AnyObject) -> PreviewSenderSession? {
-        (controller as? LoomScreenModal)?.screen.hostObject("attachments")
+        ((controller as? LoomScreenModal)?.screen.host() as AttachmentComposer?)?.session
     }
 
     public static func draft(_ call: LoomCall) -> ((any LoomAttachmentDraft), (@escaping () -> (Bool, CGFloat), @escaping (TelegramMediaFile) -> Signal<String, NoError>, @escaping () -> Void) -> Void)? {
-        guard let session: PreviewSenderSession = call.ownerScreen?.hostObject("attachments") else { return nil }
+        guard let session = (call.host() as AttachmentComposer?)?.session else { return nil }
         return (session, { preferences, path, log in
             guard session.preferences == nil else { return }
             session.preferences = preferences
@@ -2746,18 +2733,18 @@ public enum AttachmentComposer {
         })
     }
 
-    private static func buildConfig(session: PreviewSenderSession, openEditorOnAppear: Bool) -> LoomScreenConfiguration {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let session = self.session
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         LoomAttachmentCommand.install(libraries, height: { key, width in
             guard let item = session.rowItem(forKey: key) as? MediaPreviewRowItem else { return .null }
             return .double(PreviewSenderChatHooks.shared.mediaContentSize(item.media, width).height)
         }, perform: session.apply)
 
-        let images = session.images
-
-        let media: LoomNativeControlFactory = { element, _ in
+        (screen.environment, screen.libraries, screen.images) = (environment, libraries, session.images)
+        screen.media = { element, _ in
             let name = element.style.image
-            for prefix in [rowPrefix, "previewSender.photo:", "previewSender.thumb:"] where name.hasPrefix(prefix) {
+            for prefix in [Self.rowPrefix, "previewSender.photo:", "previewSender.thumb:"] where name.hasPrefix(prefix) {
                 return PreviewSenderRowControl(key: String(name.dropFirst(prefix.count)), session: session, thumbnail: prefix == "previewSender.thumb:")
             }
             if name == "previewSender.caption" {
@@ -2765,55 +2752,30 @@ public enum AttachmentComposer {
             }
             return nil
         }
-        let layers: LoomHostedLayerFactory = { [weak session] element in
+        screen.layers = { [weak session] element in
             guard let session, let effect = session.chatSession.contextMessageEffect,
-                  element.style.image == effectPrefix + String(effect.effect.effectSticker.fileId.id) else { return nil }
+                  element.style.image == Self.effectPrefix + String(effect.effect.effectSticker.fileId.id) else { return nil }
             return session.sticker(effect.effect.effectSticker._parse(), size: element.frame.size)
         }
 
-        let modal = makeModal(caption: { [weak session] in session?.textView }) { screen, controller in
-            _ = screen.hostObject("attachments") { session }
-            screen.analyticsContext = session.analyticsContext
-            controller.analyticsContext = session.analyticsContext
-            controller.onAppear = { [weak session] modal in
-                session?.handleAppear(modal: modal)
-            }
-            session.attach(modal: controller)
-        }
-
-        return LoomScreenConfiguration(
-            state: openEditorOnAppear ? ["openEditor": .bool(true)] : [:],
-            libraries: libraries,
-            media: media,
-            layers: layers,
-            images: images,
-            modal: modal,
-            onClose: { [weak session] in
-                session?.cleanup()
-            }
-        )
     }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard let modal = screen.hostModal else { return }
+        session.textView.interactions.filterEvent = { [weak modal] _ in Self.isFrontmost(modal) }
+        screen.hostedTextInputResponder = { [weak modal, weak session] in
+            guard Self.isFrontmost(modal), let editor = session?.textView, editor.editorWindow != nil else { return nil }
+            return editor.responder
+        }
+        (screen.analyticsContext, modal.analyticsContext) = (session.analyticsContext, session.analyticsContext)
+        modal.onAppear = { [weak session] in session?.handleAppear(modal: $0) }
+        session.attach(modal: modal)
+    }
+
+    public func close() { session.cleanup() }
 
     fileprivate static func isFrontmost(_ modal: LoomScreenModal?) -> Bool {
         guard let modal, let window = modal.window else { return false }
         return LoomModals.controllers(in: window).last === modal
-    }
-
-    static func makeModal(
-        caption: @escaping () -> InputEditingSession?,
-        configure: @escaping (LoomScreenController, LoomScreenModal) -> Void
-    ) -> (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal {
-        return { screen, interactions, size in
-            let controller = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-            caption()?.interactions.filterEvent = { [weak controller] _ in
-                isFrontmost(controller)
-            }
-            screen.hostedTextInputResponder = { [weak controller] in
-                guard isFrontmost(controller), let editor = caption(), editor.editorWindow != nil else { return nil }
-                return editor.responder
-            }
-            configure(screen, controller)
-            return controller
-        }
     }
 }

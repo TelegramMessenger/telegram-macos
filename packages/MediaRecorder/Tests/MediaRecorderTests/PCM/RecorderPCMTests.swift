@@ -14,23 +14,88 @@ final class RecorderPCMTests: XCTestCase {
         return stride(from: 0, to: bytes.count - 1, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
     }
 
-    func testUpsamplingFrom16kInterpolatesInSampleOrder() {
-        let output = recorderUpsampledPCM16(self.bytes([1000, -2000, 32767, -32768, 7]), sampleRate: 16000)
+    private func upsample(_ chunks: [[UInt8]], sampleRate: Int32) throws -> [UInt8] {
+        var upsampler = try XCTUnwrap(RecorderPCM16Upsampler(sampleRate: sampleRate))
+        let output = chunks.flatMap { upsampler.resample($0) }
+        return output + upsampler.finish()
+    }
+
+    func testUpsamplingFrom16kInterpolatesInSampleOrder() throws {
+        let output = try self.upsample([self.bytes([1000, -2000, 32767, -32768, 7])], sampleRate: 16000)
         XCTAssertEqual(self.samples(output), [1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918, 7, 7, 7])
     }
 
-    func testUpsamplingFrom24kInterpolatesTheMidpoint() {
-        let output = recorderUpsampledPCM16(self.bytes([1000, -2000, 32767, -32768, 7]), sampleRate: 24000)
+    func testUpsamplingFrom24kInterpolatesTheMidpoint() throws {
+        let output = try self.upsample([self.bytes([1000, -2000, 32767, -32768, 7])], sampleRate: 24000)
         XCTAssertEqual(self.samples(output), [1000, -500, -2000, 15383, 32767, 0, -32768, -16380, 7, 7])
     }
 
-    func testUpsamplingHandlesEmptyOddAndUnchangedRates() {
-        XCTAssertEqual(recorderUpsampledPCM16([], sampleRate: 16000), [])
-        XCTAssertEqual(recorderUpsampledPCM16([0x10], sampleRate: 24000), [])
-        XCTAssertEqual(self.samples(recorderUpsampledPCM16(self.bytes([5]) + [0x7f], sampleRate: 24000)), [5, 5])
-        XCTAssertEqual(recorderUpsampledPCM16([1, 2, 3], sampleRate: 48000), [1, 2, 3])
+    func testUpsamplingInterpolatesAcrossCallbackBoundaries() throws {
+        let chunks = [self.bytes([0]), self.bytes([1000])]
+        let output24k = try self.upsample(chunks, sampleRate: 24000)
+        XCTAssertEqual(self.samples(output24k), [0, 500, 1000, 1000])
+        let output16k = try self.upsample(chunks, sampleRate: 16000)
+        XCTAssertEqual(self.samples(output16k), [0, 333, 666, 1000, 1000, 1000])
+    }
+
+    func testUpsamplingIsIndependentOfHowTheSamplesAreSplit() throws {
+        let input: [Int16] = [1000, -2000, .max, .min, -7, 31]
+        for sampleRate: Int32 in [16000, 24000] {
+            let whole = try self.upsample([self.bytes(input)], sampleRate: sampleRate)
+            for split in 0 ... input.count {
+                let chunks = [self.bytes(Array(input.prefix(split))), [], self.bytes(Array(input.dropFirst(split)))]
+                XCTAssertEqual(try self.upsample(chunks, sampleRate: sampleRate), whole)
+            }
+            XCTAssertEqual(try self.upsample(input.map { self.bytes([$0]) }, sampleRate: sampleRate), whole)
+        }
+    }
+
+    func testUpsamplingHandlesEmptyOddAndUnchangedRates() throws {
+        XCTAssertEqual(try self.upsample([[]], sampleRate: 16000), [])
+        XCTAssertEqual(try self.upsample([[0x10]], sampleRate: 24000), [])
+        XCTAssertEqual(try self.upsample([self.bytes([5]) + [0x7f]], sampleRate: 24000), self.bytes([5, 5]))
+        XCTAssertNil(RecorderPCM16Upsampler(sampleRate: 48000))
         let large = self.bytes((0 ..< 100_000).map { Int16(truncatingIfNeeded: $0 &* 37) })
-        XCTAssertEqual(recorderUpsampledPCM16(large, sampleRate: 16000).count, large.count * 3)
+        XCTAssertEqual(try self.upsample([large], sampleRate: 16000).count, large.count * 3)
+    }
+
+    func testUpsamplingFinishesExactlyOnePacketAndResetsBetweenCaptureSegments() throws {
+        for sampleRate: Int32 in [16000, 24000] {
+            let ratio = Int(48000 / sampleRate)
+            let inputCount = recorderEncoderPacketByteCount / (ratio * 2)
+            let input = self.bytes([Int16](repeating: -800, count: inputCount - 1) + [1000])
+            var upsampler = try XCTUnwrap(RecorderPCM16Upsampler(sampleRate: sampleRate))
+            let output = upsampler.resample(input)
+            var packet: [UInt8] = []
+            var offset = 0
+            XCTAssertFalse(recorderFillEncoderPacket(&packet, from: output, offset: &offset))
+            XCTAssertEqual(packet.count, recorderEncoderPacketByteCount - ratio * 2)
+
+            let tail = upsampler.finish()
+            offset = 0
+            XCTAssertTrue(recorderFillEncoderPacket(&packet, from: tail, offset: &offset))
+            XCTAssertEqual(offset, tail.count)
+            XCTAssertEqual(packet.count, recorderEncoderPacketByteCount)
+            XCTAssertEqual(packet, try self.upsample([input], sampleRate: sampleRate))
+            XCTAssertEqual(upsampler.finish(), [])
+
+            XCTAssertEqual(upsampler.resample(self.bytes([3000])), [])
+            XCTAssertEqual(upsampler.finish(), self.bytes([Int16](repeating: 3000, count: ratio)))
+        }
+    }
+
+    func testUpsamplingCanFinishATapWithoutEndingCapture() throws {
+        for sampleRate: Int32 in [16000, 24000] {
+            var upsampler = try XCTUnwrap(RecorderPCM16Upsampler(sampleRate: sampleRate))
+            let first = self.bytes([0, -1000])
+            let second = self.bytes([1000])
+            var output = upsampler.resample(first)
+            var snapshot = upsampler
+            XCTAssertEqual(output + snapshot.finish(), try self.upsample([first], sampleRate: sampleRate))
+            output += upsampler.resample(second)
+            output += upsampler.finish()
+            XCTAssertEqual(output, try self.upsample([first + second], sampleRate: sampleRate))
+        }
     }
 
     func testEncoderPacketsSplitOversizedInputAndKeepTheRemainder() {

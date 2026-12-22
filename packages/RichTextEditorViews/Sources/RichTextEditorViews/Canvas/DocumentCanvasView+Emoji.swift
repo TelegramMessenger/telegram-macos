@@ -1,4 +1,5 @@
 import AppKit
+import PlatformServices
 import LoomUI
 import RichTextEditorCore
 
@@ -80,10 +81,9 @@ extension DocumentCanvasSession {
         present.reserveCapacity(emojiLayers.count)
         let managesLayers = emojiLayerProvider != nil || !emojiLayers.isEmpty
         if managesLayers {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
+            Platform.current.compositor.begin(animated: false)
         }
-        defer { if managesLayers { CATransaction.commit() } }
+        defer { if managesLayers { Platform.current.compositor.commit() } }
 
         func process(layout: BlockLayout, canvasOrigin: CGPoint) {
             guard layout.hasAttachments else { return }
@@ -111,9 +111,6 @@ extension DocumentCanvasSession {
         let prefetched = (enclosingScrollView?.documentVisibleRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
         let playableWindow = window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
         let visible = playableWindow && !emojiOverlay.isHiddenOrHasHiddenAncestor ? emojiOverlay.visibleRect : .zero
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) }
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }
     }
 }

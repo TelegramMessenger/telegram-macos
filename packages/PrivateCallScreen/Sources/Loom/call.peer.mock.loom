@@ -1,8 +1,171 @@
+scenario "default" {
+    width(720)
+    height(560)
+}
+
+scenario "ringing-clock" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "ringing"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    library("time.media", 42.25)
+}
+
+scenario "accepted" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "connecting"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+}
+
+scenario "connected" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 165, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    library("time.now", 978307365)
+}
+
+scenario "reconnecting" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "reconnecting", "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    state(captions: [["id": 1, "speaker": 1, "name": "Alice", "text": "Can you hear me now?"]])
+}
+
+scenario "captions" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 167, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    library("time.now", 978307367)
+    state(captions: [["id": 1, "speaker": 1, "name": "Alice", "text": "Can you hear me now?"],
+        ["id": 2, "speaker": 0, "text": "Yes, I can hear you."]])
+}
+
+scenario "video-small" {
+    width(360)
+    height(460)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 360, "height": 460, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 167, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "active", "cameraPermitted": true, "remoteVideo": "active", "videos": [
+            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+        ]
+    ]]]]])
+    library("time.now", 978307367)
+}
+
+scenario "paused" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 171, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "paused", "cameraPermitted": true, "remoteVideo": "paused", "videos": [
+            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+        ]
+    ]]]]])
+    library("time.now", 978307371)
+}
+
+scenario "camera-off" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 173, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": [
+            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+        ]
+    ]]]]])
+    library("time.now", 978307373)
+}
+
+scenario "peer-switch" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 63, "isUser": true, "firstName": "Grace", "lastName": "Nguyen"], "avatar": "peer:63",
+        "callStatus": ["phase": "ringing"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    library("time.media", 42.25)
+}
+
+scenario "ended-resized" {
+    width(320)
+    height(440)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 320, "height": 440, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "terminated", "ended": "hungUp"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": [
+            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+        ]
+    ]]]]])
+}
+
+scenario "busy" {
+    width(720)
+    height(560)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "terminated", "ended": "busy"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+}
+
+scenario "reduced-motion" {
+    width(320)
+    height(440)
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 320, "height": 440, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "ringing"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+    state(reduced: true)
+    library("time.media", 42.25)
+}
+
 scenario "camera-denied" {
+    width(720)
+    height(560)
     state(data: [
         "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "animated": false,
-        "peer": ["isUser": true, "firstName": "Sample Contact"], "secretKey": "", "supportsConferenceCalls": false, "callStateKnown": true,
-        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 110, "reception": 4], "isMuted": false, "remoteMuted": false,
+        "avatar": "peer:42", "peer": ["isUser": true, "firstName": "Sample Contact"], "secretKey": "", "supportsConferenceCalls": false, "callStateKnown": true,
+        "callStatus": ["phase": "active", "reception": 4], "isMuted": false, "remoteMuted": false,
         "videoAvailable": true, "videoActive": false, "videoOff": true, "cameraPermitted": false, "outgoingVideoPaused": false
     ])
     library("ui.ask", ["sequence": [
@@ -11,8 +174,4 @@ scenario "camera-denied" {
         ["error": "closed"],
         ["value": ["button": "third", "ok": false, "checked": false]]
     ]])
-}
-
-scenario "ringing-clock" {
-    library("time.media", 42.25)
 }

@@ -1,3 +1,4 @@
+import Colors
 import Cocoa
 import XCTest
 import Postbox
@@ -13,7 +14,7 @@ final class InstantPageArabicLineSpacingTests: XCTestCase {
         let base = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
         let categories = base.textCategories
         let paragraph = InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: fontSize, lineSpacingFactor: 0.8), color: .black)
-        let theme = InstantPageTheme(type: .light, pageBackgroundColor: .white, textCategories: InstantPageTextCategories(kicker: categories.kicker, header: categories.header, subheader: categories.subheader, paragraph: paragraph, caption: categories.caption, credit: categories.credit, table: categories.table, article: categories.article), serif: false, codeBlockBackgroundColor: .gray, linkColor: .blue, textHighlightColor: .blue, linkHighlightColor: .blue, markerColor: .yellow, panelBackgroundColor: .gray, panelHighlightedBackgroundColor: .gray, panelPrimaryColor: .black, panelSecondaryColor: .gray, panelAccentColor: .blue, tableBorderColor: .gray, tableHeaderColor: .gray, controlColor: .blue, imageTintColor: nil, overlayPanelColor: .white, separatorColor: .gray, quoteAccentColor: .blue)
+        let theme = InstantPageTheme(type: .light, pageBackgroundColor: .white, textCategories: InstantPageTextCategories(kicker: categories.kicker, header: categories.header, subheader: categories.subheader, paragraph: paragraph, caption: categories.caption, credit: categories.credit, table: categories.table, article: categories.article), serif: false, codeBlockBackgroundColor: PlatformColor(white: 0.5, alpha: 1), linkColor: PlatformColor(0x0000ff), textHighlightColor: PlatformColor(0x0000ff), linkHighlightColor: PlatformColor(0x0000ff), markerColor: PlatformColor(0xffff00), panelBackgroundColor: PlatformColor(white: 0.5, alpha: 1), panelHighlightedBackgroundColor: PlatformColor(white: 0.5, alpha: 1), panelPrimaryColor: .black, panelSecondaryColor: PlatformColor(white: 0.5, alpha: 1), panelAccentColor: PlatformColor(0x0000ff), tableBorderColor: PlatformColor(white: 0.5, alpha: 1), tableHeaderColor: PlatformColor(white: 0.5, alpha: 1), controlColor: PlatformColor(0x0000ff), imageTintColor: nil, overlayPanelColor: .white, separatorColor: PlatformColor(white: 0.5, alpha: 1), quoteAccentColor: PlatformColor(0x0000ff))
         return instantPageTestLayout(paragraphs.map { .paragraph(.plain($0)) }, rtl: rtl, width: 300.0, theme: theme)
     }
 

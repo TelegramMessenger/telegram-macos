@@ -1,4 +1,10 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import DeveloperSocket
 import Foundation
 
@@ -16,9 +22,13 @@ public final class DeveloperDirectory {
     }
 
     public convenience init(_ url: URL) throws {
+        #if os(macOS)
         let path = ["/var", "/tmp"].contains(where: { url.path == $0 || url.path.hasPrefix($0 + "/") }) ? "/private" + url.path : url.path
+        #else
+        let path = url.path
+        #endif
         guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Self.denied }
-        var parent = Darwin.open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        var parent = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard parent >= 0 else { throw Self.denied }
         for part in path.split(separator: "/") {
             let child = Self.component(String(part)) ? openat(parent, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) : -1
@@ -77,14 +87,24 @@ public final class DeveloperDirectory {
     public func folderIdentity() throws -> String {
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw Self.denied }
-        return "\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+        #if canImport(Darwin)
+        let stamp = info.st_birthtimespec
+        #else
+        let stamp = info.st_ctim
+        #endif
+        return "\(info.st_dev):\(info.st_ino):\(stamp.tv_sec):\(stamp.tv_nsec)"
     }
 
     public func identity(_ path: String) throws -> FileIdentity? {
         let (folder, leaf) = try parent(path)
         return try folder.regular(leaf).map {
-            FileIdentity(device: $0.st_dev, inode: $0.st_ino, size: $0.st_size,
-                         seconds: $0.st_mtimespec.tv_sec, nanoseconds: $0.st_mtimespec.tv_nsec)
+            #if canImport(Darwin)
+            let modified = $0.st_mtimespec
+            #else
+            let modified = $0.st_mtim
+            #endif
+            return FileIdentity(device: $0.st_dev, inode: $0.st_ino, size: $0.st_size,
+                                seconds: modified.tv_sec, nanoseconds: modified.tv_nsec)
         }
     }
 
@@ -105,7 +125,13 @@ public final class DeveloperDirectory {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 32768)
         while true {
+            #if canImport(Darwin)
             let count = Darwin.read(file, &buffer, buffer.count)
+            #elseif canImport(Glibc)
+            let count = Glibc.read(file, &buffer, buffer.count)
+            #elseif canImport(Musl)
+            let count = Musl.read(file, &buffer, buffer.count)
+            #endif
             if count == 0 { return data }
             if count < 0 && errno == EINTR { continue }
             guard count > 0, count <= limit - data.count else { throw Self.denied }
@@ -132,11 +158,26 @@ public final class DeveloperDirectory {
         guard try folder.regular(leaf) != nil, unlinkat(folder.fd, leaf, 0) == 0 else { throw Self.denied }
     }
 
+    private static func directoryNames(_ descriptor: Int32, limit: Int) -> [String]? {
+        guard limit >= 0 else { return nil }
+        var list = LoomDirectoryEntryList()
+        guard loom_directory_list_names(descriptor, limit, &list) else { return nil }
+        defer { loom_directory_free_names(&list) }
+        var names: [String] = []
+        names.reserveCapacity(list.count)
+        for index in 0..<list.count {
+            guard let entry = loom_directory_entry_at(&list, index),
+                  let name = String(validatingUTF8: entry) else { return nil }
+            names.append(name)
+        }
+        return names
+    }
+
     public func files(allowed: (String) -> Bool, descend: (String) -> Bool, limit: Int = 768) throws -> [String] {
         var remaining = limit
         var paths: [String] = []
         func walk(_ directory: DeveloperDirectory, prefix: String) throws {
-            guard let names = LoomDirectoryNames(directory.fd, remaining) else { throw Self.denied }
+            guard let names = Self.directoryNames(directory.fd, limit: remaining) else { throw Self.denied }
             remaining -= names.count
             for name in names where !name.hasPrefix(".") {
                 let path = prefix + name

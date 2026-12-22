@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 @testable import InputView
 import XCTest
@@ -172,7 +173,7 @@ final class ComposerPresentationTests: XCTestCase {
         editor.interactions.inputDidUpdate = { [weak editor] _ in
             if let editor { selections.append(editor.selectedRange) }
         }
-        storage.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 5, length: 4))
+        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 5, length: 4))
         editor.selectAll()
         XCTAssertEqual(storage.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, .clear)
         XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
@@ -245,7 +246,7 @@ final class ComposerPresentationTests: XCTestCase {
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
         editor.inputView.setSelectedRange(NSRange(location: end - 9, length: 2))
         let first = editor.inputTextState
-        storage.setAttributes([.foregroundColor: NSColor.red], range: NSRange(location: 0, length: end))
+        storage.setAttributes([.foregroundColor: PlatformColor(0xff0000).nsColor], range: NSRange(location: 0, length: end))
         editor.inputView.setSelectedRange(NSRange(location: end, length: 0))
         let second = editor.inputTextState
         XCTAssertEqual(first.selectionRange, end - 9 ..< end - 7)
@@ -262,7 +263,7 @@ final class ComposerPresentationTests: XCTestCase {
             .animated(2 ..< 4, "😀", 123, nil, nil), .spoiler(5 ..< 9)
         ])
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
-        storage.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 0, length: 2))
+        storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 0, length: 2))
         editor.inputView.setSelectedRange(NSRange(location: 2, length: 2))
         XCTAssertTrue(editor.interactions.presentation.string.isEmpty)
         let text = editor.string()

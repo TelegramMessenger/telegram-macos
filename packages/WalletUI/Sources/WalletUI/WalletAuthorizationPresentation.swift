@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import PlatformServices
 import LoomUI
 import LoomAppKit
@@ -72,7 +72,6 @@ func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: W
         }
         completion.finish(authorized)
     }
-    WalletLoomScreens.ensureRegistered()
     guard let controller = LoomScreens.modal(
         "wallet.authorize",
         environment: environment,
@@ -157,7 +156,7 @@ private final class PromptActivation {
         let check: (Int) -> Void = { [weak self, weak view] turns in
             self?.check(view, request: request, turns: turns, fire: fire)
         }
-        for name in [NSWindow.didBecomeKeyNotification, Platform.current.application.notification(.didBecomeActive)] {
+        for name in [Platform.current.application.notification(.windowDidBecomeKey), Platform.current.application.notification(.didBecomeActive)] {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in check(0) })
         }
         DispatchQueue.main.async { check(30) }
@@ -165,7 +164,7 @@ private final class PromptActivation {
 
     private func check(_ view: LoomView?, request: Int, turns: Int, fire: @escaping () -> Void) {
         guard let view, request == generation else { return }
-        if let window = view.window {
+        if let window = view.hostWindow {
             guard window.isKeyWindow, Platform.current.application.isActive else { return }
             stop()
             fire()

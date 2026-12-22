@@ -6,6 +6,7 @@ meta buttonLayout = "glass"
 meta buttonState = "button"
 meta returnKey = "primary"
 meta analytics = "create.bot"
+requires account
 
 import account
 import peers

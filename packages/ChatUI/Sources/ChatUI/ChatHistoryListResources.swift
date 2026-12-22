@@ -1,8 +1,7 @@
 import Foundation
-import QuartzCore
 import HostedRows
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import Postbox
 import TelegramCore
@@ -109,12 +108,12 @@ extension ChatLoomHistoryList {
         if item.oldWidth != width { measureCompact(item, width: width) }
         switch item {
         case let text as ChatCompactTextItem:
-            let layoutStarted = ChatHistoryTrace.enabled ? CACurrentMediaTime() : 0
+            let layoutStarted = ChatHistoryTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
             let prepared = text.textRowLayout(width: width, textOffset: owner.textOffset)
             if ChatHistoryTrace.enabled {
-                ChatHistoryTrace.log("textRowLayout \(text.message.map { "\($0.id.peerId.toInt64()):\($0.id.id)" } ?? "-") chars \(text.shownText.length) \(String(format: "%.2f", (CACurrentMediaTime() - layoutStarted) * 1000)) ms")
+                ChatHistoryTrace.log("textRowLayout \(text.message.map { "\($0.id.peerId.toInt64()):\($0.id.id)" } ?? "-") chars \(text.shownText.length) \(String(format: "%.2f", (ProcessInfo.processInfo.systemUptime - layoutStarted) * 1000)) ms")
             }
-            guard let layout = prepared else { return .hosted }
+            guard let layout = prepared else { return text.typingDraft || text.isThinking || text.isRevealAnimationActive ? .hosted : refused(item) }
             if layout.hidesBody, text.thinkingStatus != nil {
                 ChatCompactThinkingLine.observe(text, key: key, owner: owner, list: self)
             }

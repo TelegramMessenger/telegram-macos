@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices; import Foundation
 import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
@@ -51,7 +51,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
     public func makePage() -> LoomScreenHost {
         if let page { return page }
         let options = commands.decide("navigationOptions", .string(mode.shellMode), .bool(mode.isFullForum), .bool(isContacts), LoomSkinHost.chatTokens)
-        guard let page = pane.makePage(context: context, contacts: isContacts, navigation: options) else { return LoomScreenHost() }
+        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
         retainsForumRail = ChatListSlots(options)["retainRail"]
         if retainsForumRail, case let .forum(id, _, _) = mode { forumPeerData.set(context.engine.chatListForum(id)) }
         self.page = page
@@ -205,10 +205,6 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
 
     }
 
-    public static func contacts(_ context: Context) -> LoomScreenHost {
-        PeerListSession(context, isContacts: true, searchOptions: [.chats]).makePage()
-    }
-
     public func scrollup(force: Bool = false) {
         contactsList?.pageScrollToTop(animated: true) { _ in }
     }
@@ -240,7 +236,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
             list.set("openOnPress", .bool(opensOnPress))
             list.loomView?.updateNow()
         }))
-        pane.listOverlay = ChatListHeaderSlot(list.view)
+        pane.listOverlay = LoomHostedControl(list.view, opacity: true)
         list.updateContainerContentInsets(containerContentInsets, transition: .immediate)
         actionsDisposable.add((list.ready.get() |> deliverOnMainQueue).start(next: { [weak self] ready in
             self?.page?.set("ready", .bool(ready))
@@ -382,9 +378,9 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
         })
         let previousState: Atomic<PeerListState?> = Atomic(value: nil)
         actionsDisposable.add((stateSignal |> deliverOnMainQueue).start(next: { [weak self] state in
-            CATransaction.begin()
+            LayerBatch.begin()
             self?.updateState(state, previous: previousState.swap(state), arguments: arguments)
-            CATransaction.commit()
+            LayerBatch.commit()
         }))
         if isContacts { installContactsList() }
     }
@@ -567,7 +563,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
                 case "archiveSettings":
                     if let controller = LoomScreens.controller("settings.archive", context: context) as? LoomScreenHost { self?.pushRootController(controller) }
                 case "hiddenChatsAdd": HiddenChatsEntry.shared.addChats?(context.account)
-                case "newStory": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil))
+                case "newStory": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
                 case "newGroup": if let context = self?.context { AppActions.perform(.chatListComposeCreateGroup, context, ()) }
                 case "newSecretChat": if let context = self?.context { AppActions.perform(.chatListComposeCreateSecretChat, context, ()) }
                 case "newChannel": if let context = self?.context { AppActions.perform(.chatListComposeCreateChannel, context, ()) }
@@ -709,33 +705,30 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
         }
         let searchCommunityId = search.target == "root" ? nil : mode.communityId
 
-        func makeSearchController(options: AppSearchOptions, tags: SearchTags, setPeerAsTag: ((Peer?) -> Void)? = nil) -> LoomScreenController? {
-            guard let screen = ChatListSearchSession<Context>.make(context: self.context, open: { [weak self] (id, messageId, close) in
+        let tags: [Tag] = [.chats] + search.sections
+        var items: [LoomScreenHost] = []
+        for tag in tags {
+            if tag == .downloads {
+                guard let page = LoomScreens.controller("chatlist.downloads", context: context, native: ["search": pane.searchView.searchValue |> map { $0.request }]) as? LoomScreenController else { return }
+                items.append(page)
+                continue
+            }
+            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, close in
                 if let id { self?.open(with: id, messageId: messageId, close: close) }
                 else { self?.pane.searchView.cancel(true) }
-            }, options: options, target: target, communityId: searchCommunityId, tags: tags), let searchController = ChatListSearchSession<Context>.binding(screen) else { return nil }
-            searchController.setPeerAsTag = setPeerAsTag
-            searchController.owningSearchField = self.pane.searchView
-            screen.navigationController = self.navigationController
-            return screen
-        }
-
-        guard let chats = makeSearchController(options: self.searchOptions, tags: .init(messageTags: nil, peerTag: nil), setPeerAsTag: { [weak self] peer in
-            self?.pane.searchView.setString("")
-            self?.callbacks?.setPeerAsTag(peer)
-        }) else { return }
-        let tags: [Tag] = [.chats] + search.sections
-        var items: [LoomScreenHost] = [chats]
-        for tag in tags.dropFirst() {
-            let controller: LoomScreenHost
-            if tag == .downloads {
-                guard let page = DownloadsController(context: context, searchValue: self.pane.searchView.searchValue |> map { $0.request }) else { return }
-                controller = page
-            } else {
-                guard let page = makeSearchController(options: tag.searchOptions, tags: tag.searchTags(state.peerTag?.id, hashtag: state.hashtag)) else { return }
-                controller = page
+            }, options: tag == .chats ? searchOptions : tag.searchOptions, target: target, communityId: searchCommunityId,
+                tags: tag == .chats ? .init(messageTags: nil, peerTag: nil) : tag.searchTags(state.peerTag?.id, hashtag: state.hashtag))
+            guard let screen = LoomScreens.controller("chatlist.search", context: context, native: ["results": session.loomSearch]) as? LoomScreenController else { return }
+            session.attach(screen)
+            if tag == .chats {
+                session.setPeerAsTag = { [weak self] peer in
+                    self?.pane.searchView.setString("")
+                    self?.callbacks?.setPeerAsTag(peer)
+                }
             }
-            items.append(controller)
+            session.owningSearchField = pane.searchView
+            screen.navigationController = navigationController
+            items.append(screen)
         }
 
         guard searchSection == nil else { return }
@@ -758,7 +751,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
             if let searchSection, let self, self.searchSection === searchSection {
                 let frame = self.pane.searchViewRect
                 let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: frame)
-                let slot = ChatListHeaderSlot(tabs?.view ?? searchSection.pager.view, followsAncestorMotion: self.searchOverlay)
+                let slot = LoomHostedControl(tabs?.view ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
                 var mounted = false
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
@@ -901,7 +894,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
                     LinkHooks.shared.openExternalLink(url, true)
                 }
             ) {
-                if let controller = AppActions.perform(.chatListMakeChatAdditionControllerWithMode, context, (.peer(context.peerId), .customChatContents(contents: contents))) {
+                if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
                     navigation.push(controller, !instantSelection, clearStack: true)
                 }
             }
@@ -939,7 +932,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
         context.window.set(handler: { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, (window.firstResponder as? NSTextView)?.isEditable != true, !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.shift), !event.modifierFlags.contains(.control) {
+                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
                     let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
                     if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.shared.emptyChatTakesTyping(navigation.controller) {
                         return .invokeNext
@@ -963,8 +956,9 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
 
         context.window.set(handler: { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }, with: self, for: .Escape)
         context.window.set(handler: { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }, with: self, for: .Return)
-        func movement(_ direction: Int, wraps: Bool) -> (NSEvent) -> KeyHandlerResult {
-            { [weak self] _ in
+        for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
+                                                              (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
+            context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
                 } else if self?.pane.searchView.state == .None {
@@ -973,10 +967,6 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
                 return .invoked
             }
         }
-        context.window.set(handler: movement(-1, wraps: true), with: self, for: .UpArrow, priority: .medium, modifierFlags: [.option])
-        context.window.set(handler: movement(1, wraps: true), with: self, for: .DownArrow, priority: .medium, modifierFlags: [.option])
-        context.window.set(handler: movement(1, wraps: false), with: self, for: .Tab, priority: .modal, modifierFlags: [.control])
-        context.window.set(handler: movement(-1, wraps: false), with: self, for: .Tab, priority: .modal, modifierFlags: [.control, .shift])
         contactsList?.viewDidAppear(animated)
     }
 
@@ -1085,10 +1075,7 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
 
     func relayoutStoryReveal() {
         guard let storyRevealBody, storyRevealBody.hasStorySpace else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.pane.updateLayout(frame.size, transition: .immediate)
-        CATransaction.commit()
+        withoutLayerActions { self.pane.updateLayout(frame.size, transition: .immediate) }
     }
 
     func setStoriesRevealed(_ revealed: Bool, animated: Bool) {
@@ -1104,13 +1091,13 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
         self.storyRevealDriver.tableDidScroll()
     }
 
-    public func processScroll(_ event: NSEvent) -> Bool {
+    public func processScroll(_ event: PlatformInputEvent) -> Bool {
         let allowed = self.storyRevealAllowed
         self.storyRevealDriver.setEnabled(allowed)
         guard allowed else {
             return false
         }
-        let input = StoryRevealModel.input(event, time: StoryRevealDriver.eventTime(event, now: CACurrentMediaTime()))
+        let input = StoryRevealModel.input(event, time: StoryRevealDriver.eventTime(event, now: PlatformClock.now))
         return self.storyRevealDriver.handle(input)
     }
 

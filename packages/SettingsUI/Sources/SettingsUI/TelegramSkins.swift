@@ -434,8 +434,7 @@ public final class TelegramSkins {
         }
         LoomSkinHost.slots = Set(package?.slots.compactMap { package?.screens[$0.value] == nil ? nil : $0.key } ?? [])
         applyStyle()
-        show?()
-        LoomSkinHost.refresh(resolver)
+        LoomSkinHost.refresh(resolver, show: show)
         if preview == nil { syncTheme() }
     }
 

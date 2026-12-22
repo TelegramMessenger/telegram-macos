@@ -1,20 +1,19 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import HostedRows
 import HTMLBubbles
 
 extension ChatLoomHistoryModel: HTMLTwidgetHistory {
     static let installTwidgetResolver: Void = {
-        HTMLTwidgetHistories.resolve = { view in
-            view.enclosingChatHistoryModel
-        }
+        HTMLTwidgetHistories.resolve = { $0.enclosingChatHistoryModel }
     }()
 
     public var twidgetViewportSource: HTMLTwidgetViewportSource { .changes(viewportChanges) }
     public var twidgetViewport: CGRect { clipBounds }
-    public var twidgetWindow: NSWindow? { container.window }
-    public func twidgetRect(for view: NSView) -> CGRect? {
-        guard let document = documentCoordinates, view.window === document.view.window else { return nil }
-        return document.rect(fromView: view.convert(view.bounds, to: document.view))
+    public var twidgetWindow: PlatformWindow? { container.hostWindow }
+    public func twidgetRect(for view: PlatformHost) -> CGRect? {
+        guard let document = documentCoordinates, view.hostWindow === document.view.hostWindow else { return nil }
+        return document.rect(fromView: view.rect(view.bounds, toHost: document.view))
     }
     public var twidgetCount: Int { count }
     public func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { visibleRows(inset) }

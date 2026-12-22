@@ -1,6 +1,4 @@
-import CoreGraphics
-import LocalAnimations
-import LoomAppKit
+import LocalAnimations; import Foundation; import LoomAppKit
 import InlineStickerLayer
 import LoomCore
 import LoomUI

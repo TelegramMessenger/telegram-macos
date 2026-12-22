@@ -1,4 +1,5 @@
-import Cocoa
+import Colors
+import Foundation
 import InputDataUI
 import LoomTelegram
 import LoomUI
@@ -14,7 +15,7 @@ final class PeerInfoBackdrop {
 
     private(set) var hexStops: [String] = []
 
-    var gradient: [NSColor] = [] {
+    var gradient: [PlatformColor] = [] {
         didSet {
             guard let view = screen?.view else { return }
             view.handle("gradient", [.list(gradient.map(PeerInfoHeaderInk.rgba))])
@@ -22,7 +23,7 @@ final class PeerInfoBackdrop {
         }
     }
 
-    func profileGradientColor(at y: CGFloat, sample: String = "sampleColor") -> NSColor {
+    func profileGradientColor(at y: CGFloat, sample: String = "sampleColor") -> PlatformColor {
         guard let runtime = screen?.view.runtime, runtime.handle(sample, [.double(y)]),
               let value = runtime.value(of: "sample"), let color = LoomColorComponents.materialColor(value) else { return .clear }
         if sample == "sampleCard", case .record = value {

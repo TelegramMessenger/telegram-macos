@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation"], exclude: [
             "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
             "MediaDecodeImages.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
-            "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift", "MediaDecodeTiming.swift"
+            "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift"
         ]),
         .target(name: "MediaDecodeServer", exclude: [
             "MediaDecodeAssetReader.swift", "MediaDecodeMetadataProbe.swift", "MediaDecodeResources.swift",
@@ -50,7 +50,8 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../HLSPlayback"),
-        .package(name: "BoundedInflate", path: "../BoundedInflate")
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformMac", path: "../PlatformMac")
     ],
     targets: [
         .target(name: "MediaDecodeValidation"),
@@ -58,8 +59,9 @@ let package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
+        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ServiceSandbox", package: "PlatformMac")], linkerSettings: [.linkedFramework("CoreImage")]),
         .executableTarget(name: "MediaDecodeServiceRunner", dependencies: ["MediaDecodeServer"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]),
+        .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")])
     ]

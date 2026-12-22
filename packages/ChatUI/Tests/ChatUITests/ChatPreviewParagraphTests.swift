@@ -61,8 +61,8 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         NSMutableAttributedString(attributedString: .initialize(string: text, color: .black, font: .normal(.text)))
     }
     private func codeLabel(_ interactions: TextViewInteractions = .init(), mayItems: Bool = true) -> TelegramTextLayout {
-        let header = LoomCoreTextBackend.LabelLayout(.init("swift", font: .medium(.text), color: .red))
-        let code = TextViewBlockQuoteData(id: 2, colors: .init(main: .red, secondary: nil, tertiary: .black), isCode: true, space: 4, header: header)
+        let header = LoomCoreTextBackend.LabelLayout(.init("swift", font: .medium(.text), color: NSColor.red.cgColor))
+        let code = TextViewBlockQuoteData(id: 2, colors: .init(main: NSColor.red.cgColor, secondary: nil, tertiary: NSColor.black.cgColor), isCode: true, space: 4, header: header)
         let src = string("Before\nlet value = 42")
         src.addAttributes([TextInputAttributes.quote: code, TextInputAttributes.code: "swift", TextInputAttributes.monospace: true as NSNumber], range: NSRange(location: 7, length: 14))
         return TelegramTextLayout(src, width: 260).selectable(interactions: interactions, mayItems: mayItems)
@@ -122,7 +122,7 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
     func testDateMenuVoiceOverAndRightToLeftQuoteSelection() throws {
         let data = TextViewFormattedDateData(text: "Dec 13", date: 1_800_000_000, menuPick: { _ in }), label = dateLabel(data), h = harness(label)
         var menus: [(date: TextViewFormattedDateData, point: CGPoint)] = []
-        h.paragraph.presentDateMenu = { d, e, v in XCTAssertTrue(e.window === v.window); menus.append((d, v.convert(e.locationInWindow, from: nil))) }
+        h.paragraph.presentDateMenu = { d, e, v in XCTAssertTrue(e.hostWindow === v.hostWindow); menus.append((d, v.convert(e.locationInWindow, from: nil))) }
         let dateAX = try XCTUnwrap(accessibilityElements(of: h.view).first { $0.accessibilityLabel() == "Dec 13" })
         XCTAssertTrue(dateAX.accessibilityPerformPress())
         let menu = try XCTUnwrap(menus.first)
@@ -132,7 +132,7 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         h.click(at: clickPt); XCTAssertTrue(menus.count == 2 && menus.last?.date === data)
         h.click(at: clickPt, clicks: 2); XCTAssertEqual(menus.count, 2)
 
-        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: .red, secondary: nil, tertiary: nil))
+        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.red.cgColor, secondary: nil, tertiary: nil))
         let src = string("Before\nשלום עולם יפה מאוד\nAfter")
         src.addAttribute(TextInputAttributes.quote, value: quote, range: NSRange(location: 7, length: 18))
         let rtlLabel = TelegramTextLayout(src, width: 260), rtl = harness(rtlLabel)
@@ -164,14 +164,14 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         let plainPt = linkH.view.convert(try XCTUnwrap(linkH.point(at: NSRange(location: 7, length: 1))), to: nil)
         XCTAssertTrue(ChatMessagePreview.openNativeLink(linkH.view, atWindowPoint: linkPt) && opened == ["open"] && !ChatMessagePreview.openNativeLink(linkH.view, atWindowPoint: plainPt) && !ChatMessagePreview.openNativeLink(linkH.host, atWindowPoint: linkPt))
 
-        let text = string("hello world"), selH = harness(TelegramTextLayout(text, width: 300).selectable(selectText: .systemRed))
+        let text = string("hello world"), selH = harness(TelegramTextLayout(text, width: 300).selectable(selectText: PlatformColor(.systemRed)))
         selH.click(at: try XCTUnwrap(selH.point(at: NSRange(location: 7, length: 1))), clicks: 2)
         XCTAssertEqual(selH.view.selectedText, "world")
         selH.view.setTextSelection(try XCTUnwrap(selH.body), NSRange(location: 6, length: 1))
         XCTAssertTrue(selH.view.handleTaking("key", [.string("left"), .list([.string("shift")])]) && selH.view.selectedTextRange == NSRange(location: 5, length: 1))
         XCTAssertTrue(selH.view.handleTaking("key", [.string("left"), .list([.string("shift")])]) && selH.view.selectedTextRange == NSRange(location: 4, length: 2))
-        selH.show(TelegramTextLayout(text, width: 300).selectable(selectText: .systemGreen))
-        XCTAssertTrue(try selH.view.selectedTextRange == NSRange(location: 4, length: 2) && selH.view.textSelectionColor?(XCTUnwrap(selH.body)) == NSColor.systemGreen.cgColor)
+        selH.show(TelegramTextLayout(text, width: 300).selectable(selectText: PlatformColor(.systemGreen)))
+        XCTAssertTrue(try selH.view.selectedTextRange == NSRange(location: 4, length: 2) && selH.view.textSelectionColor?(XCTUnwrap(selH.body)) == PlatformColor(.systemGreen).cgColor)
         selH.show(TelegramTextLayout(string("other text"), width: 300)); XCTAssertNil(selH.view.selectedTextRange)
 
         let menuText = string("hello world link"); menuText.addAttribute(.link, value: "link", range: NSRange(location: 12, length: 4))
@@ -189,8 +189,8 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
 
         let p = ChatPreviewParagraph(), st = TelegramTextLayout(.initialize(string: "Hello", color: .black, font: .normal(.text)), lineLimit: 1)
         p.update(st, prepared: ChatPreviewParagraph.prepare(st), selectable: false, allowsCopy: { false })
-        let canvas = p.view, date = TelegramTextLayout(.initialize(string: "11:49 PM", color: NSColor(white: 0.45, alpha: 1), font: .normal(.short)), lineLimit: 1)
-        let stamp = ChatPreviewStamp(date: date, dateFrame: CGRect(origin: CGPoint(x: 4, y: 2), size: date.layoutSize), stateImage: nil, stateFrame: nil, readImage: nil, readFrame: nil, background: NSColor.systemGreen.cgColor, radius: 8, tooltip: "Full timestamp")
+        let canvas = p.view, date = TelegramTextLayout(.initialize(string: "11:49 PM", color: PlatformColor(white: 0.45, alpha: 1), font: .normal(.short)), lineLimit: 1)
+        let stamp = ChatPreviewStamp(date: date, dateFrame: CGRect(origin: CGPoint(x: 4, y: 2), size: date.layoutSize), stateImage: nil, stateFrame: nil, readImage: nil, readFrame: nil, background: PlatformColor(.systemGreen).cgColor, radius: 8, tooltip: "Full timestamp")
         p.setFrame(NSMakeRect(0, 0, 110, 40), stamp: stamp, stampFrame: NSMakeRect(78.5, 21.5, 64, 16))
         let pill = try XCTUnwrap(canvas.element(id: "stamp")), slot = try XCTUnwrap(canvas.element(id: "stamp-date")), ink = try XCTUnwrap(canvas.element(id: "stamp-date-ink"))
         XCTAssertEqual([ink.style.offsetX, ink.style.offsetY, slot.style.offsetX, slot.style.offsetY], [-2, -3, 4, 2])
@@ -201,14 +201,14 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
     }
 
     func testProtectedShellZeroWidthAndPermittedLinkRouting() throws {
-        let zw = NSMutableAttributedString(string: "\u{200B}\u{200B}", attributes: [.font: NSFont.systemFont(ofSize: 14)])
+        let zw = NSMutableAttributedString(string: "\u{200B}\u{200B}", attributes: [.font: LoomFont.systemFont(ofSize: 14)])
         zw.addAttribute(.link, value: "open", range: NSRange(location: 0, length: 1)); zw.addAttribute(.link, value: "copy", range: NSRange(location: 1, length: 1))
         let zwHost = try XCTUnwrap(TextSystem.shapeAttributedText(zw, maxWidth: 240, alignment: .natural, lineLimit: nil, mode: .compact, vouchedKeys: ChatLoomTextBubble.AttributeKeys.links))
         let zwPrep = ChatPreviewParagraph.prepare(TelegramTextLayout(zw, width: 240).selectable(interactions: TextViewInteractions(makeLinkType: { $0.0 as? String == "copy" ? .code : .plain }), mayItems: false), zeroWidthHost: zwHost)
         XCTAssertTrue(zwHost.size.width == 0 && zwPrep.links.count == 1 && zwPrep.links["preview#0"]?.value as? String == "open" && zwPrep.layout?.links.first?.range == NSRange(location: 0, length: 1) && zwPrep.links["preview#1"] == nil)
 
         let priorAX = Platform.accessibilityTreeEnabled; Platform.accessibilityTreeEnabled = true; defer { Platform.accessibilityTreeEnabled = priorAX }
-        let shellStr = NSMutableAttributedString(string: "open copy more", attributes: [.font: NSFont.systemFont(ofSize: 14)])
+        let shellStr = NSMutableAttributedString(string: "open copy more", attributes: [.font: LoomFont.systemFont(ofSize: 14)])
         shellStr.addAttribute(.link, value: "allowed", range: NSRange(location: 0, length: 4))
         shellStr.addAttribute(.link, value: "forbidden", range: NSRange(location: 5, length: 4))
         shellStr.addAttribute(.link, value: "secondary", range: NSRange(location: 10, length: 4))
@@ -234,7 +234,7 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         XCTAssertTrue(!firstLink.accessibilityPerformPress() && opened == ["allowed", "allowed"])
 
         opened.removeAll(); var textMenus = 0, rowMenus = 0
-        let protStr = NSMutableAttributedString(string: "open code", attributes: [.font: NSFont.systemFont(ofSize: 14)])
+        let protStr = NSMutableAttributedString(string: "open code", attributes: [.font: LoomFont.systemFont(ofSize: 14)])
         protStr.addAttribute(.link, value: "open", range: NSRange(location: 0, length: 4)); protStr.addAttribute(.link, value: "code", range: NSRange(location: 5, length: 4))
         let protText = TelegramTextLayout(protStr, width: 220).selectable(interactions: TextViewInteractions(processURL: { if let v = $0 as? String { opened.append(v) } }, menuItems: { _ in textMenus += 1; return .single([]) }, makeLinkType: { $0.0 as? String == "code" ? .code : .plain }), mayItems: false)
         let protH = harness(protText, allowsCopy: false); protH.paragraph.onRowMenu = { _ in rowMenus += 1 }

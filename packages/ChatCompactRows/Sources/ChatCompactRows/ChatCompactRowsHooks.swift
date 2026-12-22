@@ -1,14 +1,14 @@
+import LoomCore; import Foundation
 import AppAnalytics
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
-import Cocoa
 import HostedRows
 import InAppSettings
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import InputView
 import TelegramContext
 import TelegramCore
@@ -40,14 +40,13 @@ public struct ChatCompactRowsHooks {
     public var serviceAction: (ChatHistoryEntry) -> TelegramMediaAction? = { _ in nil }
     public var makeServiceContent: (Message, TelegramMediaAction, ChatInteraction, any AccountContextProtocol, ChatHistoryEntry, TelegramPresentationTheme, ChatTextComposer) -> (any ChatCompactServicePayload)? = { _, _, _, _, _, _, _ in nil }
     public var applyBoldMarkup: (ChatTextComposer) -> Void = { _ in }
-    public var makeReactionPeerMenuItem: (String, @escaping () -> Void, Peer, any AccountContextProtocol, ChatReactionsLayout.Reaction.Source, Int32?, Message, MessageReaction.Reaction, AnalyticsContext) -> ContextMenuItem = { title, handler, _, _, _, _, _, _, _ in ContextMenuItem(title, handler: handler) }
-    public var makeMessageContainsPacksMenuItem: (String, @escaping () -> Void, [StickerPackReference], any AccountContextProtocol) -> ContextMenuItem = { title, handler, _, _ in ContextMenuItem(title, handler: handler) }
-    public var localVoiceTranscription: (Message, ChatHistoryEntry, ChatInteraction, TelegramPresentationTheme, NSColor, Bool, Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? = { _, _, _, _, _, _, _ in nil }
+    public var makeReactionPeerMenuItem: (@escaping () -> Void, Peer, any AccountContextProtocol, ChatReactionsLayout.Reaction.Source, Int32?, Message, MessageReaction.Reaction, AnalyticsContext) -> ContextMenuItem = { handler, peer, _, _, _, _, _, _ in ContextMenuItem(peer.displayTitle, handler: handler) }
+    public var localVoiceTranscription: (Message, ChatHistoryEntry, ChatInteraction, TelegramPresentationTheme, PlatformColor, Bool, Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? = { _, _, _, _, _, _, _ in nil }
     public var localVoiceTranscriptionState: (Message, ChatHistoryEntry) -> (state: ChatMediaVoiceLayoutParameters.TranscribeState, pending: Bool) = { _, _ in (.state(.collapsed(false)), false) }
     public var scrambleSymbols: [String] = []
     public var scrambleAllSymbols: [String] = []
     public var scrambleDuration: Double = 0.25
-    public var symbolImage: (String, NSColor, CGFloat, NSFont.Weight) -> CGImage? = { _, _, _, _ in nil }
+    public var symbolImage: (String, PlatformColor, CGFloat, LoomFontWeight) -> LoomPixelImage? = { _, _, _, _ in nil }
 
     public init() {}
 }
@@ -68,7 +67,7 @@ public enum ChatCompactRowHelpers {
         return true
     }
 
-    public static func pin(_ messages: [Message], look: ChatHistoryStatus.Look) -> (icon: CGImage, frame: CGRect)? {
+    public static func pin(_ messages: [Message], look: ChatHistoryStatus.Look) -> (icon: LoomPixelImage, frame: CGRect)? {
         guard messages.contains(where: { $0.tags.contains(.pinned) }), let icon = look.icon("pinIcon") else { return nil }
         return (icon, ChatCompactRowGeometry.pinFrame(icon.backingSize))
     }

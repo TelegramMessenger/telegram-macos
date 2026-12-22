@@ -14,6 +14,7 @@ meta analytics = "group_call.settings"
 meta ready = "call"
 meta openingState = "opening"
 meta focusState = "focused"
+requires account
 
 import calls
 import rtmp

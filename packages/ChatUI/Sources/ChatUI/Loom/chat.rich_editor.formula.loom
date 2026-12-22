@@ -7,6 +7,7 @@ meta widthState = "modalWidth"
 meta button = "RichTextEditor.Apply"
 meta returnKey = "primary"
 meta analytics = "chat.rich_editor.formula"
+meta host = "ChatUI.RichTextFormula"
 
 import ui
 

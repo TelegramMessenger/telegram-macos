@@ -1,4 +1,5 @@
 title "Telegram.ChannelPermissionsController"
+requires account, peerId
 meta analytics = "peer_info.permissions"
 meta ready = "chat"
 meta measureOutsideScrollState = "deferChanges"

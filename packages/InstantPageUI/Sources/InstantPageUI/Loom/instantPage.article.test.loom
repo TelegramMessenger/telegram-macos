@@ -1,8 +1,8 @@
 test "a fragment link reveals its target inside collapsed details without opening another page" {
-    set(doc: ["pageUrl": "https://example.org/article", "blocks": [], "isComplete": true,
-        "links": ["link_0": ["url": "#part%202", "webpageId": ""]],
-        "anchors": ["part 2": ["blockId": "b2", "details": [1], "offset": 0, "reference": false]]])
-    handle("link", args: ["link_0"])
+    set(doc: ["pageUrl": "https://example.org/article", "blocks": [["id": "b2", "path": [["kind": "details", "details": 1]]]], "isComplete": true,
+        "links": [:],
+        "anchors": ["part 2": ["block": "b2", "empty": false]]])
+    handle("link", args: ["#part%202"])
     expectCall("ui.publish", args: [["openUrl", "#part%202", "", "urlProgress"]], count: 0)
     expect(state("expanded")["1"] == true)
     handle("openUrl", args: ["https://example.org/other#part%202", ""])
@@ -25,53 +25,20 @@ test "mergeDetails fixtures 1" {
     expect(mergeDetails(nil, nil) == [:])
 }
 
-
-test "scrollToAnchor expands details indices" {
-    set(doc: [
-        "ready": true, "pageUrl": "", "title": "", "websiteName": "", "isComplete": true,
-        "rtl": false, "serif": false, "backgroundColor": "#ffffff", "textColor": "#000000",
-        "secondaryColor": "#79828b", "linkColor": "#007ee5", "codeBg": "#f5f8fc",
-        "codeHeaderBg": "#007ee533", "separatorColor": "#79828b", "controlColor": "#c7c7cd",
-        "ringBackground": "#00000099",
-        "blocks": [], "links": [:], "storedDetails": [:], "initialAnchor": "",
-        "savedScrollBlockId": "", "savedScrollOffset": 0, "highlightVersion": 0,
-        "anchors": [
-            "a0": ["blockId": "b0", "details": [], "offset": 0, "reference": false],
-            "a1": ["blockId": "b1", "details": [0], "offset": 0, "reference": false],
-            "a2": ["blockId": "b2", "details": [0, 1, 5], "offset": 0, "reference": false],
-            "a3": ["blockId": "b3", "details": [0, 2], "offset": 0, "reference": false],
-            "a4": ["blockId": "b4", "details": [1], "offset": 0, "reference": false],
-            "a5": ["blockId": "b5", "details": [0, 0, 2, 2], "offset": 0, "reference": false],
-            "a6": ["blockId": "b6", "details": [9999999], "offset": 0, "reference": false]
-        ]
-    ])
+test "an anchor opens every details block around it" {
+    set(doc: ["ready": true, "isComplete": true, "blocks": [
+        ["id": "b0", "path": []],
+        ["id": "b1", "path": [[...["kind": "details", "expanded": false], "details": 0]]],
+        ["id": "b2", "path": [[...["kind": "details", "expanded": false], "details": 0], ["kind": "item"], [...["kind": "details", "expanded": false], "details": 1], ["kind": "post"], [...["kind": "details", "expanded": false], "details": 5]]]
+    ], "anchors": ["a0": ["block": "b0", "empty": true], "a1": ["block": "b1", "empty": false], "a2": ["block": "b2", "empty": true]]])
     set(expanded: [:])
     handle("scrollToAnchor", args: ["a0", false])
     expect(state("expanded") == [:])
-
-    set(expanded: [:])
     handle("scrollToAnchor", args: ["a1", false])
     expect(state("expanded") == ["0": true])
-
-    set(expanded: [:])
+    set(expanded: ["0": false, "1": false, "3": true])
     handle("scrollToAnchor", args: ["a2", false])
-    expect(state("expanded") == ["0": true, "1": true, "5": true])
-
-    set(expanded: ["0": false, "1": false])
-    handle("scrollToAnchor", args: ["a3", false])
-    expect(state("expanded") == ["0": true, "1": false, "2": true])
-
-    set(expanded: ["0": false, "3": true])
-    handle("scrollToAnchor", args: ["a4", false])
-    expect(state("expanded") == ["0": false, "1": true, "3": true])
-
-    set(expanded: ["0": false])
-    handle("scrollToAnchor", args: ["a5", false])
-    expect(state("expanded") == ["0": true, "2": true])
-
-    set(expanded: [:])
-    handle("scrollToAnchor", args: ["a6", false])
-    expect(state("expanded") == ["9999999": true])
+    expect(state("expanded") == ["0": true, "1": true, "3": true, "5": true])
 }
 
 test "containsRTL fixtures 1" {
@@ -195,7 +162,6 @@ test "fixtures fixtures 1" {
     expect(audioTitlePlain("C & D", "A - B (Live)") == "C & D - A - B (Live)")
 }
 
-
 test "tableCellCorners covers all 16 side masks" {
     expect(tableCellCorners(0) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
     expect(tableCellCorners(1) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
@@ -215,34 +181,11 @@ test "tableCellCorners covers all 16 side masks" {
     expect(tableCellCorners(15) == ["bl": 5, "br": 5, "rounded": true, "tl": 5, "tr": 5])
 }
 
-test "activeSlideshows filters multi-slide slideshows from blocks" {
-    set(doc: [
-        "ready": true, "pageUrl": "", "title": "", "websiteName": "", "isComplete": true,
-        "rtl": false, "serif": false, "backgroundColor": "#ffffff", "textColor": "#000000",
-        "secondaryColor": "#79828b", "linkColor": "#007ee5", "codeBg": "#f5f8fc",
-        "codeHeaderBg": "#007ee533", "separatorColor": "#79828b", "controlColor": "#c7c7cd",
-        "ringBackground": "#00000099",
-        "links": [:], "anchors": [:], "storedDetails": [:], "initialAnchor": "",
-        "savedScrollBlockId": "", "savedScrollOffset": 0, "highlightVersion": 0,
-        "blocks": [
-            ["id": "b0", "kind": "divider", "leadingInset": 17, "trailingInset": 17, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0],
-            ["id": "s1", "kind": "slideshow", "slides": [["id": "a", "image": "m:a", "dims": [200, 100]]], "firstMediaIndex": 0, "isCover": false, "captionInset": 17, "captionSpans": [], "captionFontSize": 15, "creditSpans": [], "creditFontSize": 13, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0],
-            ["id": "s2", "kind": "slideshow", "slides": [["id": "b", "image": "m:b", "dims": [200, 100]], ["id": "c", "image": "m:c", "dims": [200, 100]]], "firstMediaIndex": 1, "isCover": false, "captionInset": 17, "captionSpans": [], "captionFontSize": 15, "creditSpans": [], "creditFontSize": 13, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0]
-        ]
-    ])
+test "only slideshows with several slides advance" {
+    set(doc: ["blocks": [["id": "b0", "kind": "divider"], ["id": "s1", "kind": "slideshow", "slides": [1]], ["id": "s2", "kind": "slideshow", "slides": [1, 2]]]])
     expect(count(activeSlideshows()) == 1)
     expect(activeSlideshows()[0].id == "s2")
 }
-
-test "authorDatePlainText fixtures 1" {
-    expect(authorDatePlainText([], "", "InstantPage.AuthorAndDateTitle") == "")
-    expect(authorDatePlainText([], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "November 14, 2023")
-    expect(authorDatePlainText([["text": "Alice"]], "", "InstantPage.AuthorAndDateTitle") == "Alice")
-    expect(authorDatePlainText([["text": "Alice"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "Alice")
-    expect(authorDatePlainText([["text": "Alice", "weight": "bold"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "Alice")
-    expect(authorDatePlainText([["text": "أحمد"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "أحمد")
-}
-
 
 test "composeAuthorDateSpans handles templates, order reversal, rich spans and edge cases" {
     expect(composeAuthorDateSpans([], "", "By %1$@ • %2$@") == [])
@@ -281,31 +224,32 @@ test "post embed date is a long date, or empty without one" {
 }
 
 test "code syntax kinds pick the page inks" {
+    set(doc: ["colors": ["marker": "#fef3bc", "link": "#007ee5"], "fonts": ["paragraph": ["size": 17, "weight": "regular", "color": "#000000"]]])
     expect(syntaxInk("comment", "#1a2b3c") == "#1a2b3c99")
     expect(syntaxInk("block-comment", "#1a2b3cff") == "#1a2b3c99")
     expect(syntaxInk("punctuation", "#1a2b3c") == "#1a2b3cb3")
-    expect(syntaxInk("class-name", "#1a2b3c") == doc.markerColor)
+    expect(syntaxInk("class-name", "#1a2b3c") == "#fef3bc")
     expect(syntaxInk("variable", "#1a2b3c") == "#1a2b3c")
-    expect(syntaxInk("keyword", "#1a2b3c") == doc.linkColor)
-    expect(syntaxInk("function-definition", "#1a2b3c") == doc.linkColor)
-    expect(codeSpans(["code": "let x = 1", "color": "#000000", "syntax": [["offset": 0, "length": 3, "kind": "keyword"], ["offset": 8, "length": 1, "kind": "number"]]]) == [
-        ["mono": true, "color": doc.linkColor, "text": "let"],
+    expect(syntaxInk("keyword", "#1a2b3c") == "#007ee5")
+    expect(codeSpans(["code": "let x = 1", "syntax": [["offset": 0, "length": 3, "kind": "keyword"], ["offset": 8, "length": 1, "kind": "number"]]]) == [
+        ["mono": true, "color": "#007ee5", "text": "let"],
         ["mono": true, "text": " x = "],
-        ["mono": true, "color": doc.linkColor, "text": "1"]
+        ["mono": true, "color": "#007ee5", "text": "1"]
     ])
-    expect(codeSpans(["code": "x", "color": "#000000", "syntax": []]) == [["mono": true, "text": "x"]])
-    expect(codeSpans(["code": nil, "spans": [["text": "plain"]]]) == [["text": "plain"]])
+    expect(codeSpans(["code": "x", "syntax": []]) == [["mono": true, "text": "x"]])
+    expect(codeSpans(["runs": [["text": "plain"]]])[0].text == "plain")
+    expect(codeSpans(["runs": [["text": "plain"]]])[0].mono == true)
 }
 
 test "block alignment follows the text and the page direction" {
     expect(blockAlign(false) == "leading")
     expect(blockAlign(true) == "trailing")
-    expect(authorDateAlign(["rtl": false, "afterRTL": false, "date": 0]) == "leading")
-    expect(authorDateAlign(["rtl": false, "afterRTL": true, "date": 0]) == "trailing")
-    expect(authorDateAlign(["rtl": true, "afterRTL": false, "date": 0]) == "trailing")
+    expect(authorDateAlign(["runs": [["text": "Ann"]], "previous": "Title", "date": 0]) == "leading")
+    expect(authorDateAlign([...["runs": [["text": "Ann"]], "previous": "Title", "date": 0], "previous": "כותרת"]) == "trailing")
+    expect(authorDateAlign([...["runs": [["text": "Ann"]], "previous": "Title", "date": 0], "runs": [["text": "أحمد"]]]) == "trailing")
     set(doc: ["rtl": true])
     expect(blockAlign(false) == "trailing")
-    expect(authorDateAlign(["rtl": false, "afterRTL": false, "date": 0]) == "trailing")
+    expect(authorDateAlign(["runs": [["text": "Ann"]], "previous": "Title", "date": 0]) == "trailing")
 }
 
 test "dates are formatted from raw timestamps in the app language" {
@@ -318,7 +262,6 @@ test "dates are formatted from raw timestamps in the app language" {
     expect(articleDate(1766000000) == formatDate(1766000000, "long", "de"))
     expect(articleDate(1766000000) != formatDate(1766000000, "long", "en"))
 }
-
 
 test "media sizes follow the article width" {
     set(width: 400)
@@ -335,20 +278,20 @@ test "media sizes follow the article width" {
     expect(fittedHeight([300, 100], 400) == 100)
     expect(fittedHeight([500, 5000], 400) == 1200)
     expect(mediaSize(["kind": "audio", "embedDepth": 0]) == [400, 48])
-    expect(mediaSize(["kind": "slideshow", "embedDepth": 0, "slides": [["dims": [720, 480]], ["dims": [300, 100]]]]) == [400, 267])
-    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": nil]]) == [366, 44])
-    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": true, "dims": nil]]) == [400, 44])
-    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": [640, 360]]]) == [366, 205])
-    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": [0, 300]]]) == [366, 300])
-    set(embedHeights: ["3": 250])
-    expect(mediaSize(["kind": "media", "leadingInset": 17, "trailingInset": 17, "embed": ["index": 3, "stretch": false, "dims": nil]]) == [366, 250])
-    expect(collagePerRow(["embedDepth": 0, "collageCount": 5]) == 3)
-    expect(collagePerRow(["embedDepth": 0, "collageCount": 2]) == 2)
-    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 132)
+    expect(mediaSize(["kind": "slideshow", "embedDepth": 0, "slides": [["size": [720, 480]], ["size": [300, 100]]]]) == [400, 267])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "size": nil, "embed": ["key": "e0", "stretch": false]]) == [366, 44])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "size": nil, "embed": ["key": "e0", "stretch": true]]) == [400, 44])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "size": [640, 360], "embed": ["key": "e0", "stretch": false]]) == [366, 205])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "size": [0, 300], "embed": ["key": "e0", "stretch": false]]) == [366, 300])
+    set(embedHeights: ["e3": 250])
+    expect(mediaSize(["kind": "media", "leadingInset": 17, "trailingInset": 17, "size": nil, "embed": ["key": "e3", "stretch": false]]) == [366, 250])
+    expect(collagePerRow(["embedDepth": 0, "total": 5]) == 3)
+    expect(collagePerRow(["embedDepth": 0, "total": 2]) == 2)
+    expect(collageItem(["embedDepth": 0, "total": 5]) == 132)
     set(width: 401)
-    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 132)
+    expect(collageItem(["embedDepth": 0, "total": 5]) == 132)
     set(width: 403)
-    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 133)
+    expect(collageItem(["embedDepth": 0, "total": 5]) == 133)
     set(width: 0)
     expect(articleWidth() == 720)
     set(width: 100)
@@ -356,4 +299,121 @@ test "media sizes follow the article width" {
     expect(tileRadius("map") == 5)
     expect(tileRadius("avatar") == 25)
     expect(tileRadius("photo") == 0)
+}
+
+test "a block takes its spacing from its neighbours" {
+    expect(blockGap("", "cover") == 0)
+    expect(blockGap("", "details") == 0)
+    expect(blockGap("", "title") == 25)
+    expect(blockGap("", "paragraph") == 25)
+    expect(blockGap("relatedArticles", "") == 0)
+    expect(blockGap("paragraph", "") == 25)
+    expect(blockGap("media", "") == 25)
+    expect(blockGap("cover", "title") == 16)
+    expect(blockGap("subtitle", "title") == 20)
+    expect(blockGap("title", "authorDate") == 18)
+    expect(blockGap("authorDate", "paragraph") == 34)
+    expect(blockGap("paragraph", "paragraph") == 25)
+    expect(blockGap("header", "paragraph") == 25)
+    expect(blockGap("list", "paragraph") == 31)
+    expect(blockGap("header", "list") == 31)
+    expect(blockGap("title", "list") == 34)
+    expect(blockGap("media", "list") == 25)
+    expect(blockGap("paragraph", "heading") == 32)
+    expect(blockGap("preformatted", "list") == 19)
+    expect(blockGap("divider", "blockQuote") == 25)
+    expect(blockGap("pullQuote", "title") == 27)
+    expect(blockGap("details", "details") == 0)
+    expect(blockGap("details", "paragraph") == 20)
+    expect(blockGap("table", "media") == 20)
+}
+
+test "nested blocks take their place from the lists, posts and details around them" {
+    set(doc: ["blocks": [
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 2, "path": []],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 2, "path": [["kind": "item", "block": "list", "upper": "paragraph", "index": 1, "count": 2, "ordered": false, "list": 0, "item": 1, "items": 2]]],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "paragraph", "index": 1, "count": 2, "path": [["kind": "item", "block": "list", "upper": "paragraph", "index": 1, "count": 2, "ordered": false, "list": 0, "item": 1, "items": 2]]],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 1, "path": [["kind": "item", "block": "list", "upper": "paragraph", "index": 1, "count": 2, "ordered": false, "list": 0, "item": 1, "items": 2], ["kind": "item", "block": "list", "upper": "", "index": 0, "count": 1, "ordered": true, "list": 1, "item": 0, "items": 1]]],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 1, "path": [["kind": "item", "block": "list", "upper": "paragraph", "index": 1, "count": 2, "ordered": false, "list": 0, "item": 1, "items": 2], ["kind": "post", "block": "postEmbed", "upper": "", "index": 0, "count": 1]]],
+        ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 1, "path": [["kind": "details", "block": "details", "details": 0]]],
+        ["kind": "text", "style": "caption", "credited": true, "block": "postEmbed", "upper": "", "index": 0, "count": 1, "path": []],
+        ["kind": "text", "style": "credit", "captioned": true, "block": "postEmbed", "upper": "", "index": 0, "count": 1, "path": []]
+    ]])
+    expect(mergeRecord(placed(doc.blocks[0], [0, 24]), ["topSpacing": 25, "bottomSpacing": 0, "leadingInset": 17, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[0], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[1], [0, 24]), ["topSpacing": 18, "bottomSpacing": 0, "leadingInset": 37, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[1], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[2], [0, 24]), ["topSpacing": 25, "bottomSpacing": 25, "leadingInset": 37, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[2], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[3], [0, 24]), ["topSpacing": 18, "bottomSpacing": 25, "leadingInset": 73, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[3], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[4], [0, 24]), ["topSpacing": 0, "bottomSpacing": 4, "leadingInset": 57, "embedDepth": 1, "embedBarX": 37]) == placed(doc.blocks[4], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[5], [0, 24]), ["topSpacing": 25, "bottomSpacing": 25, "leadingInset": 17, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[5], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[6], [0, 24]), ["topSpacing": 14, "bottomSpacing": 0, "leadingInset": 17, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[6], [0, 24]))
+    expect(mergeRecord(placed(doc.blocks[7], [0, 24]), ["topSpacing": 10, "bottomSpacing": 25, "leadingInset": 17, "embedDepth": 0, "embedBarX": 0]) == placed(doc.blocks[7], [0, 24]))
+}
+
+test "ordered lists number themselves unless the page numbers them" {
+    expect(listNumbers([nil, nil]) == ["1.", "2."])
+    expect(listNumbers(["10", nil, "12"]) == ["10.", " ", "12."])
+    expect(listNumbers([]) == [])
+}
+
+test "runs become spans in the page's theme" {
+    set(doc: ["colors": ["link": "#007ee5", "marker": "#fef3bc", "linkBackground": "#007ee512"], "fonts": ["header": ["size": 20, "weight": "medium"]], "blocks": [
+        ["text": "plain"], ["text": "bold", "bold": true], ["text": "2", "script": 1], ["text": "n", "script": 2],
+        ["text": "next", "link": "https://a.b", "instant": true], ["text": "mail", "link": "mailto:a@b.c", "contact": true],
+        ["text": "4242", "card": true], ["text": "hi", "marked": true, "instant": true]
+    ]])
+    expect(articleSpans(doc.blocks, "header")[0].weight == "medium")
+    expect(articleSpans(doc.blocks, "header")[1].weight == "bold")
+    expect(articleSpans(doc.blocks, "header")[2].size == 17)
+    expect(articleSpans(doc.blocks, "header")[3].size == 14)
+    expect(articleSpans(doc.blocks, "header")[4].color == "#007ee5")
+    expect(articleSpans(doc.blocks, "header")[4].background == "#007ee512")
+    expect(articleSpans(doc.blocks, "header")[5].color == nil)
+    expect(articleSpans(doc.blocks, "header")[5].underline == true)
+    expect(articleSpans(doc.blocks, "header")[6].color == "#007ee5")
+    expect(articleSpans(doc.blocks, "header")[6].link == nil)
+    expect(articleSpans(doc.blocks, "header")[7].background == "#fef3bc")
+    expect(count(articleSpans(range(600), "header")) == 512)
+}
+
+test "a link opens once, with its web page when it has one" {
+    set(doc: ["pageUrl": "https://example.com/a", "links": ["https://example.com/next": "1:77"], "isComplete": true, "anchors": [:]])
+    handle("link", args: ["https://example.com/next"])
+    expectCall("ui.publish", args: [["openUrl", "https://example.com/next", "1:77", "urlProgress"]], count: 1)
+    handle("link", args: ["https://example.com/رابط"])
+    expectCall("ui.publish", args: [["openUrl", "https://example.com/رابط", "", "urlProgress"]], count: 1)
+    handle("link", args: [""])
+    expect(state("loaded") == 0.07)
+    handle("urlProgress", args: [1])
+    handle("link", args: ["https://example.com/a#part"])
+    expect(state("loaded") == 1)
+    expectCall("ui.publish", args: [["progress", 0.07]], count: 1)
+}
+
+test "tiles open the gallery, maps and embed pages" {
+    handle("openTile", args: [["kind": "photo", "key": "image_0", "index": 3]])
+    expectCall("ui.publish", args: [["openMedia", 3]], count: 1)
+    handle("openTile", args: [["kind": "map", "key": "map_1", "latitude": 25.2, "longitude": 55.3]])
+    expectCall("ui.publish", args: [["openExternalUrl", "https://maps.google.com/maps?q=25.2,55.3"]], count: 1)
+    handle("openTile", args: [["kind": "cover", "key": "embed_2", "url": "https://www.youtube.com/embed/abc"]])
+    expectCall("ui.publish", args: [["openExternalUrl", "https://www.youtube.com/watch?v=abc"]], count: 1)
+    expect(watchUrl("https://vimeo.com/embed/1") == "https://vimeo.com/embed/1")
+    expect([tileId(["key": "image_0", "index": 3]), tileId(["key": "map_1"])] == ["media_3", "media_map_1"])
+}
+
+test "an encoded anchor opens the nested details around it once the page has it" {
+    set(expanded: [:])
+    set(doc: ["pageUrl": "https://example.com/a", "isComplete": false, "links": [:], "anchors": [:], "blocks": []])
+    handle("openAnchor", args: ["caf%C3%A9"])
+    expect(state("pendingAnchor") == "café")
+    set(doc: ["pageUrl": "https://example.com/a", "isComplete": true, "links": [:], "anchors": ["café": ["block": "block_2", "empty": false]], "blocks": [
+        ["id": "block_2", "kind": "text", "path": [["kind": "details", "details": 0, "expanded": false], ["kind": "details", "details": 1, "expanded": false]]]
+    ]])
+    handle("openAnchor", args: ["caf%C3%A9"])
+    expect(state("pendingAnchor") == "")
+    expect(state("expanded") == ["0": true, "1": true])
+    handle("toggleDetails", args: [1, false])
+    expect(state("expanded") == ["0": true, "1": false])
+    handle("link", args: ["https://example.com/a#caf%C3%A9"])
+    expect(state("expanded") == ["0": true, "1": true])
+    expectCall("ui.publish", count: 0)
 }

@@ -2,12 +2,12 @@ import Foundation
 import CoreVideo
 import CoreMedia
 import IOSurface
-import Security
 import Darwin
 import MediaDecodeXPC
 import MediaDecodeFFmpeg
 import MediaDecodeTransport
 import BoundedMemory
+import ServiceSandbox
 
 private final class WeakCallbackContext<Value: AnyObject> {
     weak var value: Value?
@@ -36,7 +36,7 @@ public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
         let key = ObjectIdentifier(connection)
         connections[key] = connection
         lock.unlock()
-        let session = MediaDecodeSession(sandboxed: MediaDecodeSandbox.isSandboxed)
+        let session = MediaDecodeSession(sandboxed: ServiceSandbox.isActive)
         connection.exportedInterface = MediaDecodeLimits.interface()
         connection.exportedObject = session
         connection.invalidationHandler = { [weak self, weak session] in
@@ -691,14 +691,4 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
             reply(surface)
         }
     }
-}
-
-private enum MediaDecodeSandbox {
-    static let isSandboxed: Bool = {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), value as? Bool == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
-              let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else { return false }
-        if let directory = opendir(home) { closedir(directory); return false }
-        return true
-    }()
 }

@@ -4,6 +4,9 @@ meta buttonState = "button"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "link.join_request"
+meta title = name
+meta avatarFont = [20, 30]
+requires account
 
 import format
 import peers

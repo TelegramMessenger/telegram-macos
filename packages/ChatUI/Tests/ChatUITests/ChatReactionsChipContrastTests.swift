@@ -14,24 +14,24 @@ final class ChatReactionsChipContrastTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func luminance(_ color: NSColor) -> CGFloat {
-        let rgb = color.usingColorSpace(.sRGB)!
+    private func luminance(_ color: PlatformColor) -> CGFloat {
+        let rgb = color.sRGB
         func channel(_ value: CGFloat) -> CGFloat {
             return value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * channel(rgb.redComponent) + 0.7152 * channel(rgb.greenComponent) + 0.0722 * channel(rgb.blueComponent)
     }
 
-    private func flatten(_ color: NSColor, over background: NSColor) -> NSColor {
-        let top = color.usingColorSpace(.sRGB)!
-        let bottom = background.usingColorSpace(.sRGB)!
+    private func flatten(_ color: PlatformColor, over background: PlatformColor) -> PlatformColor {
+        let top = color.sRGB
+        let bottom = background.sRGB
         let alpha = top.alphaComponent
-        return NSColor(srgbRed: top.redComponent * alpha + bottom.redComponent * (1 - alpha),
+        return PlatformColor(red: top.redComponent * alpha + bottom.redComponent * (1 - alpha),
                        green: top.greenComponent * alpha + bottom.greenComponent * (1 - alpha),
                        blue: top.blueComponent * alpha + bottom.blueComponent * (1 - alpha), alpha: 1)
     }
 
-    private func contrast(_ text: NSColor, _ chip: NSColor, over background: NSColor) -> CGFloat {
+    private func contrast(_ text: PlatformColor, _ chip: PlatformColor, over background: PlatformColor) -> CGFloat {
         let plate = flatten(chip, over: background)
         let values = [luminance(flatten(text, over: plate)), luminance(plate)]
         return (values.max()! + 0.05) / (values.min()! + 0.05)
@@ -40,7 +40,7 @@ final class ChatReactionsChipContrastTests: XCTestCase {
     func testUnselectedCountsStayLegibleInDarkAndKeepTheAccentInLight() {
         for palette in [nightAccentPalette, darkPalette, monochromeDarkPalette, systemPalette, dayClassicPalette, whitePalette] {
             let presentation = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-            let placements: [(ChatItemRenderType, Bool, NSColor)] = [
+            let placements: [(ChatItemRenderType, Bool, PlatformColor)] = [
                 (.bubble, true, presentation.colors.chatBackground),
                 (.bubble, false, presentation.colors.bubbleBackground_incoming),
                 (.list, false, presentation.colors.background),
@@ -65,9 +65,9 @@ final class ChatReactionsChipContrastTests: XCTestCase {
                 let selected = stars ? GOLD : theme.colors.accent
                 let inactive = stars ? GOLD : palette.isDark ? theme.colors.text : theme.colors.accent
                 let highlighted = stars ? GOLD.withAlphaComponent(0.2) : theme.colors.accent.withAlphaComponent(0.15)
-                let onSelection = stars ? NSColor(0xffffff) : theme.colors.underSelectedColor
+                let onSelection = stars ? PlatformColor(0xffffff) : theme.colors.underSelectedColor
                 let outgoing = theme.chat.bubble(false, true).grayText
-                let placements: [(ChatItemRenderType, Bool, Bool, Bool, NSColor, NSColor, NSColor, NSColor)] = [
+                let placements: [(ChatItemRenderType, Bool, Bool, Bool, PlatformColor, PlatformColor, PlatformColor, PlatformColor)] = [
                     (.list, false, true, true, highlighted, inactive, selected, selected.underTextColor),
                     (.bubble, true, false, true, highlighted, inactive, selected, selected.underTextColor),
                     (.bubble, false, false, false, outgoing.withAlphaComponent(0.15), outgoing, stars ? GOLD : outgoing, stars ? onSelection : theme.colors.blendedOutgoingColors),

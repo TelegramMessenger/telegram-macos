@@ -2,13 +2,13 @@ import AppKit
 import InlineStickerLayer
 import LoomCore
 import LoomUI
-
+import PlatformServices
 final class StoryChromeHostedLayer: LoomHostedLayer {
-    typealias Make = (CGSize, NSView?) -> CALayer?
+    typealias Make = (CGSize, PlatformHost?) -> CALayer?
 
     let layer = CALayer()
     private let make: Make
-    private weak var host: NSView?
+    private weak var host: PlatformHost?
     private var current: CALayer?
     private var size: CGSize = .zero
 

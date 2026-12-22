@@ -1,0 +1,42 @@
+// swift-tools-version:5.9
+
+import PackageDescription
+
+let package = Package(
+    name: "PlatformIsolation",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "IsolatedServiceChecks", targets: ["IsolatedServiceChecks", "IsolatedServiceProbes"]),
+        .library(name: "IsolatedProcess", targets: ["IsolatedProcess"]),
+    ],
+    dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
+    targets: [
+        .target(name: "IsolatedServiceProbes"),
+        .target(
+            name: "IsolatedServiceChecks",
+            dependencies: [
+                "IsolatedServiceProbes",
+                .product(name: "IsolatedServiceFixtures", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(name: "IsolatedProcessNative"),
+        .target(
+            name: "IsolatedProcess",
+            dependencies: [
+                "IsolatedProcessNative",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .executableTarget(name: "IsolatedFixtureHelper", dependencies: ["IsolatedProcess", "IsolatedServiceChecks"]),
+        .testTarget(
+            name: "IsolatedProcessTests",
+            dependencies: [
+                "IsolatedFixtureHelper",
+                "IsolatedProcess",
+                "IsolatedServiceChecks",
+                "IsolatedServiceProbes",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+    ]
+)

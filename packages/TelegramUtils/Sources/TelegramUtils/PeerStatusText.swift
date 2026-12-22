@@ -1,49 +1,41 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import Strings
 import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import ColorEquality
+import PlatformServices
 
 public struct PeerStatusStringTheme {
-    public let titleFont: NSFont
-    public let titleColor: NSColor
-    public let statusFont: NSFont
-    public let statusColor: NSColor
-    public let highlightColor: NSColor
+    public let titleColor: PlatformColor
+    public let statusColor: PlatformColor
+    public let highlightColor: PlatformColor
     public let highlightIfActivity: Bool
 
-    public init(titleFont: NSFont = .normal(.title), titleColor: NSColor = theme.colors.text, statusFont: NSFont = .normal(.short), statusColor: NSColor = theme.colors.grayText, highlightColor: NSColor = theme.colors.accent, highlightIfActivity: Bool = true) {
-        self.titleFont = titleFont
+    public init(titleColor: PlatformColor = theme.colors.text, statusColor: PlatformColor = theme.colors.grayText, highlightColor: PlatformColor = theme.colors.accent, highlightIfActivity: Bool = true) {
         self.titleColor = titleColor
-        self.statusFont = statusFont
         self.statusColor = statusColor
         self.highlightColor = highlightColor
         self.highlightIfActivity = highlightIfActivity
     }
 
-    public init(_ colors: ColorPalette, statusFont: NSFont = .normal(.short), highlightIfActivity: Bool = true) {
-        self.init(titleFont: .normal(.title), titleColor: colors.text, statusFont: statusFont, statusColor: colors.grayText, highlightColor: colors.accent, highlightIfActivity: highlightIfActivity)
+    public init(_ colors: ColorPalette, highlightIfActivity: Bool = true) {
+        self.init(titleColor: colors.text, statusColor: colors.grayText, highlightColor: colors.accent, highlightIfActivity: highlightIfActivity)
     }
 }
 
 public struct PeerStatusStringResult: ValueEquatable {
     public let title: String
     public let status: String
-    public let titleFont: NSFont
-    public let titleColor: NSColor
-    public let statusFont: NSFont
-    public let statusColor: NSColor
+    public let titleColor: PlatformColor
+    public let statusColor: PlatformColor
     public let presence: TelegramUserPresence?
 
-    public init(title: String, status: String, theme: PeerStatusStringTheme, statusColor: NSColor? = nil, presence: TelegramUserPresence? = nil) {
+    public init(title: String, status: String, theme: PeerStatusStringTheme, statusColor: PlatformColor? = nil, presence: TelegramUserPresence? = nil) {
         self.title = title
         self.status = status
-        self.titleFont = theme.titleFont
         self.titleColor = theme.titleColor
-        self.statusFont = theme.statusFont
         self.statusColor = statusColor ?? theme.statusColor
         self.presence = presence
     }
@@ -51,9 +43,7 @@ public struct PeerStatusStringResult: ValueEquatable {
     private init(_ source: PeerStatusStringResult, title: String, status: String) {
         self.title = title
         self.status = status
-        self.titleFont = source.titleFont
         self.titleColor = source.titleColor
-        self.statusFont = source.statusFont
         self.statusColor = source.statusColor
         self.presence = source.presence
     }
@@ -67,8 +57,8 @@ public struct PeerStatusStringResult: ValueEquatable {
     }
 
     public func isValueEqual(to rhs: PeerStatusStringResult) -> Bool {
-        title == rhs.title && status == rhs.status && titleFont == rhs.titleFont && titleColor == rhs.titleColor
-            && statusFont == rhs.statusFont && statusColor == rhs.statusColor && arePeerPresencesEqual(presence, rhs.presence)
+        title == rhs.title && status == rhs.status && titleColor == rhs.titleColor
+            && statusColor == rhs.statusColor && arePeerPresencesEqual(presence, rhs.presence)
     }
 }
 

@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import QuartzCore
 import WidgetSandbox
 import WidgetSandboxProtocol
 
@@ -150,7 +149,7 @@ final class RemoteWidgetValidator: WidgetValidator {
             die("the widget validator has no proxy")
             return nil
         }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         proxy.validatorCall(WidgetValidatorXPCInterface.encode(request)) { data in
             if answer.resolve(data: data) {
                 done.signal()
@@ -160,7 +159,7 @@ final class RemoteWidgetValidator: WidgetValidator {
             die("the widget validator did not answer in \(Int(timeout)) s")
             return nil
         }
-        let elapsedMs = (CACurrentMediaTime() - started) * 1000
+        let elapsedMs = (ProcessInfo.processInfo.systemUptime - started) * 1000
         lock.lock()
         roundTrips += 1
         roundTripSeconds += elapsedMs / 1000

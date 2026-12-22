@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomUI
 import ChatCore
 import ChatHistoryModel
 import TelegramCore

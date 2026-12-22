@@ -1,5 +1,5 @@
+import PlatformServices
 import ChatCore
-import Cocoa
 import TelegramContext
 import InAppSettings
 import InputTextView
@@ -13,10 +13,10 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import InlineStickerLayer
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 
 public struct ChatLoomVisualBubble {
-    public typealias SourceCell = (message: Message, media: Media, frame: CGRect, position: CACornerMask, parameters: ChatMediaLayoutParameters)
+    public typealias SourceCell = (message: Message, media: Media, frame: CGRect, position: PlatformCorners, parameters: ChatMediaLayoutParameters)
 
     public struct Paid {
         public typealias Preview = (image: TelegramMediaImage, arguments: TransformImageArguments, rect: CGRect)
@@ -39,8 +39,8 @@ public struct ChatLoomVisualBubble {
 
     public struct Countdown {
         public let frame: CGRect
-        public let background: NSColor
-        public let foreground: NSColor
+        public let background: PlatformColor
+        public let foreground: PlatformColor
         public let border: CGFloat
         public let fraction: CGFloat
         public let duration: TimeInterval
@@ -52,8 +52,8 @@ public struct ChatLoomVisualBubble {
 
         public init(
             frame: CGRect,
-            background: NSColor,
-            foreground: NSColor,
+            background: PlatformColor,
+            foreground: PlatformColor,
             border: CGFloat,
             fraction: CGFloat,
             duration: TimeInterval
@@ -73,7 +73,7 @@ public struct ChatLoomVisualBubble {
         public let frame: CGRect
         public let radius: CGFloat
         public let ultra: Bool
-        public let color: NSColor
+        public let color: PlatformColor
     }
 
     public struct Status: Equatable {
@@ -110,7 +110,7 @@ public struct ChatLoomVisualBubble {
         public let frame: CGRect
         public let radius: CGFloat
         public let blur: Bool
-        public let color: NSColor
+        public let color: PlatformColor
         public let text: TelegramTextLayout
         public let textOrigin: CGPoint
         public let download: ChatLoomTextBubble.Check?
@@ -146,7 +146,7 @@ public struct ChatLoomVisualBubble {
         public let name: String
         public let media: Media
         public let arguments: TransformImageArguments
-        public let positionFlags: CACornerMask?
+        public let positionFlags: PlatformCorners?
         public let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
         public var cacheable: Bool = true
         public var rowScoped: Bool = false
@@ -155,7 +155,7 @@ public struct ChatLoomVisualBubble {
             name: String,
             media: Media,
             arguments: TransformImageArguments,
-            positionFlags: CACornerMask?,
+            positionFlags: PlatformCorners?,
             signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>,
             cacheable: Bool = true,
             rowScoped: Bool = false
@@ -267,7 +267,7 @@ public struct ChatLoomVisualBubble {
         }
     }
 
-    public static let progressBackground = NSColor.blackTransparent
+    public static let progressBackground = PlatformColor.blackTransparent
     public static let singleProgressDiameter: CGFloat = 40
     public static let groupedProgressDiameter: CGFloat = 30
     public static let venueTextInset: CGFloat = 70
@@ -315,13 +315,13 @@ public struct ChatLoomVisualBubble {
         }
     }
 
-    public static func cellFlags(_ position: CACornerMask, isBubbled: Bool, hasBubble: Bool, hasCaption: Bool, hasComments: Bool,
-                          invertMedia: Bool, hasUpsideSomething: Bool) -> CACornerMask {
+    public static func cellFlags(_ position: PlatformCorners, isBubbled: Bool, hasBubble: Bool, hasCaption: Bool, hasComments: Bool,
+                          invertMedia: Bool, hasUpsideSomething: Bool) -> PlatformCorners {
         guard isBubbled else { return [] }
         guard hasBubble else { return position }
         var flags = position
-        if hasCaption || hasComments, !invertMedia { flags.subtract([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        if hasUpsideSomething || invertMedia { flags.subtract([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        if hasCaption || hasComments, !invertMedia { flags.subtract(.bottom) }
+        if hasUpsideSomething || invertMedia { flags.subtract(.top) }
         return flags
     }
 
@@ -483,7 +483,7 @@ public struct ChatLoomVisualBubble {
         !secret && (timeout.map { $0 > 60 } ?? true)
     }
 
-    public static func mediaCell(_ media: Media, parent: Message, frame: CGRect, flags: CACornerMask?,
+    public static func mediaCell(_ media: Media, parent: Message, frame: CGRect, flags: PlatformCorners?,
                                   parameters: ChatMediaLayoutParameters, grouped: Bool, groupWidth: CGFloat, isPaid: Bool, context: any AccountContextProtocol,
                                   key: Int, store: ChatLoomVisualStore, list: Bool = false, ordinal: Int = 0) -> Cell? {
         guard supports(media), ChatLoomDrawnRecord.validRect(frame) else { return nil }
@@ -776,7 +776,7 @@ public struct ChatLoomVisualBubble {
         return true
     }
 
-    public static func standalone(_ media: Media, parent: Message, size: CGSize, flags: CACornerMask?, parameters: ChatMediaLayoutParameters,
+    public static func standalone(_ media: Media, parent: Message, size: CGSize, flags: PlatformCorners?, parameters: ChatMediaLayoutParameters,
                                   context: any AccountContextProtocol, key: Int, store: ChatLoomVisualStore) -> Self? {
         let frame = CGRect(origin: .zero, size: size)
         var result = Self(kind: .single)
@@ -1014,7 +1014,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     private static var flights: [PhotoCacheKeyEntry: Flight] = [:]
 
     public let scope = UUID().uuidString
-    public weak var displayView: NSView?
+    public weak var displayView: LoomView?
     private weak var owner: ChatLoomDrawnRows?
     private var fallback: LoomImageSource?
     private var refresh: ((Set<Int>) -> Void)?
@@ -1312,7 +1312,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
         }
         let media = spec.media
         let arguments = spec.arguments
-        let positionFlags = spec.positionFlags
+        let positionFlags = spec.positionFlags?.rawValue
         let cacheable = spec.cacheable
         var cached: TransformImageResult?
         if cacheable {
@@ -1394,7 +1394,7 @@ extension ChatLoomVisualBubble {
 }
 
 extension ChatLoomVisualBubble {
-    public static func mapCell(map: TelegramMediaMap, parameters: ChatMediaMapLayoutParameters, flags: CACornerMask?,
+    public static func mapCell(map: TelegramMediaMap, parameters: ChatMediaMapLayoutParameters, flags: PlatformCorners?,
                         account: Account, parent: Message, frame: CGRect, key: Int, store: ChatLoomVisualStore) -> Cell? {
         guard let resource = parameters.resource as? MapSnapshotMediaResource, ChatLoomDrawnRecord.validRect(frame) else { return nil }
         let arguments = parameters.arguments

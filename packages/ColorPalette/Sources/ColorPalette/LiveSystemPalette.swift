@@ -1,11 +1,10 @@
-import Cocoa
+import Foundation
 import Colors
 import PlatformServices
 
-@available(macOS 10.14, *)
 final class LiveSystemPalette: ColorPalette {
     private let underSelectedLock = NSLock()
-    private var underSelectedCache: (accent: NSColor, value: NSColor)?
+    private var underSelectedCache: (accent: PlatformColor, value: PlatformColor)?
 
     init(_ palette: ColorPalette) {
         super.init(palette.info, colors: Array(palette.colors), outgoing: palette.outgoing, live: {
@@ -13,22 +12,19 @@ final class LiveSystemPalette: ColorPalette {
         })
     }
 
-    private static var systemAccent: NSColor? {
-        Platform.current.application.accentColor.map { NSColor(deviceRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) }
+    private static func system(_ color: PlatformSystemColor) -> PlatformColor { Platform.current.application.systemColor(color, appearance: nil) }
+    private static var systemAccent: PlatformColor? {
+        Platform.current.application.accentColor.map { PlatformColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) }
     }
 
-    private static func deviceColor(_ color: NSColor) -> NSColor {
-        return color.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
+    private static let window = PlatformColor(0x323232)
+    private static let control = PlatformColor(0x1E1E1E)
+    private static let secondaryLabel = PlatformColor(0xffffff, 0.55)
 
-    private static let window = NSColor(0x323232)
-    private static let control = NSColor(0x1E1E1E)
-    private static let secondaryLabel = NSColor(0xffffff, 0.55)
-
-    private static func color(_ key: PaletteColor) -> NSColor? {
+    private static func color(_ key: PaletteColor) -> PlatformColor? {
         switch key {
         case .background:
-            return NSColor(0x282828)
+            return PlatformColor(0x282828)
         case .grayBackground, .bubbleBackground_incoming, .fileActivityForegroundBubble_incoming:
             return window
         case .link, .accent, .accentIcon, .webPreviewActivity, .fileActivityBackground, .waveformForeground, .chatReplyTitle,
@@ -43,39 +39,39 @@ final class LiveSystemPalette: ColorPalette {
         case .listGrayText:
             return secondaryLabel.darker(amount: 0.1)
         case .redUI:
-            return NSColor(0xFF453A)
+            return PlatformColor(0xFF453A)
         case .greenUI:
-            return NSColor(0x32D74B)
+            return PlatformColor(0x32D74B)
         case .text, .chatReplyTextEnabled:
-            return NSColor(0xffffff, 0.85)
+            return PlatformColor(0xffffff, 0.85)
         case .chatReplyTextDisabled:
-            return NSColor(0xffffff, 0.25)
+            return PlatformColor(0xffffff, 0.25)
         case .listBackground:
             return control.darker(amount: 0.05)
         case .chatBackground:
             return control
         case .border:
-            return NSColor(0x3d3d3d)
+            return PlatformColor(0x3d3d3d)
         case .chatReplyTextDisabledBubble_outgoing, .linkBubble_outgoing:
-            return deviceColor(NSColor.white)
+            return .white
         case .groupPeerNameRed:
-            return deviceColor(NSColor.systemRed)
+            return system(.red)
         case .groupPeerNameBlue:
-            return deviceColor(NSColor.systemBlue)
+            return system(.blue)
         case .groupPeerNameGreen:
-            return deviceColor(NSColor.systemGreen)
+            return system(.green)
         case .groupPeerNameOrange:
-            return deviceColor(NSColor.systemOrange)
+            return system(.orange)
         case .bubbleBackgroundHighlight_incoming:
             return window.lighter(amount: 0.2)
         case .selectTextBubble_outgoing:
-            return NSColor(0x464646)
+            return PlatformColor(0x464646)
         default:
             return nil
         }
     }
 
-    override func liveColor(_ key: PaletteColor) -> NSColor {
+    override func liveColor(_ key: PaletteColor) -> PlatformColor {
         switch key {
         case .fileActivityForeground:
             return underSelectedColor
@@ -86,15 +82,15 @@ final class LiveSystemPalette: ColorPalette {
         }
     }
 
-    override var bubbleBackground_outgoing: [NSColor] {
+    override var bubbleBackground_outgoing: [PlatformColor] {
         return LiveSystemPalette.systemAccent.map { [$0.darker(amount: 0.2)] } ?? outgoing
     }
 
-    override var underSelectedColor: NSColor {
+    override var underSelectedColor: PlatformColor {
         let accent = self.accent
         underSelectedLock.lock()
         defer { underSelectedLock.unlock() }
-        if let cache = underSelectedCache, cache.accent.isEqual(accent) {
+        if let cache = underSelectedCache, cache.accent == accent {
             return cache.value
         }
         let value = ColorPalette.underSelectedColor(accent: accent, background: background, parent: parent)
@@ -102,7 +98,7 @@ final class LiveSystemPalette: ColorPalette {
         return value
     }
 
-    override var namedColors: [(name: String, color: NSColor)] {
+    override var namedColors: [(name: String, color: PlatformColor)] {
         return []
     }
 }

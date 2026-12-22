@@ -1,14 +1,14 @@
 test "pressing a grid story opens it outside selection" {
     handle("press", args: [["id": "story"]])
-    expectCall("ui.publish", args: [["action": "openStory", "key": "story"]])
-    expectCall("ui.publish", args: [["action": "toggleStory", "key": "story"]], count: 0)
+    expectCall("storyGrid.perform", args: [["action": "openStory", "key": "story"]])
+    expectCall("storyGrid.perform", args: [["action": "toggleStory", "key": "story"]], count: 0)
 }
 
 test "pressing a grid story toggles it during selection" {
     set(data: ["selecting": true, "rows": []])
     handle("press", args: [["id": "story"]])
-    expectCall("ui.publish", args: [["action": "toggleStory", "key": "story"]])
-    expectCall("ui.publish", args: [["action": "openStory", "key": "story"]], count: 0)
+    expectCall("storyGrid.perform", args: [["action": "toggleStory", "key": "story"]])
+    expectCall("storyGrid.perform", args: [["action": "openStory", "key": "story"]], count: 0)
 }
 
 test "a failed change shows the error alert and a deletion shows the check" {
@@ -73,7 +73,7 @@ test "escape leaves selection and the archive uses its own title" {
     handle("appear")
     expect(state("titleKey") == "StoryMedia.Title.Archive")
     handle("key", args: ["escape"])
-    expectCall("ui.publish", args: [["action": "toggleSelection"]], count: 1)
+    expectCall("storyGrid.perform", args: [["action": "toggleSelection"]], count: 1)
 }
 
 test "the navigation status clears when the archive empties" {
@@ -92,9 +92,9 @@ test "my account offers story creation near the last row and avoids duplicate al
     set(accountPage: true, viewportHeight: 200, width: 431, data: ["items": [], "albums": false, "selecting": false, "album": false, "loading": false, "standalone": false])
     expect(showStoryAction())
     tap("account-album")
-    expectCall("ui.publish", args: [["action": "newAlbum"]])
+    expectCall("storyGrid.perform", args: [["action": "newAlbum"]])
     tap("account-story")
-    expectCall("ui.publish", args: [["action": "addStory"]])
+    expectCall("storyGrid.perform", args: [["action": "addStory"]])
     set(data: ["items": [], "albums": true, "selecting": true])
     expect(!showStoryAction())
     expect(!element("account-album").exists)

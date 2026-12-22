@@ -1,9 +1,8 @@
-import Cocoa
-import TelegramCore
+import TelegramCore; import Foundation; import LoomAppKit
 import TelegramContext
 import LoomUI
 
-public final class ChatListFolderDropTarget {
+public final class ChatListFolderDropTarget: HostDropTarget {
     private let surface: ChatListFolderDropSurface
 
     public init(context: any AccountContextProtocol, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
@@ -15,7 +14,7 @@ public final class ChatListFolderDropTarget {
         }, revision: {
             ChatListFolderDrop.revision($0)
         }, validate: { sender, id in
-            guard let filter = filter(id) else { return [] }
+            guard let filter = filter(id) else { return false }
             return ChatListFolderDrop.validate(sender, context: context, filter: filter)
         }, perform: { sender, id, destination, completed in
             guard let filter = filter(id) else { return false }
@@ -26,6 +25,7 @@ public final class ChatListFolderDropTarget {
         }, appearance: appearance, selectionFrame: {
             selectionFrame().map { ($0.0.folderSharingId, $0.1) }
         })
+        super.init([ChatListFolderDrop.pasteboardType])
     }
 
     static func stripTargets(_ tabs: [ChatListFilter], in view: LoomView) -> [(ChatListFilter, String, [String])] {
@@ -36,7 +36,7 @@ public final class ChatListFolderDropTarget {
         }
     }
 
-    public func update(_ sender: NSDraggingInfo) -> NSDragOperation { surface.update(sender) }
-    public func perform(_ sender: NSDraggingInfo) -> Bool { surface.perform(sender) }
-    public func exit() { surface.exit() }
+    public override func accepts(_ drop: PlatformDrop) -> Bool { surface.update(drop) }
+    public override func receive(_ drop: PlatformDrop) -> Bool { surface.perform(drop) }
+    public override func exit() { surface.exit() }
 }

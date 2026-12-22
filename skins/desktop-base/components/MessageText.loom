@@ -13,6 +13,9 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
                 } else {
                     Text(spans: s)
                 }
+                if f.ink {
+                    QuoteFoldArrow(color: f.ink, expanded: f.shown).offset(x: f.w - 15, y: f.h - 13).animation(m)
+                }
             }.frame(width: f.w, height: f.h).cornerRadius(f.r).clip().offset(x: x, y: y)
                 .animation(m).id(f.block ?? f.k).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "").aboveNatives(above)
         } else if f.rd && f.th {
@@ -27,6 +30,6 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
             Text(spans: s).smoothFonts().offset(x: x, y: y).animation(m).contentTransition("textMorph")
         }
     } else {
-        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "")
+        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block ?? f.id).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "")
     }
 }

@@ -1,4 +1,6 @@
 title "Agent.PickerController.ChooseModel"
+requires account
+meta host = "PeerInfoUI.AgentIconDelivery"
 meta presentation = "modal"
 meta button = "Modal.Save"
 meta buttonState = "button"
@@ -6,6 +8,8 @@ meta buttonShadow = true
 meta closeButton = true
 meta width = 360
 meta height = 376
+meta fixedHeight = mode == "effort" ? nil : 376
+meta contentFlowsBehind = mode != "effort"
 meta structuralAnimation = 0
 
 import "./peer.info.agent-icon.loom"

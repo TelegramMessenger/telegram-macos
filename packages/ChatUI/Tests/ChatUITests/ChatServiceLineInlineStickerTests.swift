@@ -29,19 +29,19 @@ extension ChatHistoryMediaModeTests {
     func testServiceLineInlineStickersStoryTopicPaymentAndLockdown() throws {
         applyMacEnglishStrings()
         let bundled = LocalAnimatedSticker.expired_story.monochromeFile
-        let spanText = ChatTextComposer("text", color: .gray, font: .normal(13))
-        spanText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: bundled.fileId.id, file: bundled, emoji: clown))), color: .gray, font: .normal(13)), at: 0)
-        let spans = spanText.spans(color: .gray)
+        let spanText = ChatTextComposer("text", color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13))
+        spanText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: bundled.fileId.id, file: bundled, emoji: clown))), color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13)), at: 0)
+        let spans = spanText.spans(color: PlatformColor(white: 0.5, alpha: 1))
         XCTAssertTrue(spans.string == clown + "text" && spans.emojis.map(\.range) == [NSRange(location: 0, length: clown.utf16.count)] && spans.emojis.first?.fileId == bundled.fileId.id)
 
-        let topicFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 88), resource: ForumTopicIconResource(title: "Topic", bgColors: [.red], strokeColors: [.blue], iconColor: 0), mimeType: "image/png", size: nil, attributes: [])
+        let topicFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 88), resource: ForumTopicIconResource(title: "Topic", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), mimeType: "image/png", size: nil, attributes: [])
         let remoteFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), resource: LocalFileMediaResource(fileId: 77), mimeType: "application/x-tgsticker", size: nil, attributes: [.Animated])
-        let lockdownText = ChatTextComposer("A B C D tail", color: .gray, font: .normal(13))
+        let lockdownText = ChatTextComposer("A B C D tail", color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13))
         for (file, id, emoji, loc) in [(nil as TelegramMediaFile?, Int64(1), "~~1~~", 11), (remoteFile, 77, "\u{1F381}", 7), (topicFile, 88, "~~88~~", 5), (bundled, bundled.fileId.id, clown, 0)] {
-            lockdownText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: id, file: file, emoji: emoji))), color: .gray, font: .normal(13)), at: loc)
+            lockdownText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: id, file: file, emoji: emoji))), color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13)), at: loc)
         }
         ChatLoomHistoryServiceItem.removeRemoteEmbeddings(from: lockdownText)
-        XCTAssertEqual(Set(lockdownText.spans(color: .gray).emojis.map(\.fileId)), [bundled.fileId.id, 88])
+        XCTAssertEqual(Set(lockdownText.spans(color: PlatformColor(white: 0.5, alpha: 1)).emojis.map(\.fileId)), [bundled.fileId.id, 88])
         XCTAssertTrue(lockdownText.string.components(separatedBy: clown).count - 1 == 2 && lockdownText.string.contains("\u{1F381}") && !lockdownText.string.contains("~~") && lockdownText.string.contains("\u{2026}") && lockdownText.string.replacingOccurrences(of: clown, with: "").replacingOccurrences(of: "\u{1F381}", with: "").replacingOccurrences(of: "\u{2026}", with: "") == "A B C D tail")
 
         try cardContext { _, peer, interaction in

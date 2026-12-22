@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 /// Tokenizes MTMathAtom lists into breakable elements
 class MTAtomTokenizer {
@@ -113,16 +112,16 @@ class MTAtomTokenizer {
             return tokenizeAccent(atom as! MTAccent, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
 
         case .underline:
-            return tokenizeUnderline(atom as! MTUnderLine)
+            return tokenizeDisplay(atom) { $0.makeUnderline(atom as? MTUnderLine) }
 
         case .overline:
-            return tokenizeOverline(atom as! MTOverLine)
+            return tokenizeDisplay(atom) { $0.makeOverline(atom as? MTOverLine) }
 
         case .table:
-            return tokenizeTable(atom as! MTMathTable)
+            return tokenizeDisplay(atom, maxWidth: maxWidth, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
 
         case .inner:
-            return tokenizeInner(atom as! MTInner)
+            return tokenizeDisplay(atom, indivisible: false) { $0.makeLeftRight(atom as? MTInner) }
 
         case .space:
             return tokenizeSpace(atom)
@@ -998,55 +997,15 @@ class MTAtomTokenizer {
         return false
     }
 
-    private func tokenizeUnderline(_ underline: MTUnderLine) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeUnderline(underline) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: underline,
-            indexRange: underline.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeOverline(_ overline: MTOverLine) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeOverline(overline) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: overline,
-            indexRange: overline.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeTable(_ table: MTMathTable) -> MTBreakableElement? {
+    private func tokenizeDisplay(
+        _ atom: MTMathAtom,
+        maxWidth: CGFloat = 0,
+        penalty: Int = MTBreakPenalty.good,
+        indivisible: Bool = true,
+        makeDisplay: (MTTypesetter) -> MTDisplay?
+    ) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false, maxWidth: maxWidth)
-        guard let display = typesetter.makeTable(table) else { return nil }
+        guard let display = makeDisplay(typesetter) else { return nil }
 
         return MTBreakableElement(
             content: .display(display),
@@ -1056,37 +1015,14 @@ class MTAtomTokenizer {
             descent: display.descent,
             isBreakBefore: true,
             isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.moderate,
-            penaltyAfter: MTBreakPenalty.moderate,
+            penaltyBefore: penalty,
+            penaltyAfter: penalty,
             groupId: nil,
-            originalAtom: table,
-            indexRange: table.indexRange,
+            originalAtom: atom,
+            indexRange: atom.indexRange,
             color: nil,
             backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeInner(_ inner: MTInner) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeLeftRight(inner) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: inner,
-            indexRange: inner.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: false
+            indivisible: indivisible
         )
     }
 

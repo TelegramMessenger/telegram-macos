@@ -1,5 +1,4 @@
 import ChatCore
-import LoomAppKit
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -101,7 +100,7 @@ public class WPMediaLayout: WPLayout {
         }
         
         if let parameters = parameters as? ChatFileLayoutParameters {
-            parameters.name = .reusing(parameters.name, .init(parameters.fileName, font: .medium(.text), color: theme.colors.text), truncation: .middle, width: width - (parameters.hasThumb ? 80 : 50))
+            parameters.name = .reusing(parameters.name, .init(parameters.fileName, font: .medium(.text), color: theme.colors.text.cgColor), truncation: .middle, width: width - (parameters.hasThumb ? 80 : 50))
         }
         
         parameters?.makeLabelsForWidth(contentSize.width)

@@ -1,6 +1,34 @@
 import Foundation
 
+struct VideoCaptionAudioWindow {
+    static let timescale: Int32 = 16000
+    let range: Range<Double>
+    let origin: Double
+    let sampleRange: Range<Int>
+
+    var seekSeconds: Double? {
+        range.lowerBound > 0.2 ? range.lowerBound - 0.2 : nil
+    }
+
+    init?(_ range: Range<Double>, origin: Double? = nil) {
+        let start = origin ?? range.lowerBound
+        guard start >= 0, range.lowerBound >= start, !range.isEmpty, range.upperBound - start <= 91 else { return nil }
+        let first = Int(((range.lowerBound - start) * Double(Self.timescale)).rounded())
+        let end = Int(((range.upperBound - start) * Double(Self.timescale)).rounded())
+        guard first < end else { return nil }
+        self.range = range
+        self.origin = start
+        self.sampleRange = first ..< end
+    }
+
+    func segment(start: Double, end: Double) -> Self? {
+        guard start <= end, end > range.lowerBound, start < range.upperBound else { return nil }
+        return Self(max(range.lowerBound, start - 1) ..< min(range.upperBound, end + 1), origin: origin)
+    }
+}
+
 struct VideoCaptionPCM {
+    private let firstSample: Int
     private var inputRate = 0
     private var channelCount = 0
     private var origin = 0.0
@@ -9,18 +37,23 @@ struct VideoCaptionPCM {
     private var partialSum = 0
     private var partialCount = 0
 
+    init(window: VideoCaptionAudioWindow? = nil) {
+        firstSample = window?.sampleRange.lowerBound ?? 0
+    }
+
     mutating func mix(_ data: Data, channels: Int, sampleCount: Int, sampleRate: Int, pts: Double, start: Double, into samples: inout [Float]) -> Bool {
         guard pts.isFinite, start.isFinite, abs(pts - start) < 1e9, (1...8).contains(channels),
               (8000...192000).contains(sampleRate), (1...262144).contains(sampleCount),
               data.count == sampleCount * channels * 2 else { return false }
-        let inputsPerOutput = Double(sampleRate) / 16000
-        let offset = (pts - start) * 16000
+        let rate = Double(VideoCaptionAudioWindow.timescale)
+        let inputsPerOutput = Double(sampleRate) / rate
+        let offset = (pts - start) * rate
         if inputRate != sampleRate || channelCount != channels || abs((offset - origin) * inputsPerOutput - Double(received)) > 0.5 {
             inputRate = sampleRate
             channelCount = channels
             origin = offset
             received = 0
-            outputIndex = max(0, Int(offset.rounded()))
+            outputIndex = max(firstSample, Int(offset.rounded()))
             partialSum = 0
             partialCount = 0
         }
@@ -36,7 +69,8 @@ struct VideoCaptionPCM {
 
         let base = received
         received += sampleCount
-        let end = min(samples.count, Int((origin + Double(received) / inputsPerOutput).rounded()))
+        let outputLimit = firstSample + samples.count
+        let end = min(outputLimit, Int((origin + Double(received) / inputsPerOutput).rounded()))
         let first = outputIndex
         if inputsPerOutput < 1 {
             for index in 0 ..< sampleCount {
@@ -45,12 +79,12 @@ struct VideoCaptionPCM {
                 guard outputIndex < next else { continue }
                 let value = Float(channelSum(index, index + 1)) / Float(channels * 32768)
                 while outputIndex < next {
-                    samples[outputIndex] = value
+                    samples[outputIndex - firstSample] = value
                     outputIndex += 1
                 }
             }
         } else {
-            while outputIndex < samples.count {
+            while outputIndex < outputLimit {
                 let lower = max(0, Int(((Double(outputIndex) - origin) * inputsPerOutput).rounded()) - base)
                 guard lower < sampleCount else { break }
                 let upper = Int(((Double(outputIndex + 1) - origin) * inputsPerOutput).rounded()) - base
@@ -58,7 +92,7 @@ struct VideoCaptionPCM {
                 partialSum += channelSum(lower, limit)
                 partialCount += (limit - lower) * channels
                 if outputIndex < end {
-                    samples[outputIndex] = Float(partialSum) / Float(partialCount * 32768)
+                    samples[outputIndex - firstSample] = Float(partialSum) / Float(partialCount * 32768)
                 }
                 guard upper <= sampleCount else { break }
                 outputIndex += 1

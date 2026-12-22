@@ -1,9 +1,9 @@
-import Cocoa; import XCTest
+import Colors; import Cocoa; import XCTest
 @testable import TelegramUtils
 
 final class AvatarPlaceholderCacheTests: XCTestCase {
     func testPlaceholderCacheDistinguishesThemeColorShapeAndScale() {
-        let size = NSMakeSize(40, 40), light = NSColor(srgbRed: 0.9, green: 0.9, blue: 0.9, alpha: 1.0), dark = NSColor(srgbRed: 0.12, green: 0.12, blue: 0.14, alpha: 1.0)
+        let size = NSMakeSize(40, 40), light = PlatformColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1.0), dark = PlatformColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1.0)
         let lightCircle = cachedAvatarPlaceholder(displayDimensions: size, foregroundColor: light, cornerRadius: -1, bubble: false, scale: 2.0)
         let darkCircle = cachedAvatarPlaceholder(displayDimensions: size, foregroundColor: dark, cornerRadius: -1, bubble: false, scale: 2.0)
         let darkForum = cachedAvatarPlaceholder(displayDimensions: size, foregroundColor: dark, cornerRadius: 10, bubble: false, scale: 2.0)
@@ -16,7 +16,7 @@ final class AvatarPlaceholderCacheTests: XCTestCase {
 
     func testClippedAvatarPhotoHasNoRightOrBottomEdgeArtifactsAcrossSizesAndScales() throws {
         let srcCtx = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8, bytesPerRow: 512, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        srcCtx.setFillColor(NSColor.white.cgColor); srcCtx.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        srcCtx.setFillColor(PlatformColor.white.cgColor); srcCtx.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
         let src = try XCTUnwrap(srcCtx.makeImage())
         for side: CGFloat in [36, 42, 50, 51] { for scale: CGFloat in [1.0, 1.1, 1.25, 2.0, 2.2, 2.5] {
             let img = try XCTUnwrap(renderClippedAvatarPhoto(src, size: CGSize(width: side, height: side), scale: scale, corner: side / 2, bubble: false, blur: 0))

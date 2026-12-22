@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import TelegramTheme
 import LoomUI
 import TelegramCore
@@ -20,7 +20,7 @@ public typealias GiftCheckout = (
 )
 
 enum GiftResalePurchase {
-    static func start(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: Window, morphSource: (() -> NSView?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    static func start(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: Window, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         let peerSignal = checkout.peer(toPeerId) |> deliverOnMainQueue
         let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
         if gift.resellForTonOnly {
@@ -187,9 +187,7 @@ enum GiftResalePurchase {
         showModalAlert(for: window, data: getData(), completion: { [weak window] _ in
             if peer.id == context.peerId {
                 payStep(nil, false)
-            } else if let window, let controller = LoomScreens.modal("stars.gift.add_message", context: context, native: ["gift": gift, "send": { (message: Updated_ChatTextInputState, isPublic: Bool) in
-                payStep(message, isPublic)
-            }]) {
+            } else if let window, let controller = giftMessageComposer(gift, context: context, send: payStep) {
                 LoomScreens.present(controller, for: window)
             }
         }, takeNewData: { f in

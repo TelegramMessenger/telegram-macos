@@ -4,15 +4,7 @@ import XCTest
 @testable import LoomCore
 @testable import LoomUI
 
-final class PressScaleTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class PressScaleTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         try makeButtonTestView(source, windows: &windows, size: NSSize(width: 200, height: 200))
     }

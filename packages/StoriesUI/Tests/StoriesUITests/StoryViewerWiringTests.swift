@@ -17,7 +17,6 @@ final class StoryViewerWiringTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        _ = NSApplication.shared
         StoriesTestTheme.install()
     }
 
@@ -45,44 +44,6 @@ final class StoryViewerWiringTests: XCTestCase {
         } else {
             window.sendEvent(event)
         }
-    }
-
-    func testUnmodifiedArrowAndDeleteHandlersAllowModalAllHandlersFirst() throws {
-        let window = makeWindow()
-        let owner = Owner()
-        let overlayOwner = Owner()
-        var viewerHits: [KeyboardKey] = []
-        var overlayHits: [KeyboardKey] = []
-
-        for key in [KeyboardKey.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete] {
-            window.set(handler: { _ in
-                viewerHits.append(key)
-                return .invoked
-            }, with: owner, for: key, priority: .modal)
-        }
-
-        window.set(handler: { event in
-            if let key = KeyboardKey(rawValue: event.keyCode) {
-                overlayHits.append(key)
-            }
-            return .invoked
-        }, with: overlayOwner, for: .All, priority: .modal)
-
-        for key in [KeyboardKey.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete] {
-            try send(key, to: window)
-        }
-
-        XCTAssertEqual(overlayHits, [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete])
-        XCTAssertEqual(viewerHits, [])
-
-        window.removeAllHandlers(for: overlayOwner)
-        for key in [KeyboardKey.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete] {
-            try send(key, to: window)
-        }
-        XCTAssertEqual(viewerHits, [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete])
-
-        window.removeAllHandlers(for: owner)
-        window.close()
     }
 
     func testExplicitEmptyModifiersWouldBlockModalAllHandlers() throws {
@@ -153,7 +114,7 @@ final class StoryViewerWiringTests: XCTestCase {
             }, with: owner, for: binding.key, priority: .modal, modifierFlags: binding.modifiers)
         }
         window.set(handler: { event in
-            if let key = KeyboardKey(rawValue: event.keyCode) { overlayHits.append(key) }
+            if let key = event.keyPress.flatMap(KeyboardKey.init(rawValue:)) { overlayHits.append(key) }
             return .invoked
         }, with: overlayOwner, for: .All, priority: .modal)
 

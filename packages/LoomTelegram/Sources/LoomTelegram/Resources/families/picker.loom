@@ -196,14 +196,14 @@ let topicBadgeTones = [
     [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]]
 ]
 let topicBadgeOutline = "M18.8876,4.2878 C17.0478,2.5663 14.4738,1.4967 11.625,1.4967 C6.0331,1.4967 1.5,5.6177 1.5,10.7012 C1.5,13.6006 2.8543,15.9771 5.1588,17.6642 C5.4535,17.88 5.7249,19.0789 5.068,20.0858 C4.7994,20.4976 4.5037,20.818 4.276,21.0646 C3.947,21.4211 3.7601,21.6235 4.0029,21.7252 C4.2561,21.8315 5.7523,21.884 6.8321,21.2784 C7.6774,20.8044 8.1893,20.3315 8.534,20.0131 C8.8191,19.7498 8.9898,19.5921 9.1402,19.6266 C9.6794,19.7503 10.2358,19.8346 10.8056,19.8761 C10.8133,19.8766 10.8211,19.8773 10.8289,19.8778 C11.0916,19.8963 11.3571,19.9058 11.625,19.9058 C17.2169,19.9058 21.75,15.7848 21.75,10.7012 C21.75,8.2075 20.6591,5.9454 18.8876,4.2878 Z"
-component TopicLetterBadge(letter, color, font, spot = nil) {
+component TopicLetterBadge(letter, color, font, spot = nil, side = 24) {
     let tint = "#" + lower(padStart(hex(color), 6, "0"))
     let tones = first(topicBadgeTones, t => contains(t[0], tint)) ?? topicBadgeTones[0]
     ZStack(alignment: .topLeading) {
-        Rect().frame(width: 24, height: 24).gradient(colors: tones[0], start: [0, 0.03125], end: [0, 1.03125]).mask(path: topicBadgeOutline)
-        Rect().frame(width: 24, height: 24).gradient(colors: tones[1], start: [0, 0.03125], end: [0, 1.03125]).mask(path: topicBadgeOutline, stroke: 0.75, cap: "round")
+        Rect().frame(width: 24, height: 24).gradient(colors: tones[0], start: [0, 0.03125], end: [0, 1.03125]).mask(path: topicBadgeOutline).scale(side / 24).offset(x: (side - 24) / 2, y: (side - 24) / 2).pixelSnap(false)
+        Rect().frame(width: 24, height: 24).gradient(colors: tones[1], start: [0, 0.03125], end: [0, 1.03125]).mask(path: topicBadgeOutline, stroke: 0.75, cap: "round").scale(side / 24).offset(x: (side - 24) / 2, y: (side - 24) / 2).pixelSnap(false)
         if spot != nil {
             Text(letter).font(size: font.size, weight: font.weight, design: font.design).color("#ffffff").lineLimit(1).smoothFonts().offset(x: spot.x, y: spot.y)
         }
-    }.frame(width: 24, height: 24).accessibility(role: "none")
+    }.frame(width: side, height: side).accessibility(role: "none")
 }

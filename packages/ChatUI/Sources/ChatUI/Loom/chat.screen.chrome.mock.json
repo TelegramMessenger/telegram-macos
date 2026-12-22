@@ -2,404 +2,149 @@
   "width": 700,
   "height": 250,
   "scenarios": {
-    "toast-motion-1": {
+    "toast": {
       "state": {
-        "toasts": [
-          {
-            "c": "easeOut",
-            "d": 0,
-            "h": 36,
-            "id": 1,
-            "text": {
-              "c": "#000000FF",
-              "center": true,
-              "n": 3,
-              "s": 13,
-              "t": "A copy was saved",
-              "th": 16,
-              "tw": 97,
-              "w": "regular"
-            },
-            "tr": "bounce@0.5|fade",
-            "w": 133,
-            "x": 245,
-            "y": 18
-          }
-        ],
-        "stars": [],
-        "videos": []
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "toast": {
+          "id": 1,
+          "text": "A copy was saved"
+        }
       }
     },
-    "toast-motion-2": {
+    "toast-narrow": {
       "state": {
-        "toasts": [
-          {
-            "c": "easeOut",
-            "d": 0,
-            "h": 36,
-            "id": 1,
-            "text": {
-              "c": "#000000FF",
-              "center": true,
-              "n": 3,
-              "s": 13,
-              "t": "A copy was saved",
-              "th": 16,
-              "tw": 97,
-              "w": "regular"
-            },
-            "tr": "bounce@0.5|fade",
-            "w": 133,
-            "x": 245,
-            "y": 30
-          }
-        ],
-        "stars": [],
-        "videos": []
-      }
-    },
-    "toast-resized": {
-      "state": {
-        "toasts": [
-          {
-            "c": "easeOut",
-            "d": 0,
-            "h": 36,
-            "id": 1,
-            "text": {
-              "c": "#000000FF",
-              "center": true,
-              "n": 3,
-              "s": 13,
-              "t": "A copy was saved",
-              "th": 16,
-              "tw": 97,
-              "w": "regular"
-            },
-            "tr": "bounce@0.5|fade",
-            "w": 133,
-            "x": 23,
-            "y": 24
-          }
-        ],
-        "stars": [],
-        "videos": []
-      }
-    },
-    "toast-motion-4": {
-      "state": {
-        "toasts": [
-          {
-            "c": "easeOut",
-            "d": 0,
-            "h": 36,
-            "id": 1,
-            "text": {
-              "c": "#000000FF",
-              "center": true,
-              "n": 3,
-              "s": 13,
-              "t": "A copy was saved",
-              "th": 16,
-              "tw": 97,
-              "w": "regular"
-            },
-            "tr": "bounce@0.5|fade",
-            "w": 133,
-            "x": 23,
-            "y": 12
-          }
-        ],
-        "stars": [],
-        "videos": []
+        "area": {
+          "w": 280,
+          "top": 106,
+          "overflow": 0
+        },
+        "toast": {
+          "id": 1,
+          "text": "A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line before it ends"
+        }
       }
     },
     "stars-first": {
       "state": {
-        "toasts": [],
-        "stars": [
-          {
-            "accent": "#2481CCFF",
-            "c": "easeOut",
-            "countdown": 2,
-            "d": 0,
-            "h": 44,
-            "info": {
-              "c": "#FFFFFFB3",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "You have reacted with 2 stars.",
-              "th": 16,
-              "tw": 182,
-              "w": "regular"
-            },
-            "title": {
-              "c": "#FFFFFFFF",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "Stars Sent!",
-              "th": 16,
-              "tw": 69,
-              "w": "medium"
-            },
-            "undo": {
-              "c": "#2481CCFF",
-              "center": false,
-              "n": 1,
-              "s": 14,
-              "t": "Undo",
-              "th": 17,
-              "tw": 36,
-              "w": "medium"
-            },
-            "w": 323,
-            "x": 145,
-            "y": 21
-          }
-        ],
-        "videos": []
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "star": {
+          "id": 2,
+          "key": "a",
+          "count": 2,
+          "accent": "#2481CCFF"
+        }
       }
     },
     "stars-increment": {
       "state": {
-        "toasts": [],
-        "stars": [
-          {
-            "accent": "#2481CCFF",
-            "c": "easeOut",
-            "countdown": 3,
-            "d": 0,
-            "h": 44,
-            "info": {
-              "c": "#FFFFFFB3",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "You have reacted with 33 stars.",
-              "th": 16,
-              "tw": 191,
-              "w": "regular"
-            },
-            "title": {
-              "c": "#FFFFFFFF",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "Stars Sent!",
-              "th": 16,
-              "tw": 69,
-              "w": "medium"
-            },
-            "undo": {
-              "c": "#2481CCFF",
-              "center": false,
-              "n": 1,
-              "s": 14,
-              "t": "Undo",
-              "th": 17,
-              "tw": 36,
-              "w": "medium"
-            },
-            "w": 332,
-            "x": 152,
-            "y": 22
-          }
-        ],
-        "videos": []
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "star": {
+          "id": 3,
+          "key": "a",
+          "count": 33,
+          "accent": "#2481CCFF"
+        }
       }
     },
     "video-processing": {
       "state": {
-        "toasts": [],
-        "stars": [],
-        "videos": [
-          {
-            "action": null,
-            "ah": 0,
-            "aw": 0,
-            "c": "easeOut",
-            "d": 0,
-            "h": 65,
-            "id": 4,
-            "info": {
-              "c": "#FFFFFFD9",
-              "center": false,
-              "n": 0,
-              "s": 13,
-              "t": "The video will be published after it's optimized for the best viewing experience.",
-              "th": 32,
-              "tw": 282,
-              "w": "regular"
-            },
-            "published": false,
-            "title": {
-              "c": "#FFFFFFFF",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "Improving Video...",
-              "th": 16,
-              "tw": 113,
-              "w": "medium"
-            },
-            "w": 342,
-            "x": 129,
-            "y": 16
-          }
-        ]
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "video": {
+          "id": 4,
+          "published": false,
+          "forwarded": false
+        }
       }
     },
     "video-published": {
       "state": {
-        "toasts": [],
-        "stars": [],
-        "videos": [
-          {
-            "action": {
-              "c": "#2481CCFF",
-              "center": false,
-              "n": 1,
-              "s": 14,
-              "t": "View",
-              "th": 17,
-              "tw": 33,
-              "w": "medium"
-            },
-            "ah": 17,
-            "aw": 33,
-            "c": "easeOut",
-            "d": 0,
-            "h": 44,
-            "id": 4,
-            "info": null,
-            "published": true,
-            "title": {
-              "c": "#FFFFFFFF",
-              "center": false,
-              "n": 1,
-              "s": 13,
-              "t": "Video published.",
-              "th": 16,
-              "tw": 104,
-              "w": "medium"
-            },
-            "w": 300,
-            "x": 156,
-            "y": 18
-          }
-        ]
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "video": {
+          "id": 4,
+          "published": true,
+          "forwarded": false
+        }
       }
     },
     "nav-buttons": {
       "state": {
-        "g": {
+        "area": {
           "w": 700,
-          "h": 250,
-          "tint": [
-            1,
-            1,
-            1,
-            0.3
-          ],
-          "appearance": ""
+          "top": 62,
+          "overflow": 0
         },
         "nav": [
           {
             "id": "scroller",
-            "icon": "icon.chatSearchDown",
-            "active": "icon.chatSearchDown",
-            "iw": 30,
-            "ih": 30,
-            "count": 12,
-            "scale": 2,
             "x": 620,
-            "y": 170,
+            "y": 180,
+            "count": 12,
+            "scrollerFadesIn": true,
             "d": 0,
-            "c": "easeOut",
-            "fade": true,
-            "exits": true
+            "c": "easeOut"
           },
           {
             "id": "mentions",
-            "icon": "icon.chatSearchUp",
-            "active": "icon.chatSearchUp",
-            "iw": 30,
-            "ih": 30,
-            "count": 3,
-            "scale": 2,
             "x": 620,
-            "y": 110,
+            "y": 126,
+            "count": 3,
+            "scrollerFadesIn": true,
             "d": 0,
-            "c": "easeOut",
-            "fade": true,
-            "exits": true
+            "c": "easeOut"
           },
           {
             "id": "reactions",
-            "icon": "icon.chatSearchUp",
-            "active": "icon.chatSearchUp",
-            "iw": 30,
-            "ih": 30,
-            "count": 0,
-            "scale": 2,
             "x": 620,
-            "y": 50,
+            "y": 72,
+            "count": 0,
+            "scrollerFadesIn": true,
             "d": 0,
-            "c": "easeOut",
-            "fade": true,
-            "exits": true
+            "c": "easeOut"
+          },
+          {
+            "id": "pollVotes",
+            "x": 620,
+            "y": 18,
+            "count": 1901,
+            "scrollerFadesIn": true,
+            "d": 0,
+            "c": "easeOut"
           }
         ]
       }
     },
-    "nav-fallback": {
+    "loading": {
       "state": {
-        "navigationOnly": true,
-        "g": {
+        "area": {
           "w": 700,
-          "h": 250,
-          "tint": [
-            1,
-            1,
-            1,
-            0.3
-          ],
-          "appearance": ""
+          "top": 62,
+          "overflow": 0
         },
-        "nav": [
-          {
-            "id": "scroller",
-            "icon": "icon.chatSearchDown",
-            "active": "icon.chatSearchDown",
-            "iw": 30,
-            "ih": 30,
-            "count": 120,
-            "scale": 2,
-            "x": 620,
-            "y": 170,
-            "d": 0,
-            "c": "easeOut",
-            "fade": true,
-            "exits": true
-          },
-          {
-            "id": "mentions",
-            "icon": "icon.chatSearchUp",
-            "active": "icon.chatSearchUp",
-            "iw": 30,
-            "ih": 30,
-            "count": 0,
-            "scale": 2,
-            "x": 620,
-            "y": 110,
-            "d": 0,
-            "c": "easeOut",
-            "fade": true,
-            "exits": true
-          }
-        ]
+        "progress": {
+          "x": 335,
+          "y": 110,
+          "blur": false
+        }
       }
     }
   }

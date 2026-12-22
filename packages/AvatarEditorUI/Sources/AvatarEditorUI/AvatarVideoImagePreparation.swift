@@ -1,9 +1,9 @@
-import AppKit
+import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramMediaImages
 
-public func prepareAvatarVideoImages(_ signal: Signal<VideoAvatarGeneratorState, NoError>, includeCompleted: Bool = false) -> Signal<(VideoAvatarGeneratorState, NSImage?), NoError> {
-    return signal |> mapToQueue { state -> Signal<(VideoAvatarGeneratorState, NSImage?), NoError> in
+public func prepareAvatarVideoImages(_ signal: Signal<VideoAvatarGeneratorState, NoError>, includeCompleted: Bool = false) -> Signal<(VideoAvatarGeneratorState, LoomPixelImage?), NoError> {
+    return signal |> mapToQueue { state -> Signal<(VideoAvatarGeneratorState, LoomPixelImage?), NoError> in
         let path: String?
         switch state {
         case let .start(value):

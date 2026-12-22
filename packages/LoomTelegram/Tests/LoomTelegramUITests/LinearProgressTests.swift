@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class LinearProgressTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class LinearProgressTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 100))
@@ -63,6 +55,8 @@ final class LinearProgressTests: XCTestCase {
         state p = 0.004
         VStack { Slider(p, lineWidth: 5).linear(["align": "center", "round": true, "minimum": true, "ranges": [[0, 0.5]]]).frame(width: 201, height: 12).padding(leading: 10, trailing: 10).id("bar") }
         """)
+        v.renderer.scale = 2
+        v.forceFullRender()
         let (_, l, b) = try bar(v)
         XCTAssertEqual(b.container.frame, CGRect(x: 10, y: 3.5, width: 181, height: 5))
         XCTAssertEqual(b.container.cornerRadius, 2.5)

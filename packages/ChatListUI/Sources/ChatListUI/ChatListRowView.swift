@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit
+import LoomCore; import Foundation
+import LoomUI
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -27,15 +27,12 @@ enum ChatListTopicBlock {
 }
 
 enum ChatListBadgeTemplates {
-    private static func template(_ image: NSImage?) -> CGImage? {
-        image?.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: AffineTransform(scale: System.backingScale)])
-    }
+    private static func template(_ image: LoomImage?) -> LoomPixelImage? { image?.cgImage(scale: System.backingScale) }
 
     static let gram = template(TelegramVectorIcons.named("Icon_ChatList_GramBadgeBackground"))
     static let gramStar = template(TelegramVectorIcons.named("Icon_ChatList_GramBadgeForeground"))
-    static let assistant: CGImage? = {
+    static let assistant: LoomPixelImage? = {
         guard #available(macOS 11.0, *) else { return nil }
-        let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        return template(NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(configuration))
+        return template(LoomImage(symbol: "sparkles", size: 11, weight: .semibold))
     }()
 }

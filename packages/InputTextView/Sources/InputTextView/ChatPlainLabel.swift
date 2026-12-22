@@ -2,7 +2,7 @@ import Cocoa
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils; import TelegramTheme
+import PlatformServices; import FoundationUtils; import TelegramTheme
 import InputView
 import LoomUI
 

@@ -1,5 +1,6 @@
 import chats
 
+requires account
 meta background = "clear"
 meta acceptsFocus = false
 

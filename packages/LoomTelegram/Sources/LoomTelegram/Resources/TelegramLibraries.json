@@ -47,8 +47,8 @@
     "name": "articles",
     "summary": "Instant View reader preferences.",
     "functions": [
-      {"name": "document","kind": "source","access": "app","summary": "Source: watches the article webpage (including actualized updates), Instant View appearance (serif font and saved read position), app theme, stored details state and async code syntax highlighting. Emits a record with ready, pageUrl, title, websiteName, isComplete, rtl, serif, backgroundColor, textColor, secondaryColor, linkColor, codeBg, codeHeaderBg, separatorColor, controlColor, grayBg, ringBackground (the disc colour of the media download ring), detailsArrowColor, blocks, links, anchors, storedDetails, initialAnchor, savedScrollBlockId, savedScrollOffset and highlightVersion.","parameters": ["session"],"appData": "articleDocument","parameterTypes": ["string"],"rules": {"session": "sessionKey"}},
-      {"name": "syncViewport","parameters": ["session","width","height"],"kind": "source","access": "app","summary": "Source: informs the article layout session of the current viewport width and height so media, tables, collages and dividers recompute their pixel geometry. Emits the applied width.","appData": "articleViewport","parameterTypes": ["string","number","number"],"rules": {"session": "sessionKey","width": "double:0:100000:preserve","height": "double:0:100000:preserve"}},
+      {"name": "document","kind": "source","access": "app","summary": "Source: one article's raw page, watched with its actualized updates, the Instant View appearance, the app theme, the stored details state and async code highlighting. Emits a record with ready, pageUrl, isComplete, rtl, scale, ring (the disc colour of the media download ring), colors and fonts (the page theme), blocks (raw blocks in document order, each with its kind, its payload, its place among its siblings and the path of the lists, details and posts around it), lists (the explicit numbers of every ordered list), links (webpage IDs by URL), anchors (block and empty by name), storedDetails, initialAnchor, readBlock and readOffset. The document derives styles, spacing and captions.","parameters": ["session"],"appData": "articleDocument","parameterTypes": ["string"],"rules": {"session": "sessionKey"}},
+      {"name": "tables","parameters": ["session","widths"],"kind": "source","access": "app","returnType": "record","summary": "Source: lays out the article's tables for widths, a list of records with id (a table block) and width (points). Emits a record by block ID with width, height, border, cells (x, y, w, h, the text's tx, ty, tw and lh, runs, align, filled and sides) and anchors (offsets by name), and emits again when the page or its theme changes.","appData": "articleTables","parameterTypes": ["string","list"],"rules": {"session": "sessionKey"}},
       {"name": "mediaStatus","kind": "source","access": "app","summary": "Source: watches the download state of the drawn photos and the embed covers that are on screen. Emits a record keyed by the media tile's key, with a record per tile that shows a ring: ring (\"fetching\", \"remote\" after a cancelled download, or \"play\" for a loaded embed cover) and progress (0...1). Tiles without a ring have no entry. A tile is watched, and its photo downloaded, while its image is loaded by the screen.","parameters": ["session"],"appData": "articleMedia","parameterTypes": ["string"],"rules": {"session": "sessionKey"}},
       {"name": "audio","kind": "source","access": "app","summary": "Source: watches the audio the article is playing. Emits nil until an audio block starts (or the app's own player already plays one of the article's files), then a record with id (the audio block's audioId), playing, progress (0...1), clock (the render-server playback record for Slider.playback, nil unless playing) and fetching (the fraction of the file buffered from its start, 0 when complete).","parameters": ["session"],"appData": "articleAudio","parameterTypes": ["string"],"rules": {"session": "sessionKey"}},
       {"name": "serif","kind": "source","access": "app","summary": "Watches the account's serif font preference for Instant View articles.", "appData":"articleSerif"},
@@ -629,6 +629,21 @@
     ]
   },
   {
+    "name": "peerCall",
+    "summary": "Commands for the current one-to-one call window.",
+    "functions": [
+      {"name":"mute","kind":"action","access":"app","summary":"Toggle microphone mute."},
+      {"name":"screencast","kind":"action","access":"app","summary":"Toggle screen sharing."},
+      {"name":"accept","kind":"action","access":"app","summary":"Answer this call."},
+      {"name":"redial","kind":"action","access":"app","summary":"Call this peer again."},
+      {"name":"end","kind":"action","access":"app","summary":"End or decline the call."},
+      {"name":"camera","parameters":["on"],"parameterTypes":["bool"],"kind":"action","access":"app","summary":"Set camera transmission."},
+      {"name":"invite","parameters":["title"],"parameterTypes":["string"],"kind":"action","access":"app","summary":"Open the participant picker."},
+      {"name":"settings","kind":"action","access":"app","summary":"Open call settings."},
+      {"name":"cameraSettings","kind":"action","access":"app","summary":"Open system camera permissions."}
+    ]
+  },
+  {
     "name": "calls",
     "summary": "Call devices of this Mac, call feedback, and choosing how to appear when joining or starting a group video chat, and joining a conference call from an invitation.",
     "functions": [
@@ -704,7 +719,7 @@
       {"name": "remove","parameters": ["id"],"kind": "action","access": "app","summary": "Removes the server with this id.","appData": "removeProxy","backend": "app","parameterTypes": ["string"],"rules": {"id": "sessionKey"}},
       {"name": "useForCalls","parameters": ["on"],"kind": "action","access": "app","summary": "Uses the proxy for calls too, or stops.", "appData":"proxyForCalls","backend":"app", "parameterTypes":["bool"]},
       {"name": "edit","parameters": ["id"],"kind": "action","access": "app","summary": "Opens the server editor for this id; an empty id adds a new server.","appData": "editProxy","backend": "app","parameterTypes": ["string"],"rules": {"id": "text:128"}},
-      {"name": "preview","parameters": ["kind","host","port","username","hasPassword","edits"],"kind": "source","access": "app","summary": "Modules of the share link QR code in qr: size, rows and scale, null if the link can't be encoded, empty without a share link. The host keeps the credentials and the link text. edits refreshes the source after a secret or password edit.", "appData":"proxyPreview","backend":"app","route":"scoped", "parameterTypes":["string","string","string","string?","bool","int"], "validation":"proxyPreview"},
+      {"name": "preview","parameters": ["kind","host","port","username","hasPassword","edits"],"kind": "source","access": "app","summary": "Editor QR image handle in qr, empty without a share link. Credentials and the link stay with the host. edits refreshes the source after a secret or password edit.", "appData":"proxyPreview","backend":"app","route":"scoped", "parameterTypes":["string","string","string","string?","bool","int"], "validation":"proxyPreview"},
       {"name": "ping","parameters": ["server","checks"],"parameterTypes": ["record","int"],"kind": "source","access": "app","returnType": "record","example": "state status = nil from proxy.ping(server, checks)","summary": "Source: the check of a proxy server record (kind socks5, mtp or web, host, port, and username, password, secret or path as the record of an opened proxy link has them): nil until checks is above 0, then state (checking, unavailable or available) and round-trip seconds when available. A Web proxy reads as unavailable. Raising checks runs a new check, which shows the user's IP address to the server; ask first.","appData": "proxyPing","rules": {"server": "proxyServer","checks": "int::"}},
       {"name": "add","parameters": ["server"],"parameterTypes": ["record"],"kind": "action","access": "app","example": "proxy.add(server)","summary": "Adds the proxy server record (the shape proxy.ping takes), makes it the active server and turns the proxy on.","appData": "addProxy","rules": {"server": "proxyServer"}},
       {"name": "check","parameters": ["event","kind","host","port","username","hasPassword"],"kind": "action","access": "app","summary": "Replies to event with the checked kind, host, parsed port and whether the private link changed. MTProto adds secretEmpty and convertedSecretValid. Web adds addressParsed, secretParsed, convertedAddressValid and convertedSecretValid. Credentials stay in the native fields.", "appData":"checkProxy","backend":"app", "parameterTypes":["string","string","string","string","string?","bool"], "validation":"checkProxy"},
@@ -878,12 +893,12 @@
   },
   {
     "name": "developer",
+    "binding": "SettingsUI.DeveloperPreferences",
     "sensitive": "developer",
     "summary": "The Developer screen's switches and tools. Every function changes logging, networking or the account, crashes the app or resets its data, so only app-shipped screens may call them.",
     "functions": [
-      {"name": "settings","kind": "source","access": "app","summary": "Developer preferences and capabilities. The record has ready, the switch states, optional network and downloads preferences, engine and activeEngine as engine identifiers, newsFeed and debug, and the Loom tool flags. Inspector is nil when unavailable or a record with enabled and input. Loom updates are nil when unconfigured or a record with flavour, appBuild, revision, screenCount and rejected (screen ID to diagnostic).","appData": "developerSettings","route": "scoped","host": "developer.settings"},
+      {"name": "settings","kind": "source","access": "app","summary": "Developer preferences and capabilities. The record has ready, the switch states, optional network and downloads preferences, newsFeed and debug, and the Loom tool flags. Inspector is nil when unavailable or a record with enabled and input. Loom updates are nil when unconfigured or a record with flavour, appBuild, revision, screenCount and rejected (screen ID to diagnostic).","appData": "developerSettings","route": "scoped","host": "developer.settings"},
       {"name": "set","parameters": ["key","on"],"kind": "action","access": "app","summary": "Turns the switch key (one of the switch names in developer.settings) on or off and stores it.","appData": "developerSet","parameterTypes": ["string","bool"],"rules": {"key": "text:64:nonEmpty"},"host": "developer.settings"},
-      {"name": "setEngine","parameters": ["engine"],"kind": "async","access": "app","returnType": "string","summary": "Chooses the network engine (\"mtProtoKit\" or \"rust\") and resolves to what happened: \"same\" (already chosen), \"switched\" (switched at once), \"disabled\" (the server disabled Rust) or \"restart\" (stored; a restart is needed). The document explains the last two.","appData": "developerEngine","parameterTypes": ["string"],"rules": {"engine": ["rust","mtProtoKit"]},"host": "developer.settings"},
       {"name": "restart","kind": "action","access": "app","summary": "Restarts Telegram.","appData": "developerRestart","host": "developer.settings"},
       {"name": "addAccount","parameters": ["testing"],"kind": "action","access": "app","sensitive": "signIn","summary": "Starts the login flow for another account; testing true signs in to the test environment. The document asks first (ui.confirmOption with a Test Environment checkbox).","appData": "developerAccount","parameterTypes": ["bool"],"host": "developer.settings"},
       {"name": "openLogs","kind": "action","access": "app","summary": "Shows the logs folder in Finder.","appData": "developerLogs","host": "developer.settings"},
@@ -1185,11 +1200,11 @@
     "name": "recentActions",
     "summary": "A group's or channel's Recent Actions log and its filter sheet, bound to the chat that opened them. App-shipped screens only.",
     "functions": [
-      {"name": "history","kind": "source","access": "app","summary": "Watches the chosen chat's Recent Actions log, feeds its chat and service rows to the hosted drawn history, and returns status (loading, history, or empty).", "appData":"recentActionsHistory","route":"scoped"},
-      {"name": "request","parameters": ["query","selection"],"kind": "action","access": "app","summary": "Reloads the recent actions for the current chat with the given search query and the event and administrator selection returned by the filter sheet. A nil selection uses the initial filters.","appData": "recentActionsRequest","parameterTypes": ["string","record?"],"handler": "performChannelAdminAction","rules": {"query": "text:512:nullEmpty"}},
-      {"name": "latest","kind": "action","access": "app","summary": "Moves the event log to its newest end and keeps it there for the upcoming search or filter result.", "appData":"recentActionsLatest", "handler":"performChannelAdminAction"},
+      {"name": "history","parameters": ["query","flags","admins"],"parameterTypes": ["string","int","list?"],"kind": "source","access": "app","summary": "Streams raw admin events for this search and filter. Replacing the subscription cancels the old page.","appData": "recentActionsHistory","route": "scoped","rules": {"query": "text:512:nullEmpty","flags": "int:0:1048575"}},
+      {"name": "messages","parameters": ["ids","revealed","query","original"],"parameterTypes": ["list","list","string","string"],"kind": "action","access": "app","summary": "Binds the selected event IDs to chat media, with event-specific spoiler access and search highlighting.","appData": "recentActionsMessages","handler": "performChannelAdminAction","rules": {"ids": "array:65536:text:max","revealed": "array:65536:text:max","query": "text:512:nullEmpty"}},
+      {"name": "loadMore","kind": "action","access": "app","summary": "Requests the next older page of this log.","appData": "recentActionsLoadMore","handler": "performChannelAdminAction"},
       {"name": "openFilters","parameters": ["selection"],"kind": "async","access": "app","summary": "Loads the chat's administrators, opens the filter sheet with the current selection and resolves to nil once it is shown. Done in the sheet sends filtersApplied(selection). Leaving the screen first cancels the load and leaves the log unchanged.","appData": "recentActionsOpenFilters","parameterTypes": ["record?"]},
-      {"name": "revealRows","parameters": ["expandedDeletions","unhiddenMedia"],"kind": "action","access": "app","summary": "Redisplays the loaded events with the specified groups of deleted messages expanded and the specified messages' hidden media revealed.","appData": "recentActionsRevealRows","parameterTypes": ["list","list"],"handler": "performChannelAdminAction","rules": {"expandedDeletions": "array:4096:text:max","unhiddenMedia": "array:4096:text:max"}},
+      {"name": "menu","parameters": ["items"],"parameterTypes": ["list"],"kind": "action","access": "app","summary": "Opens the document menu with the chat's authorized participant actions.","appData": "recentActionsMenu","handler": "performChannelAdminAction"},
       {"name": "openPeer","parameters": ["id"],"kind": "action","access": "app","summary": "Pushes the profile of the participant whose packed peer id was tapped in a hosted event row.","appData": "recentActionsOpenPeer","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"handler": "performChannelAdminAction","rules": {"id": "peerId"}},
       {"name": "focusMessage","parameters": ["id"],"kind": "action","access": "app","summary": "Opens the chat at the message or quoted text targeted by the hosted row callback, using the focus request id passed to the screen.","appData": "recentActionsFocusMessage","parameterTypes": ["int"],"handler": "performChannelAdminAction","rules": {"id": "int::"}},
       {"name": "playAudio","kind": "action","access": "app","summary": "Shows the inline player for the audio that a hosted event row just started playing.", "appData":"recentActionsPlayAudio", "handler":"performChannelAdminAction"},
@@ -1211,6 +1226,7 @@
   },
   {
     "name": "premiumPrivacy",
+    "binding": "PremiumUI.PremiumPrivacy",
     "summary": "Last Seen and read time privacy changes from the Premium privacy upsell.",
     "functions": [
       {"name": "update","parameters": ["readTime"],"kind": "action","access": "app","summary": "Shares the user's read time when readTime is true, or enables Last Seen for everyone otherwise."},
@@ -1271,6 +1287,7 @@
   },
   {
     "name": "passkeys",
+    "binding": "SettingsUI.PasskeyList",
     "sensitive": "security",
     "summary": "Lists and manages the sign-in passkeys for the account that opened this modal.",
     "functions": [
@@ -1301,6 +1318,7 @@
   },
   {
     "name": "storageUsageScreen",
+    "binding": "DataUsageUI.StorageUsagePager",
     "summary": "The Storage Usage screen (Settings > Data and Storage > Storage Usage, or one chat's storage from it): the cache statistics on this device, the cache size limit, the Keep Media periods and the selection of chats and files for clearing. Per-screen capabilities bound to the open screen's state.",
     "functions": [
       {"name": "state","kind": "source","access": "app","summary": "Source: a record ready (true once the statistics are known), peer (the chat's peer id as a string when the screen shows one chat, else \"\"), avatar (that chat's avatar image name), title (its name), cleared (true right after everything was cleared), hasStats (false when the chat has no cached media any more), total (cached bytes of the global or chat statistics), allTotal (cached bytes of all chats), device (the device's storage size in bytes, 0 when unknown), categories (records id: photos, videos, files, music, stickers, avatars, misc or stories, and bytes, for every category with cached media), limit (the maximum cache size in GB, 2147483647 for no limit), keep (the Keep Media period in seconds of privateChats, groups, channels and stories; 2147483647 is never), exceptions (one record per Keep Media exception with user, group and channel: whether its chat counts for privateChats and stories, groups, or channels), segments (true when the Chats, Media, Files, Music and Voice tabs have content), editing (true while chats and files are being selected for clearing), selecting (editing with at least one chat or file selected), selectedBytes (the cached bytes of the selection; -1 before the statistics are known), hasMessages (cached files are listed) and hasPeers (chats with cached media are listed).", "appData":"storageUsageScreen", "route":"native", "handler":"storageUsage"},
@@ -1358,16 +1376,16 @@
     "sensitive": "money",
     "summary": "Pointer and VoiceOver input for the collectible tiles of the TON wallet home: hold or drag a gift onto the wallet card, open a collectible and show its card menu. Only app-shipped screens may call them.",
     "functions": [
-      {"name": "lift","parameters": ["address","x","y"],"kind": "action","access": "app","summary": "Lifts the gift of the collectible's tile into the sticker drag layer, grabbed at x, y in the tile. The document calls it only for a tile it lets the user pick."},
-      {"name": "move","parameters": ["address","x","y"],"kind": "action","access": "app","summary": "Moves the lifted gift to the pointer at x, y in the collectible's tile."},
-      {"name": "release","parameters": ["address","x","y"],"kind": "action","access": "app","summary": "Drops the lifted gift with the pointer at x, y in the tile: onto the card, into the trash target, or back to its tile."},
-      {"name": "magnify","parameters": ["magnification"],"kind": "action","access": "app","summary": "Scales the lifted gift by 1 + magnification within the card sticker limits."},
-      {"name": "rotate","parameters": ["degrees"],"kind": "action","access": "app","summary": "Rotates the lifted gift by degrees, counterclockwise positive."},
-      {"name": "appeared","parameters": ["address"],"kind": "action","access": "app","summary": "Tells the wallet that the collectible's tile was realised in the grid, so its gift artwork is observed and the sticker stage rechecks which gifts are shown."},
-      {"name": "disappeared","parameters": ["address"],"kind": "action","access": "app","summary": "Tells the wallet that the collectible's tile was released from the grid, so its gift artwork observation stops."},
-      {"name": "open","parameters": ["address"],"kind": "action","access": "app","summary": "Opens the collectible's details."},
-      {"name": "menu","parameters": ["address","facts"],"kind": "action","access": "app","summary": "Shows the collectible's card menu at the pointer with the facts the document derived (styled, canStyle, onCard): put on card or remove, apply or remove color."},
-      {"name": "perform","parameters": ["address","action"],"kind": "action","access": "app","summary": "Runs the card menu row at index action of the tile's actions list (VoiceOver)."}
+      {"name": "lift","parameters": ["address","x","y"],"parameterTypes": ["string","number","number"],"kind": "action","access": "app","summary": "Lifts the gift of the collectible's tile into the sticker drag layer, grabbed at x, y in the tile. The document calls it only for a tile it lets the user pick."},
+      {"name": "move","parameters": ["address","x","y"],"parameterTypes": ["string","number","number"],"kind": "action","access": "app","summary": "Moves the lifted gift to the pointer at x, y in the collectible's tile."},
+      {"name": "release","parameters": ["address","x","y"],"parameterTypes": ["string","number","number"],"kind": "action","access": "app","summary": "Drops the lifted gift with the pointer at x, y in the tile: onto the card, into the trash target, or back to its tile."},
+      {"name": "magnify","parameters": ["magnification"],"parameterTypes": ["number"],"kind": "action","access": "app","summary": "Scales the lifted gift by 1 + magnification within the card sticker limits."},
+      {"name": "rotate","parameters": ["degrees"],"parameterTypes": ["number"],"kind": "action","access": "app","summary": "Rotates the lifted gift by degrees, counterclockwise positive."},
+      {"name": "appeared","parameters": ["address"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Tells the wallet that the collectible's tile was realised in the grid, so its gift artwork is observed and the sticker stage rechecks which gifts are shown."},
+      {"name": "disappeared","parameters": ["address"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Tells the wallet that the collectible's tile was released from the grid, so its gift artwork observation stops."},
+      {"name": "open","parameters": ["address"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Opens the collectible's details."},
+      {"name": "menu","parameters": ["address","facts"],"parameterTypes": ["string","record"],"kind": "action","access": "app","summary": "Shows the collectible's card menu at the pointer with the facts the document derived (styled, canStyle, onCard): put on card or remove, apply or remove color."},
+      {"name": "perform","parameters": ["address","action"],"parameterTypes": ["string","string"],"kind": "action","access": "app","summary": "Runs the card menu row at index action of the tile's actions list (VoiceOver)."}
     ]
   },
   {
@@ -1681,6 +1699,7 @@
   },
   {
     "name": "selectColor",
+    "binding": "SettingsUI.SelectColorSession",
     "summary": "Peer name and profile colour customization (SelectColor): colour swatches, background emoji icons, chat and profile previews, channel or group wallpaper and emoji packs, wearable collectible gifts and saving changes.",
     "functions": [
       {"name": "state","kind": "source","access": "app","summary": "Source: a record describing the screen's raw live state: ready (false until initialized), source (\"account\", \"channel\" or \"group\"), destination (\"all\", \"profile\" or \"name\"), isPremium, selection (the draft as comparable strings, empty for none: nameColor and profileColor as a preset id or \"collectible:<id>\", nameIcon and profileIcon as emoji file ids, status as \"emoji:<file>\" or \"gift:<id>\" with an optional expiry, statusFile, and nameGift and statusGift as ids of the picked gifts), saved (the same keys as the peer has them now: nameColor, nameIcon, profileColor, profileIcon and status), wallpaperEdited and emojiPackEdited, peer (the raw name (user with firstName, lastName, phone and anonymous, or title)), subscribers (member or subscriber count, or nil), bubbled (whether the chat preview uses a wallpaper), chatBackground (hex colour for list-mode chat preview), rev (revision counter for the preview media name), boostLevel (current channel or group boost level), boostLevels (the configured boost levels by source: channel with nameIcon, profileIcon and wallpaper, group with profileIcon, wallpaper and emojiPack), nameColors (swatch records for name and replies with id and hex main, secondary and tertiary), nameCover (the drafted name colour in the same hex fields), peerNameColor (the loaded peer's name colour key), profileAvatar (Image name for the 120 pt profile preview avatar), profileCover (the selected profile colour as hex main and optional secondary, nil for the default cover), profileStatus (key identifying the badge beside the name, and the verified, scam, fake, premium and emoji flags that decide whether it shows and how wide it is), profileColors (swatch records for the profile cover), emojiPackIcon (file id of the group emoji pack's first emoji once loaded), collections (list of [\"tab\", \"title\", \"fileId\", \"peerColorAvailable\"] raw gift collection records), selectedCollectionId (current collection tab id, -1 for My Gifts), resaleStatus (\"loading\", \"loaded\" or \"\"), gifts (GiftCard records of the active collection, each with gift, the model file id, nameColor as a color key when it has one, and cover with color and icon when it can be worn), resell (the selected collectible's resale price as currency \"stars\" or \"ton\" and value in Stars or nanotons, with owned true when this peer already owns it; nil without a price).","appData": "profileColors","route": "scoped","host": "profile.colors"},
@@ -1729,6 +1748,30 @@
       {"name": "present","parameters": ["version"],"kind": "action","access": "app","summary": "Presents the posts for the latest response with this version as the rows source. A nil version, failed response or empty response clears the rows. When the posts are from a different query, scrolls the list to the top.","appData": "newsSearchPresent","parameterTypes": ["int?"]},
       {"name": "layout","parameters": ["mode","rowModes","expandedText","scope"],"kind": "action","access": "app","summary": "Updates the search post rows. Mode is 0 for compact or 1 for expanded. Row modes override the default by post identity. Expanded text is the list of identities whose full text is visible. Scope identifies the News search surface's display settings.","appData": "newsSearchLayout","parameterTypes": ["int","record","list","int"]},
       {"name": "track","parameters": ["active","activity"],"kind": "action","access": "app","summary": "Enables or suspends read tracking for the search rows and marks user activity when requested. Reports visible search post and album metrics only while the window is active and visible.", "appData":"newsSearchTrack", "parameterTypes":["bool","bool"]}
+    ]
+  },
+  {
+    "name": "imageCanvas",
+    "summary": "The photo editor's canvas behind avatar.editimage. Its host holds the photo, the pasted layers and the exports.",
+    "binding": "ImageCanvasUI.ImageCanvasHost",
+    "functions": [
+      {"name": "perform","parameters": ["command"],"kind": "action","access": "app","summary": "Sends a crop, drawing, cutout, clipboard or export command to the attached image canvas."}
+    ]
+  },
+  {
+    "name": "storyGrid",
+    "summary": "The story grid behind stories.media.grid. Its host holds the story lists, the selection and the album pages.",
+    "binding": "StoriesUI.StoryMediaSession",
+    "functions": [
+      {"name": "perform","parameters": ["command"],"kind": "action","access": "app","summary": "Sends an {action, key, id} command to the story grid: open or toggle a story, show its menu, add stories or open the archive."}
+    ]
+  },
+  {
+    "name": "storySearch",
+    "summary": "The story search behind stories.search_results. Its host holds the search list and the venue lookup.",
+    "binding": "StoriesUI.StorySearch",
+    "functions": [
+      {"name": "open","parameters": ["id"],"kind": "action","access": "app","summary": "Opens a found story in the viewer."}
     ]
   },
   {
@@ -1994,8 +2037,61 @@
     ]
   },
   {
+    "name": "emojiPanel",
+    "summary": "The emoji picker behind entertainment.emojies: its taps, previews, drags, copies, pack sheets and selection.",
+    "binding": "EntertainmentUI.EmojiesLoomSession",
+    "functions": [
+      {"name": "closeMediaPicker","kind": "action","access": "app","summary": "Dismisses the current embedded media picker."},
+      {"name": "mediaSelection","kind": "source","access": "app","summary": "Source: watches the picker's external selection items (channel reactions, forum topic, QR studio, story reactions). Emits a list of records with kind (\"builtin\" or \"custom\"), key (emoji string or custom file id), type (\"normal\" or \"transparent\") and order (optional integer badge)."},
+      {"name": "isControlClick","kind": "pure","access": "app","summary": "Returns true when the current interaction event has the Control modifier held, enabling developer context-menu entries."},
+      {"name": "focusMediaSearch","parameters": ["focused"],"kind": "action","access": "app","summary": "Notifies the host when search focus changes so transparent popovers update window key focus and search command indicators."},
+      {"name": "insertEmoji","parameters": ["emoji","elementId"],"kind": "action","access": "app","summary": "Delivers the tapped Unicode emoji and the window-space rect of elementId to the caller's sendEmoji handler."},
+      {"name": "insertCustomEmoji","parameters": ["itemId","packId","timeout","elementId"],"kind": "action","access": "app","summary": "Delivers the tapped custom or animated emoji, status (with optional StarGift and expiration timeout in seconds or nil), reaction, topic icon, background icon or message effect to the caller, recording packId for scroll restoration on reappear."},
+      {"name": "sendLargeReaction","parameters": ["itemId","elementId"],"kind": "action","access": "app","summary": "Performs haptic feedback and sends a large reaction for itemId anchored at elementId."},
+      {"name": "peekEmoji","parameters": ["itemId"],"kind": "action","access": "app","summary": "Starts the native press-and-hold quick preview handle for the animated or custom emoji under the pointer."},
+      {"name": "dragEmoji","parameters": ["kind","itemId","dx","dy","ended"],"kind": "action","access": "app","summary": "Forwards a drag move or drop of a \"unicode\" or \"animated\" emoji item to the caller's dragItem handler when dragging is enabled."},
+      {"name": "copyPackEmoji","parameters": ["itemId","packId","text","animated"],"kind": "action","access": "app","summary": "Copies text to the clipboard, as an animated custom emoji of itemId (with packId) when animated is true."},
+      {"name": "openEmojiSet","parameters": ["packId"],"kind": "action","access": "app","summary": "Opens Telegram's emoji set preview modal for the pack identified by packId."},
+      {"name": "exportSetAsset","parameters": ["action","packId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\" or \"saveAll\") on the emoji pack identified by packId."},
+      {"name": "exportMediaAsset","parameters": ["action","itemId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\") on the animated emoji item identified by itemId."},
+      {"name": "mediaTime","kind": "pure","access": "app","summary": "Returns the current Core Animation media time in seconds, for keyframes that start at a given moment (since:), such as the picker's opening scale-in."},
+      {"name": "mediaVisibility","parameters": ["event"],"kind": "action","access": "app","summary": "Tells the picker what happened: \"willAppear\", \"willDisappear\" (the picker itself; also ends the choosing-sticker activity), \"hostWillAppear\", \"hostWillDisappear\" (the picker around it) or \"prepare\" (the picker is about to open on another tab)."}
+    ]
+  },
+  {
+    "name": "stickerPanel",
+    "summary": "The sticker picker behind entertainment.stickers: its viewport, released resources, sends, previews and drags.",
+    "binding": "EntertainmentUI.StickerGridMedia",
+    "functions": [
+      {"name": "mediaReleased","kind": "source","access": "app","summary": "The data lifecycle and the last physical grid position. Active is true when resources are released after five minutes hidden, with the previous row key and offset if one was visible. False requests loading again."},
+      {"name": "mediaViewport","parameters": ["offset","includeOffset"],"kind": "source","access": "app","summary": "Reads the top visible grid row key, plus the current physical scroll offset when requested. Passing the scroll state refreshes it on scroll and reports choosing-sticker activity to the chat when visible."},
+      {"name": "scrollMedia","parameters": ["header","section","request","event"],"kind": "action","access": "app","summary": "Prefetches the first stickers of the section, scrolls the row with the header id to the top (animated when it is laid out, as the scroll anchor otherwise), then replies with the request and the resulting physical offset (nil when no viewport is available)."},
+      {"name": "mediaToTop","kind": "action","access": "app","summary": "Scrolls the grid to the top, animated."},
+      {"name": "restoreMedia","parameters": ["position"],"kind": "action","access": "app","summary": "Restores the document's chosen row key and offset after the data reloads. Nil finishes rebuilding without restoring an anchor."},
+      {"name": "sendSticker","parameters": ["media","packId","silent","schedule"],"kind": "action","access": "app","summary": "Sends the sticker shown by this media to the current chat (silently, or through the schedule picker), with the send flight from its cell unless scheduled, and the optional packId it came from. When slow mode is still locked, shows the slow mode tooltip at the cell instead."},
+      {"name": "previewPremiumSticker","parameters": ["media"],"kind": "action","access": "app","summary": "Shows the Premium sticker preview for this sticker over the picker."},
+      {"name": "openMediaSet","parameters": ["media"],"kind": "action","access": "app","summary": "Opens the sticker pack preview of the set this sticker belongs to."},
+      {"name": "favoriteLimit","kind": "action","access": "app","summary": "Opens the Premium limit screen for favourite stickers (the link in the document's limit toast)."},
+      {"name": "createSticker","kind": "action","access": "app","summary": "Opens the sticker creator for the current chat (macOS 14)."},
+      {"name": "dragMedia","parameters": ["media","ended"],"kind": "action","access": "app","summary": "Drags the sticker shown by this media to the chat at the mouse location; ended drops it."},
+      {"name": "pinMedia","parameters": ["media"],"kind": "action","access": "app","summary": "Keeps a sticker available while its cell menu is open. Empty media releases it."},
+      {"name": "mediaVisibility","parameters": ["event"],"kind": "action","access": "app","summary": "Tells the picker what happened: \"willAppear\", \"willDisappear\" (the picker itself; also ends the choosing-sticker activity), \"hostWillAppear\", \"hostWillDisappear\" (the picker around it) or \"prepare\" (the picker is about to open on another tab)."},
+      {"name": "openStickerSet","parameters": ["packId"],"kind": "action","access": "app","summary": "Opens the sticker pack preview of this pack (in a chat only)."}
+    ]
+  },
+  {
+    "name": "emojiStatus",
+    "summary": "The compact emoji status and reaction picker behind premium.status.",
+    "binding": "EntertainmentUI.EmojiMedia",
+    "functions": [
+      {"name": "chooseMedia","parameters": ["event","id","duration","tile"],"kind": "action","access": "app","summary": "Stages a media selection with optional duration and source bounds until the result is accepted.","appData": "chooseMedia","parameterTypes": ["string","string","int?","string"],"rules": {"event": "sessionKey","id": "text:256:nonEmpty","duration": "nullable:int:1:i32:strict","tile": "text:512"}},
+      {"name": "copyEmoji","parameters": ["id","text","animated"],"kind": "action","access": "app","summary": "Copies an emoji and its custom emoji entity from the active media collection.","appData": "copyEmoji","parameterTypes": ["string","string","bool"],"rules": {"id": "text:256:nonEmpty","text": "text:256"}}
+    ]
+  },
+  {
     "name": "gifs",
     "summary": "Saved animations and paged inline GIF searches. File IDs belong to the active media session.",
+    "binding": "EntertainmentUI.PickerMediaSession",
     "functions": [
       {"name": "saved","parameters": ["live"],"kind": "source","access": "app","summary": "Live saved GIF items in account order. Pass false to suspend the subscription.", "appData":"savedGifs", "route":"native", "parameterTypes":["bool"], "handler":"gifs"},
       {"name": "restriction","parameters": ["revision"],"kind": "source","access": "app","summary": "Current conversation GIF ban with untilDate and personal, or nil. Refresh on a conversation change.","appData": "gifRestriction","route": "native","parameterTypes": ["int"],"handler": "gifs","rules": {"revision": "int:0::strict"}},
@@ -2008,8 +2104,9 @@
     "name": "stickers",
     "summary": "Installed, trending and archived sticker and emoji packs of the current account, and the changes Stickers settings make to them. Kinds are \"stickers\", \"emoji\" and \"masks\". App-shipped screens only.",
     "functions": [
-      {"name": "emojiWindow","kind": "source","access": "app","summary": "Source: watches the picker's live packs, recents, reactions, statuses, collectibles, message effects, search results, categories, theme chrome and permissions. Emits a record with ready, mode, isPremium, userIsPremium, isSelfChat, ignorePremium, isTransparent, isGlass, showsGlassSurface, blackChrome, isFocusSearch, canDrag, canSendLarge, debugFocusFilter, bottomInset, searchActive, searchLoading, hasMoreSearch, categories, hasRecentTab, hasSegmentsTab, recentTabIcon, recentTabActiveIcon, segments, installedTabs, featuredTabs and sections.", "appData":"emojiWindow", "route":"native"},
-      {"name": "searchEmoji","parameters": ["query","category"],"kind": "action","access": "app","summary": "Updates the picker's live search query and selected category identifier (empty string for none) without restarting underlying Postbox subscriptions.","appData": "searchEmoji","parameterTypes": ["string","string"],"rules": {"query": "text:4096","category": "text:128"}},
+      {"name": "emojiWindow","kind": "source","access": "app","summary": "Source: the emoji picker's raw records. Host facts (ready, mode, isPremium, userIsPremium, ignorePremium, isSelfChat, isGlass, showsGlassSurface, dark, customTint, bottomInset, canDrag, canSendLarge, debugFocusFilter), packs (group, installed and featured, each with its items, cover facts and premium flag), previewBudget, categories with identifiers, messageEffects, Unicode segments with recentEmoji and skins, recentAnimated, topics, topicIcon, topReactions, recentReactions, reactions, statusDefaults, recentStatus, featuredStatus, statusSearch, gifts, expirationDate and timestamp. Items are keyed by namespace_fileId. The document derives tabs, sections and states.", "appData":"emojiWindow", "route":"native"},
+      {"name": "emojiKeywords","parameters": ["query"],"parameterTypes": ["string"],"kind": "source","access": "app","summary": "Emoji matching the typed query in the account's keyword languages, as {query, values}, 0.15 seconds after the last change. Nil for an empty query.","appData": "emojiKeywords","route": "native","rules": {"query": "text:4096"}},
+      {"name": "emojiFound","parameters": ["query","values","tokens","remote"],"parameterTypes": ["string","[string]","[string]","bool"],"kind": "source","access": "app","summary": "Custom emoji for these emoji values in the active picker: local (installed, featured and group items with one of the index tokens) and, when remote is true, paged server items with matching pack infos and entries. Echoes query and values, and reports loading and more. Nil without values and query.","appData": "emojiFound","route": "native","rules": {"query": "text:4096","values": "array:4096:text:256","tokens": "array:65536:text:256"}},
       {"name": "setSkinTone","parameters": ["emoji","modifier","recentSource"],"kind": "action","access": "app","summary": "Saves the preferred skin-tone modifier (empty string resets to default) for unmodified Unicode emoji in Postbox, also updating recentSource when non-empty.","appData": "setSkinTone","parameterTypes": ["string","string?","string?"],"rules": {"emoji": "text:256:nonEmpty","modifier": "nullable:text:256","recentSource": "nullable:text:256"}},
       {"name": "forgetEmoji","parameters": ["source"],"kind": "action","access": "app","summary": "Removes the Unicode emoji source string from the account's recently used emoji in Postbox.","appData": "forgetEmoji","parameterTypes": ["string"],"rules": {"source": "text:256:nonEmpty"}},
       {"name": "forgetAnimatedEmoji","parameters": ["itemId"],"kind": "action","access": "app","summary": "Removes the custom emoji identified by itemId from the account's recently used animated emoji in Postbox.","appData": "forgetAnimatedEmoji","parameterTypes": ["string"],"rules": {"itemId": "animatedEmojiKey"}},
@@ -2017,7 +2114,7 @@
       {"name": "grid","parameters": ["live"],"kind": "source","access": "app","summary": "While live, streams raw saved and recent file lists (nil if the ordered list has no entries), the optional group pack with its flat items list, installed packs in account order, premiumBlocked and the two favourite limits. Pack records carry packId, title, items and shortName or group avatar; installed packs also carry cover, the raw facts resource, fileId and firstItem (whether the pack has a thumbnail resource, a thumbnail file id and a first sticker). Files carry string id, optional raw pixel w and h, premium, label and set; saved, recent and group files also carry staticSticker and animatedSticker. Installed files are listed in each set's original order, including Premium stickers.", "appData":"stickerGrid", "route":"native", "parameterTypes":["bool"], "handler":"stickerBrowser"},
       {"name": "featuredState","parameters": ["live"],"kind": "source","access": "app","summary": "In common mode while live, streams the featured pack count, loaded and unread. Loading waits one second after the picker appears.", "appData":"featuredState", "route":"native", "parameterTypes":["bool"], "handler":"stickerBrowser"},
       {"name": "categories","kind": "source","access": "app","summary": "Streams sticker search groups with their string id, title, identifiers, premium and greeting flags in engine order. Empty in the avatar picker.", "appData":"stickerCategories", "route":"native", "handler":"stickerBrowser"},
-      {"name": "search","parameters": ["event","generation","query","category","previewLimit"],"kind": "action","access": "app","summary": "Searches for the query or category ID and replies with generation, raw results, and the media revision. Results contain local and remote pack info and file entries (each pack's entries limited to the requested number across both pages), related results and their completion state, and the Premium result list. File records carry a revision-local token.","appData": "searchStickers","parameterTypes": ["string","int","string","string","int"],"rules": {"event": "sessionKey","generation": "int:0::strict","query": "text:4096","category": "text:128","previewLimit": "int:0:512:strict"}},
+      {"name": "search","parameters": ["event","generation","query","category","previewLimit","options"],"kind": "action","access": "app","summary": "Searches for the query, or for the category with this ID when it is not empty, and replies with generation, raw results, and the media revision. options holds premium (include the Premium sticker list), packs (search local and remote packs and related stickers), completeMatch (match whole keywords only) and stickerQuery (the text sent with the related search, or nil). Results contain local and remote pack info and file entries (each pack's entries limited to the requested number across both pages), related results and their completion state, and the Premium result list. File records carry a revision-local token.","appData": "searchStickers","parameterTypes": ["string","int","string","string","int","record"],"rules": {"event": "sessionKey","generation": "int:0::strict","query": "text:4096","category": "text:128","previewLimit": "int:0:512:strict"}},
       {"name": "cancelSearch","kind": "action","access": "app","summary": "Cancels the running search.","appData": "cancelStickerSearch"},
       {"name": "retainSearch","parameters": ["revision","files","packs"],"kind": "action","access": "app","summary": "Keeps the selected media tokens in the document's order and preloads the selected pack IDs for the current result revision. Discards calls for older media revisions.","appData": "retainStickerSearch","parameterTypes": ["int","list","list"],"rules": {"revision": "int:1::strict","files": "array:100000:int:0:","packs": "array:10000:text:128:nullEmpty"}},
       {"name": "installSet","parameters": ["packId"],"kind": "async","access": "app","summary": "Loads and installs this sticker pack and resolves to its packId, or to nil when the pack can't be loaded. Await it directly and show the wait in the button that started it.","appData": "installSet","parameterTypes": ["string"],"rules": {"packId": "sessionKey"}},
@@ -2026,7 +2123,6 @@
       {"name": "addFavorite","parameters": ["event","media","limit"],"kind": "action","access": "app","summary": "Adds this sticker to the favourites with this limit (the oldest favourite is replaced past it). Runs `on <event>(ok)`; ok is false when it failed.","appData": "favoriteSticker","parameterTypes": ["string","string","int"],"rules": {"event": "sessionKey","media": "text:512:nonEmpty","limit": "int:0:100000:strict"}},
       {"name": "removeFavorite","parameters": ["media"],"kind": "action","access": "app","summary": "Removes this sticker from the favourites.","appData": "unfavoriteSticker","parameterTypes": ["string"],"rules": {"media": "text:512:nonEmpty"}},
       {"name": "emojiCatalog","kind": "source","access": "app","summary": "Live installed and featured emoji sets, status files, reactions, collectible items and search categories. Keys are scoped to the current picker.", "appData":"emojiCatalog", "route":"native", "handler":"emojiCatalog"},
-      {"name": "emojiMatches","parameters": ["query","category"],"kind": "source","access": "app","summary": "Cancellable keyword or category lookup within the active emoji catalog. Returns loading and matched items.","appData": "emojiMatches","route": "native","parameterTypes": ["string","string"],"handler": "emojiCatalog","rules": {"query": "text:4096","category": "text:128"}},
       {"name": "clearReactions","kind": "action","access": "app","summary": "Clears the recent reactions list.","appData": "clearReactions"},
       {"name": "setFocusEmoji","parameters": ["id"],"kind": "action","access": "app","summary": "Assigns a selected status emoji to Focus on supported Debug systems.","appData": "setFocusEmoji","parameterTypes": ["string"],"rules": {"id": "text:256:nonEmpty"}},
       {"name": "loadSets","parameters": ["revision"],"kind": "source","access": "app","summary": "Subscribes to the supplied sets in order. Returns a snapshot id and fetching, missing or found status for each reference.","appData": "loadSets","route": "native","parameterTypes": ["int"],"handler": "stickerSets","rules": {"revision": "int:0::strict"}},
@@ -2100,11 +2196,11 @@
       {"name": "prepareTransfer","kind": "action","access": "app","summary": "Tells the screen the registered transfer flies to that its diamond is about to leave. Runs once per registration; the document skips it with Reduce Motion.","sensitive": "money", "appData":"prepareTransfer"},
       {"name": "launchTransfer","parameters": ["fly"],"parameterTypes": ["bool"],"kind": "action","access": "app","summary": "Hands the diamond to the flight of the transfer announced by on transferRegistered() when fly is true (false under Reduce Motion) and closes the form. Runs once per registration.","sensitive": "money", "appData":"launchTransfer"},
       {"name": "refractDiamond","parameters": ["diamond"],"kind": "action","access": "app","summary": "Sets what the amount field's diamond refracts from a record: refraction is the first integer digit (digit, its font, and dx and dy, its offset from the diamond in points) or nil.","sensitive": "money", "appData":"refractDiamond", "parameterTypes":["record"]},
-      {"name": "collectibleTiles","kind": "source","access": "app","summary": "Collectible grid tiles by address: whether the gift backdrop cell, liquid glass with its tint, photo and fallback animation show, the raw sticker stage (stage: canEdit, dragging, editing, pending, placed, styled, sent and carried flights with their anchor) and whether its colors may go on the card (canStyle), from which the document derives taken, canPick and the menu, the image revision, and the media-clock times the tutorial wiggle and the return bounce start at.","sensitive": "money"},
+      {"name": "collectibleTiles","kind": "source","access": "app","summary": "Collectible grid tiles by address: whether the gift backdrop cell, liquid glass with its tint, photo and fallback animation show, the raw sticker stage (stage: canEdit, dragging, editing, pending, placed, styled, sent and carried flights with their anchor) and whether its colors may go on the card (canStyle), from which the document derives taken, canPick and the menu, the raw style colors, the content filter and the artwork revision that names its images.","sensitive": "money"},
       {"name": "hideCollectibles","parameters": ["addresses"],"kind": "action","access": "app","summary": "Tells the wallet card which collectibles the screen hides because they were just sent, so their stickers leave the card too.","sensitive": "money","appData": "hideCollectibles","parameterTypes": ["list"],"rules": {"addresses": "array::text:256:nullEmpty"}},
       {"name": "showWalletCard","parameters": ["balance"],"kind": "action","access": "app","summary": "Shows this balance (nanograms as text, nil while unknown) on the card, with its fiat value, the account name and the address.","sensitive": "money","appData": "showWalletCard","parameterTypes": ["any"],"rules": {"balance": "nullable:int64String"}},
       {"name": "refreshWalletMedia","kind": "action","access": "app","summary": "Tells the collectible grid and a flying transfer diamond that another tab shows.","sensitive": "money", "appData":"refreshWalletMedia"},
-      {"name": "transferPlace","parameters": ["id"],"kind": "pure","access": "app","summary": "Where the transfer diamond of this transaction is now: flying over the window, shown (its row is on the screen) or empty.","sensitive": "money"},
+      {"name": "transferPlace","parameters": ["id"],"parameterTypes": ["string"],"kind": "pure","access": "app","summary": "Where the transfer diamond of this transaction is now: flying over the window, shown (its row is on the screen) or empty.","sensitive": "money"},
       {"name": "endTransfer","parameters": ["id"],"kind": "action","access": "app","summary": "Stops and releases the transfer diamond of this transaction.","sensitive": "money","appData": "endTransfer","parameterTypes": ["string"],"rules": {"id": "sessionKey"}},
       {"name": "walletNotice","parameters": ["kind"],"kind": "action","access": "app","summary": "Shows this kind of wallet.notice on the main window, where it outlives the sheet.","sensitive": "money","appData": "walletNotice","parameterTypes": ["string"],"rules": {"kind": "sessionKey"}},
       {"name": "secretWords","kind": "source","access": "app","summary": "Publishes ready, mode (importWallet, enterRecoveryPhrase, enableBackup or verify), wallet phase (empty, wallet, failed, creating or restoring), hasActiveOperation, isImporting, pending (true while the submitted operation runs), authorizationPrompt (true while the wallet passcode prompt is shown; Continue's spinner pauses then), didCompleteVerification and hasPasteboardText. words contains one status per secret field (empty, whitespace, mnemonic or unknown). verificationIndices are zero-based phrase positions and mismatchedIndices are zero-based field positions. Optional suggestions carries the field index and chip count (chips); 0 chips means the word is not in the mnemonic list. Recovery words stay in secret fields walletImport.word.<index> and suggestion labels in secret texts walletImport.suggestion.<index>.","sensitive": "secrets", "appData":"secretWords", "route":"native"},
@@ -2148,24 +2244,7 @@
       {"name": "secretTexts","parameters": ["hidden"],"kind": "source","access": "app","sensitive": "secrets","summary": "Bind native secret labels while subscribed, keep the display awake and send hidden when the application hides. Only the count enters the document."},
       {"name": "verifySecretTexts","kind": "action","access": "app","sensitive": "secrets","summary": "Open the native verification challenge for the displayed secrets, if provided."},
       {"name": "previewChatTheme","parameters": ["id","bubbled"],"parameterTypes": ["string","bool"],"kind": "action","access": "app","summary": "Previews the selected theme and bubble style in the open chat without saving either. Use none to preview the app's default theme.","appData": "previewChatTheme","handler": "performChatTheme","rules": {"id": "text:256:nonEmpty"}},
-      {"name": "closeMediaPicker","kind": "action","access": "app","summary": "Dismisses the current embedded media picker."},
-      {"name": "mediaSelection","kind": "source","access": "app","summary": "Source: watches the picker's external selection items (channel reactions, forum topic, QR studio, story reactions). Emits a list of records with kind (\"builtin\" or \"custom\"), key (emoji string or custom file id), type (\"normal\" or \"transparent\") and order (optional integer badge)."},
-      {"name": "isControlClick","kind": "pure","access": "app","summary": "Returns true when the current interaction event has the Control modifier held, enabling developer context-menu entries."},
-      {"name": "focusMediaSearch","parameters": ["focused"],"kind": "action","access": "app","summary": "Notifies the host when search focus changes so transparent popovers update window key focus and search command indicators."},
-      {"name": "insertEmoji","parameters": ["emoji","elementId"],"kind": "action","access": "app","summary": "Delivers the tapped Unicode emoji and the window-space rect of elementId to the caller's sendEmoji handler."},
-      {"name": "insertCustomEmoji","parameters": ["itemId","packId","timeout","elementId"],"kind": "action","access": "app","summary": "Delivers the tapped custom or animated emoji, status (with optional StarGift and expiration timeout in seconds or nil), reaction, topic icon, background icon or message effect to the caller, recording packId for scroll restoration on reappear."},
-      {"name": "sendLargeReaction","parameters": ["itemId","elementId"],"kind": "action","access": "app","summary": "Performs haptic feedback and sends a large reaction for itemId anchored at elementId."},
-      {"name": "peekEmoji","parameters": ["itemId"],"kind": "action","access": "app","summary": "Starts the native press-and-hold quick preview handle for the animated or custom emoji under the pointer."},
-      {"name": "dragEmoji","parameters": ["kind","itemId","dx","dy","ended"],"kind": "action","access": "app","summary": "Forwards a drag move or drop of a \"unicode\" or \"animated\" emoji item to the caller's dragItem handler when dragging is enabled."},
 
-      {"name": "copyPackEmoji","parameters": ["itemId","packId","text","animated"],"kind": "action","access": "app","summary": "Copies text to the clipboard, as an animated custom emoji of itemId (with packId) when animated is true."},
-      {"name": "openEmojiSet","parameters": ["packId"],"kind": "action","access": "app","summary": "Opens Telegram's emoji set preview modal for the pack identified by packId."},
-      {"name": "revealMediaSection","parameters": ["revealId"],"kind": "action","access": "app","summary": "Notifies the windowed data store that the collapsed section revealId was expanded so any remaining prefix-deferred items load."},
-      {"name": "scrollMediaSection","parameters": ["target"],"kind": "action","access": "app","summary": "Scrolls the picker list to \"top\" or to the section matching target (such as \"seg_1\" or \"pack_<id>\"), prioritizing windowed pack loads when needed."},
-      {"name": "exportSetAsset","parameters": ["action","packId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\" or \"saveAll\") on the emoji pack identified by packId."},
-      {"name": "exportMediaAsset","parameters": ["action","itemId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\") on the animated emoji item identified by itemId."},
-      {"name": "visibleMediaSection","parameters": ["offset"],"kind": "source","access": "app","summary": "Source: for the list's scroll offset, the tab of the topmost visible section as a record with tabId (\"recent\", \"segments\" or \"pack_<id>\", empty when nothing is laid out) and segmentId (the Unicode emoji segment, 0 for none); also tells the windowed pack store which part of the list is on screen."},
-      {"name": "mediaTime","kind": "pure","access": "app","summary": "Returns the current Core Animation media time in seconds, for keyframes that start at a given moment (since:), such as the picker's opening scale-in."},
       {"name": "setCaptionPlaceholder","parameters": ["text"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Updates the placeholder shown by the native caption editor.", "command":"attachment"},
       {"name": "setAttachmentMode","parameters": ["mode"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Switches attachment sending mode to \"media\" (compressed), \"file\" (uncompressed) or \"archive\" (ZIP archive), recomputing collage and spoiler eligibility, scrolling to the top and recording the analytics step.", "command":"attachment"},
       {"name": "groupAttachments","parameters": ["grouped"],"parameterTypes": ["bool"],"kind": "action","access": "app","summary": "Enables or disables grouped album collage mode, saves the choice in FastSettings and records the analytics step.", "command":"attachment"},
@@ -2205,23 +2284,7 @@
       {"name": "animateCard","parameters": ["transition"],"kind": "action","access": "app","summary": "Starts the requested card transition."},
       {"name": "exportCard","parameters": ["destination"],"kind": "action","access": "app","summary": "Shares, saves or copies the rendered image."},
       {"name": "panCard","parameters": ["dx","dy","ended"],"kind": "action","access": "app","summary": "Passes a drag sample to the hosted artwork."},
-      {"name": "mediaReleased","kind": "source","access": "app","summary": "The data lifecycle and the last physical grid position. Active is true when resources are released after five minutes hidden, with the previous row key and offset if one was visible. False requests loading again."},
-      {"name": "mediaViewport","parameters": ["offset","includeOffset"],"kind": "source","access": "app","summary": "Reads the top visible grid row key, plus the current physical scroll offset when requested. Passing the scroll state refreshes it on scroll and reports choosing-sticker activity to the chat when visible."},
-      {"name": "mediaVisibility","parameters": ["event"],"kind": "action","access": "app","summary": "Tells the picker what happened: \"willAppear\", \"willDisappear\" (the picker itself; also ends the choosing-sticker activity), \"hostWillAppear\", \"hostWillDisappear\" (the picker around it) or \"prepare\" (the picker is about to open on another tab)."},
-      {"name": "scrollMedia","parameters": ["header","section","request","event"],"kind": "action","access": "app","summary": "Prefetches the first stickers of the section, scrolls the row with the header id to the top (animated when it is laid out, as the scroll anchor otherwise), then replies with the request and the resulting physical offset (nil when no viewport is available)."},
-      {"name": "mediaToTop","kind": "action","access": "app","summary": "Scrolls the grid to the top, animated."},
-      {"name": "restoreMedia","parameters": ["position"],"kind": "action","access": "app","summary": "Restores the document's chosen row key and offset after the data reloads. Nil finishes rebuilding without restoring an anchor."},
-      {"name": "sendSticker","parameters": ["media","packId","silent","schedule"],"kind": "action","access": "app","summary": "Sends the sticker shown by this media to the current chat (silently, or through the schedule picker), with the send flight from its cell unless scheduled, and the optional packId it came from. When slow mode is still locked, shows the slow mode tooltip at the cell instead."},
-      {"name": "previewPremiumSticker","parameters": ["media"],"kind": "action","access": "app","summary": "Shows the Premium sticker preview for this sticker over the picker."},
-      {"name": "canvas","parameters": ["command"],"kind": "action","access": "app","summary": "Sends a crop, drawing, cutout, clipboard or export command to the attached image canvas."},
       {"name": "openStickerSet","parameters": ["packId"],"kind": "action","access": "app","summary": "Opens the sticker pack preview of this pack (in a chat only)."},
-      {"name": "openMediaSet","parameters": ["media"],"kind": "action","access": "app","summary": "Opens the sticker pack preview of the set this sticker belongs to."},
-      {"name": "favoriteLimit","kind": "action","access": "app","summary": "Opens the Premium limit screen for favourite stickers (the link in the document's limit toast)."},
-      {"name": "createSticker","kind": "action","access": "app","summary": "Opens the sticker creator for the current chat (macOS 14)."},
-      {"name": "dragMedia","parameters": ["media","ended"],"kind": "action","access": "app","summary": "Drags the sticker shown by this media to the chat at the mouse location; ended drops it."},
-      {"name": "pinMedia","parameters": ["media"],"kind": "action","access": "app","summary": "Keeps a sticker available while its cell menu is open. Empty media releases it."},
-      {"name": "chooseMedia","parameters": ["event","id","duration","tile"],"kind": "action","access": "app","summary": "Stages a media selection with optional duration and source bounds until the result is accepted.","appData": "chooseMedia","parameterTypes": ["string","string","int?","string"],"rules": {"event": "sessionKey","id": "text:256:nonEmpty","duration": "nullable:int:1:i32:strict","tile": "text:512"}},
-      {"name": "copyEmoji","parameters": ["id","text","animated"],"kind": "action","access": "app","summary": "Copies an emoji and its custom emoji entity from the active media collection.","appData": "copyEmoji","parameterTypes": ["string","string","bool"],"rules": {"id": "text:256:nonEmpty","text": "text:256"}},
       {"name": "authorizationPrompt","kind": "source","access": "app","sensitive": "secrets","summary": "True while the native authorization prompt is presented over the operation."},
       {"name": "submitSecret","parameters": ["event"],"kind": "action","access": "app","sensitive": "secrets","summary": "Submit the bound secret field to its native verifier. Sends status and optional cooldown seconds. The secret stays native."},
       {"name": "cancelSecret","kind": "action","access": "app","sensitive": "secrets","summary": "Cancel the pending challenge bound to this field."},
@@ -2392,5 +2455,34 @@
       {"name": "removeExceptions","parameters": ["ids"],"parameterTypes": ["list"],"kind": "action","access": "app","summary": "Removes the exceptions of these chat ids. Ask first with ui.confirm when removing several.","appData": "removeStorageExceptions","rules": {"ids": "peerIds:1000:nonEmpty"}},
       {"name": "addExceptions","parameters": ["ids"],"parameterTypes": ["list"],"kind": "action","access": "app","summary": "Makes these chats exceptions kept forever, new ones first (from ui.pickStorageExceptions).","appData": "addStorageExceptions","rules": {"ids": "peerIds:1000:nonEmpty"}}
     ]
-  }
+  },
+  {"name":"giftAlbums","binding":"StarsUI.GiftAlbumAssets","summary":"The gift cards and albums of the profile the screen opens for.","functions":[]},
+  {"name":"paymentSheet","binding":"StarsUI.PaymentSheet","summary":"The invoice, form and payment child screens of a checkout.","functions":[]},
+  {"name":"giftDetails","binding":"StarsUI.GiftPresentation","summary":"The gift, its owner and the actions of an open collectible.","functions":[]},
+  {"name":"starReceipt","binding":"StarsUI.StarReceipt","summary":"The transaction a receipt shows.","functions":[]},
+  {"name":"starsBalance","binding":"StarsUI.StarsScreenContext","summary":"The balance, purchases and withdrawals of a stars or TON account.","functions":[]},
+  {"name":"starInvoice","binding":"StarsUI.StarInvoice","summary":"The invoice a stars payment confirms.","functions":[]},
+  {"name":"paidReaction","binding":"StarsUI.PaidReactionTarget","summary":"The message or live story a paid reaction goes to.","functions":[]},
+  {"name":"giftMarketplace","binding":"StarsUI.GiftResaleAssets","summary":"The gifts and filters of the marketplace or the craft picker.","functions":[]},
+  {"name":"giftCatalog","binding":"StarsUI.GiftCatalogAssets","summary":"The gifts and Premium offers for one recipient.","functions":[]},
+  {"name":"giftOrder","binding":"StarsUI.GiftOrder","summary":"The gift being sent and its recipient.","functions":[]},
+  {"name":"giftModels","binding":"StarsUI.GiftModelBuilder","summary":"The models, backdrops and symbols a gift can have.","functions":[]},
+  {"name":"giftValue","binding":"StarsUI.GiftValue","summary":"The gift and price facts of a collectible value report.","functions":[]},
+  {"name":"premiumPages","binding":"PremiumUI.PremiumFeaturePages","summary":"The videos, stickers and actions of the Premium feature pages.","functions":[]},
+  {"name":"premiumOffer","binding":"PremiumUI.PremiumBoardingSession","summary":"The source, offers and purchase of a Premium boarding.","functions":[]},
+  {"name":"walletTheme","binding":"WalletUI.WalletTheme","summary":"The wallet accent and card colors.","functions":[]},
+  {"name":"walletAlert","binding":"WalletUI.WalletAlertTheme","summary":"The wallet accent for an alert.","functions":[]},
+  {"name":"walletCollectible","binding":"WalletUI.WalletCollectible","summary":"The username or collectible a details sheet shows.","functions":[]},
+  {"name":"walletRequest","binding":"WalletUI.WalletRequest","summary":"The TON Connect request waiting for approval.","functions":[]},
+  {"name":"walletReceive","binding":"WalletUI.WalletReceive","summary":"The wallet address and purchases of the Receive sheet.","functions":[]},
+  {"name":"walletPhrase","binding":"WalletUI.WalletWords","summary":"The recovery words a sheet reveals.","functions":[]},
+  {"name":"walletHero","binding":"WalletUI.WalletHero","summary":"The spinning diamond of the wallet sheets.","functions":[]},
+  {"name":"walletPrompt","binding":"WalletUI.WalletPrompt","summary":"The passcode prompt that authorizes a wallet operation.","functions":[]},
+  {"name":"walletIcons","binding":"WalletUI.WalletAppIcons","summary":"The icons of the connected apps.","functions":[]},
+  {"name":"walletImport","binding":"WalletUI.WalletPhraseInput","summary":"The recovery words being typed.","functions":[]},
+  {"name":"walletKeys","binding":"WalletUI.WalletKeyAccess","summary":"The keys and backups of the wallet.","functions":[]},
+  {"name":"walletDestination","binding":"WalletUI.WalletDestination","summary":"Who a transfer or a collectible goes to.","functions":[]},
+  {"name":"walletHome","binding":"WalletUI.WalletHomeLoomSession","summary":"The cards, collectibles and transfers of the wallet.","functions":[]},
+  {"name":"walletDraft","binding":"WalletUI.WalletSendSession","summary":"The draft of a Gram transfer.","functions":[]},
+  {"name":"walletReview","binding":"WalletUI.WalletTransferAuthorization","summary":"The transfer or transaction being reviewed.","functions":[]}
 ]

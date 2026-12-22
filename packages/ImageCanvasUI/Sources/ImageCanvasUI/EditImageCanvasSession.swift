@@ -1,3 +1,4 @@
+import PlatformServices
 import Cocoa
 import ColorPalette
 import ImageDecodeXPC
@@ -12,7 +13,7 @@ import TelegramCore
 import LottiePlayer
 import TelegramTheme
 import OnDeviceSpeech
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 
 private protocol EditImageCanvasLoomNamed: RawRepresentable where RawValue == Int {
     static var loomNames: [String] { get }
@@ -97,7 +98,7 @@ private final class EditImageCanvasImageCache {
     }
 }
 
-final class EditImageCanvasSession {
+final class EditImageCanvasSession: LoomScreenLibrary {
     let image: CGImage
     let canvas: EditImageCanvasArea
     let options: EditImageCanvasOptions
@@ -334,7 +335,13 @@ final class EditImageCanvasSession {
         }
     }
 
-    func connect(_ screen: LoomScreenController) {
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["data"] = stateValue()
+        screen.layers = { [canvas] in canvas.layer(for: $0.style.image) }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        if options.embeddedInStory { screen.isEmbeddedPage = true }
         screen.onPublish = { [weak screen] command in
             if let view = screen?.loomView, self.loomView !== view { self.attach(view) }
             self.perform(command)
@@ -379,7 +386,7 @@ final class EditImageCanvasSession {
         attachedWindow = window
         guard let window else { return }
 
-        func bind(_ keys: [KeyboardKey], modifiers: NSEvent.ModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
+        func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
                 window.set(handler: { [weak self] _ in
                     guard let self, !self.isTextInputActive, canHandle() else { return .invokeNext }
@@ -431,7 +438,7 @@ final class EditImageCanvasSession {
         }
     }
 
-    func handleClose() {
+    func close() {
         cleanup()
         if !isClosing {
             isClosing = true
@@ -833,8 +840,8 @@ final class EditImageCanvasSession {
         guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
             guard let self, !self.isClosing, self.currentWindow != nil,
-                  let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-            self.addSticker(cgImage, fileId: nil)
+                  let image else { return }
+            self.addSticker(image, fileId: nil)
         }
     }
 
@@ -979,22 +986,20 @@ final class EditImageCanvasSession {
         addEntity(EditImageCanvasEntity(content: content, position: position, referenceSize: image.size))
     }
 
-    private func menuEvent(for anchor: NSView) -> NSEvent? {
+    private func menuEvent(for anchor: PlatformHost) -> PlatformInputEvent? {
         if let current = Platform.current.input.nativeEvent,
-           current.window === anchor.window,
+           current.window === anchor.hostWindow,
            current.type == .leftMouseDown || current.type == .leftMouseUp || current.type == .rightMouseDown {
             return current
         }
-        guard let window = anchor.window else { return nil }
-        let point = anchor.convert(NSPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return anchor.centeredMenuEvent()
     }
 
     private func menuContext() -> LoomUIContext? {
         InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(nightAccentPalette))?.context
     }
 
-    private func presentMenu(_ handler: String, data: Value, event: NSEvent, anchor: NSView) {
+    private func presentMenu(_ handler: String, data: Value, event: PlatformInputEvent, anchor: PlatformHost) {
         guard let view = loomView else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(nightAccentPalette)
@@ -1130,23 +1135,19 @@ final class EditImageCanvasSession {
     }
 
     func openStoryReactionPicker(_ id: Int64) {
-        guard let entity = state.entity(id),
-              let reaction = entity.storyReaction,
-              let makeStoryReactionPicker = options.makeStoryReactionPicker,
-              state.selectedEntityId == id,
-              let loomView, canvas.window != nil else { return }
+        guard options.embeddedInStory, let loomView, canvas.window != nil,
+              state.selectedEntityId == id, let entity = state.entity(id), let reaction = entity.storyReaction else { return }
         if reactionPickerEntityId == id, reactionPicker?.isShown == true, let content = entity.nextBadgeStyle() {
             updateState(true, { state in state.updateEntity(id) { $0.content = content } })
             return
         }
         closeStoryReactionPicker()
         let center = canvas.toCanvas(entity.position)
-        let size = EditImageCanvasReaction.size(in: entity.referenceSize)
-        let side = size.width * entity.scale * canvas.viewScale
+        let side = EditImageCanvasReaction.size(in: entity.referenceSize).width * entity.scale * canvas.viewScale
         let rect = canvas.hostRect(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
-        guard let picker = makeStoryReactionPicker(reaction.reaction, { [weak self] newReaction in
+        guard let picker = options.makeStoryReactionPicker?(reaction, { [weak self] selected in
             guard let self, self.state.selectedEntityId == id, let previous = self.state.entity(id)?.storyReaction else { return }
-            var updated = newReaction
+            var updated = selected
             updated.isDark = previous.isDark
             self.closeStoryReactionPicker()
             self.updateState(true, { state in state.updateEntity(id) { $0.content = .reaction(updated) } })
@@ -1161,7 +1162,7 @@ final class EditImageCanvasSession {
         reactionPickerEntityId = nil
     }
 
-    func showEntityMenu(_ id: Int64, event: NSEvent) {
+    func showEntityMenu(_ id: Int64, event: PlatformInputEvent) {
         guard let entity = state.entity(id), let view = loomView else { return }
         var cutOut = false
         if #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil, !sticker.isCameraInset {
@@ -1290,11 +1291,6 @@ final class EditImageCanvasSession {
 }
 
 enum EditImageCanvasLoomLibrary {
-    struct Screen {
-        let configuration: LoomScreenConfiguration
-        let session: EditImageCanvasSession
-    }
-
     static func environment(_ base: LoomUIEnvironment) -> LoomUIEnvironment {
         base.derived {
             var context = base.refresh()
@@ -1310,48 +1306,10 @@ enum EditImageCanvasLoomLibrary {
             return context
         }
     }
+}
 
-    static func make(
-        image: CGImage,
-        actions: [EditImageDrawTouch],
-        entities: [EditImageCanvasEntity],
-        context: (any AccountContextProtocol)?,
-        updatedImage: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void,
-        closeHandler: @escaping () -> Void,
-        options: EditImageCanvasOptions,
-        initialToolSettings: (tools: [EditImageCanvasTool: EditImageCanvasToolState], selected: EditImageCanvasTool)? = nil,
-        persistToolSettings: Bool = true,
-        fixedViewportSize: CGSize? = nil
-    ) -> Screen {
-        let session = EditImageCanvasSession(
-            image: image,
-            actions: actions,
-            entities: entities,
-            context: context,
-            updatedImage: updatedImage,
-            closeHandler: closeHandler,
-            options: options,
-            initialToolSettings: initialToolSettings,
-            persistToolSettings: persistToolSettings,
-            initialViewportSize: fixedViewportSize ?? NSMakeSize(720, 600)
-        )
-        let modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal = { screen, interactions, modalSize in
-            let modal = LoomScreenModal(screen, modalInteractions: interactions, size: modalSize)
-            session.connect(screen)
-            screen.analyticsContext = options.analyticsContext
-            modal.analyticsContext = options.analyticsContext
-            return modal
-        }
-
-        var meta = fixedViewportSize.map(editorSizeMeta) ?? [:]
-        if options.embeddedInStory {
-            meta["presentation"] = .string("embedded")
-        }
-        if options.alone && !options.embeddedInStory {
-            meta["backdrop"] = .string("blur")
-        }
-
-        return Screen(configuration: LoomScreenConfiguration(state: ["data": session.stateValue()], layers: { session.canvas.layer(for: $0.style.image) },
-            modal: modal, meta: meta, onClose: session.handleClose), session: session)
-    }
+public func makeImageCanvas(_ image: CGImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
+    makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory)],
+        host: EditImageCanvasSession(image: image, actions: actions, entities: entities, context: context, updatedImage: updated, closeHandler: closed, options: options),
+        analytics: options.analyticsContext, onResult: onResult)
 }

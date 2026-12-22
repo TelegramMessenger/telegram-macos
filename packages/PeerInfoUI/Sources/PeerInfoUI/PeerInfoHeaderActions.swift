@@ -1,11 +1,11 @@
 import AppAnalytics
 import ChatCore
-import CoreGraphics
+import Foundation
 import FeatureNavigation
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -188,8 +188,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "manage": { arguments.getController?()?.update(with: .Edit) },
         "setAccountPhoto": { _ = arguments.getController?()?.page?.handle("setAccountPhoto") },
         "addStory": {
-            if channel != nil { _ = LoomScreens.present("stories.creation", context: context, native: ["initialSender": String(peerId.toInt64())], style: .fade, window: context.window) }
-            else { AppActions.perform(.featureShowStoryCreator, context, (context.window, nil)) }
+            AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, channel == nil ? nil : peerId))
         },
         "messageUser": userArguments?.sendMessage, "secretChat": userArguments?.startSecretChat, "shareContact": userArguments?.shareContact,
         "voiceCall": userArguments.map { arguments in { arguments.call(false) } }, "videoCall": userArguments.map { arguments in { arguments.call(true) } },
@@ -201,7 +200,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "openChannel": channelArguments?.open_channel, "joinChannel": channelArguments?.join_channel ?? { ChatCore.joinChannel(context: context, peerId: peerId) }, "giftChannel": channelArguments?.giftPremium,
         "shareChannel": channelArguments?.share, "shareTopic": topicArguments?.share,
         "boostGroup": access.map { access in { arguments.boosts(access) } }, "boostChannel": access.map { access in { arguments.boosts(access) } },
-        "boostStats": { _ = arguments.pushLoomScreen("channel.booststats", native: ["peerId": peerId, "isGroup": peer?.isSupergroup == true]) },
+        "boostStats": { arguments.pushLoomScreen("channel.booststats", native: ["peerId": peerId, "isGroup": peer?.isSupergroup == true]) },
         "revenue": cachedChannel.map { c in { arguments.openStats(canSeeTon: c.flags.contains(.canViewRevenue), canSeeStars: c.flags.contains(.canViewStarsRevenue)) } },
         "basicVoiceChat": cachedGroup.map { cached in { arguments.makeVoiceChat(cached.activeCall, callJoinPeerId: cached.callJoinPeerId) } },
         "liveStream": cachedChannel.map { cached in { arguments.makeVoiceChat(cached.activeCall, callJoinPeerId: cached.callJoinPeerId) } },

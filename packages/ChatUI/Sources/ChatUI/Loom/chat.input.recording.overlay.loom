@@ -20,7 +20,7 @@ func showShapes(value) = value.ready && value.state == "fixed" && value.videoSha
 
 state v = [
     "w": 0, "h": 0, "m": 0, "tm": 0, "scale": 2,
-    "ready": false, "cx": 0, "cy": 0, "anchor": nil,
+    "ready": false, "cx": 0, "cy": 0, "anchor": nil, "mx": nil, "my": nil, "flat": false,
     "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0,
     "canPause": false, "canTranscribe": false,
     "once": false, "resuming": false, "submitting": false, "more": "voice"
@@ -30,13 +30,16 @@ state f = recordingOverlayInitial()
 
 state d = recordingDragInitial()
 
+state level = 0
+
 state o = ["w": 0, "h": 0, "m": 0, "fade": 0, "fg": "text", "at": ["x": 0, "y": 0], "blob": ["on": false], "lock": ["on": false], "pause": ["on": false], "once": ["on": false], "tr": ["on": false]]
 
 on update(value) {
     let prev = v
     v = value
     if value.videoShape != nil && prev.videoShape != value.videoShape { shape = value.videoShape }
-    d = recordingDragFollow(d, prev, value)
+    let followed = recordingDragFollow(d, prev, value)
+    d = [...followed, ...recordingPointer(value, followed, value.mx, value.my)]
     if value.dismiss {
         if !prev.dismiss {
             f = recordingDismiss(f, 0.18)
@@ -47,6 +50,19 @@ on update(value) {
         f = recordingOverlayNext(f, value)
     }
     o = recordingOverlayModel(value, f, d)
+}
+
+on level(value) {
+    if !v.transcribing && !v.paused && !v.dismiss {
+        level = v.videoShape == nil ? value : value * 4
+    }
+}
+
+on pointer(mx, my) {
+    let next = [...d, ...recordingPointer(v, d, mx, my)]
+    if next != d {
+        d = next
+    }
 }
 
 on drag(dx, dy, mx, my) {
@@ -64,22 +80,17 @@ on drag(dx, dy, mx, my) {
             let lockness = min(1, lift / 110) * (1 - tp)
             let moved = ["dx": tp * 60, "dy": lift * 0.3, "lockness": lockness, "tp": tp]
             let at = recordingBlobAt(v, moved)
-            let next = [...moved, "frame": recordingLockFrame(lockness), "inside": recordingInside(at, mx, my)]
+            let next = [...moved, "frame": recordingLockFrame(lockness), ...recordingPointer(v, moved, mx, my)]
             let still = [...v, "m": 0]
             if tp != d.tp {
                 d = next
                 f = [...f, "lock": recordingFade(f.lock, 1 - tp, false)]
                 o = [...o, "m": 0, "at": at, "blob": [...o.blob, ...recordingBlobDrag(v, d)], "lock": recordingLockModel(still, f, d)]
-                emit("partDragged", "", next.frame, tp, next.inside)
             } else {
                 let lock = recordingLockModel(still, f, next)
-                let report = next.frame != d.frame || next.inside != d.inside
-                if report || at != o.at || lock != o.lock {
+                if next.frame != d.frame || next.inside != d.inside || at != o.at || lock != o.lock {
                     d = next
                     o = [...o, "m": 0, "at": at, "lock": lock]
-                    if report {
-                        emit("partDragged", "", next.frame, tp, next.inside)
-                    }
                 }
             }
         }
@@ -151,7 +162,7 @@ on change(name) {
 }
 
 ZStack(alignment: .topLeading) {
-    ChatInputRecordingOverlayDocument(o: o)
+    ChatInputRecordingOverlayDocument(o: o, live: ["level": v.paused ? 0 : level, "tint": recordingTint(v, d), "running": !v.paused && !v.transcribing, "flat": v.flat])
     if showShapes(v) {
         VideoMessageShapes(selected: shape, locked: !v.premium, expanded: pickerOpen, reveal: pickerFraction)
             .onHover { emit("hoverShapes", hovering) }

@@ -8,6 +8,8 @@ meta navigationTitleState = "barTitle"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+meta host = "SettingsUI.ProxyEditorDraft"
 
 import proxy
 import ui
@@ -15,7 +17,6 @@ import navigate
 import text
 import scroll
 import motion
-import "telegram:qrcode"
 
 state measureButtons = proxySettingsLayout == 1
 state bar = ["title": "Navigation.Done", "enabled": true, "loading": false, "hidden": proxySettingsLayout == 1]
@@ -154,31 +155,12 @@ on select(id) {
     }
 }
 
-let shieldLayers = [
-    ["ink": "text", "path": "M0 40C0 20.3664202 20.1230605 0 32.5 0C44.8769395 0 65 20.3664202 65 40C65 47.217934 65 55.5505326 65 64.9977957L32.5 79L0 64.9977957C0 55.0825772 0 46.7499786 0 40Z"],
-    ["ink": "surface", "path": "M7.03608247 43.556701L18.9836689 32.8350515L32.5 39.871134L45.8888139 32.8350515L57.9639175 43.556701L57.9639175 60L32.5 71L7.03608247 60Z"],
-    ["ink": "text", "path": "M24.1237113 50.5927835L40.8762887 50.5927835L40.8762887 60.9793814L32.5 64.0928525L24.1237113 60.9793814Z"]
-]
-
 func showsLink() = preview.qr != "" && (kind == "web" || validPort(parseInt(port)))
 
 component ProxyLinkCode() {
     VStack(spacing: 0, alignment: .center) {
         Label(text: l10n("ProxySettings.QR.Text"), role: .secondary).textAlign(.center).frame(width: 256)
-        ZStack {
-            if preview.qr != nil && preview.qr != "" {
-                let geometry = qrCodeGeometry(preview.qr, 256.0)
-                let finder = qrMarkerSize(preview.qr, geometry)
-                InkPath(path: "M0 0H256V256H0Z", ink: "surface").frame(width: 256, height: 256)
-                ZStack {
-                    for row in range(0, geometry.n + 1) key row { InkPath(path: qrRowPath(preview.qr, geometry, finder, row), ink: "text").frame(width: 256, height: 256) }
-                }.frame(width: 256, height: 256).id("qrModules")
-                for layer in shieldLayers key layer.path {
-                    InkPath(path: "M0 0L0 0M65 79L65 79" + layer.path, ink: layer.ink)
-                        .frame(width: geometry.cutSide * 0.72215, height: geometry.cutSide * 0.87769).pixelSnap(false)
-                }
-            }
-        }.frame(width: 256, height: 256).margin(top: 10).accessibility(l10n("VoiceOver.Common.QRCode"), role: "image").id("qrCode")
+        Picture(name: preview.qr).frame(width: 256, height: 266).padding(top: 10).accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
     }.padding(top: 10, bottom: 20).fillWidth()
 }
 

@@ -1,8 +1,8 @@
-import CoreGraphics
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import LoomUI
 
 public struct WalletEnvironmentHooks {
     let restrictsCollectibleTrading: () -> Bool

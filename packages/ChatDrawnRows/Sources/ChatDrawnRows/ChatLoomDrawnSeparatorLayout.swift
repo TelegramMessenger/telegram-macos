@@ -1,5 +1,4 @@
 import ChatCore
-import CoreGraphics
 import Foundation
 import LoomCore
 

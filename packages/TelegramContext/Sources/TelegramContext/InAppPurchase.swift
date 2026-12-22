@@ -1,6 +1,5 @@
 import Foundation
 import Strings
-import StoreKit
 import SwiftSignalKit
 import TelegramCore
 import CurrencyFormat
@@ -9,39 +8,30 @@ public final class InAppPurchaseProduct: ValueEquatable {
     private lazy var numberFormatter: NumberFormatter = {
         let numberFormatter = NumberFormatter()
         numberFormatter.numberStyle = .currency
-        numberFormatter.locale = self.skProduct.priceLocale
+        numberFormatter.locale = self.priceLocale
         return numberFormatter
     }()
-    
-    public let skProduct: SKProduct
-    
-    public init(skProduct: SKProduct) {
-        self.skProduct = skProduct
+
+    public let id: String
+    public let isSubscription: Bool
+    public let priceValue: NSDecimalNumber
+    public let priceLocale: Locale
+    public let storeProduct: AnyObject
+
+    public init(id: String, isSubscription: Bool, price: NSDecimalNumber, priceLocale: Locale, storeProduct: AnyObject) {
+        self.id = id
+        self.isSubscription = isSubscription
+        self.priceValue = price
+        self.priceLocale = priceLocale
+        self.storeProduct = storeProduct
     }
-    
-    public var id: String {
-        return self.skProduct.productIdentifier
-    }
-    
-    public var isSubscription: Bool {
-        if #available(macOS 10.14, *) {
-            return self.skProduct.subscriptionGroupIdentifier != nil
-        } else {
-            if #available(macOS 10.13.2, *) {
-                return self.skProduct.subscriptionPeriod != nil
-            } else {
-                let id = self.skProduct.productIdentifier
-                return id.hasSuffix(".monthly") || id.hasSuffix(".annual") || id.hasSuffix(".semiannual")
-            }
-        }
-    }
-    
+
     public var price: String {
-        return self.numberFormatter.string(from: self.skProduct.price) ?? ""
+        return self.numberFormatter.string(from: self.priceValue) ?? ""
     }
     
     public func multipliedPrice(count: Int) -> String {
-        let price = self.skProduct.price
+        let price = self.priceValue
             .multiplying(by: NSDecimalNumber(value: count))
             .rounding(accordingToBehavior:
                 NSDecimalNumberHandler(
@@ -70,10 +60,6 @@ public final class InAppPurchaseProduct: ValueEquatable {
         return self.numberFormatter.string(from: prettierPrice) ?? ""
     }
     
-    public var priceValue: NSDecimalNumber {
-        return self.skProduct.price
-    }
-    
     public var priceCurrencyAndAmount: (currency: String, amount: Int64) {
         if let currencyCode = self.numberFormatter.currencyCode,
             let amount = fractionalToCurrencyAmount(value: self.priceValue.doubleValue, currency: currencyCode) {
@@ -84,19 +70,8 @@ public final class InAppPurchaseProduct: ValueEquatable {
     }
     
     public func isValueEqual(to rhs: InAppPurchaseProduct) -> Bool {
-        let lhs = self
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.isSubscription != rhs.isSubscription {
-            return false
-        }
-        if lhs.priceValue != rhs.priceValue {
-            return false
-        }
-        return true
+        return self.id == rhs.id && self.isSubscription == rhs.isSubscription && self.priceValue == rhs.priceValue
     }
-    
 }
 
 public enum InAppPurchaseState {

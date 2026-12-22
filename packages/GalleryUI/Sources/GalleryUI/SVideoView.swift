@@ -37,6 +37,8 @@ struct SVideoInteractions {
     let setBaseRate: (Double) -> Void
     let pause: () -> Void
     let play: () -> Void
+    let controlsIdle: () -> Void
+    let hideCursor: () -> Void
 }
 
 public class SVideoView: NSView {
@@ -48,7 +50,6 @@ public class SVideoView: NSView {
     weak var messageCaption: GalleryCaptionPanel?
     private let videoPlayback: GalleryVideoPlayback?
     private var overlayController: LoomScreenHost?
-    private(set) var isInPictureInPicture = false
     private var controlsMouseTracking = false
 
     private func rotatedPreviewImage(_ image: CGImage) -> CGImage {
@@ -73,9 +74,9 @@ public class SVideoView: NSView {
 
     public var status: MediaPlayerStatus? = nil {
         didSet {
-            guard status != oldValue else { return }
+            guard let status, status != oldValue else { return }
             videoPlayback?.setStatus(status)
-            if let status, status.status != oldValue?.status, !mouseDownIncontrols {
+            if status.status != oldValue?.status, !mouseDownIncontrols {
                 switch status.status {
                 case .playing, .paused: hideScrubblerPreviewIfNeeded(live: true)
                 default: break
@@ -96,22 +97,22 @@ public class SVideoView: NSView {
         videoPlayback?.insideControls(in: self, at: convert(windowPoint, from: nil)) ?? false
     }
 
-    func trackControlsMouse(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             controlsMouseTracking = false
-            guard event.window === window, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
-            loomView.mouseDown(with: event)
+            loomView.deliver(event)
             return true
-        case .leftMouseDragged:
+        case .mouseDragged:
             guard controlsMouseTracking, let loomView = videoPlayback?.loomView else { return false }
-            loomView.mouseDragged(with: event)
+            loomView.deliver(event)
             return true
-        case .leftMouseUp:
+        case .mouseUp:
             guard controlsMouseTracking else { return false }
             controlsMouseTracking = false
-            videoPlayback?.loomView?.mouseUp(with: event)
+            videoPlayback?.loomView?.deliver(event)
             return true
         default:
             return false
@@ -119,7 +120,6 @@ public class SVideoView: NSView {
     }
 
     public var mouseDownIncontrols: Bool { videoPlayback?.isScrubbing ?? false }
-    public var isInMenu: Bool { videoPlayback?.isInMenu ?? false }
     public override var mouseDownCanMoveWindow: Bool { true }
     public override var isOpaque: Bool { true }
     public override var isFlipped: Bool { true }
@@ -143,13 +143,12 @@ public class SVideoView: NSView {
             }
             playback.mediaPlayer = mediaPlayer
             playback.windowProvider = { [weak self] in self?.window as? Window }
-            playback.onStatusUpdated = { [weak self] in self?.status = $0 }
             playback.onHideLivePreview = { [weak self] in self?.hideScrubblerPreviewIfNeeded(live: true) }
             if let environment = (context as? LoomUIContextProviding)?.loomUI,
-               let controller = LoomScreens.make(.bundled(id: "gallery.video", bundle: .module), environment: environment, account: context, state: ["data": playback.initialState], images: playback.images) as? LoomScreenController {
+               let controller = LoomScreens.make(.bundled(id: "gallery.video", bundle: .module), environment: environment, account: context, images: playback.images) as? LoomScreenController {
                 controller.onPublish = playback.perform
                 controller.loadViewIfNeeded(bounds)
-                playback.loomView = controller.loomView
+                playback.attach(controller.loomView)
                 controller.view.frame = bounds
                 addSubview(controller.view)
                 overlayController = controller
@@ -204,16 +203,13 @@ public class SVideoView: NSView {
         videoPlayback?.setViewportSize(size)
     }
 
-    public func hideControls(_ hide: Bool) {
-        videoPlayback?.setControlsHidden(hide)
-    }
+    func send(_ event: String, _ facts: Value) { videoPlayback?.send(event, facts) }
 
     public func setMode(_ mode: PictureInPictureControlMode) {
         videoPlayback?.setPipMode(mode == .pip)
     }
 
     public func set(isInPictureInPicture: Bool) {
-        self.isInPictureInPicture = isInPictureInPicture
         videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture)
     }
 
@@ -232,11 +228,11 @@ public class SVideoView: NSView {
 
     public func refreshOptions() { videoPlayback?.refreshOptions() }
 
-    private func makeMediaOverlay(background: NSColor? = nil) -> LoomPresentationHost {
+    private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {
         let overlay = LoomPresentationHost(frame: playerVisualFrame)
         overlay.layer?.masksToBounds = true
         addSubview(overlay, positioned: .above, relativeTo: mediaPlayer)
-        if let background { overlay.background = background }
+        if let background { overlay.background = background.cgColor }
         return overlay
     }
 

@@ -19,7 +19,7 @@ final class NewsDisplayLink: NSObject {
             link = created
         } else {
             frames = view.loomFrames(maxFps: 0) { [weak self] _ in
-                self?.step(CACurrentMediaTime() + 1.0 / 60.0)
+                self?.step(ProcessInfo.processInfo.systemUptime + 1.0 / 60.0)
             }
         }
     }

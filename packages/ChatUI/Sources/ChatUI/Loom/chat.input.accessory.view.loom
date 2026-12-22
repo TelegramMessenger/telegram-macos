@@ -98,31 +98,38 @@ component ChatInputAccessoryPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryContent(st.acc.content), "progress": accessoryProgress(st.acc.progress)]
     let left = acc.bar ? (acc.menu.kind == "reply" && acc.menu.another ? 49 : 0) : 10
-    let size = imageSize("icon.chatHeaderDismiss") ?? [0, 0]
+    let size = imageSize("icon.chatHeaderDismiss") ?? [20, 20]
     ZStack(alignment: .topLeading) {
         if !acc.bar && acc.content.main != nil { ComposerPreviewStripe(m: acc.content) }
         ComposerAccessoryPreview(acc: acc, idp: idp)
-        if acc.bar && acc.menu.kind == "reply" && acc.menu.another {
+        if acc.bar && !acc.inert && acc.menu.kind == "reply" && acc.menu.another {
             HitArea(width: 49, height: 49).id(idp + "replyOptions")
                 .onTap { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } }
                 .accessibility(l10n("ChatInput.Reply.ReplyToAnother"), role: "button")
         }
-        Spacer()
-            .id(idp + "panel")
-            .frame(width: max(0, acc.width - left - (acc.bar && acc.canDismiss ? 49 : 0)), height: acc.height)
-            .margin(leading: left)
-            .tapOnPress(!acc.hasTap)
-            .onTap { if acc.hasTap { emit("partTap", key) } else { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
-            .onMenu { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } }
-            .onLongPress { if acc.hasTap { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
-            .accessibility(acc.content != "" ? acc.content.label : "", role: acc.hasTap ? "button" : "none")
-        if acc.canDismiss && acc.bar {
+        if !acc.inert {
+            Spacer()
+                .id(idp + "panel")
+                .frame(width: max(0, acc.width - left - (acc.bar && acc.canDismiss ? 49 : 0)), height: acc.height)
+                .margin(leading: left)
+                .tapOnPress(!acc.hasTap)
+                .onTap { if acc.hasTap { emit("partTap", key) } else { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
+                .onMenu { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } }
+                .onLongPress { if acc.hasTap { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
+                .accessibility(acc.content != "" ? acc.content.label : "", role: acc.hasTap ? "button" : "none")
+        }
+        if acc.canDismiss && acc.inert && !acc.bar {
+            Picture(name: "icon.chatHeaderDismiss")
+                .frame(width: size[0], height: size[1])
+                .margin(leading: acc.width - size[0] - 6, top: round((acc.height - size[1]) / 2))
+                .accessibility(role: "none")
+        } else if acc.canDismiss && acc.bar && !acc.inert {
             HitArea(width: 49, height: 49)
                 .id(idp + "dismiss")
                 .margin(leading: acc.width - 49)
                 .accessibility(l10n("VoiceOver.DiscardPreparedContent"), role: "button")
                 .onTap { emit("partDismiss", key) }
-        } else if acc.canDismiss {
+        } else if acc.canDismiss && !acc.inert {
             Picture(name: "icon.chatHeaderDismiss")
                 .id(idp + "dismiss")
                 .frame(width: size[0], height: size[1])

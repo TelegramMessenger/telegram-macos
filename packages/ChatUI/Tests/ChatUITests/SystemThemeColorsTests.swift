@@ -14,11 +14,11 @@ final class SystemThemeColorsTests: XCTestCase {
 
     func testSignalCoalescingDeduplicationDisposalAndAppearance() {
         let center = NotificationCenter()
-        var current = systemPalette.withAccentColor(PaletteAccentColor(.red))
+        var current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000)))
         var reads = 0
         var values: [ColorPalette] = []
         let changed = expectation(description: "coalesced")
-        let d1 = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: {
+        let d1 = systemThemeColorsSignal(notificationCenter: center, application: Platform.current.application, palette: {
             XCTAssertTrue(Thread.isMainThread)
             reads += 1
             return current.withUpdatedName(current.name)
@@ -27,13 +27,13 @@ final class SystemThemeColorsTests: XCTestCase {
             if values.count == 2 { changed.fulfill() }
         })
         XCTAssertEqual(values.count, 1)
-        current = systemPalette.withAccentColor(PaletteAccentColor(.green))
+        current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x00ff00)))
         for _ in 0..<5 { center.post(name: NSColor.systemColorsDidChangeNotification, object: nil) }
-        current = systemPalette.withAccentColor(PaletteAccentColor(.blue))
+        current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x0000ff)))
         center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
         wait(for: [changed], timeout: 2)
         XCTAssertEqual(reads, 2)
-        XCTAssertEqual(values.map(\.accent.argb), [NSColor.red.argb, NSColor.blue.argb])
+        XCTAssertEqual(values.map(\.accent.argb), [PlatformColor(0xff0000).argb, PlatformColor(0x0000ff).argb])
         XCTAssertNotEqual(values[0].colorSignature, values[1].colorSignature)
         d1.dispose()
 
@@ -41,7 +41,7 @@ final class SystemThemeColorsTests: XCTestCase {
         var unchangedReads = 0
         var unchangedValues = 0
         let processed = expectation(description: "unchanged")
-        let d2 = systemThemeColorsSignal(notificationCenter: unchangedCenter, application: nil, palette: {
+        let d2 = systemThemeColorsSignal(notificationCenter: unchangedCenter, application: Platform.current.application, palette: {
             unchangedReads += 1
             if unchangedReads == 2 { processed.fulfill() }
             return systemPalette.withUpdatedName(systemPalette.name)
@@ -53,7 +53,7 @@ final class SystemThemeColorsTests: XCTestCase {
 
         let cancelCenter = NotificationCenter()
         var cancelReads = 0
-        let d3 = systemThemeColorsSignal(notificationCenter: cancelCenter, application: nil, palette: {
+        let d3 = systemThemeColorsSignal(notificationCenter: cancelCenter, application: Platform.current.application, palette: {
             cancelReads += 1
             return systemPalette.withUpdatedName(systemPalette.name)
         }).start()
@@ -83,15 +83,15 @@ final class SystemThemeColorsTests: XCTestCase {
 
     func testThemeGenerationSnapshotsAndContrast() {
         let sysSettings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(systemPalette)
-        let red = systemPalette.withAccentColor(PaletteAccentColor(.red))
-        let green = systemPalette.withAccentColor(PaletteAccentColor(.green))
+        let red = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000)))
+        let green = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x00ff00)))
         let first = updateTheme(with: sysSettings, resolvedSystemPalette: red)
         let second = updateTheme(with: sysSettings, resolvedSystemPalette: green)
         XCTAssertNotEqual(first, second)
-        XCTAssertEqual(first.colors.accent.argb, NSColor.red.argb)
-        XCTAssertEqual(second.colors.accent.argb, NSColor.green.argb)
-        XCTAssertEqual(first.inputTheme.accentColor.argb, NSColor.red.argb)
-        XCTAssertEqual(second.inputTheme.accentColor.argb, NSColor.green.argb)
+        XCTAssertEqual(first.colors.accent.argb, PlatformColor(0xff0000).argb)
+        XCTAssertEqual(second.colors.accent.argb, PlatformColor(0x00ff00).argb)
+        XCTAssertEqual(first.inputTheme.accentColor.argb, PlatformColor(0xff0000).argb)
+        XCTAssertEqual(second.inputTheme.accentColor.argb, PlatformColor(0x00ff00).argb)
 
         let nightSettings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(nightAccentPalette)
         XCTAssertEqual(updateTheme(with: nightSettings, resolvedSystemPalette: red), updateTheme(with: nightSettings, resolvedSystemPalette: green))
@@ -103,7 +103,7 @@ final class SystemThemeColorsTests: XCTestCase {
 
         if #available(macOS 10.14, *) {
             let snapshot = systemPalette.withUpdatedName(systemPalette.name)
-            for key: KeyPath<ColorPalette, NSColor> in [\.text, \.grayText, \.grayIcon, \.listGrayText, \.chatReplyTextEnabled, \.chatReplyTextDisabled] {
+            for key: KeyPath<ColorPalette, PlatformColor> in [\.text, \.grayText, \.grayIcon, \.listGrayText, \.chatReplyTextEnabled, \.chatReplyTextDisabled] {
                 XCTAssertEqual(snapshot[keyPath: key].argb, systemPalette[keyPath: key].argb)
             }
             XCTAssertEqual(snapshot.text.alphaComponent, 0.85, accuracy: 0.001)

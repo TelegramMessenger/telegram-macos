@@ -9,6 +9,7 @@ meta modalBackground = "clear"
 meta returnKey = "done"
 meta single = true
 meta sizeToWindow = "modalSize"
+requires account
 
 state width = 720
 state height = 560

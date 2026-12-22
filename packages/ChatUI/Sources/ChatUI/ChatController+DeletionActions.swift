@@ -1,5 +1,4 @@
 import ChatCore
-import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -15,7 +14,7 @@ private let chatDeleteConfirmDocument = ChatPresentationDocument("chat.delete.co
 
 extension ChatController {
 
-    func installDeletionActions(chatLocation: @escaping ()->ChatLocation) {
+    func installDeletionActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let mode = self.mode
@@ -38,7 +37,7 @@ extension ChatController {
                     return
                 }
 
-                strongSelf.messagesActionDisposable.set(analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
+                strongSelf.run(.messagesToDelete, analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
                     if let strongSelf = strongSelf, let peer = strongSelf.chatInteraction.peer {
                         let deliveredOrigin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }
                         if deliveredOrigin.isExcluded {
@@ -51,7 +50,7 @@ extension ChatController {
                         var allPeers:Set<PeerId> = Set()
                         var _mustDeleteForEveryoneMessage: Bool = true
                         for message in messages {
-                            if !canDeleteMessage(message, account: context.account, chatLocation: chatLocation(), mode: mode) {
+                            if !canDeleteMessage(message, account: context.account, chatLocation: strongSelf.chatLocation, mode: mode) {
                                 canDelete = false
                             }
                             if !mustDeleteForEveryoneMessage(message) {

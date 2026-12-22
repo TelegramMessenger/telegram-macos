@@ -25,7 +25,7 @@ final class DustEffectsTests: XCTestCase {
     func testDustOverlayIsSharedAndLeavesOnceEveryItemHasFlown() throws {
         try XCTSkipUnless(DustLayer.isAvailable)
         let (window, contentView) = try dissolveWindow()
-        let picture = NSImage(cgImage: try dissolveImage(16, 16), size: NSSize(width: 16, height: 16))
+        let picture = try dissolveImage(16, 16)
         XCTAssertNil(ApplyDustAnimation(in: window, frame: CGRect(x: 0, y: 0, width: 0.5, height: 8), image: picture))
         XCTAssertNil(ApplyDustAnimations(for: []))
         XCTAssertTrue(contentView.subviews.isEmpty)

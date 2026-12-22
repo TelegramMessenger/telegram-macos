@@ -14,12 +14,8 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
         return runtime
     }()
     private var result: LoomRecord?
-    private var recent: [(document: Document, input: Value, frames: LoomRecord)] = []
 
-    func invalidate() {
-        geometry.removeAll()
-        recent.removeAll()
-    }
+    func invalidate() { geometry.removeAll() }
 
     func receive(_ name: String, _ args: [Value]) {
         if name == "screenResult", case let .record(record)? = args.first { result = record }
@@ -58,22 +54,9 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
               let w = v[2].asDouble, let h = v[3].asDouble else { return nil }
         return NSRect(x: x, y: y, width: w, height: h)
     }
-
-    func root(_ input: Value, document: ChatInputDocumentHost?) -> LoomRecord {
-        guard let runtime = document?.planningRuntime ?? standalone else { return [:] }
-        if let index = recent.firstIndex(where: { $0.input == input && $0.document == runtime.document }) {
-            if index > 0 { recent.insert(recent.remove(at: index), at: 0) }
-            return recent[0].frames
-        }
-        let result = resolve("root", [input], document: document, cache: false)
-        if result["field"] != nil {
-            recent.insert((runtime.document, input, result), at: 0)
-            if recent.count > 8 { recent.removeLast() }
-        }
-        return result
-    }
 }
 
 extension LoomRecord {
     func inputFrame(_ key: String) -> NSRect { ChatInputRootPlanner.rect(self[key]) ?? .zero }
+    func length(_ key: String) -> CGFloat { CGFloat(self[key]?.asDouble ?? 0) }
 }

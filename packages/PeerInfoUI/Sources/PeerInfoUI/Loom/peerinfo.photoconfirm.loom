@@ -1,4 +1,6 @@
 title "UserInfo.Suggest.Title"
+requires account
+meta avatarFont = 20
 meta presentation = "modal"
 meta titleState = "headerTitle"
 meta buttonState = "button"

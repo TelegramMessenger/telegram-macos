@@ -9,12 +9,12 @@ from urllib.parse import unquote
 
 ESCAPE_RE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
 LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
-HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
+HTML_ID_RE = re.compile(r"""(?<!\S)(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -42,11 +42,28 @@ def strip_inline_code(line: str) -> str:
             while j < n and line[j] == "`":
                 j += 1
             ticks = j - i
-            end = line.find("`" * ticks, j)
+            # CommonMark code spans: the closing backtick run must be exactly as long as the opening one.
+            k = j
+            end = -1
+            while k < n:
+                if line[k] == "`":
+                    m = k
+                    while m < n and line[m] == "`":
+                        m += 1
+                    if m - k == ticks:
+                        end = k
+                        break
+                    k = m
+                else:
+                    k += 1
             if end != -1:
                 out.append(" " * (end + ticks - i))
                 i = end + ticks
                 continue
+            # An unmatched backtick run is literal text; its characters are not new opening runs.
+            out.append(line[i:j])
+            i = j
+            continue
         out.append(line[i])
         i += 1
     return "".join(out)

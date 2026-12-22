@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -10,7 +10,33 @@ import TelegramUtils
 public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
     private let context: Context
     private let keyWindow = MetaDisposable()
-    public private(set) lazy var controller: LoomScreenHost = makePane()
+    public private(set) lazy var controller: LoomScreenHost = {
+        let media: LoomNativeControlFactory = { [weak self] element, _ in
+            guard element.style.image == "news:home", let home = self?.home else { return nil }
+            return LoomDocumentModalView.HostedControl(view: home.view)
+        }
+        guard let screen = LoomScreens.controller("news.pane", context: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
+        screen.isEmbeddedPage = true
+        screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
+        screen.onEvent = { [weak self] event, args in
+            guard let self else { return }
+            switch event {
+            case "attach": self.attach()
+            case "prepare": self.prepare()
+            case "activate": self.activate()
+            case "hide": self.hide()
+            case "suspend": self.suspend()
+            case "insets":
+                self.model.setBottomInset(self.controller.containerContentInsets.bottom)
+                self.home?.handle("insets", args)
+            case "focusSearch": self.home?.handle("focusSearch", args)
+            case "scrollToTop":
+                if !self.reading.scrollChannelsToTop() { self.model.scrollActiveListToTop() }
+            default: break
+            }
+        }
+        return screen
+    }()
     private var pane: LoomScreenController? { controller as? LoomScreenController }
 
     let model: NewsFeedModel
@@ -21,7 +47,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
     private var searchQuery = ""
     private var readerSearchQuery = ""
     private var reader: NewsReaderController?
-    private var readerScreen: LoomScreenController?
+    public private(set) var readerScreen: LoomScreenController?
     private let reading = NewsReadingChannel()
     private lazy var viewed: NewsViewedStore = {
         let store = NewsViewedStore(basePath: context.account.basePath)
@@ -54,35 +80,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         super.init()
     }
 
-    private func makePane() -> LoomScreenHost {
-        let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard element.style.image == "news:home", let home = self?.home else { return nil }
-            return LoomDocumentModalView.HostedControl(view: home.view)
-        }
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomScreens.make(.bundled(id: "news.pane", bundle: .module), environment: environment, account: context, media: media) as? LoomScreenController else { return LoomScreenHost() }
-        screen.isEmbeddedPage = true
-        screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
-        screen.onEvent = { [weak self] event, args in
-            guard let self else { return }
-            switch event {
-            case "attach": self.attach()
-            case "prepare": self.prepare()
-            case "activate": self.activate()
-            case "hide": self.hide()
-            case "suspend": self.suspend()
-            case "insets":
-                self.model.setBottomInset(self.controller.containerContentInsets.bottom)
-                self.home?.handle("insets", args)
-            case "focusSearch": self.home?.handle("focusSearch", args)
-            case "scrollToTop":
-                if !self.reading.scrollChannelsToTop() { self.model.scrollActiveListToTop() }
-            default: break
-            }
-        }
-        return screen
-    }
-
     deinit { keyWindow.dispose() }
 
     public func updateFeedAccess(_ isEnabled: Bool) { model.updateFeedAccess(isEnabled) }
@@ -97,7 +94,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
                 NewsContentWarmup.run(model: model, arguments: arguments, rowWidth: NewsReaderController.rowWidth(paneWidth: paneSize.width))
             }
         }
-        guard NewsFeedTrace.section("prewarm.reader", { createReader(paneWidth: paneSize.width) }) != nil else { return }
+        guard NewsFeedTrace.section("prewarm.reader", { prepareReader(paneWidth: paneSize.width) }) else { return }
         reader?.setShown(false)
         setHasReader(true)
         NewsIdlePasses.run("news.readerView", [{ [weak self] in
@@ -115,11 +112,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         if !shown { model.images.purge() }
     }
 
-    public func makeReader(paneWidth: CGFloat? = nil) -> LoomScreenController? {
-        if readerScreen != nil { NewsFeedTrace.log("reader reused rows \(model.readerList?.count ?? 0)") }
-        guard let screen = readerScreen ?? createReader(paneWidth: paneWidth) else { return nil }
-        setHasReader(true)
-        return screen
+    public func showReader(paneWidth: CGFloat) {
+        if readerScreen != nil || prepareReader(paneWidth: paneWidth) { setHasReader(true) }
     }
 
     private func setHasReader(_ hasReader: Bool) {
@@ -134,8 +128,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         return handled
     }
 
-    private func createReader(paneWidth: CGFloat?) -> LoomScreenController? {
-        guard let arguments = model.arguments else { return nil }
+    private func prepareReader(paneWidth: CGFloat?) -> Bool {
+        guard let arguments = model.arguments else { return false }
         let restoring = pendingReaderRestore
         pendingReaderRestore = nil
         NewsFeedTrace.log("reader created\(restoring != nil ? " from snapshot" : "")")
@@ -148,7 +142,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
             setMode: { [weak self] in self?.model.setReaderMode($0) },
             search: { [weak self] in self?.searchInReader($0) }
         )
-        guard let screen = NewsFeedTrace.section("reader.make", { reader.makeScreen(context: context) }) else { return nil }
+        guard NewsFeedTrace.section("reader.make", { reader.attachScreen(context: context) }), let screen = reader.screen else { return false }
         if NewsFeedTrace.enabled {
             NewsFeedTrace.probe("reader.idle", owner: screen) { $0.loomView?.metrics.idleWork }
             NewsFeedTrace.probe("reader.idle.realize", owner: screen) { $0.loomView?.metrics.idleRealize }
@@ -162,9 +156,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
                 NewsFeedTrace.span("reader.update.render", ms: m.lastRender)
             }
         }
-        self.reader = reader
-        readerScreen = screen
-        return screen
+        self.reader = reader; readerScreen = screen
+        return true
     }
 
     public func dismissReader() {
@@ -191,9 +184,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         }
         if !defersHome {
             NewsFeedTrace.section("home.install") {
-                if let home = makeHome(initialPage: model.currentPage) {
-                    mountHome(home, frame: controller.bounds)
-                }
+                prepareHome(); mountPendingHome()
             }
         }
         setHomeListsShown(model.isShown)
@@ -241,7 +232,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         }, { [weak self] in
             guard let self, stillHidden(), self.home == nil, self.pendingHome == nil else { return true }
             guard prepared(homeSource, "news.home") else { return false }
-            self.pendingHome = NewsFeedTrace.section("home.install") { self.makeHome(initialPage: self.model.currentPage, deferred: 3) }
+            NewsFeedTrace.section("home.install") { self.prepareHome(deferred: 3) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, !pending.isLoaded() else { return true }
@@ -257,16 +248,16 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
             return true
         }, { [weak self] in
             guard let self, stillHidden() else { return true }
-            let started = CACurrentMediaTime()
+            let started = ProcessInfo.processInfo.systemUptime
             NewsFeedTrace.section("home.mount") { self.mountPendingHome() }
-            NewsFeedTrace.log(String(format: "home.mount %.2f ms", (CACurrentMediaTime() - started) * 1000))
+            NewsFeedTrace.log(String(format: "home.mount %.2f ms", (ProcessInfo.processInfo.systemUptime - started) * 1000))
             return true
         }], quiet: NewsIdlePasses.newsQuietInput, settle: settle)
     }
 
     private func expectReader() {
         guard readerScreen == nil, model.arguments != nil, let pane = readerPane?(),
-              NewsFeedTrace.section("reader.expected", { createReader(paneWidth: pane.width) }) != nil else { return }
+              NewsFeedTrace.section("reader.expected", { prepareReader(paneWidth: pane.width) }) else { return }
         reader?.setShown(false)
         setHasReader(true)
     }
@@ -282,14 +273,14 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
             return
         }
         guard home == nil else { return }
-        if pendingHome == nil { pendingHome = makeHome(initialPage: model.currentPage) }
+        if pendingHome == nil { prepareHome() }
         mountPendingHome()
     }
 
     private func unload() {
-        guard !unloaded, !model.isShown, !searchActive, let home, home.view.window == nil else { return }
-        if let readerScreen, readerScreen.isLoaded(), readerScreen.view.window != nil { return }
-        let started = CACurrentMediaTime()
+        guard !unloaded, !model.isShown, !searchActive, let home, home.view.hostWindow == nil else { return }
+        if let readerScreen, readerScreen.isLoaded(), readerScreen.view.hostWindow != nil { return }
+        let started = ProcessInfo.processInfo.systemUptime
         let lists = model.lists.map(\.feed).filter { !$0.headersOnly }
         let snapshots = lists.map { $0.takeSnapshot(headers: true) }
         let readerSnapshot = reader?.snapshot()
@@ -319,8 +310,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         _ = home.handle("warm", [.int(level)])
     }
 
-    private func makeHome(initialPage: Int, deferred: Int = 0) -> LoomScreenController? {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI, let arguments = model.arguments else { return nil }
+    private func prepareHome(deferred: Int = 0) {
+        guard let arguments = model.arguments else { return }
         let feeds = NewsHomeFeeds(context: context, arguments: arguments, surface: model.surface, pages: model.lists, avatars: model.avatars, images: model.images) { [weak model] in
             model?.isActiveSurface($0) ?? true
         }
@@ -375,13 +366,12 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
             self.home?.set("now", value)
             self.readerScreen?.set("now", value)
         }
-        var initialState = NewsHomeChrome.initialState(standalone: model.standalone)
-        for name in ["page", "pos"] { initialState[name] = .int(initialPage) }
-        initialState["now"] = .int(Int(context.timestamp))
-        initialState["bottomInset"] = .double(Double(controller.containerContentInsets.bottom))
-        if deferred > 0 { initialState["deferred"] = .int(deferred) }
-        guard let home = NewsFeedTrace.section("home.make", { LoomScreens.make(.bundled(id: "news.home", bundle: .module), environment: environment, account: context, state: initialState, media: feeds.media, layers: NewsRefreshDropMedia.layers, images: feeds.imageSource, hostTextRegistry: feeds.hostText) as? LoomScreenController }) else { return nil }
-        _ = home.hostObject("news.feed") { host }
+        let initialState: [String: Value] = [
+            "standalone": .bool(model.standalone), "modernChrome": .bool(NewsHomeChrome.usesModernChrome),
+            "page": .int(model.currentPage), "deferred": .int(deferred), "now": .int(Int(context.timestamp)),
+            "bottomInset": .double(controller.containerContentInsets.bottom)
+        ]
+        guard let home = NewsFeedTrace.section("home.make", { LoomScreens.controller("news.home", context: context, state: initialState, native: ["host": host]) as? LoomScreenController }) else { return }
         home.isEmbeddedPage = true
         if model.standalone { home.popFromStack = { [weak self] in self?.pane?.leave() } }
         let reading = self.reading
@@ -407,7 +397,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         } else {
             home.onStateUpdate = { reading.homeUpdated() }
         }
-        return home
+        pendingHome = home
     }
 
     private func mountHome(_ home: LoomScreenController, frame: NSRect) {
@@ -427,7 +417,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
 
     private static func traceStep(_ tag: StaticString, _ screen: LoomScreenController, _ body: () -> Void) {
         guard NewsFeedTrace.enabled else { return body() }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.section(tag, body)
         traceUpdate("\(tag) \(NewsFeedTrace.ms(from: started, digits: 2)) ms,", screen)
     }
@@ -461,10 +451,10 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
         if searchActive { home?.handle("search", [.string(text)]) }
     }
 
-    private func routeSearchWheel(_ event: NSEvent) -> Bool {
-        guard !routingWheel, searchActive, let loomView = home?.loomView, loomView.window === event.window,
+    private func routeSearchWheel(_ event: PlatformInputEvent) -> Bool {
+        guard !routingWheel, searchActive, let loomView = home?.loomView, loomView.hostWindow === event.hostWindow,
               let searchTop = loomView.runtime.value(of: "searchTop")?.asDouble,
-              loomView.convert(event.locationInWindow, from: nil).y < searchTop,
+              loomView.point(event.locationInWindow, fromHost: nil).y < searchTop,
               let scroll = loomView.scrollElement(id: "posts") else { return false }
         routingWheel = true
         loomView.scrollWheel(with: event, scrolling: scroll)

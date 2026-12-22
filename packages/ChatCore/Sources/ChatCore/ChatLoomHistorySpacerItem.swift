@@ -1,4 +1,4 @@
-import AppKit
+import Foundation; import Colors
 import ChatHistoryModel
 import SwiftSignalKit
 import LoomCore
@@ -62,6 +62,6 @@ public final class ChatLoomHistorySpacerItem: HostedRowItem {
 
     public override var canBeAnchor: Bool { false }
     public override var instantlyResize: Bool { true }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityIsSpacer: Bool { true }
 }

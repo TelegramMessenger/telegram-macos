@@ -12,7 +12,7 @@ The install review explains each requested grant and shows the developer’s sta
 | `chats.write` | Propose chat mutations (`addToFolder`, `mute`, `unmute`, `undo`). Each admitted proposal opens an app-rendered confirmation sheet before execution. |
 | `chats.mute` | Narrow scoped grant to propose foreground app-confirmed `telegram.write.mute` / `unmute`. |
 | `chats.mute.scheduled` | Narrow scoped grant allowing `plugin.authorizeMuteSchedule(peerIds, startMinute, endMinute)` (host-confirmed policy sheet) that saves the chosen chats and local hours. The policy scopes foreground proposals. Each mute or unmute still needs its own approval. Revocation clears the policy. |
-| `store` | Read the plugin’s account-scoped local namespace. Writes go through an app-owned review sheet. Cloud sync remains a design. |
+| `store` | Read the plugin’s account-scoped local namespace. Writes go through an app-owned review sheet. Cloud sync remains a [design](cloud-store-design.md). |
 | `network:<host>` | Use `await network.get(url)` for one declared HTTPS host. |
 | `socket:<host>` | Keep a WebSocket (`wss`, port 443) to one declared host open while a foreground view is open, and send and receive messages on it (`socket.connect`, `socket.send`, `socket.close`). At most 4 hosts and 2 open sockets per plugin. Engine 1.9.0. See [Real-time plugins](realtime.md). |
 | `links:<destination>` | Ask to open a URL at a declared destination. Each host, `telegram`, or `*` has its own switch. |

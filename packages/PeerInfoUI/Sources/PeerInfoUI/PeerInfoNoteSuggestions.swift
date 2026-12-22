@@ -1,7 +1,7 @@
-import Cocoa
 import ChatHistoryModel
 import InputTextView
 import InputView
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -11,17 +11,12 @@ final class PeerInfoNoteSuggestions {
     struct Context {
         let account: any AccountContextProtocol
         let viewport: PeerInfoLoomPage
-        let content: NSView
+        let content: PlatformHost
     }
 
     private struct Query: Equatable {
         let range: NSRange
         let emoji: String
-
-        init(range: NSRange, emoji: String) {
-            self.range = range
-            self.emoji = emoji
-        }
 
         static func from(_ state: Updated_ChatTextInputState) -> Self? {
             let input = state.textInputState()
@@ -108,7 +103,7 @@ final class PeerInfoNoteSuggestions {
             self?.updateLayout()
         }
         observers = [
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: editor.editorWindow, queue: nil) { [weak self] _ in
+            center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: editor.editorWindow, queue: nil) { [weak self] _ in
                 self?.reset()
             },
         ]
@@ -137,8 +132,8 @@ final class PeerInfoNoteSuggestions {
             return
         }
         let panel = self.panel ?? InputSwapSuggestionsPanel(
-            inputView: editor, anchorView: editor.scrollView, textContent: editor.scrollView.contentView, relativeView: context.content,
-            window: context.account.window, context: context.account, presentation: theme,
+            inputView: editor, anchorView: editor.scrollView, relativeView: context.content,
+            context: context.account, presentation: theme,
             highlightRect: { [weak editor] range, whole in
                 guard let editor else { return .zero }
                 return editor.scrollView.convert(editor.windowRect(fromEditor: editor.highlight(for: range, whole: whole)), from: nil)

@@ -5,7 +5,7 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public enum ChatListPluginHooks {
     public static var menu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?

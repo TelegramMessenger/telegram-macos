@@ -21,7 +21,7 @@ let package = Package(
             resources: [.copy("Palettes")]),
         .testTarget(
             name: "ColorPaletteTests",
-            dependencies: ["ColorPalette", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["ColorPalette", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")],
             exclude: ["palette-golden.json"]),
     ]
 )

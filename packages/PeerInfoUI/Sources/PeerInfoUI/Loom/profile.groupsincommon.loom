@@ -1,5 +1,8 @@
 title "PeerInfo.GroupsInCommon"
-meta analytics = "peer_info.groups_in_common"
+requires account, peerId
+meta host = "PeerInfoUI.GroupsInCommonPage"
+meta analyticsPeer = "peerId"
+meta analytics = standalone ? "peer_info.groups_in_common" : "peer_info.media.groups_in_common"
 meta background = "clear"
 meta ready = "data"
 meta priority = "medium"

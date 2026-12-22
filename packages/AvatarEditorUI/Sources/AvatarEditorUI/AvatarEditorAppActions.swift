@@ -14,8 +14,3 @@ public protocol AvatarEditorStickerPremiumPreview: AnyObject {
 public extension AppAction where Input == Void, Output == (any AvatarEditorStickerPremiumPreview)? {
     static var avatarEditorMakeStickerPremiumPreview: Self { .init("avatarEditor.makeStickerPremiumPreview") }
 }
-
-public extension AppAction where Input == ((TelegramMediaFile) -> Void, (TelegramMediaFile, AnyObject) -> Void), Output == LoomScreenHost? {
-    static var avatarEditorMakeStickerPicker: Self { .init("avatarEditor.makeStickerPicker") }
-    static var avatarEditorMakeEmojiPicker: Self { .init("avatarEditor.makeEmojiPicker") }
-}

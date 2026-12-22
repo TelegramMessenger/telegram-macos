@@ -1,12 +1,12 @@
-import Cocoa
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
 import PickerHitTest
 import TelegramCore
 import TelegramMedia
 
-final class PickerPressPreview: ModalPreviewProtocol {
+final class PickerPressPreview: QuickPreviewSource {
     enum Picker: String {
         case emoji, gif, pack, grid
     }
@@ -40,18 +40,16 @@ final class PickerPressPreview: ModalPreviewProtocol {
     private weak var view: LoomView?
     private let plan: Plan?
     private let file: (String) -> TelegramMediaFile?
-    private let cell: (String) -> NSView?
+    private let cell: (String) -> PlatformHost?
 
-    init(view: LoomView, picker: Picker, cell: @escaping (String) -> NSView? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
+    init(view: LoomView, picker: Picker, cell: @escaping (String) -> PlatformHost? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
         self.view = view
         self.plan = Self.plans[picker]
         self.file = file
         self.cell = cell
     }
 
-    func media(at point: NSPoint) -> String? {
-        hit(at: point) { $0 }
-    }
+    func media(at point: NSPoint) -> String? { hit(at: point) { $0 } }
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
@@ -63,10 +61,10 @@ final class PickerPressPreview: ModalPreviewProtocol {
         )
     }
 
-    func fileAtLocationInWindow(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
+    func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
         guard let plan else { return nil }
         let file: TelegramMediaFile
-        let anchor: NSView?
+        let anchor: PlatformHost?
         if plan.cellAnchor {
             guard let name = media(at: point), let resolved = self.file(name) else { return nil }
             file = resolved
@@ -89,6 +87,6 @@ final class PickerPressPreview: ModalPreviewProtocol {
             guard !plan.requiresPack || pack != nil else { return nil }
             reference = pack.map { .stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file)
         }
-        return (.file(reference, player), anchor)
+        return (.file(reference, player), anchor.map { QuickPreviewAnchor(view: $0) })
     }
 }

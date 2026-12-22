@@ -11,5 +11,6 @@ component VolumeControl(volume) {
             .clip()
             .id("slider")
             .onChange { emit("setVolume", newValue) }
+            .accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round(volume * 100))%")
     }.frame(width: 30, height: 100).glass(radius: 15, tintAlpha: 0.4, shadow: false)
 }

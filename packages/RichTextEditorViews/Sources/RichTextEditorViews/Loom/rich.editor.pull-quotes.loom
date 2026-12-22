@@ -1,0 +1,21 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+import text
+
+state quotes = []
+
+func pullQuoteMark() = text.size("“", ["size": 14, "weight": "bold"])
+
+func pullQuoteWidth(q) = min(max(q.content + q.padding * 2, 160), q.width)
+
+ZStack(alignment: .topLeading) {
+    let mark = pullQuoteMark()
+    for q in slice(quotes, 0, 32) key q.id {
+        let width = pullQuoteWidth(q)
+        RichEditorPullQuote(width: width, height: q.height, quoteHeight: q.quoteHeight, mark: mark)
+            .offset(x: q.x + q.width / 2 - width / 2, y: q.y)
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

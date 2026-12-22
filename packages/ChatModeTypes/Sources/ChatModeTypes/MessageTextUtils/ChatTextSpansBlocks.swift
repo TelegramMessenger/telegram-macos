@@ -1,21 +1,21 @@
-import AppKit
+import Foundation
 import ColorPalette
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 import TelegramCore
 
 extension ChatTextSpans {
     public struct Blocks {
         public let quote: PeerNameColors.Colors
-        public let code: NSColor
-        public let pre: NSColor
+        public let code: PlatformColor
+        public let pre: PlatformColor
         public let isDark: Bool
         let separatesParagraphs: Bool
-        public let syntax: ((_ text: String, _ range: NSRange, _ language: String) -> [(range: NSRange, color: NSColor)])?
+        public let syntax: ((_ text: String, _ range: NSRange, _ language: String) -> [(range: NSRange, color: PlatformColor)])?
 
-        public init(quote: PeerNameColors.Colors, code: NSColor, pre: NSColor, isDark: Bool, separatesParagraphs: Bool = true,
-                    syntax: ((_ text: String, _ range: NSRange, _ language: String) -> [(range: NSRange, color: NSColor)])? = nil) {
+        public init(quote: PeerNameColors.Colors, code: PlatformColor, pre: PlatformColor, isDark: Bool, separatesParagraphs: Bool = true,
+                    syntax: ((_ text: String, _ range: NSRange, _ language: String) -> [(range: NSRange, color: PlatformColor)])? = nil) {
             self.quote = quote
             self.code = code
             self.pre = pre
@@ -24,14 +24,14 @@ extension ChatTextSpans {
             self.syntax = syntax
         }
 
-        static let headerFont = NSFont.medium(.text)
+        static let headerFont = LoomFont.medium(.text)
 
         static func syntaxInk(_ index: Int) -> String { "syntax\(index)" }
 
         public var codeColors: PeerNameColors.Colors { .init(main: code, secondary: nil, tertiary: isDark ? .black : code) }
 
-        func inks(syntax: [(range: NSRange, color: NSColor)]) -> [String: NSColor] {
-            var inks: [String: NSColor] = ["quote": quote.main, "block": code, "block3": codeColors.tertiary ?? code, "pre": pre]
+        func inks(syntax: [(range: NSRange, color: PlatformColor)]) -> [String: PlatformColor] {
+            var inks: [String: PlatformColor] = ["quote": quote.main, "block": code, "block3": codeColors.tertiary ?? code, "pre": pre]
             if let secondary = quote.secondary { inks["quote2"] = secondary }
             if let tertiary = quote.tertiary { inks["quote3"] = tertiary }
             for (index, item) in syntax.enumerated() { inks[Self.syntaxInk(index)] = item.color }
@@ -55,7 +55,7 @@ extension ChatTextSpans {
         }
 
         public func codeHeader(_ language: String?) -> LoomCoreTextBackend.LabelLayout {
-            .init(.init(header(language), font: Self.headerFont, color: code))
+            .init(.init(header(language), font: Self.headerFont, color: code.cgColor))
         }
 
         func header(_ language: String?) -> String {
@@ -125,7 +125,7 @@ extension ChatTextSpans {
     }
 
     static func quoting(_ text: String, entities original: [MessageTextEntity], blocks: Blocks?)
-        -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: NSColor)])? {
+        -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])? {
         let entities = separatingBlocks(original)
         let source = text as NSString
         let length = source.length
@@ -144,7 +144,7 @@ extension ChatTextSpans {
         guard let blocks else { return nil }
         quotes.sort { $0.range.location < $1.range.location }
         for (previous, next) in zip(quotes, quotes.dropFirst()) where next.range.location < NSMaxRange(previous.range) { return nil }
-        var syntax: [(range: NSRange, color: NSColor)] = []
+        var syntax: [(range: NSRange, color: PlatformColor)] = []
         if let highlight = blocks.syntax {
             var pres: [(range: NSRange, language: String)] = []
             for entity in concatMessageAttributes(original) {
@@ -288,7 +288,7 @@ extension ChatTextSpans {
 
     public func quotedParagraph() -> LoomCoreTextBackend.QuotedParagraph? {
         let faces = self.faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
-        return LoomCoreTextBackend.quotedParagraph(spans, font: font, ink: color, faces: faces, headerFont: Blocks.headerFont)
+        return LoomCoreTextBackend.quotedParagraph(spans, font: font, ink: color.cgColor, faces: faces, headerFont: Blocks.headerFont)
     }
 
 }

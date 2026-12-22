@@ -1,13 +1,16 @@
 import marshal
 import os
 import re
+import select
 import subprocess
+import time
 
 from tgdocs_modules import LIBRARIES_PATH
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
 LINE_WIDTH = 200
+GREP_TIMEOUT_SECONDS = 20
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
 ESCAPE = re.compile(r"\\(.?)")
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -31,6 +34,43 @@ def run_grep(root, arguments, paths, limit=12, directory=None, prefix=""):
     return process, limit, prefix
 
 
+def read_grep_lines(process, limit):
+    lines = []
+    buffer = b""
+    fd = process.stdout.fileno()
+    deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
+    while len(lines) <= limit:
+        while b"\n" in buffer and len(lines) <= limit:
+            raw, buffer = buffer.split(b"\n", 1)
+            lines.append(raw)
+        if len(lines) > limit:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        ready, _, _ = select.select([fd], [], [], remaining)
+        if not ready:
+            break
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            if buffer:
+                lines.append(buffer)
+            break
+        buffer += chunk
+    return lines
+
+
+def stop_grep(process):
+    if process.poll() is None:
+        process.kill()
+    process.stdout.close()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def collect(started):
     results = []
     for entry in started:
@@ -38,19 +78,12 @@ def collect(started):
             results.append(([], False))
             continue
         process, limit, prefix = entry
-        lines = []
-        more = False
         try:
-            for raw in process.stdout:
-                if len(lines) >= limit:
-                    more = True
-                    break
-                lines.append(prefix + shorten(raw.decode("utf-8", "replace")))
+            raw_lines = read_grep_lines(process, limit)
         finally:
-            if more:
-                process.kill()
-            process.stdout.close()
-            process.wait()
+            stop_grep(process)
+        more = len(raw_lines) > limit
+        lines = [prefix + shorten(raw.decode("utf-8", "replace")) for raw in raw_lines[:limit]]
         results.append((lines, more))
     return results
 
@@ -186,7 +219,11 @@ def library_result(root, data, query):
         function = match[0]
         lines.append("%s:%d  %s.%s(%s) %s, access %s" % (LIBRARIES_PATH, function[5], library_name, function[0], function[1], function[2], function[3]))
         lines.append("    " + function[4][:300])
-        implementations, _ = grep(root, ["-F", '"%s.%s"' % (library_name, function_name)], ["*.swift"], limit=8)
+        qualified = "%s.%s" % (library_name, function_name)
+        typed_pattern = r"\.bind\." + re.escape(qualified) + r"([^[:alnum:]_]|$)"
+        typed, _ = grep(root, ["-E", typed_pattern], ["*.swift"], limit=8)
+        legacy, _ = grep(root, ["-F", '"%s"' % qualified], ["*.swift"], limit=8)
+        implementations = list(dict.fromkeys(typed + legacy))[:8]
         callers, more = grep(root, ["-F", "%s.%s(" % (library_name, function_name)], ["*.loom"], limit=10)
         sections = [{"title": "Loom library function %s.%s" % (library_name, function_name), "lines": lines}]
         if implementations:

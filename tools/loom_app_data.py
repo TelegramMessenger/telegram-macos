@@ -198,7 +198,7 @@ def optional_string_attribute(out, functions, field, name):
 def generate(catalog, output, swift_name, swift_type):
     groups = defaultdict(list)
     commands = defaultdict(list)
-    for library in json.loads(catalog.read_text()):
+    for library in json.loads(catalog.read_text(encoding="utf-8")):
         prefix = library["name"] + "."
         for function in library["functions"]:
             if "command" in function:
@@ -232,7 +232,8 @@ def generate(catalog, output, swift_name, swift_type):
     for family, functions in commands.items():
         command(out, family, functions, swift_name, swift_type)
     records(out, groups["source"], swift_name, swift_type)
-    output.write_text("\n".join(out))
+    with open(output, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(out))
 
 
 def fields(f):

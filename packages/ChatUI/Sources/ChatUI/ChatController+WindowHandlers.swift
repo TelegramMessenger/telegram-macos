@@ -1,10 +1,9 @@
 import InputView
 import InputTextView
-import Cocoa
 import InputDataUI
 import LoomCore
 import Strings
-import LoomAppKit; import TelegramTheme
+import LoomUI; import TelegramTheme
 import TelegramCore
 import ChatModeTypes
 
@@ -120,22 +119,22 @@ extension ChatController {
 
     func installWindowHandlers() {
         self.context.window.set(handler: { [weak self] event -> KeyHandlerResult in
-            self?.editOrScrollHistory(command: event.modifierFlags.contains(.command)) ?? .rejected
+            self?.editOrScrollHistory(command: event.modifiers.contains(.command)) ?? .rejected
         }, with: self, for: .UpArrow, priority: .low)
 
-        let historyKeys: [(key: KeyboardKey, flags: NSEvent.ModifierFlags?, action: (ChatController) -> KeyHandlerResult)] = [
-            (.DownArrow, nil, { $0.scrollHistory { $0.scrollDown() } }),
-            (.PageUp, nil, { $0.scrollHistory { $0.scrollPage(up: true) } }),
-            (.PageDown, nil, { $0.scrollHistory { $0.scrollPage(up: false) } }),
-            (.UpArrow, [.command], { $0.stepReply(up: true) }),
-            (.DownArrow, [.command], { $0.stepReply(up: false) }),
-            (.Delete, nil, { $0.deleteSelectionKeyAction(forward: false) }),
-            (.ForwardDelete, nil, { $0.deleteSelectionKeyAction(forward: true) }),
+        let historyKeys: [(key: KeyboardKey, command: Bool, action: (ChatController) -> KeyHandlerResult)] = [
+            (.DownArrow, false, { $0.scrollHistory { $0.scrollDown() } }),
+            (.PageUp, false, { $0.scrollHistory { $0.scrollPage(up: true) } }),
+            (.PageDown, false, { $0.scrollHistory { $0.scrollPage(up: false) } }),
+            (.UpArrow, true, { $0.stepReply(up: true) }),
+            (.DownArrow, true, { $0.stepReply(up: false) }),
+            (.Delete, false, { $0.deleteSelectionKeyAction(forward: false) }),
+            (.ForwardDelete, false, { $0.deleteSelectionKeyAction(forward: true) }),
         ]
         for item in historyKeys {
             self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
                 self.map(item.action) ?? .rejected
-            }, with: self, for: item.key, priority: .low, modifierFlags: item.flags)
+            }, with: self, for: item.key, priority: .low, modifierFlags: item.command ? [.command] : nil)
         }
 
         self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
@@ -194,14 +193,11 @@ extension ChatController {
             }
         }
 
-        let recordShortcut: (NSEvent?) -> KeyHandlerResult = { [weak self] event in
-            guard event?.isARepeat != true else { return .invoked }
-            return self?.startRecordingShortcut() ?? .rejected
-        }
-        self.context.window.set(shortcut: "edit_media", with: self, priority: .medium, handler: recordShortcut)
-
-        if let window = self.window, window !== self.context.window {
-            window.set(shortcut: "edit_media", with: self, priority: .medium, handler: recordShortcut)
+        let ownWindow = self.window.flatMap { $0 === context.window ? nil : $0 }
+        for window in [context.window, ownWindow].compactMap({ $0 }) {
+            window.set(shortcut: "edit_media", with: self, priority: .medium) { [weak self] event in
+                event?.isARepeat == true ? .invoked : self?.startRecordingShortcut() ?? .rejected
+            }
         }
 
         self.context.window.set(mouseHandler: { [weak self] _ in

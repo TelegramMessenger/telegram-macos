@@ -87,29 +87,28 @@ final class AIFloatingPanelView {
         icon.opacity = 0
         icon.contentsScale = Platform.current.screens.main?.backingScaleFactor ?? 2
         view.layer?.addSublayer(icon)
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            self.symbol = symbol.precomposed(theme.colors.text, flipVertical: false)
+        if #available(macOS 11.0, *), let symbol = LoomImage(symbol: "sparkles", size: 22, weight: .semibold) {
+            self.symbol = symbol.precomposed(theme.colors.text.cgColor)
         }
     }
 
     func setAvatar(_ image: CGImage?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let image {
-            let side = AIFloatingBubbleView.avatarSize
-            icon.contents = image
-            icon.contentsGravity = .resizeAspectFill
-            icon.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            icon.cornerRadius = side / 2
-            icon.masksToBounds = true
-        } else if let symbol {
-            icon.contents = symbol
-            icon.contentsGravity = .center
-            icon.bounds = CGRect(origin: .zero, size: CGSize(width: CGFloat(symbol.width) / icon.contentsScale, height: CGFloat(symbol.height) / icon.contentsScale))
-            icon.cornerRadius = 0
-            icon.masksToBounds = false
+        withoutLayerActions {
+            if let image {
+                let side = AIFloatingBubbleView.avatarSize
+                icon.contents = image
+                icon.contentsGravity = .resizeAspectFill
+                icon.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+                icon.cornerRadius = side / 2
+                icon.masksToBounds = true
+            } else if let symbol {
+                icon.contents = symbol
+                icon.contentsGravity = .center
+                icon.bounds = CGRect(origin: .zero, size: CGSize(width: CGFloat(symbol.width) / icon.contentsScale, height: CGFloat(symbol.height) / icon.contentsScale))
+                icon.cornerRadius = 0
+                icon.masksToBounds = false
+            }
         }
-        CATransaction.commit()
     }
 
     private func layoutChat() {

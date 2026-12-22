@@ -62,7 +62,7 @@ public final class LoomPluginFloatingChrome {
         badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
             "name": .string(name), "icon": .string(icon)
         ], size: NSSize(width: 120, height: Self.control), localize: localize, images: images)
-        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let font = LoomFont.systemFont(ofSize: 12, weight: .semibold)
         nameWidth = min(Self.maximumName, ceil((name as NSString).size(withAttributes: [.font: font]).width))
         badge.backgroundToken = "clear"
         badge.onEmit = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }

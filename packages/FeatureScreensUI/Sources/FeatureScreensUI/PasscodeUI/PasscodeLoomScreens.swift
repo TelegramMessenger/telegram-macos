@@ -3,23 +3,11 @@ import BuildConfig
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import TelegramTheme
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-
-extension PasscodeMode {
-    var loom: (id: String, title: String, analytics: AnalyticsScreen) {
-        switch self {
-        case .install: ("install", "PasscodeController.Install.Title", .settingsPrivacyPasscodeSetup)
-        case .change: ("change", "PasscodeController.Change.Title", .settingsPrivacyPasscodeSetup)
-        case .disable: ("disable", "PasscodeController.Disable.Title", .settingsPrivacyPasscodeSetup)
-        case .walletProtection: ("walletProtection", "PasscodeController.WalletProtection.Title", .walletProtection)
-        case .walletBiometrics: ("walletBiometrics", "PasscodeController.WalletBiometrics.Title", .walletProtection)
-        }
-    }
-}
 
 public enum PasscodeLoomScreens {
     public typealias FormHooks = (checkNew: (String, Bool, LoomCall) -> Void, verifyCurrent: (String, LoomCall) -> Void, apply: (String, Bool, LoomCall) -> Void)
@@ -27,42 +15,10 @@ public enum PasscodeLoomScreens {
         PasscodeStrengthEstimator.level((call.origin as? LoomView)?.secretField("passcode.new").text ?? "")
     }
     public static func form(_ call: LoomCall) -> FormHooks? {
-        guard let host: PasscodeFormHost = call.ownerScreen?.hostObject("passcode") else { return nil }
+        guard let screen = call.ownerScreen, let context = screen.account as? any AccountContextProtocol, let runtime = (call.origin as? LoomView)?.runtime,
+              let mode = PasscodeMode(id: runtime.value(of: "mode")?.asString, enabled: runtime.value(of: "enabled")?.isTruthy == true) else { return nil }
+        let host = screen.hostObject("passcode") { PasscodeFormHost(sharedContext: context.sharedContext, mode: mode, installsForWallet: runtime.value(of: "installsForWallet")?.isTruthy == true) }
         return (host.checkNew, host.verifyCurrent, host.apply)
-    }
-
-    public static func register() {
-        LoomScreenRegistry.registerScreen("passcode.coldstart", bundle: .module) { _, arguments in
-            arguments.native("lock", as: (any PasscodeLockSession).self)?.configuration()
-        }
-        LoomScreenRegistry.registerScreen("settings.passcode", bundle: .module) { environment, arguments in
-            if let context = arguments.context,
-               let mode = PasscodeMode(id: arguments.state["mode"]?.asString, enabled: arguments.state["enabled"]?.isTruthy == true) {
-                let installsForWallet = arguments.state["installsForWallet"]?.isTruthy == true
-                let presentation = mode.loom
-                let host = PasscodeFormHost(sharedContext: context.sharedContext, mode: mode, installsForWallet: installsForWallet)
-                var configuration = LoomScreenConfiguration(
-                    title: environment.context.localize(presentation.title), state: ["mode": .string(presentation.id), "interactive": .bool(true)],
-                    meta: ["analytics": .string(presentation.analytics.rawValue)]
-                )
-                configuration.configure = { controller in
-                    guard let screen = controller as? LoomScreenController else { return }
-                    _ = screen.hostObject("passcode") { host }
-                    screen.popFromStack = { [weak screen] in
-                        guard let screen, let navigation = screen.navigationController, navigation.controller === screen else { return }
-                        navigation.back(animationStyle: .push)
-                    }
-                }
-                return configuration
-            }
-            return LoomScreenConfiguration()
-        }
-        LoomScreenRegistry.registerScreen("settings.passcode_settings", bundle: .module, requiresAccount: true) { _, _ in LoomScreenConfiguration() }
-    }
-    public static func ensureRegistered() {
-        if LoomScreenRegistry.entry("passcode.coldstart") == nil
-            || LoomScreenRegistry.entry("settings.passcode") == nil
-            || LoomScreenRegistry.entry("settings.passcode_settings") == nil { register() }
     }
 }
 

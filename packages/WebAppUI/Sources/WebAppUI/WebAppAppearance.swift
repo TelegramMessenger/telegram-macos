@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors; import Strings
+import Foundation
+import Colors; import Strings
 import TelegramTheme
 
 enum WebAppColorHex {
@@ -37,7 +37,7 @@ final class OneShot<T> {
 
 public func generateWebAppThemeParams(_ presentationTheme: PresentationTheme) -> [String: Any] {
     let colors = presentationTheme.colors
-    let rgb: (NSColor) -> Int32 = { Int32(bitPattern: $0.rgb) }
+    let rgb: (PlatformColor) -> Int32 = { Int32(bitPattern: $0.rgb) }
     return [
         "bg_color": rgb(colors.background),
         "text_color": rgb(colors.text),

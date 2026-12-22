@@ -303,6 +303,17 @@ TLottieInstance *CreateInstance(NSData *json) {
     }
 }
 
+- (NSData * _Nullable)frameDataWithIndex:(int32_t)index width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
+    if (width <= 0 || height <= 0 || (int64_t)bytesPerRow < (int64_t)width * 4) {
+        return nil;
+    }
+    NSMutableData *data = [NSMutableData dataWithLength:(size_t)bytesPerRow * (size_t)height];
+    if (data == nil || ![self renderFrameIfPossibleWithIndex:index into:(uint8_t *)data.mutableBytes width:width height:height bytesPerRow:bytesPerRow]) {
+        return nil;
+    }
+    return data;
+}
+
 - (BOOL)renderFrameWithIndex:(int32_t)index intoSurface:(IOSurfaceRef)surface offset:(size_t)offset width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
     if (width <= 0 || height <= 0 || bytesPerRow <= 0 || (int64_t)bytesPerRow < (int64_t)width * 4) {
         return NO;

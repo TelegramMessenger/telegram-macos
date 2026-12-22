@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation
+import LoomCore; import LoomUI; import PlatformServices; import Colors
 import ColorPalette
 import TelegramIconsTheme
 import InAppSettings
@@ -748,15 +748,15 @@ public enum TelegramThemeImage: String, CaseIterable {
 }
 
 public struct TelegramThemeHooks {
-    public let image: (TelegramThemeImage) -> NSImage
+    public let image: (TelegramThemeImage) -> LoomImage
     public let icons: (ColorPalette, Bool) -> TelegramIconsTheme
-    public let setDefaultTheme: (Window?) -> Void
+    public let setDefaultTheme: ((any PlatformAppearanceWindow)?) -> Void
     public let liteMode: () -> LiteMode
     public let darkAppearance: () -> TelegramPresentationTheme
 
-    public init(image: @escaping (TelegramThemeImage) -> NSImage,
+    public init(image: @escaping (TelegramThemeImage) -> LoomImage,
                 icons: @escaping (ColorPalette, Bool) -> TelegramIconsTheme,
-                setDefaultTheme: @escaping (Window?) -> Void,
+                setDefaultTheme: @escaping ((any PlatformAppearanceWindow)?) -> Void,
                 liteMode: @escaping () -> LiteMode,
                 darkAppearance: @escaping () -> TelegramPresentationTheme) {
         self.image = { name in
@@ -776,9 +776,8 @@ public struct TelegramThemeHooks {
     }
 
     private static var _shared: TelegramThemeHooks?
+    public static var platformImage: (LoomImage) -> PlatformImage = { _ in .empty }
 
-    public static var themeTransition: ((Window, CGImage, Bool, Bool?) -> Bool)?
-    public static var cancelThemeTransition: ((Window) -> Bool)?
 
     public static var shared: TelegramThemeHooks {
         guard let value = _shared else {
@@ -822,9 +821,9 @@ enum TelegramThemeContentImages {
     }
 
     private static let lock = NSLock()
-    private static var cache: [Key: NSImage] = [:]
+    private static var cache: [Key: LoomImage] = [:]
 
-    static func resolve(_ name: TelegramThemeImage, _ load: (TelegramThemeImage) -> NSImage) -> NSImage {
+    static func resolve(_ name: TelegramThemeImage, _ load: (TelegramThemeImage) -> LoomImage) -> LoomImage {
         let filter = presentation.contentFilter
         guard !filter.isIdentity, names.contains(name) else {
             return load(name)
@@ -847,22 +846,15 @@ enum TelegramThemeContentImages {
         return filtered
     }
 
-    private static func apply(_ filter: ContentFilter, to image: NSImage, scale: CGFloat) -> NSImage? {
+    private static func apply(_ filter: ContentFilter, to image: LoomImage, scale: CGFloat) -> LoomImage? {
         let size = image.size
         let width = Int(ceil(size.width * scale))
         let height = Int(ceil(size.height * scale))
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let data = context.data else {
-            return nil
-        }
-        var rect = CGRect(x: 0, y: 0, width: width, height: height)
-        guard let source = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else {
-            return nil
-        }
-        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
-        filter.applyBGRA(bytes: data, width: width, height: height, bytesPerRow: context.bytesPerRow)
-        guard let result = context.makeImage() else {
-            return nil
-        }
-        return NSImage(cgImage: result, size: size)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        guard width > 0, height > 0, let source = image.cgImage(scale: scale, size: bounds.size) else { return nil }
+        return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: LoomRasterSpace.sRGB) { context in
+            context.draw(source, in: bounds)
+            if let data = context.data { filter.applyBGRA(bytes: data, width: width, height: height, bytesPerRow: context.bytesPerRow) }
+        }.map { LoomImage($0, size: size) }
     }
 }

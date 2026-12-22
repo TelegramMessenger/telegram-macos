@@ -10,7 +10,7 @@ import TelegramContext
 struct InstantPageDrawnMedia {
     enum Role: Equatable {
         case photo
-        case avatar
+        case thumbnail
         case cover
         case map
         case video
@@ -44,7 +44,7 @@ struct InstantPageDrawnMedia {
     }
 
     var fetches: Bool {
-        role != .map
+        role != .map && role != .thumbnail
     }
 
     var observesStatus: Bool {
@@ -112,7 +112,7 @@ struct InstantPageDrawnMedia {
             })
         }
         return LoomMediaImages.Item(media: image, dimensions: dimensions, signal: { scale in
-            chatMessagePhoto(account: account, imageReference: reference, scale: scale)
+            chatMessagePhoto(account: account, imageReference: reference, scale: scale, autoFetchFullSize: role == .thumbnail)
         })
     }
 

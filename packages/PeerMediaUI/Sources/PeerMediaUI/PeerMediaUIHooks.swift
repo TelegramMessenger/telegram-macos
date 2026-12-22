@@ -58,34 +58,6 @@ public protocol PeerMediaChatInteraction: AnyObject, MessagePermissionSource {
     func sendMedias(_ medias: [Media], caption: String, silent: Bool)
 }
 
-public final class PlaceholderPeerMediaChatInteraction: PeerMediaChatInteraction {
-    public let peerId: PeerId
-    public let chatLocation: ChatLocation
-    public let permissionMode: ChatMode = .history
-    public let permissionCachedData: CachedPeerData? = nil
-    public let permissionContext: any AccountContextProtocol
-    public var presentation: PeerMediaChatPresentation { PeerMediaChatPresentation(peer: nil, cachedData: nil, isSelecting: false, selectionState: nil) }
-    public var presentationUpdates: Signal<PeerMediaChatPresentation, NoError> { .never() }
-    public var selectionUpdates: Signal<PeerMediaChatSelectionState?, NoError> { .never() }
-
-    public init(context: any AccountContextProtocol, peerId: PeerId) {
-        self.peerId = peerId
-        self.chatLocation = .peer(peerId)
-        self.permissionContext = context
-    }
-
-    public func toggleSelectedMessage(_ id: MessageId) {}
-    public func setSelectedMessage(_ id: MessageId, selected: Bool) {}
-    public func forwardMessages(_ messages: [Message]) {}
-    public func deleteMessages(_ messageIds: [MessageId]) {}
-    public func focusMessageId(_ messageId: MessageId, state: TableScrollState) {}
-    public func inlineAudioPlayer(_ controller: APController) {}
-    public func openInfo(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?) {}
-    public func applyProxy(_ settings: ProxyServerSettings) {}
-    public func showPreviewSender(_ urls: [URL], _ asMedia: Bool) {}
-    public func sendMedias(_ medias: [Media], caption: String, silent: Bool) {}
-}
-
 public struct PeerMediaInAppLink {
     public let externalUrl: String?
     public let raw: Any
@@ -98,7 +70,7 @@ public struct PeerMediaInAppLink {
 
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
-    func makeScreen(_ id: String) -> LoomScreenController?
+    var configuration: LoomScreenConfiguration? { get }
     func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void, takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?)
     func detach(window: Window?)
     func updateMainPeer(_ peer: Peer?)
@@ -109,7 +81,7 @@ public protocol PeerMediaChatRowsHost: AnyObject {
 
 private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
     var referencePresentation: TelegramPresentationTheme?
-    func makeScreen(_ id: String) -> LoomScreenController? { nil }
+    var configuration: LoomScreenConfiguration? { nil }
 
     func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void, takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?) {}
     func detach(window: Window?) {}
@@ -157,13 +129,11 @@ public struct PeerMediaHistoryBinding {
 public struct PeerMediaUIHooks {
     public var mediaHistory: ((any AccountContextProtocol, PeerId, Bool, PeerMediaHistoryBinding) -> (AnyObject, PeerMediaHistoryData)?)?
     public var sharedMedia: ((any AccountContextProtocol, PeerMediaInput) -> PeerMediaData?)?
-    public let getAudioPlayer: (any AccountContextProtocol) -> APController?
     public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
     public var showChatGallery: (any AccountContextProtocol, Message, InteractionContentViewProtocol?, AnyObject?, PeerMediaGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?) -> Void = { _, _, _, _, _, _, _, _, _, _ in }
     public var showQuickLook: (any AccountContextProtocol, TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?) -> Void = { _, _, _, _ in }
     public var searchMedia: (any AccountContextProtocol, SearchMessagesLocation, String, Signal<Void, NoError>, Double) -> Signal<[Message]?, NoError> = { _, _, _, _, _ in .single([]) }
     public var audioTracks: ((any AccountContextProtocol) -> (key: String, message: (String) -> Message?, close: () -> Void)?)?
-    public var adaptChatInteraction: (AnyObject, any AccountContextProtocol, PeerId) -> any PeerMediaChatInteraction = { _, context, peerId in PlaceholderPeerMediaChatInteraction(context: context, peerId: peerId) }
     public var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
     public var makeGalleryParameters: (Media, @escaping (Message) -> Void) -> AnyObject? = { _, _ in nil }
     public var makeFileGalleryParameters: (TelegramMediaFile, @escaping (Message) -> Void, @escaping (Message) -> Void) -> AnyObject? = { _, _, _ in nil }
@@ -171,15 +141,13 @@ public struct PeerMediaUIHooks {
     public var inAppLink: (String, any AccountContextProtocol, PeerId, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (ProxyServerSettings) -> Void) -> PeerMediaInAppLink = { url, _, _, _, _ in PeerMediaInAppLink(externalUrl: nil, raw: url) }
     public var previewLinks: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> [(entity: MessageTextEntity, url: String, link: Any)] = { _, _, _ in [] }
     public var executeLink: (Any) -> Void = { _ in }
+    public var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
 
-    public init(getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?, showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
-        self.getAudioPlayer = getAudioPlayer
+    public init(showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
         self.showInlineAudioPlayer = showInlineAudioPlayer
     }
 
     private static var _shared: PeerMediaUIHooks?
-
-    public static var isInstalled: Bool { _shared != nil }
 
     public static var shared: PeerMediaUIHooks {
         if let value = _shared { return value }
@@ -190,8 +158,34 @@ public struct PeerMediaUIHooks {
     public static func install(_ hooks: PeerMediaUIHooks) {
         assert(Thread.isMainThread, "PeerMediaUIHooks.install must be called on the main thread")
         _shared = hooks
-        LoomScreenRegistry.registerScreen("peermedia.sendaudio", bundle: .module, requiresAccount: true, make: audioPicker)
     }
 
-    public static let placeholder = PeerMediaUIHooks(getAudioPlayer: { _ in nil }, showInlineAudioPlayer: { _, _ in })
+    public static let placeholder = PeerMediaUIHooks(showInlineAudioPlayer: { _, _ in })
+}
+
+final class PeerMediaTab: LoomBoundLibrary {
+    private var configuration: LoomScreenConfiguration?
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics") else { return nil }
+        let hooks = PeerMediaUIHooks.shared, theme = hooks.profileColors(arguments), embedded = arguments.native("embedded") ?? false
+        if arguments.id == "peermedia.polls" {
+            configuration = pollsTab(context, peerId, embedded, theme, origin)
+        } else if arguments.id == "peermedia.savedmessages" {
+            let history = SavedMessagesHistory(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme, analyticsContext: origin)
+            configuration = history.driver.configuration(search: history.search)
+        } else if let interaction: any PeerMediaChatInteraction = arguments.native("interaction"), let tags: MessageTags = arguments.native("tags") {
+            if let page: PeerMediaPhotosPage = arguments.native("page") {
+                configuration = photosTab(context, interaction, arguments.native("thread"), peerId, tags, embedded, page, theme)
+            } else {
+                configuration = listTab(context, peerId, arguments.native("thread"), tags, interaction, theme, origin)
+            }
+        }
+        if configuration == nil { return nil }
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        if let configuration { screen.adopt(configuration) }
+        configuration = nil
+    }
 }

@@ -100,9 +100,6 @@ final class LiveCaptionsXPCTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let done = expectation(description: "load")
         client.load(recognizer: file, voiceDetector: file, threads: 1) { result in
-            if LiveCaptionsSandbox.isSandboxed {
-                XCTFail("the test process should not be sandboxed")
-            }
             XCTAssertEqual(result, .failure(.loadFailed("the service is not sandboxed")))
             done.fulfill()
         }

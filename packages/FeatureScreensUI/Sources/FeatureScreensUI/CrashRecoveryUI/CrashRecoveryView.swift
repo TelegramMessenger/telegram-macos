@@ -1,6 +1,6 @@
 import Cocoa
 import LoomCore
-import LoomAppKit; import PlatformLoom; import Colors; import TelegramTheme
+import PlatformServices; import PlatformLoom; import Colors; import TelegramTheme
 import LoomUI
 import ColorPalette
 import Localization
@@ -8,16 +8,15 @@ import Localization
 private func recoveryImages(_ palette: ColorPalette) -> [String: CGImage] {
     let side = CrashRecoveryView.iconSize * System.backingScale
     var images: [String: CGImage] = [:]
-    images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))
+    images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage
     guard #available(macOS 11.0, *) else { return images }
-    let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-    func symbol(_ name: String, _ tint: NSColor) -> CGImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)?.precomposed(tint)
+    func symbol(_ name: String, _ tint: PlatformColor) -> CGImage? {
+        LoomImage(symbol: name, size: 22, weight: .semibold)?.precomposed(tint.cgColor)
     }
     images["download"] = symbol("arrow.down.circle.fill", palette.accent)
     images["ready"] = symbol("checkmark.seal.fill", palette.accent)
     images["upToDate"] = symbol("checkmark.circle.fill", palette.greenUI)
-    images["warning"] = symbol("exclamationmark.triangle.fill", .systemOrange)
+    images["warning"] = symbol("exclamationmark.triangle.fill", PlatformColor(.systemOrange))
     images["appStore"] = symbol("arrow.down.app.fill", palette.accent) ?? images["download"]
     images["website"] = symbol("safari.fill", palette.accent)
     return images
@@ -71,7 +70,7 @@ final class CrashRecoveryView {
         colors["text"] = palette.text.cgColor
         colors["secondary"] = palette.grayText.cgColor
         colors["accent"] = palette.accent.cgColor
-        colors["accentText"] = ((palette.accent.usingColorSpace(.sRGB) ?? palette.accent).lightness > 0.8 ? NSColor.black : NSColor.white).cgColor
+        colors["accentText"] = (palette.accent.sRGB.lightness > 0.8 ? PlatformColor.black : PlatformColor.white).cgColor
         colors["red"] = palette.redUI.cgColor
         theme.colors = colors
         theme.imageScale = System.backingScale

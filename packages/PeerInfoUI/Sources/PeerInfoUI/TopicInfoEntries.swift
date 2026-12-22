@@ -15,8 +15,10 @@ final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     fileprivate(set) var threadData: MessageHistoryThreadData?
 
     override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
-        if let threadData, let state = state as? TopicInfoState, let controller = AppActions.perform(.peerInfoMakeForumTopicEditController, context, (peerId, threadData, state.threadId)) {
-            pushViewController(controller)
+        if let data = threadData, let state = state as? TopicInfoState {
+            pushLoomScreen("forum.topic", state: ["peer": .string(String(peerId.toInt64())), "threadId": .string(String(state.threadId)),
+                "name": .string(data.info.title), "originalIcon": .string(data.info.icon.map(String.init) ?? ""),
+                "originalColor": .int(Int(data.info.iconColor)), "hidden": .bool(data.isHidden)])
         }
         return false
     }

@@ -2,7 +2,6 @@ import Foundation
 import CoreMedia
 import MediaDecodeXPC
 import TelegramMediaPlayer
-import LoomAppKit
 import ColorPalette
 private final class IsolatedVideoAvailability {
     private let lock = NSLock()

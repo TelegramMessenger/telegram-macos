@@ -4,6 +4,7 @@ meta ready = "data"
 meta widthState = "width"
 meta richField = true
 meta headerContentInset = modalHeaderHeight
+meta headerContentInsetState = "titleInset"
 meta modalWidthState = "modalWidth"
 meta modalBackgroundState = "modalBackground"
 meta borderState = "modalBorder"
@@ -25,6 +26,7 @@ state modalWidth = 0
 state modalBackground = ""
 state modalBorder = false
 state modalHeader = false
+state titleInset = nil
 state modalClose = false
 state data = ["ready": false]
 
@@ -177,6 +179,7 @@ func applyModalChrome() {
     modalBackground = alertModalBackground(data)
     modalBorder = alertMonochrome(data)
     modalHeader = alertHasHeader(data)
+    titleInset = data.headerId == "ask.username" ? modalHeaderHeight / 2 + 8 : nil
     modalClose = alertHasHeader(data) && data.hasClose == true
 }
 
@@ -328,7 +331,8 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                 }.justify(.center).fillWidth().accessibility(ownershipPeerTitle(peers.from) + " → " + ownershipPeerTitle(peers.to)).id("header")
             } else if data.headerKey != "" {
                 for mediaKey in [data.headerKey] key mediaKey {
-                    EmbeddedScreenSlot(source: mediaKey, id: "header")
+                    let avatarInset = data.headerId == "ask.username" ? 16 - (55 - 45) / 2 : 0
+                    EmbeddedScreenSlot(source: mediaKey, id: "header").padding(top: avatarInset, bottom: avatarInset)
                 }
             }
 

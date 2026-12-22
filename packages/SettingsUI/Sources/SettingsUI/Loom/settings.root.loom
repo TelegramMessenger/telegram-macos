@@ -11,6 +11,8 @@ meta structuralAnimation = 0.2
 meta acceptsFocus = false
 meta ready = "data"
 meta readyWithoutTimeout = true
+meta host = "SettingsUI.SettingsRootHost"
+requires account
 
 import ui
 import navigate
@@ -401,22 +403,18 @@ component FiltersPreference() {
 
 component Gap(height, joined = false) { SettingsRootGap(height: height, joined: joined) }
 
-component GiftTile(market) {
-    SettingsGiftGlyph(mask: icon("giftMask"), market: market, sendGiftColor: data.monochrome ? "#959595ff" : nil, giftMarketColors: data.monochrome ? ["#969696ff", "#b8b8b8ff"] : nil).margin(trailing: 10)
-}
-
 component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0) {
     SettingsSectionRowFrame(selected: selected == id) {
         if image != "" {
             let name = icon(selected == id && active != "" ? active : image)
-            if image == "settingsGiftMarket" || image == "settingsSendGift" {
-                GiftTile(market: image == "settingsGiftMarket")
+            if image == "settingsSendGift" {
+                SettingsGiftGlyph(mask: icon("giftMask"), sendGiftColor: data.monochrome ? "#959595ff" : nil).margin(trailing: 10)
             } else if startsWith(image, "bot:") && image != "bot:cap" {
                 BotIconPlate(name: name).margin(trailing: 10)
             } else if image == "money" {
                 Icon(name: name, size: 24).margin(trailing: 10)
             } else if greysHostedIcon(image) {
-                Picture(name: name).contentMode("fit").grayscale(linear: true).accessibility(role: "none").padding(trailing: 10)
+                Picture(name: name).contentMode("fit").grayscale(linear: true).frame(width: iconSize, height: iconSize).accessibility(role: "none").margin(trailing: 10)
             } else {
                 SettingsSectionIcon(image: image, name: name, iconSize: iconSize, imageColumn: imageColumn)
             }
@@ -641,9 +639,6 @@ component SettingsSections(showExtras, preferencesFirst) {
             SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amount : "")
         }
         SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
-        if data.giftMarketBuild && !preferencesFirst {
-            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
-        }
         SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: preferencesFirst ? "gift" : "settingsSendGift", active: "settingsSendGift")
         Gap(height: 20)
     }
@@ -655,15 +650,12 @@ component SettingsSections(showExtras, preferencesFirst) {
         DataPreference()
         SessionsPreference()
         StickersPreference()
-        if showsPremium() && data.giftMarketBuild {
-            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
-        }
         AdditionalPreferences()
         ProfileActions(showExtras: showExtras)
         AccountActions(showExtras: showExtras)
     }
     if data.dictator != nil && (!preferencesFirst || expandedPreferences) {
-        SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator))
+        SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator), iconSize: 24)
         Gap(height: 20)
     }
     if showExtras {

@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import SwiftSignalKit
 import TelegramTheme
 
@@ -350,8 +349,8 @@ final class NewsReaderPreparer {
         return NewsReaderPrepared(update: NewsFeedUpdate(deleted: diff.deleted, inserted: inserted, updated: updated, scroll: scroll), feed: feed, pending: pending, created: created, reused: reused, windowed: windowed, background: background, switchesMode: switching)
     }
 
-    func prepareOtherMode(band request: NewsReaderBand, budget: CFTimeInterval, initialSize: NSSize) -> NewsReaderShadow {
-        let started = CACurrentMediaTime()
+    func prepareOtherMode(band request: NewsReaderBand, budget: TimeInterval, initialSize: NSSize) -> NewsReaderShadow {
+        let started = ProcessInfo.processInfo.systemUptime
         guard let feed = shownFeed, let mode = shownMode, mergedMode == mode, !shown.isEmpty, initialSize.width > 0 else {
             return NewsReaderShadow(pending: 0, measured: 0, rows: 0, payloads: 0, ms: 0)
         }
@@ -381,7 +380,7 @@ final class NewsReaderPreparer {
             guard let flipped = NewsReaderPreparer.displaying(entry, other), let identity = NewsReaderPreparer.identity(entry.entry) else { continue }
             let inBand = wanted.contains(identity)
             let key = NewsReaderPreparer.key(flipped, feed: feed)
-            let overBudget = measured >= NewsReaderPreparer.shadowMinimum && CACurrentMediaTime() - started >= budget
+            let overBudget = measured >= NewsReaderPreparer.shadowMinimum && ProcessInfo.processInfo.systemUptime - started >= budget
             if let found = cache[key], found.entry.isValueEqual(to: flipped), let post = found.row as? NewsPostRowItem {
                 if post.width != width || (inBand && !post.hasPayload) {
                     guard claim(key, overBudget: overBudget) else { continue }
@@ -413,6 +412,6 @@ final class NewsReaderPreparer {
         }
         let others = cache.lazy.filter { $0.key.feed == feed && $0.key.mode == other.rawValue }
         let payloads = others.filter { ($0.value.row as? NewsPostRowItem)?.hasPayload == true }.count
-        return NewsReaderShadow(pending: pending, measured: measured, rows: others.count, payloads: payloads, ms: (CACurrentMediaTime() - started) * 1000)
+        return NewsReaderShadow(pending: pending, measured: measured, rows: others.count, payloads: payloads, ms: (ProcessInfo.processInfo.systemUptime - started) * 1000)
     }
 }

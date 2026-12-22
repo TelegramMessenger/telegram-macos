@@ -51,14 +51,14 @@ final class FormCapabilityTests: XCTestCase {
 
         let sliders = LoomMenuItem.parse(.list([
             .record(["title": .string("Rate"), "id": .string("rate"), "slider": .record(["min": .double(0.2), "max": .double(2.5), "mid": .int(1), "value": .double(3), "icon": .string("menu_speed")])]),
-            .record(["title": .string("Volume"), "slider": .record(["value": .double(0.4), "icon": .string("menu_speaker"), "iconOff": .string("menu_speaker_muted"), "line": .string("#112233")])]),
+            .record(["title": .string("Volume"), "slider": .record(["value": .double(0.4), "icon": .string("menu_speaker"), "iconOff": .string("menu_speaker_muted")])]),
             .record(["slider": .record(["icon": .string("speed"), "mutedIcon": .string("slow"), "onChange": .string("rate")])]),
             .record(["title": .string("1.0x"), "follow": .string("x"), "slider": .record(["min": .int(2), "max": .int(2)])]),
             .record(["title": .string("Plain"), "slider": .string("no")]),
         ]))
         let rate = try XCTUnwrap(sliders[0].slider)
         XCTAssertEqual(rate, LoomMenuSlider(min: 0.2, max: 2.5, value: 2.5, mid: 1, icon: "menu_speed"))
-        XCTAssertEqual(rate.record(line: "#ffffff"), .record(["min": .double(0.2), "max": .double(2.5), "value": .double(2.5), "mid": .double(1), "line": .string("#ffffff")]))
+        XCTAssertEqual(rate.record, .record(["min": .double(0.2), "max": .double(2.5), "value": .double(2.5), "mid": .double(1)]))
         let volume = try XCTUnwrap(sliders[1].slider)
         XCTAssertTrue((volume.min, volume.max, volume.value, volume.iconOff) == (0, 1, 0.4, "menu_speaker_muted"))
         XCTAssertTrue((sliders[2].sliderEvent, sliders[2].slider?.iconOff, sliders[2].display.isEmpty) == ("rate", "slow", true))

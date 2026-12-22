@@ -15,9 +15,7 @@ struct PushToTalkHold {
         case ended(PushToTalkValue, isCancelled: Bool)
     }
 
-    private static let nothing = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [], string: "")
-
-    private var held = Self.nothing
+    private var held = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [], string: "")
     private var isActive = false
 
     var activeCount: Int {
@@ -59,7 +57,8 @@ struct PushToTalkHold {
 
     private func matches(_ binding: PushToTalkValue?) -> Bool {
         guard let binding else { return true }
-        return binding != Self.nothing && binding.keyCodes.allSatisfy(held.keyCodes.contains)
+        guard !binding.keyCodes.isEmpty || !binding.otherMouse.isEmpty || !binding.modifierFlags.isEmpty else { return false }
+        return binding.keyCodes.allSatisfy(held.keyCodes.contains)
             && binding.otherMouse.allSatisfy(held.otherMouse.contains)
             && matchesModifiers(binding.modifierFlags)
     }

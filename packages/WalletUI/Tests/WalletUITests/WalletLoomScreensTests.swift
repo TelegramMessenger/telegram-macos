@@ -11,34 +11,10 @@ import WalletContext
 @testable import WalletUI
 
 final class WalletLoomScreensTests: WalletUITestCase {
-    private let screenIds = [
-        "wallet.authorize", "wallet.password", "wallet.recipientInfo", "wallet.receive", "wallet.words", "wallet.settings",
-        "wallet.staking", "wallet.connectedApps", "wallet.connectedApp", "wallet.info", "wallet.recoveryWarning",
-        "wallet.collectible", "wallet.import", "wallet.recipient", "wallet.send", "wallet.sendComment", "wallet.transaction",
-        "wallet.moveGiftToWallet", "wallet.giftReview", "wallet.giftDepositConfirmation",
-    ]
-
     override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.walletAppPasslock)
         AppActions.unregister(.walletOpenTonEarnings)
         super.tearDown()
-    }
-
-    func testRegisterPopulatesWalletScreensWithBundledDocuments() throws {
-        WalletLoomScreens.register()
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            XCTAssertEqual(entry.requiresAccount, !["wallet.authorize", "wallet.recipientInfo", "wallet.moveGiftToWallet"].contains(id), id)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
-        }
     }
 
     func testWalletAppActionsRegisterByTypedKey() {

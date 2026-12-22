@@ -1,0 +1,4 @@
+component QuoteFoldArrow(color, expanded = false) {
+    Path(expanded ? "M0 7L5 2L9 6" : "M0 0L5 5L9 1").contentMode("original").border(color, 1.5).lineCap("round").lineJoin("round")
+        .frame(width: 10, height: 7).hitThrough()
+}

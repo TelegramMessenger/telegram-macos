@@ -1,11 +1,11 @@
-import AppKit
+import Colors; import Foundation
 import InputView
-import LoomUI
+import LoomCore; import LoomUI
 
 public struct InstantPageSpan {
     var face: LoomCoreTextBackend.Label.Span
     var spacing: CGFloat?
-    var marker: NSColor?
+    var marker: PlatformColor?
     var anchor: InstantPageTextAnchorItem?
     var image: (id: Int64, size: CGSize)?
     var formula: InstantPageMathAttachment?
@@ -16,8 +16,8 @@ public struct InstantPageSpan {
     public internal(set) var emoji: TextInputTextCustomEmojiAttribute?
     public fileprivate(set) var range = NSRange()
 
-    public var font: NSFont? { face.font }
-    public var color: NSColor? { face.color }
+    public var font: LoomFont? { face.font }
+    public var color: PlatformColor? { face.color.map { PlatformColor($0) } }
 }
 
 public struct InstantPageText {
@@ -53,11 +53,11 @@ public struct InstantPageText {
         .init(spans: spans.map(\.face), color: nil)
     }
 
-    public func buttonLabel(color: NSColor? = nil) -> LoomCoreTextBackend.Label {
+    public func buttonLabel(color: PlatformColor? = nil) -> LoomCoreTextBackend.Label {
         .init(spans: spans.map { span in
             var face = span.face
             face.inkFromContext = color == nil && span.emoji == nil
-            face.color = span.emoji == nil ? color : .clear
+            face.color = span.emoji == nil ? color?.cgColor : PlatformColor.clear.cgColor
             return face
         }, color: nil)
     }
@@ -119,10 +119,10 @@ public struct InstantPageText {
         let source = string as NSString
         var result = Self()
         var start = 0
-        func append(until end: Int, color: NSColor? = nil) {
+        func append(until end: Int, color: PlatformColor? = nil) {
             forEachSpan(in: NSRange(start..<end)) { span, part in
                 var copy = span
-                if let color { copy.face.color = color }
+                if let color { copy.face.color = color.cgColor }
                 if part != span.range { copy.face.text = source.substring(with: part) }
                 result.append(copy)
             }

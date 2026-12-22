@@ -1,6 +1,6 @@
 import QuartzCore
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import MetalEngine
 import SwiftSignalKit

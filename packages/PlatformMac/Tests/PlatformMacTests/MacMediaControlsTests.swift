@@ -32,7 +32,7 @@ final class MacMediaControlsTests: XCTestCase {
     func testAudioKeepsItsArtistAndArtwork() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 6, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         var audio = item(.audio, artist: "Artist", state: .paused)
-        audio.artwork = context.makeImage()
+        audio.artwork = try PlatformImage(XCTUnwrap(context.makeImage()))
         controls.publish(audio)
         XCTAssertEqual(info?[MPMediaItemPropertyArtist] as? String, "Artist")
         XCTAssertNil(info?[MPNowPlayingInfoPropertyMediaType])

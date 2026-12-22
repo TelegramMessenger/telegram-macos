@@ -200,7 +200,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, NSPageControllerDelegate
 
         let photos: [Value] = ["private", "public"].map { .record(["id": .string($0), "hasImage": .bool(true), "protected": .bool(false)]) }
         let controlsRuntime = try runtime("gallery.controls", state: [
-            "data": .record(["phase": .string("in")]),
+            "phase": .string("visible"),
             "strip": .record(["items": .list(photos), "selectedKey": .string("private"), "revision": .int(1), "animated": .bool(false)]),
         ])
         let stripFrame = try frame("thumbs", in: controlsRuntime, hostedBy: controls, relativeTo: pager)

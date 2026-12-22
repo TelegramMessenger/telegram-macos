@@ -1,9 +1,8 @@
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
-import LocalAnimations
 import InputDataUI
 import TelegramContext
 import TelegramUtils
@@ -19,48 +18,9 @@ extension ChatController {
         return ChatSidebarKind.resolve(isStandardMode: standardMode, isSavedMessages: state.chatLocation.peerId == context.peerId && (mode == .history || mode.isSavedMessagesThread), isMonoforum: peer?.flags.contains(.isMonoforum) == true, canManageDirect: mainChannel?.groupAccess.canManageDirect == true, isGroupSidebar: peer?.flags.contains(.displayForumAsSidebar) == true, hasChats: state.monoforumState == .sidebar, isThread: state.chatLocation.threadId != nil)
     }
 
-    func forumSidebarMenuItems() -> [ContextMenuItem] {
-        let state = chatInteraction.presentation
-        guard !context.isFrozen, let kind = chatSidebarKind(state), let peerView = currentPeerView,
-              let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return [] }
-        let peerId = channel.id
-        let isMuted = (peerView.notificationSettings as? TelegramPeerNotificationSettings)?.isRemovedFromTotalUnreadCount(default: state.mutedByDefault) == true
-        let actions = ForumSidebarMenuPolicy.actions(kind: kind, canCreateTopics: channel.hasPermission(.createTopics), canInviteMembers: channel.hasPermission(.inviteMembers))
-        let items = actions.map { action -> ContextMenuItem in
-            switch action {
-            case .mute:
-                return ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: { [weak self] in
-                    guard let self else { return }
-                    _ = self.context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: isMuted ? 0 : Int32.max).start()
-                }, itemImage: isMuted ? MenuAnimation.menu_unmuted.rawValue : MenuAnimation.menu_mute.rawValue)
-            case .newTopic:
-                return ContextMenuItem(L.forumTopic.titleCreate, handler: { [weak self] in
-                    guard let self, !self.context.isFrozen, self.context.bindings.rootNavigation().controller === self.page,
-                          (self.chatInteraction.presentation.mainPeer as? TelegramChannel)?.hasPermission(.createTopics) == true else { return }
-                    if self.genericView.forumSidebarOpen {
-                        self.forumSidebarController?.handle("createTopic")
-                    } else {
-                        ChatUIHooks.shared.createForumTopic(peerId, self.context)
-                    }
-                }, itemImage: MenuAnimation.menu_edit.rawValue)
-            case .addMembers:
-                return ContextMenuItem(L.chat.controllerAddMembers, handler: { [weak self] in
-                    guard let self else { return }
-                    self.forumMemberSelectionDisposable.set(ChatUIHooks.shared.addForumMembers?(self.context, peerId))
-                }, itemImage: MenuAnimation.menu_add_member.rawValue)
-            case .markAllRead:
-                return ContextMenuItem(L.chatList.contextMaskAsRead, handler: { [weak self] in
-                    guard let self else { return }
-                    _ = self.context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).start()
-                }, itemImage: MenuAnimation.menu_read.rawValue)
-            }
-        }
-        return items
-    }
-
     func openSavedDirectory() -> Bool {
         guard LoomSkinHost.presents("peerinfo.root"), let peerView = currentPeerView,
-              let page = ForumSidebarSession<Context>.make(context: context, directory: true),
+              let page = LoomScreens.controller("forum.sidebar", context: context, state: ["directory": true]) as? LoomScreenController,
               let session = page.pageSession as? ForumSidebarSession<Context> else { return false }
         savedDirectory = session
         populate(session, chatInteraction.presentation, .savedMessages, peerView)
@@ -71,7 +31,7 @@ extension ChatController {
         guard let peerView = currentPeerView else { forumSidebarController = nil; return }
         if let savedDirectory { populate(savedDirectory, value, .savedMessages, peerView) }
         guard let kind = chatSidebarKind(value),
-              let page = forumSidebarController ?? ForumSidebarSession<Context>.make(context: context),
+              let page = forumSidebarController ?? (LoomScreens.controller("forum.sidebar", context: context) as? LoomScreenController),
               let sidebar = page.pageSession as? ForumSidebarSession<Context> else { forumSidebarController = nil; return }
         forumSidebarController = page
         populate(sidebar, value, kind, peerView)
@@ -87,7 +47,7 @@ extension ChatController {
 
     func selectSidebarChat(threadId: Int64?, messageId: MessageId?) {
         guard context.bindings.rootNavigation().controller === self.page else { return }
-        sidebarFocusDisposable.set(nil)
+        cancel(.sidebarFocus)
         if chatLocation.threadId == threadId {
             if let messageId {
                 chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
@@ -104,13 +64,13 @@ extension ChatController {
                 location = .peer(context.peerId)
                 mode = .history
             }
-            let controller = ChatController.makePage(context: context, chatLocation: location, mode: mode, focusTarget: messageId.map { ChatFocusTarget(messageId: $0, string: nil) })
+            let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": location, "mode": mode, "focus": messageId.map { ChatFocusTarget(messageId: $0, string: nil) } as Any]) as! LoomScreenController
             guard let chat = ChatController.binding(controller) else { return }
             chat.inheritedSidebarOpen = genericView.forumSidebarOpen && forumSidebarController?.isTrailingOverlay == false
             let navigation = context.bindings.rootNavigation()
             controller.navigationController = navigation
             controller.loadViewIfNeeded(navigation.bounds)
-            sidebarFocusDisposable.set((controller.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak navigation] _ in
+            run(.sidebarFocus, (controller.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak navigation] _ in
                 guard let self, let navigation, navigation.controller === self.page else { return }
                 guard self.confirmDiscardRecordingIfNeeded(confirmed: { [weak self] in
                     self?.selectSidebarChat(threadId: threadId, messageId: messageId)
@@ -122,7 +82,7 @@ extension ChatController {
             }))
         } else {
             if let messageId {
-                sidebarFocusDisposable.set((chatLocationValue |> filter { $0.threadId == threadId } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
+                run(.sidebarFocus, (chatLocationValue |> filter { $0.threadId == threadId } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
                     self?.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 }))
             }

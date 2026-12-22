@@ -11,14 +11,6 @@ public enum ChatCompactVisibilityBadge {
         Namespaces.Message.allEphemeral.contains(message.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(message.id.namespace)
     }
 
-    public static func allowsReply(_ message: Message, accountPeerId: PeerId) -> Bool {
-        guard message.activeEphemeralReplacementMessage == nil else { return false }
-        if Namespaces.Message.allEphemeral.contains(message.id.namespace) {
-            return message.flags.contains(.Incoming) && ephemeralReplyBotPeerId(message, accountPeerId: accountPeerId) != nil
-        }
-        return true
-    }
-
     private static let document = ChatPresentationDocument("chat.history.visibility", bundle: .module)
 
     public static func title(_ message: Message, incoming: Bool) -> String? {

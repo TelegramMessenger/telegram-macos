@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import HostedRows
 
 public typealias ChatHistoryViewport = ChatLoomHistoryModel
@@ -22,20 +23,11 @@ extension ChatLoomHistoryModel {
 }
 
 extension HostedRowItem {
-    public var chatHistory: ChatHistoryViewport? {
-        return owner as? ChatHistoryViewport
-    }
+    public var chatHistory: ChatHistoryViewport? { owner as? ChatHistoryViewport }
 }
 
-extension NSView {
+extension PlatformHost {
     public var enclosingChatHistoryModel: ChatLoomHistoryModel? {
-        var current: NSView? = self
-        while let view = current {
-            if let model = ChatLoomHistoryModel.owner(of: view) {
-                return model
-            }
-            current = view.superview
-        }
-        return nil
+        sequence(first: self as PlatformHost, next: { $0.parentHost }).lazy.compactMap { ChatLoomHistoryModel.owner(of: $0) }.first
     }
 }

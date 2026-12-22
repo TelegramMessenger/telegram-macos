@@ -73,3 +73,11 @@ test "a new login email reloads the value shown in its row" {
     handle("loginEmailSet", args: [true])
     expectCall("account.refreshTwoStep", count: 1)
 }
+
+test "the sensitive content switch asks the age gate before it turns on" {
+    set(data: ["loaded": true, "canAdjustSensitiveContent": true, "sensitiveContentEnabled": false])
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", args: [true, false], count: 1)
+    expectCall("account.setSensitiveContent", count: 0)
+    expect(!sensitiveOn())
+}

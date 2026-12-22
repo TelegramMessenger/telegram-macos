@@ -1,12 +1,23 @@
-import CommonCrypto
+#if canImport(Darwin)
 import Darwin
-import DeveloperSocket
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+import Foundation
 import XCTest
 @testable import LoomDeveloperBridge
 
 final class BridgeTests: XCTestCase {
     private func temporary() throws -> URL {
-        let url = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+        let base: URL
+        #if os(macOS)
+        base = URL(fileURLWithPath: "/private/tmp")
+        #else
+        base = FileManager.default.temporaryDirectory
+        #endif
+        let url = base.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
@@ -55,9 +66,9 @@ final class BridgeTests: XCTestCase {
         XCTAssertThrowsError(try pairs.allow("Test\nAllow"))
         let token = try pairs.allow("Test"), bytes = try XCTUnwrap(Data(base64Encoded: token))
         XCTAssertEqual(bytes.count, 32)
-        var hash = [UInt8](repeating: 0, count: 32)
-        _ = CC_SHA256(Array(bytes), 32, &hash)
-        XCTAssertEqual(pairs.tools.first?.hash, Data(hash))
+        XCTAssertEqual(DeveloperPairings.hash(Array("abc".utf8)).map { String(format: "%02x", $0) }.joined(),
+                       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(pairs.tools.first?.hash, DeveloperPairings.hash(Array(bytes)))
         XCTAssertFalse(String(decoding: try folder.read("clients"), as: UTF8.self).contains(token))
         let stored = try DeveloperPairings(folder: folder)
         XCTAssertEqual(try auth(stored, "list_projects", token), .list_projects)

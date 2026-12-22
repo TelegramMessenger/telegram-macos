@@ -1,10 +1,11 @@
-import LoomAppKit
+import LoomUI
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InputView
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import InputTextView
 import ChatModeTypes
 import TelegramContext
@@ -91,6 +92,15 @@ enum ChatAvatarContextMenu {
         }
     }
 
+    private struct Facts: LoomEncodableRecord {
+        struct Admin: Encodable {
+            let broadcast, isSelf, canEditRank, canManageRanks, canBan, canAddAdmins: Bool
+        }
+
+        let hasStories, hasMessage, peerIsChannel, peerHasUsername, chatIsGroup, chatIsSupergroup, chatMonoForum, log, historyMode: Bool
+        var admin: Admin?
+    }
+
     static func menuContext(_ item: any ChatFloatingAvatarRow, peer: Peer) -> MenuContext {
         let interaction = item.chatInteraction
         return MenuContext(account: ObjectIdentifier(interaction.interactionContext.account), interaction: ObjectIdentifier(interaction), chatPeerId: interaction.peerId, threadId: interaction.chatLocation.threadId, mode: interaction.mode, rowId: item.stableId, messageId: item.message?.id, peer: peer, chatPeer: interaction.peer.map(ChatPeerMenuContext.init), hasStories: item.entry.additionalData.authorStoryStats != nil)
@@ -102,19 +112,9 @@ enum ChatAvatarContextMenu {
         return { [weak chatInteraction] in
             let chatPeer = chatInteraction?.peer
             let mode = chatInteraction?.mode
-            let isLog = chatInteraction?.isLogInteraction == true
-            var facts: [String: Value] = [
-                "hasStories": .bool(authorStoryStats != nil),
-                "hasMessage": .bool(item.message?.id != nil),
-                "peerIsChannel": .bool(peer.isChannel),
-                "peerHasUsername": .bool(peer.addressName != nil),
-                "chatIsGroup": .bool(chatPeer?.isGroup == true),
-                "chatIsSupergroup": .bool(chatPeer?.isSupergroup == true),
-                "chatMonoForum": .bool(chatPeer?.isMonoForum == true),
-                "log": .bool(isLog),
-                "historyMode": .bool(mode.map { $0 == .history || $0.isThreadMode || $0.isTopicMode } ?? false),
-                "admin": .null,
-            ]
+            var facts = Facts(hasStories: authorStoryStats != nil, hasMessage: item.message != nil, peerIsChannel: peer.isChannel, peerHasUsername: peer.addressName != nil,
+                              chatIsGroup: chatPeer?.isGroup == true, chatIsSupergroup: chatPeer?.isSupergroup == true, chatMonoForum: chatPeer?.isMonoForum == true,
+                              log: chatInteraction?.isLogInteraction == true, historyMode: mode.map { $0 == .history || $0.isThreadMode || $0.isTopicMode } ?? false)
             var actions: [String: () -> Void] = [
                 "openInfo": {
                     chatInteraction?.openInfoFromMessage(peer.id, false, nil, nil, message: item.message)
@@ -146,14 +146,8 @@ enum ChatAvatarContextMenu {
             }
             var custom: [String: () -> [ContextMenuItem]] = [:]
             if let channel = chatPeer as? TelegramChannel, let context = chatInteraction?.interactionContext, peer.id != context.peerId {
-                facts["admin"] = .record([
-                    "broadcast": .bool(channel.isChannel),
-                    "isSelf": .bool(peer.id == context.peerId),
-                    "canEditRank": .bool(channel.hasPermission(.editRank)),
-                    "canManageRanks": .bool(channel.hasPermission(.manageRanks)),
-                    "canBan": .bool(channel.hasPermission(.banMembers)),
-                    "canAddAdmins": .bool(channel.hasPermission(.addAdmins)),
-                ])
+                facts.admin = .init(broadcast: channel.isChannel, isSelf: peer.id == context.peerId, canEditRank: channel.hasPermission(.editRank), canManageRanks: channel.hasPermission(.manageRanks),
+                                    canBan: channel.hasPermission(.banMembers), canAddAdmins: channel.hasPermission(.addAdmins))
                 let authorId = peer.id
                 let peerId = channel.id
 
@@ -206,7 +200,7 @@ enum ChatAvatarContextMenu {
                     })
                 }
             }
-            let items = LoomMenuHost.items("chat.avatar.menu", bundle: .module, data: .record(LoomRecord(facts)), custom: { fields in
+            let items = LoomMenuHost.items("chat.avatar.menu", bundle: .module, data: facts.loomValue, custom: { fields in
                 custom[fields["custom"]?.text ?? ""]?() ?? []
             }, pick: { id in
                 actions[id.text]?()

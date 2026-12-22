@@ -121,8 +121,8 @@ extension CodeBlockBox: CanvasBlock {
         let language = languageLayout.textPaint(at: languageOrigin)
         let body = layout.textPaint(at: textOrigin)
         guard languageLength == 0 else { return [language, body] }
-        let hint = LoomCoreTextBackend.Label(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"),
-                                             font: Self.languageFont, color: mapper.appearance.codeLanguagePlaceholder ?? .placeholderTextColor)
+        let hint = placeholderLabel(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: Self.languageFont,
+                                    color: mapper.appearance.codeLanguagePlaceholder)
         return [language, .text(LoomContextText(hint, at: languageOrigin)), body]
     }
 }

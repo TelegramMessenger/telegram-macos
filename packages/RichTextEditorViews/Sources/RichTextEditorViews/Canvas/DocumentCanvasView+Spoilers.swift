@@ -120,17 +120,19 @@ extension DocumentCanvasSession {
             else {
                 let effect = spoilerEffectProvider?(bounding.size) ?? DefaultSpoilerEffect(frame: CGRect(origin: .zero, size: bounding.size))
                 let h = HostedSpoilerDust(effect: effect)
-                spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.nsView); hosted = h
+                spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.surface); hosted = h
             }
             let color = editorAppearance.spoilerCoverColor
             let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }
             if hosted.lines != localLine || hosted.color != color || hosted.canvasFrame.size != bounding.size {
-                hosted.effect.update(size: bounding.size, color: color, lineRects: localLine, wordRects: localLine)
+                hosted.effect.surface.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    hosted.effect.update(size: bounding.size, color: color.cgColor, lineRects: localLine, wordRects: localLine)
+                }
                 hosted.lines = localLine
                 hosted.color = color
             }
             if hosted.canvasFrame != bounding {
-                hosted.effect.nsView.frame = bounding
+                hosted.effect.surface.frame = bounding
                 hosted.canvasFrame = bounding
             }
         }

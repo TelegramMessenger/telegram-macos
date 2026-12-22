@@ -1,4 +1,3 @@
-import Cocoa
 import ChatCompactRows
 import ChatCore
 import ChatDrawnRows
@@ -11,7 +10,7 @@ import LoomUI
 import Postbox
 import SceneEffects
 import SwiftSignalKit
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -59,7 +58,7 @@ final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer {
     private var shownSize: CGSize = .zero
     private var content: Content?
     private var playable = false
-    private weak var view: NSView?
+    private weak var view: PlatformHost?
 
     private enum Content {
         case sticker(Sticker)
@@ -103,7 +102,7 @@ final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer {
         apply(item, size: size)
     }
 
-    func hosted(in view: NSView?) {
+    func hosted(in view: LoomView?) {
         self.view = view
         if case let .sticker(sticker) = content { sticker.layer.superview = view }
     }
@@ -180,7 +179,7 @@ private extension ChatLoomDrawnStickerPlayer {
         private weak var context: (any AccountContextProtocol)?
         private let fetch = DisposableSet()
 
-        init(file: TelegramMediaFile, item: ChatCompactStickerItem, size: CGSize, view: NSView?) {
+        init(file: TelegramMediaFile, item: ChatCompactStickerItem, size: CGSize, view: PlatformHost?) {
             self.file = file
             self.size = size
             self.messageId = item.parent.id

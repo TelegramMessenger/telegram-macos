@@ -293,7 +293,7 @@ final class ChatLoomHistoryList {
     private func mount(_ key: Int, _ size: CGSize, _ previous: AnyObject?) -> LoomViewSlot? {
         guard let item = item(for: key) else { return nil }
         if let card = item as? ChatCompactEmbeddedCardItem {
-            return card === previous ? nil : LoomViewSlot(card.embeddedView(), owner: card)
+            return card === previous ? nil : LoomViewSlot(card.embeddedView() ?? .init(), owner: card)
         }
         let size = CGSize(width: size.width > 0 ? size.width : item.width, height: size.height > 0 ? size.height : Self.height(item))
         let frame = size.bounds
@@ -509,7 +509,7 @@ final class ChatLoomHistoryList {
     }
 }
 
-final class RecyclingSlot: ChatInputHostedView {
+final class RecyclingSlot: LoomHostedControl {
     private let resolve: (CGSize, AnyObject?) -> LoomViewSlot?
     private let release: (AnyObject?) -> Bool
     private weak var element: Element?

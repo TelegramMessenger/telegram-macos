@@ -17,5 +17,6 @@ let package = Package(
                 .copy("Resources/latinmodern-math.plist")
             ]
         ),
+        .testTarget(name: "SwiftMathTests", dependencies: ["SwiftMath"]),
     ]
 )

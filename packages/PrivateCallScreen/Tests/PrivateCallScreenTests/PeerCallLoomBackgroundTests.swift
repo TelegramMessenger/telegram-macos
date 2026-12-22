@@ -68,12 +68,13 @@ final class PeerCallLoomBackgroundTests: PeerCallTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let view = PeerCallPresenter(frame: NSRect(x: 0, y: 0, width: 720, height: 560), window: window)
+        let view = PeerCallPresenter(frame: NSRect(x: 0, y: 0, width: 720, height: 560))
         let arguments = Arguments(openSettings: {}, addMembers: { _ in })
         let environment = self.environment
         arguments.loomEnvironment = { environment }
         let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
         view.updateState(makeState(external, peer: makeUser(firstName: "Alice")), videoViewState: PeerCallVideoViewState(), arguments: arguments)
+        window.contentView = view.loomSurface?.view
         view.updateLayout(size: view.frame.size, animated: false)
         let loomView = try XCTUnwrap(view.loomSurface?.loomView)
         loomView.updateNow()

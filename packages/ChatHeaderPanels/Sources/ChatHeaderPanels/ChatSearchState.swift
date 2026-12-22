@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
-import LoomAppKit
+import LoomUI
 
 struct CSearchContextState: Equatable {
     var inputQueryResult: ChatPresentationInputQueryResult?

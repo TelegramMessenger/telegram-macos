@@ -84,11 +84,9 @@ final class InstantVideoPIP: NSObject, APDelegate {
         }
     }
 
-    private func loadPage() -> LoomScreenController? {
-        if let page {
-            return page
-        }
-        guard let page = ChatLoomScreens.page("chat.instant_video_pip", context: context, state: ["ring": Self.playbackRecord(playback)]) else { return nil }
+    private func loadPage() {
+        guard page == nil, let page = LoomScreens.controller("chat.instant_video_pip", context: context,
+            state: ["ring": Self.playbackRecord(playback)]) as? LoomScreenController else { return }
         page.onEvent = { [weak self, weak page] name, args in
             guard let self, page?.trust == .app else { return }
             switch name {
@@ -120,7 +118,6 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return self?.video
         }
         self.page = page
-        return page
     }
 
     private var contentSize: (Value, Value) {
@@ -187,7 +184,9 @@ final class InstantVideoPIP: NSObject, APDelegate {
     }
 
     func showIfNeeded(animated: Bool = true) {
-        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView, let page = loadPage() else { return }
+        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView else { return }
+        loadPage()
+        guard let page else { return }
         let wasShown = isShown
         isShown = true
         if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id {
@@ -235,21 +234,21 @@ final class InstantVideoPIP: NSObject, APDelegate {
             let (width, height) = self.contentSize
             page.handle("pointerUp", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY)), width, height])
             return .invoked
-        }, with: self, for: .leftMouseUp, priority: .high)
+        }, with: self, for: .mouseUp, priority: .high)
 
         window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
             guard let self, let page = self.page, page.view.superview != nil, page.view._mouseInside() else { return .rejected }
             self.dragStart = self.window?.mouseLocationOutsideOfEventStream
             page.handle("pointerDown", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY))])
             return .invoked
-        }, with: self, for: .leftMouseDown, priority: .high)
+        }, with: self, for: .mouseDown, priority: .high)
 
         window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
             guard let self, let start = self.dragStart, let current = self.window?.mouseLocationOutsideOfEventStream, let page = self.page else { return .rejected }
             let (width, height) = self.contentSize
             page.handle("pointerDrag", [.double(Double(current.x - start.x)), .double(Double(current.y - start.y)), width, height])
             return .invoked
-        }, with: self, for: .leftMouseDragged, priority: .high)
+        }, with: self, for: .mouseDragged, priority: .high)
     }
 
     func hide(_ animated:Bool = true) {

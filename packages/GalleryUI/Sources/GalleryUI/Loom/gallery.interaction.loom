@@ -29,35 +29,13 @@ func captionHover(x, y, left, top, width, height, locked) {
         min(min(captionDistance(x, y, right, bottom), captionDistance(x, y, left, bottom)),
             captionDistance(x, y, left + width / 2, top + height / 2))
     )
-    let near = distance < max(150, height)
-    return ["cancelAutohide": near, "opacity": locked ? nil : (near ? 1 : 0)]
+    return locked ? nil : distance < max(150, height) ? 1 : 0
 }
-
-func captionDelay(pointerOnMedia) = pointerOnMedia ? 5 : 1.5
-func captionOpacity(pointerOnCaption) = pointerOnCaption ? 1 : 0
-
-func videoVisibility(facts) {
-    let outside = !facts.insideVideo && !facts.insideControls && !facts.rootHidden
-    let fullscreenClick = facts.fullscreen == true && facts.click == true && !facts.insideControls
-    let hidden = (facts.leftDown ? facts.pip : outside) || fullscreenClick
-    return [
-        "hide": facts.forceHidden || (facts.rootHidden != nil && hidden && !facts.menu),
-        "hideCursor": facts.rootHidden != nil && fullscreenClick && !facts.paused && !facts.menu
-    ]
-}
-
-func hidesIdleVideo(inMenu, insideControls, contextMenu) = !inMenu && !insideControls && !contextMenu
 
 on pagerContentClick(x, width, prev, next, selectedText) { decision = contentClick(x, width, prev, next, selectedText) }
 on pagerClick(x, width, selectedText, control, recognition, pip) { decision = pageClick(x, width, selectedText, control, recognition, pip) }
 on pagerDragRelease(dx, dy, recognized) { decision = releasedDrag(dx, dy, recognized) }
 on pagerCaptionHover(x, y, left, top, width, height, locked) { decision = captionHover(x, y, left, top, width, height, locked) }
-on pagerCaptionDelay(pointerOnMedia) { decision = captionDelay(pointerOnMedia) }
-on pagerCaptionOpacity(pointerOnCaption) { decision = captionOpacity(pointerOnCaption) }
-on videoHover(facts) { decision = videoVisibility(facts) }
-on videoIdle(inMenu, insideControls, contextMenu) { decision = hidesIdleVideo(inMenu, insideControls, contextMenu) }
-on videoIdleDelay() { decision = 1 }
-on videoWindowAttached(pointerOnMedia, forceHidden) { decision = !pointerOnMedia || forceHidden }
 
 on gifPlayerFrame(size, quarterTurn) {
     let w = quarterTurn ? size.h : size.w

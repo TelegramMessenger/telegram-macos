@@ -4,6 +4,8 @@ meta aboveNativesInScrolls = true
 meta navigationTitleState = "barTitle"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta host = "SettingsUI.PrivacyRuleDraft"
+requires account
 
 import account
 import navigate

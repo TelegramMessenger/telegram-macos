@@ -117,7 +117,10 @@ def passes_alone(package, case_class, case_name, swift, retry_path):
 
 
 def run_package(package, classes, workers, serial, retry, scratch):
-    name = os.path.relpath(package, ROOT)
+    try:
+        name = os.path.relpath(package, ROOT)
+    except ValueError:
+        name = package
     tag = re.sub(r"\W", "-", name)
     filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")

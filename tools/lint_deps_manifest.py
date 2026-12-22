@@ -259,13 +259,10 @@ class Parser:
             op = self.take().text
             value = self.expression()
             if expr.kind != "ident" or op == "-=":
-                return Node("unsupported", t.start, value.end,
-                            f"the assignment at {t.start} isn't supported in a manifest; assign to a plain variable")
+                return Node("unsupported", t.start, self.tokens[self.i - 1].end, f"the assignment at {t.start} isn't supported in a manifest; assign to a plain variable")
             return Node("assign", t.start, self.tokens[self.i - 1].end, expr, op, value)
-        if not (expr.kind == "call" and expr.a.kind == "member" and expr.a.b == "append"):
-            raise ManifestError(f"the statement at {t.start} isn't supported in a manifest")
-        if expr.a.a.kind != "ident":
-            return Node("unsupported", t.start, expr.end, f"the statement at {t.start} isn't supported in a manifest")
+        if not (expr.kind == "call" and expr.a.kind == "member" and expr.a.a.kind == "ident" and expr.a.b == "append"):
+            return Node("unsupported", t.start, self.tokens[self.i - 1].end, f"the statement at {t.start} isn't supported in a manifest")
         return Node("expr", t.start, self.tokens[self.i - 1].end, expr)
 
     def expression(self, no_closure=False):

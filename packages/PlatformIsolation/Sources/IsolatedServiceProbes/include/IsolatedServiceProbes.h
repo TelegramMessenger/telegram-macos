@@ -1,0 +1,16 @@
+#pragma once
+#include <stdint.h>
+
+int32_t isolated_probe_file(const char *path);
+int32_t isolated_probe_network(uint16_t port);
+int32_t isolated_probe_process(void);
+int32_t isolated_probe_descriptors(void);
+int32_t isolated_probe_handles(void);
+int32_t isolated_probe_listen(void);
+int32_t isolated_probe_is_running(int32_t process);
+int32_t isolated_probe_memory(uint64_t bytes);
+int32_t isolated_probe_identity(void);
+int32_t isolated_probe_signal(int32_t process);
+int32_t isolated_probe_windows(const char *name);
+void isolated_probe_spin(void);
+void isolated_probe_crash(void);

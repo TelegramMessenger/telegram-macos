@@ -1,5 +1,5 @@
-import AppAnalytics
 import AppKit
+import AppAnalytics
 import ImageIO
 import LoomAppKit
 import FeatureNavigation
@@ -21,5 +21,5 @@ func qrStudioSaveImage(_ image: CGImage, window: NSWindow, suggestedName: String
 }
 
 func qrStudioCopyImage(_ image: CGImage) {
-    Platform.current.pasteboard.write(fileURLs: [], images: [image])
+    Platform.current.pasteboard.write(fileURLs: [], images: [PlatformImage(image)])
 }

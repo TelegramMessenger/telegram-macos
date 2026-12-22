@@ -50,12 +50,12 @@ extension LoomCompilerXPCTests {
 
     func testSkinCheckRunsTheServiceCompileAndTheClientValidation() throws {
         let refused = try LoomSkinPackage.chain([(try skinData(["style": ["tokens": ["unknownToken": 1]]]), true)])
-        XCTAssertThrowsError(try LoomCompileSession.compiledSkin(refused, build: 15)) { error in
+        XCTAssertThrowsError(try LoomCompileService.compiledSkin(refused, build: 15)) { error in
             XCTAssertTrue(String(describing: error).contains("Remove unknown token unknownToken"))
         }
         let screens = try LoomSkinPackage.chain([(try skinData(["style": ["presentations": ["chat.history": "sheet"]]]), true)])
-        XCTAssertThrowsError(try LoomCompileSession.compiledSkin(screens, build: 15))
-        let reply = try LoomCompileSession.compiledSkin(try LoomSkinPackage.chain([(try skinData(), true)]), build: 15)
+        XCTAssertThrowsError(try LoomCompileService.compiledSkin(screens, build: 15))
+        let reply = try LoomCompileService.compiledSkin(try LoomSkinPackage.chain([(try skinData(), true)]), build: 15)
         XCTAssertEqual(try LoomSkinPackage.compiled(reply, build: 15).manifest.id, "sample")
         XCTAssertThrowsError(try LoomSkinPackage.compiled(reply, build: 21))
         XCTAssertThrowsError(try LoomSkinPackage.compiled(Data(repeating: 0, count: LoomSkinPackage.maxReply + 1), build: 15))

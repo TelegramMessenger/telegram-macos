@@ -1,11 +1,13 @@
 title "SharedFolder.Title.AddFolder"
 meta presentation = "modal"
 meta closeButton = true
-meta button = "Modal.OK"
+meta button = folder.mode == "links" ? nil : "Modal.OK"
 meta buttonState = "button"
 meta titleState = "modalTitle"
 meta returnKey = "primary"
-meta analytics = "chat_list.shared_folder_invite"
+meta analytics = folder.mode == "links" ? "settings.folders.sharing.links" : "chat_list.shared_folder_invite"
+meta host = "ChatListUI.SharedFolderBinding"
+requires account
 
 import ui
 import folders

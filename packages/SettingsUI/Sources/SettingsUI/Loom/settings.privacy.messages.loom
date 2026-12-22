@@ -3,6 +3,8 @@ meta ready = "initial"
 meta backKeyPassThrough = true
 meta priority = "medium"
 meta measureOutsideScrollState = "measureFooter"
+meta host = "SettingsUI.MessageFeeExceptions"
+requires account
 
 import format
 import account

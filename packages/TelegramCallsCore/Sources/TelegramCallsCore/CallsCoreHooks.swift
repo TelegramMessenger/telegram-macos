@@ -1,4 +1,3 @@
-import Cocoa
 import LoomAppKit
 import Postbox
 import TelegramCore
@@ -16,27 +15,25 @@ public extension AppAction where Input == Void, Output == AccountGroupCallContex
 }
 
 public struct CallsCoreHooks {
-    public let presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> NSWindow?
+    public let presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> PlatformWindow?
     public let showCall: (PCallSession) -> Void
     public let removeCall: (PCallSession) -> Void
     public let accountContext: (AccountRecordId) -> (any AccountContextProtocol)?
     public let activeWindow: () -> Window?
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
-    public let notice: (Window, String, [String], @escaping (String?) -> Void) -> Void
+    public let notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void
     public let isCallVideoOptimized: () -> Bool
     public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
-    public let makeMetalVideoView: (AnyObject) -> PresentationCallVideoView?
 
-    public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> NSWindow?,
+    public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> PlatformWindow?,
                 showCall: @escaping (PCallSession) -> Void,
                 removeCall: @escaping (PCallSession) -> Void,
                 accountContext: @escaping (AccountRecordId) -> (any AccountContextProtocol)?,
                 activeWindow: @escaping () -> Window?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
-                notice: @escaping (Window, String, [String], @escaping (String?) -> Void) -> Void,
+                notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
                 isCallVideoOptimized: @escaping () -> Bool = { true },
-                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil },
-                makeMetalVideoView: @escaping (AnyObject) -> PresentationCallVideoView? = { _ in nil }) {
+                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil }) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
         self.showCall = showCall
         self.removeCall = removeCall
@@ -46,7 +43,6 @@ public struct CallsCoreHooks {
         self.notice = notice
         self.isCallVideoOptimized = isCallVideoOptimized
         self.makeMetalVideoSource = makeMetalVideoSource
-        self.makeMetalVideoView = makeMetalVideoView
     }
 
     private static var value: CallsCoreHooks?

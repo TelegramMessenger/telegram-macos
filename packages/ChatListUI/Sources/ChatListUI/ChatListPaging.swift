@@ -1,6 +1,5 @@
 import Foundation
-import QuartzCore
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -60,7 +59,7 @@ public struct FilterData : Equatable {
     public private(set) var badges: ChatListFilterBadges
     public private(set) var requestTimestamp: TimeInterval
     public var isTop: Bool
-    public init(filter: ChatListFilter = .allChats, tabs: [ChatListFilter] = [], sidebar: Bool = false, showTags: Bool = false, request: ChatListIndexRequest = .Initial(50, nil), badges: ChatListFilterBadges = .init(total: 0, filters: []), requestTimestamp: TimeInterval = CACurrentMediaTime(), isTop: Bool = true) {
+    public init(filter: ChatListFilter = .allChats, tabs: [ChatListFilter] = [], sidebar: Bool = false, showTags: Bool = false, request: ChatListIndexRequest = .Initial(50, nil), badges: ChatListFilterBadges = .init(total: 0, filters: []), requestTimestamp: TimeInterval = ProcessInfo.processInfo.systemUptime, isTop: Bool = true) {
         self.filter = filter
         self.tabs = tabs
         self.sidebar = sidebar
@@ -103,7 +102,7 @@ public struct FilterData : Equatable {
     public func withUpdatedRequest(_ request: ChatListIndexRequest, removeAnimation: Bool) -> FilterData {
         updating {
             $0.request = request
-            if removeAnimation { $0.requestTimestamp = CACurrentMediaTime() }
+            if removeAnimation { $0.requestTimestamp = ProcessInfo.processInfo.systemUptime }
         }
     }
 

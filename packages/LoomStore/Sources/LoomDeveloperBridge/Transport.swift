@@ -1,6 +1,38 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import DeveloperSocket
+import Dispatch
 import Foundation
+
+public final class DeveloperSocket {
+    public private(set) var descriptor: Int32
+
+    public init?(path: String, listening: Bool) {
+        let fd = path.withCString { loom_developer_socket_open($0, listening) }
+        guard fd >= 0 else { return nil }
+        descriptor = fd
+    }
+
+    public func listen() -> Bool {
+        loom_developer_socket_listen(descriptor)
+    }
+
+    public func invalidate() {
+        if descriptor >= 0 {
+            close(descriptor)
+            descriptor = -1
+        }
+    }
+
+    deinit {
+        if descriptor >= 0 { close(descriptor) }
+    }
+}
 
 public enum DeveloperEndpoint {
     private static var name: String {
@@ -9,8 +41,19 @@ public enum DeveloperEndpoint {
     }
 
     public static func server() throws -> URL {
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        let support: URL
+        if let found = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            support = found
+        } else {
+            #if os(Linux)
+            if let xdg = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], !xdg.isEmpty {
+                support = URL(fileURLWithPath: xdg, isDirectory: true)
+            } else {
+                support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share", isDirectory: true)
+            }
+            #else
             throw DeveloperBridgeError("unavailable", "The app support folder is unavailable.")
+            #endif
         }
         return support.resolvingSymlinksInPath().appendingPathComponent("Telegram").appendingPathComponent(name).appendingPathComponent("s")
     }
@@ -24,15 +67,11 @@ enum DeveloperIO {
     static let unavailable = DeveloperBridgeError("unavailable", "Telegram isn't running, or AI tools are off. Open Telegram, turn on Allow AI Tools in Settings > General > Connect AI Tools, and try again.")
 
     static func configure(_ fd: Int32) throws {
-        var one: Int32 = 1
-        guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout.size(ofValue: one))) == 0,
-              fcntl(fd, F_SETFL, O_NONBLOCK) == 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 else { throw unavailable }
+        guard loom_developer_socket_configure(fd) else { throw unavailable }
     }
 
     static func sameUser(_ fd: Int32) -> Bool {
-        var uid: uid_t = 0
-        var gid: gid_t = 0
-        return getpeereid(fd, &uid, &gid) == 0 && uid == geteuid()
+        loom_developer_socket_same_user(fd)
     }
 
     private static func ready(_ fd: Int32, _ events: Int16, until: TimeInterval) throws {
@@ -53,7 +92,7 @@ enum DeveloperIO {
         var buffer = [UInt8](repeating: 0, count: 32768)
         while true {
             try ready(fd, Int16(POLLIN), until: until)
-            let count = Darwin.read(fd, &buffer, buffer.count)
+            let count = read(fd, &buffer, buffer.count)
             if count < 0 && [EINTR, EAGAIN].contains(errno) { continue }
             guard count > 0 else { throw DeveloperBridgeError("invalid_frame", "Connection closed before the newline.") }
             if let line = try frame.append(Data(buffer.prefix(count))) { return line }
@@ -66,7 +105,7 @@ enum DeveloperIO {
         while offset < data.endIndex {
             if socket { try ready(fd, Int16(POLLOUT), until: until) }
             let bytes = Array(data[offset..<min(offset + 32768, data.endIndex)])
-            let count = Darwin.write(fd, bytes, bytes.count)
+            let count = loom_developer_socket_write(fd, bytes, bytes.count, socket)
             if count < 0 && [EINTR, EAGAIN].contains(errno) { continue }
             guard count > 0 else { throw unavailable }
             offset += count
@@ -177,7 +216,7 @@ public final class DeveloperListener {
         guard fd >= 0 else { return }
         guard DeveloperIO.sameUser(fd), (try? DeveloperIO.configure(fd)) != nil else { close(fd); return }
         guard peers.count < 4 else {
-            _ = Darwin.write(fd, Self.busy, Self.busy.count)
+            _ = loom_developer_socket_write(fd, Self.busy, Self.busy.count, true)
             close(fd)
             return
         }
@@ -215,7 +254,7 @@ public final class DeveloperListener {
     public func stop() {
         guard active else { return }
         active = false
-        peers.forEach { _ = shutdown($0, SHUT_RDWR) }
+        peers.forEach { _ = shutdown($0, Int32(SHUT_RDWR)) }
         source?.cancel()
         source = nil
         socket?.invalidate()

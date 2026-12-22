@@ -97,7 +97,7 @@ final class NativeMediaPlayer : View, UniversalVideoContentView {
         self.mediaPlayer.setVolume(value)
     }
     
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
-        self.mediaPlayerView.setVideoLayerGravity(gravity)
+    func setVideoLayerGravity(_ gravity: VideoGravity) {
+        self.mediaPlayerView.setVideoGravity(gravity)
     }
 }

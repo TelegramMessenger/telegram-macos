@@ -71,6 +71,20 @@ class GateTests(unittest.TestCase):
         self.assertTrue(gate.compare_shot("new", "builtin", "extra", [issue], []))
         self.assertTrue(gate.compare_shot("input.text", "builtin", "input.text-default-dark", [issue], [issue]))
 
+    @patch("layout_gate.subprocess.run")
+    def test_only_viewless_documents_without_a_mock_are_modules(self, run):
+        run.return_value.returncode = 1
+        run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+        run.return_value.stderr = ""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "rules.loom"
+            self.assertTrue(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"3:1: unknown function","ok":false}'
+            self.assertFalse(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+            file.with_suffix(".mock.json").write_text("{}")
+            self.assertFalse(gate.is_module("loomc-telegram", file))
+
     def test_skin_and_theme_separation(self):
         issue = {"element": "@0.0.0.0.0", "rule": "contrast", "detail": "2.8"}
         for skin in ("builtin", "desktop-base", "tdesktop"):

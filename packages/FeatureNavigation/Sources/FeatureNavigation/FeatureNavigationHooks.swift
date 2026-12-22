@@ -1,6 +1,6 @@
-import Cocoa
-import CoreLocation
+import Foundation
 import LoomAppKit
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -84,7 +84,7 @@ public enum BoostChannelSource: Equatable {
 }
 
 public enum UserLocationRequestResult {
-    case success(CLLocation)
+    case success(PlatformLocationFix)
     case restricted
     case notDetermined
     case denied
@@ -113,14 +113,12 @@ public struct SponsoredReportPage: Equatable {
 public struct CommunityViewPreview {
     public let messages: [Message]
     public let readCounters: EnginePeerReadCounters
-    public let unseenMentions: Int32
-    public let unseenReactions: Int32
+    public let unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)
 
-    public init(messages: [Message], readCounters: EnginePeerReadCounters, unseenMentions: Int32 = 0, unseenReactions: Int32 = 0) {
+    public init(messages: [Message], readCounters: EnginePeerReadCounters, unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)) {
         self.messages = messages
         self.readCounters = readCounters
-        self.unseenMentions = unseenMentions
-        self.unseenReactions = unseenReactions
+        self.unseen = unseen
     }
 }
 
@@ -163,7 +161,7 @@ public extension AppAction where Input == PeerId, Output == Void {
     static var featureShowCommunityView: Self { .init("feature.showCommunityView") }
 }
 
-public extension AppAction where Input == (AnalyticsContext, (() -> NSView?)?), Output == Void {
+public extension AppAction where Input == (AnalyticsContext, (() -> PlatformHost?)?), Output == Void {
     static var featureShowSavedTagsPremiumBoarding: Self { .init("feature.showSavedTagsPremiumBoarding") }
 }
 
@@ -195,17 +193,8 @@ public extension AppAction where Input == (Window, String, String?, String, Spon
     static var featureShowSponsoredReport: Self { .init("feature.showSponsoredReport") }
 }
 
-public extension AppAction where Input == (EngineStoryItem, EnginePeer, AnalyticsContext?), Output == Void {
-    static var featureOpenStoryStats: Self { .init("feature.openStoryStats") }
-}
-
 public extension AppAction where Input == (Window, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {
     static var featureShowBoostInfo: Self { .init("feature.showBoostInfo") }
-}
-
-
-public extension AppAction where Input == (Date, Int, Bool, CGFloat?, (Date) -> Void), Output == LoomPresentable? {
-    static var featureMakeCalendarController: Self { .init("feature.makeCalendarController") }
 }
 
 
@@ -258,7 +247,7 @@ public extension AppAction where Input == (PeerId, Bool), Output == Signal<Commu
 
 
 
-public extension AppAction where Input == ([PeerId], (() -> NSView?)?), Output == Void {
+public extension AppAction where Input == ([PeerId], (() -> PlatformHost?)?), Output == Void {
     static var featureShowMultigift: Self { .init("feature.showMultigift") }
 }
 
@@ -266,7 +255,7 @@ public extension AppAction where Input == (Window, EnginePeer, Int64), Output ==
     static var featureShowStarsProlongSubscriptionTopup: Self { .init("feature.showStarsProlongSubscriptionTopup") }
 }
 
-public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> NSView?)?), Output == Void {
+public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> PlatformHost?)?), Output == Void {
     static var featureShowPremiumBoardingPrompt: Self { .init("feature.showPremiumBoardingPrompt") }
 }
 
@@ -279,7 +268,7 @@ public extension AppAction where Input == StoryPreloadInfo, Output == Signal<Nev
     static var featurePreloadStoryMedia: Self { .init("feature.preloadStoryMedia") }
 }
 
-public extension AppAction where Input == (Window, NSView?), Output == Void {
+public extension AppAction where Input == (Window, PlatformHost?, PeerId?), Output == Void {
     static var featureShowStoryCreator: Self { .init("feature.showStoryCreator") }
 }
 
@@ -317,7 +306,7 @@ public enum FeatureNavigationAppActions {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
-        AppActions.perform(.featureOpenStoryStats, context, (item, peer, origin))
+        LoomScreens.open("statistics.message", context: context, state: ["isStory": true, "postId": .string("story:\(peer.id.toInt64()):\(item.id)")], native: ["peerId": peer.id, "analyticsContext": origin], presentation: .push)
     }
 
 

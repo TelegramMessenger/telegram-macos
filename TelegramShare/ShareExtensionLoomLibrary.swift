@@ -188,7 +188,7 @@ final class ShareExtensionImages: LoomImageSource {
             }
             let targetSize = size.width > 0 && size.height > 0 ? size : NSMakeSize(30, 30)
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(5),
+                theme.colors.peerColors(5),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
@@ -256,14 +256,14 @@ final class ShareExtensionImages: LoomImageSource {
         }
         let update = load.update
         let targetSize = load.size.width > 0 && load.size.height > 0 ? load.size : NSMakeSize(30, 30)
-        let font: NSFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
+        let font: LoomFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
         let signal = Self.avatarSignal(peer: entry.peer, main: nil, account: entry.account, size: targetSize, scale: load.scale, font: font) |> deliverOnImageDisplayQueue
         load.disposable.set(signal.start(next: { image, animated in
             update(image, animated)
         }))
     }
 
-    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: NSFont) -> Signal<(CGImage?, Bool), NoError> {
+    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
         }
@@ -271,7 +271,7 @@ final class ShareExtensionImages: LoomImageSource {
             let icon = theme.icons[.deletedAccount]
             let index = Int(abs(peer.id.id._internalGetInt64Value() % 7))
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(index),
+                theme.colors.peerColors(index),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil

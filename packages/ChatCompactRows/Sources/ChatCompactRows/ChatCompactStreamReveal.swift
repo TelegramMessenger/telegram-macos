@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 
 public enum ChatCompactStreamReveal {
     public struct Reveal {
@@ -48,10 +47,10 @@ public enum ChatCompactStreamReveal {
         guard tracks[key] == nil else { return }
         order += 1
         tracks[key] = Track(text: "", window: nil, order: order)
-        trim(now: CACurrentMediaTime(), keeping: key)
+        trim(now: ProcessInfo.processInfo.systemUptime, keeping: key)
     }
 
-    public static func update(_ key: AnyHashable, text: String, at now: CFTimeInterval = CACurrentMediaTime()) -> Window? {
+    public static func update(_ key: AnyHashable, text: String, at now: CFTimeInterval = ProcessInfo.processInfo.systemUptime) -> Window? {
         lock.lock()
         defer { lock.unlock() }
         guard var track = tracks[key] else { return nil }

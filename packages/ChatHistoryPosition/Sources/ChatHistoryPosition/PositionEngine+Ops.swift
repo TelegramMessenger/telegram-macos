@@ -129,6 +129,9 @@ extension PositionEngine {
         if change.pinDelta != 0, isPinned, change.viewportDelta == 0 {
             out.linesMoveContent = true
         }
+        if case .reading(let anchor) = mode, change.viewportDelta < 0, navigation?.isGliding != true, let hit = geometry.hit(anchor.key), hit.bottomPx - w <= lines.topPx {
+            mode = capture(at: w).map { .reading($0) } ?? mode
+        }
         guard case .held(var hold) = mode, navigation?.isGliding != true, let hit = geometry.hit(hold.anchor.key) else { return w }
         let screenTop = hit.topPx - w
         let screenBottom = hit.bottomPx - w
@@ -179,10 +182,7 @@ extension PositionEngine {
             case .delete(let keys):
                 var i = 0
                 while i < keys.count {
-                    guard let first = geometry.hit(keys[i]) else {
-                        i += 1
-                        continue
-                    }
+                    guard let first = geometry.hit(keys[i]) else { i += 1; continue }
                     let removed = deleteRun(from: first, limit: keys.count - i, &tracked, base: base, &out) { offset, key in
                         keys[i + offset] == key
                     }
@@ -191,7 +191,10 @@ extension PositionEngine {
                 removeDeletedArrivals(singleDeletion: keys.count == 1 ? keys[0] : nil)
             case .update(let key, let heightPx, let location, _):
                 guard let (old, new) = geometry.replaceHeight(key, heightPx) else { continue }
+                let tookPlace = location == .start && (tracked.modeHandedOver || tracked.instantHandedOver)
                 mapPoints(&tracked, key: key) { a in
+                    if tookPlace, a.pointPx == 0 { return }
+                    if location == .start { a.distancePx += max(0, old - new - a.pointPx) }
                     a.pointPx = location.map(pointPx: a.pointPx, oldHeightPx: old, newHeightPx: new)
                 }
             case .rename(let key, let newKey):
@@ -213,13 +216,8 @@ extension PositionEngine {
     }
 
     private func removeDeletedArrivals(singleDeletion: RowKey? = nil) {
-        if !arrivals.isEmpty {
-            if let singleDeletion {
-                arrivals.removeAll { $0 == singleDeletion }
-            } else {
-                arrivals.removeAll { !geometry.contains($0) }
-            }
-        }
+        guard !arrivals.isEmpty else { return }
+        arrivals.removeAll { key in singleDeletion.map { $0 == key } ?? !geometry.contains(key) }
     }
 
     func mapPoints(_ tracked: inout TrackedPoints, key: RowKey, _ body: (inout Anchor) -> Void) {

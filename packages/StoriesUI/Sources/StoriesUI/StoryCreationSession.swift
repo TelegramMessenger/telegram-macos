@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import ColorPalette
 import FeatureNavigation
+import ImageDecodeXPC
 import InputDataUI
 import InputTextView
 import InputView
@@ -139,6 +140,7 @@ enum StoryCreationSurface {
             layers: { element in
                 switch element.style.image {
                 case "storyCreation:dualInset": return session.stageLayer.dualInset
+                case "storyCreation:overlay": return session.stageLayer.overlay
                 case let name where name.hasPrefix("storyCreation:stage"): return session.stageLayer
                 default: return nil
                 }
@@ -154,13 +156,6 @@ enum StoryCreationSurface {
         #endif
         return bundle
     }
-}
-
-private func withoutLayerActions(_ body: () -> Void) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    body()
-    CATransaction.commit()
 }
 
 private func makeStoryAudioMix(tracks: [AVAssetTrack], volume: Float) -> AVMutableAudioMix {
@@ -200,13 +195,24 @@ final class StoryDualInsetLayer: LoomHostedLayer {
     }
 }
 
+private final class StoryCreationOverlayLayer: LoomHostedLayer {
+    let layer = CALayer()
+
+    init() {
+        layer.isGeometryFlipped = true
+        layer.masksToBounds = true
+    }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+}
+
 private final class StoryCreationStageLayer: LoomHostedLayer {
     let layer = CALayer()
     let dualInset = StoryDualInsetLayer()
+    let overlay = StoryCreationOverlayLayer()
     private let previewLayer = CALayer()
     let playerLayer = AVPlayerLayer()
     private let animatedPhotoLayer = CALayer()
-    private let vignette = CAGradientLayer()
     private var dualPreviewFrameValue = CGRect.zero
     private var dualPublished: Value = .null
     private var dualMotionSerial = 0
@@ -225,7 +231,6 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
     private var collagePlaybackEndObserver: NSObjectProtocol?
     private var collageDragIndex: Int?
     private var collageDragTarget: Int?
-    private let collageDividers = CAShapeLayer()
     private var publishedCollageGuides: Value?
     private var collage: StoryPhotoCollage?
     private var collageCount = 0
@@ -245,7 +250,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
             oldValue?.removeFromSuperlayer()
             if let cameraLayer {
                 cameraLayer.opacity = 0
-                previewLayer.insertSublayer(cameraLayer, below: vignette)
+                previewLayer.insertSublayer(cameraLayer, above: animatedPhotoLayer)
             }
             layoutSublayers()
         }
@@ -261,26 +266,16 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
         playerLayer.isHidden = true
         animatedPhotoLayer.contentsGravity = .resizeAspect
 
-        vignette.colors = [
-            CGColor(gray: 0, alpha: 0.52),
-            CGColor.clear,
-            CGColor.clear,
-            CGColor(gray: 0, alpha: 0.66),
-        ]
-        vignette.locations = [0, 0.19, 0.62, 1]
-
         collageOverlay.masksToBounds = true
-        collageDividers.fillColor = nil
-        collageDividers.strokeColor = CGColor(gray: 1, alpha: 0.35)
-        collageOverlay.addSublayer(collageDividers)
 
         notePreview.isHidden = true
         notePreview.masksToBounds = true
         notePreview.borderWidth = 2
         notePreview.borderColor = CGColor.white
 
-        [playerLayer, animatedPhotoLayer, vignette].forEach(previewLayer.addSublayer)
-        [previewLayer, collageOverlay, notePreview].forEach(layer.addSublayer)
+        [playerLayer, animatedPhotoLayer].forEach(previewLayer.addSublayer)
+        layer.addSublayer(previewLayer)
+        [collageOverlay, notePreview].forEach(overlay.layer.addSublayer)
     }
 
     deinit { resetCollagePlayback() }
@@ -309,7 +304,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
         let bounds = CGRect(origin: .zero, size: stageSize)
         guard bounds.width > 0, bounds.height > 0 else { return }
         withoutLayerActions {
-            for sub in [previewLayer, vignette, playerLayer, animatedPhotoLayer, collageOverlay] { sub.frame = bounds }
+            for sub in [previewLayer, playerLayer, animatedPhotoLayer, collageOverlay] { sub.frame = bounds }
             if let swap = dualSwap, swap.surface.bounds.size != bounds.size { finishDualCameraSwap(revealInset: false) }
             let noteFrame = notePlacement.frame(in: bounds.size)
             notePreview.frame = noteFrame
@@ -327,8 +322,6 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
                 tileLayer.poster.frame = display
                 collagePlaybackLayers[index]?.frame = display
             }
-            collageDividers.frame = bounds
-            collageDividers.path = collage?.dividers(for: tiles, in: bounds)
             publishCollageGuides()
             if let cameraLayer {
                 let frame = tiles.indices.contains(collageCount) ? tiles[collageCount] : bounds
@@ -410,8 +403,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
         let surface = CALayer()
         let viewfinder = bounds
         let radius = layer.cornerRadius
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        Platform.current.compositor.begin(animated: false)
         CATransaction.setCompletionBlock { [weak self, weak surface] in
             guard let self, let surface, self.dualSwap?.surface === surface else { return }
             self.finishDualCameraSwap(revealInset: true)
@@ -433,7 +425,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
             if let surfaceMotion = parts["surface"] { LoomHostedKeyframes.run(surfaceMotion, on: surface, key: Self.swapSurfaceKey) }
             if let feedMotion = parts["feed"] { LoomHostedKeyframes.run(feedMotion, on: incoming, key: Self.swapFeedKey) }
         }
-        CATransaction.commit()
+        Platform.current.compositor.commit()
         publishDualInset()
     }
 
@@ -554,7 +546,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
             node.masksToBounds = true
             node.poster.contentsGravity = .resizeAspect
             node.addSublayer(node.poster)
-            collageOverlay.insertSublayer(node, below: collageDividers)
+            collageOverlay.addSublayer(node)
             collageLayers.append(node)
         }
         withoutLayerActions {
@@ -970,7 +962,7 @@ private final class StoryCreationSession {
     }
 
     private func configureNativeControls() {
-        captionView.scrollView.appearance = darkPalette.appearance
+        captionView.scrollView.appearance = darkPalette.appearance.nsAppearance
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
         captionView.placeholder = L.previewSender.captionPlaceholder
@@ -993,7 +985,7 @@ private final class StoryCreationSession {
             self.publishState()
         }
         captionView.interactions.processEnter = { [weak self] event in
-            if event.modifierFlags.contains(.shift) { return false }
+            if event.modifiers.contains(.shift) { return false }
             guard let self else { return true }
             if let host = self.hostView {
                 host.window?.makeFirstResponder(host)
@@ -1238,8 +1230,8 @@ private final class StoryCreationSession {
         _ = hostView?.handle("insetSelection", [gestures?.value(of: "selection") ?? .null])
     }
 
-    func handlePlaybackKey(_ event: NSEvent) -> KeyHandlerResult {
-        guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
+    func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
+        guard event.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
         if hostView?.window?.firstResponder is NSTextView { return .invokeNext }
         guard let route = decide("playbackKey", editorFacts).asString else { return .rejected }
         if !event.isARepeat {
@@ -1746,7 +1738,7 @@ private final class StoryCreationSession {
             blurGuideBlur = adjustments.colors?.blur ?? .init()
             blurGuideSize = size
             blurGuideTransform = transform
-            if let bins = StoryImageHistograms.bins(of: image) { histograms = bins }
+            if let bins = StoryImageHistograms.bins(of: PlatformImage(image)) { histograms = bins }
         }
         playbackNeedsComposition = true
         setPlayingState(false)
@@ -1762,8 +1754,8 @@ private final class StoryCreationSession {
             return
         }
         if animatedPhoto == nil {
-            animatedPhoto = StoryPhotoPreviewAnimation(image: image, canvas: canvasEdits) { [weak self] image in
-                self?.stageLayer.setAnimatedPhotoFrame(image)
+            animatedPhoto = StoryPhotoPreviewAnimation(image: PlatformImage(image), canvas: canvasEdits) { [weak self] image in
+                image.cgImage.map { self?.stageLayer.setAnimatedPhotoFrame($0) }
             }
         }
     }
@@ -2500,21 +2492,25 @@ private final class StoryCreationSession {
     }
 
     func cropMedia() {
-        guard let context, let source, source.videoDuration == nil, let window, !busy,
-              AppActions.isRegistered(.storiesCropStoryPhoto) else { return }
+        guard let context, let source, source.videoDuration == nil, let window, !busy else { return }
         setBusy(true)
-        AppActions.perform(.storiesCropStoryPhoto, context, (window, source.file.url, { [weak self] url in
-            let edited = url.map { StoryDraftFile($0, owned: $0 != source.file.url) }
+        isolatedEditorImage(contentsOf: source.file.url) { [weak self, url = source.file.url] image in
             guard let self, !self.closing else { return }
-            self.setBusy(false)
-            if let edited, edited.url != source.file.url {
-                var updated = self.adjustments
-                updated.zoom = 1
-                updated.offset = .zero
-                updated.framing = nil
-                self.load(edited, adjustments: updated, canvas: self.canvasEdits, soundtrack: self.soundtrack, keepOpenedDraft: true)
+            weak var pending = self
+            guard let image else { self.setBusy(false); return self.showAlert("cropFailed") }
+            let editor = LoomScreens.open("avatar.editimage", context: context, state: ["story": true, "canCutOut": true, "allowsAnimation": true],
+                native: ["url": url, "image": image], window: window, onClose: { pending?.setBusy(false) }) { result in
+                guard let edited = result.fileURL, edited != url else { return }
+                let file = StoryDraftFile(edited, owned: true)
+                guard let session = pending, !session.closing else { return }
+                pending = nil
+                session.setBusy(false)
+                var updated = session.adjustments
+                (updated.zoom, updated.offset, updated.framing) = (1, .zero, nil)
+                session.load(file, adjustments: updated, canvas: session.canvasEdits, soundtrack: session.soundtrack, keepOpenedDraft: true)
             }
-        }))
+            if editor == nil { self.setBusy(false); self.showAlert("cropFailed") }
+        }
     }
 
     func editTool(_ toolName: String) {
@@ -2549,7 +2545,7 @@ private final class StoryCreationSession {
     }
 
     private func editMedia(tool: StoryCreationTool) {
-        guard let context, !busy, embeddedCanvas == nil, let source, let window, AppActions.isRegistered(.storiesMakeStoryCanvas) else { return }
+        guard let context, !busy, embeddedCanvas == nil, let source, let window else { return }
         let playback = suspendPreview()
         let frame = source.videoDuration.flatMap { _ in source.videoFrame(at: playback.position) } ?? source.frame
         var values = adjustments
@@ -2562,20 +2558,18 @@ private final class StoryCreationSession {
         }
         guard let image = preview else { resumePreview(playback); return }
         let setup = StoryCanvasSetup(tool: tool, sourceLocation: source.location?.coordinate, legacyLink: adjustments.link, previewFrame: { [weak self] in self?.previewFrame($0, editor: true) ?? .zero })
-        guard let controller = AppActions.perform(.storiesMakeStoryCanvas, context, (image, setup, canvasEdits, { [weak self] edits in
+        setup.output.edits = canvasEdits
+        guard let controller = StoriesHooks.shared.makeStoryCanvas(context, image, setup, { [weak self] applied in
             guard let self, !self.closing else { return }
-            self.canvasEdits = edits
-            self.adjustments.link = nil
-            self.source?.frame = frame
+            if applied == true {
+                self.canvasEdits = setup.output.edits
+                self.adjustments.link = nil
+                self.source?.frame = frame
+            }
             self.closeCanvas()
-            self.updatePreview()
+            if applied == true { self.updatePreview() } else { self.publishState() }
             self.restoreVideoPreview(playback)
-        }, { [weak self] in
-            guard let self, !self.closing else { return }
-            self.closeCanvas()
-            self.publishState()
-            self.restoreVideoPreview(playback)
-        })) ?? nil else {
+        }) else {
             resumePreview(playback)
             return
         }
@@ -2636,9 +2630,10 @@ private final class StoryCreationSession {
             if playback.playingVideo, !self.closing { self.resumePlayback(at: playback.position) }
         }
         let caption = clips.first?.adjustments.caption
-        let native: [String: Any] = ["reason": StoryPrivacyReason.create(submission), "presentation": TelegramThemeHooks.shared.darkAppearance(),
-            "period": storyPeriod, "text": caption as Any, "caption": (richCaption?.string == caption ? richCaption : nil) as Any]
-        if LoomScreens.present("stories.privacy", context: context, state: ["initialSender": .string(initialSender)], native: native, window: window, onResult: { [weak self] result in
+        let rich = richCaption?.string == caption ? richCaption?.textInputState() : nil
+        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(rich?.inputText ?? caption ?? ""), "entities": LoomRichText.records(rich?.attributes ?? [])]
+        let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
+        if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }
             self?.removeOpenedDraft()
             onPosted()
@@ -3713,7 +3708,7 @@ extension StoryCreationSession: LoomRuntimeDelegate {
         }, with: windowHandlerOwner, for: .Space, priority: .modal)
         window.set(handler: { [weak self] event in
             guard let self, self.isEditingCaption else { return .rejected }
-            return event.modifierFlags.contains(.shift) ? .invokeNext : .rejected
+            return event.modifiers.contains(.shift) ? .invokeNext : .rejected
         }, with: windowHandlerOwner, for: .Return, priority: .supreme)
         window.set(escape: { [weak self] _ in
             guard let self, self.isEditingCaption, self.captionMention != nil else { return .rejected }

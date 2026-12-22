@@ -58,7 +58,6 @@ public final class LoomScreenExampleIndex {
     }
 
     public var isEmpty: Bool { lowered.isEmpty }
-    public var keyCount: Int { lowered.count }
     public static let bundled = LoomScreenExampleIndex(LoomScreenExamples.bundledFiles())
 
     public func screens(using key: String) -> [String] {

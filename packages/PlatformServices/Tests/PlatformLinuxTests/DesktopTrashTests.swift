@@ -1,0 +1,264 @@
+#if !os(Windows)
+import Foundation
+@testable import PlatformLinux
+import XCTest
+
+final class DesktopTrashTests: XCTestCase {
+    private let files = FileManager.default
+    private var root = ""
+    private var data = ""
+    private lazy var trash = DesktopTrash(dataDirectory: data, userID: UInt32(getuid()))
+    private var volumes: [String] = []
+    private var volumeTop = ""
+    private var createdTrash: [String] = []
+
+    override func setUpWithError() throws {
+        root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("desktop-trash-\(UUID().uuidString)").path
+        data = root + "/data"
+        try files.createDirectory(atPath: root + "/home", withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        for volume in volumes { try? files.removeItem(atPath: volume) }
+        for path in createdTrash { try? files.removeItem(atPath: path) }
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: data + "/Trash/files")
+        try? files.removeItem(atPath: root)
+    }
+
+    private func write(_ path: String, _ contents: String = "contents") throws {
+        try files.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data(contents.utf8).write(to: URL(fileURLWithPath: path))
+    }
+
+    private func exists(_ path: String) -> Bool {
+        (try? files.attributesOfItem(atPath: path)) != nil
+    }
+
+    private func recycle(_ paths: [String]) -> (moved: [URL: URL], error: Error?) {
+        var result: [URL: URL] = [:]
+        var failure: Error?
+        trash.recycle(paths.map { URL(fileURLWithPath: $0) }) { moved, error in
+            result = moved
+            failure = error
+        }
+        return (result, failure)
+    }
+
+    private func info(_ directory: String, _ name: String) throws -> [String: String] {
+        let text = try String(contentsOfFile: directory + "/info/" + name + ".trashinfo", encoding: .utf8)
+        let lines = text.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.first, "[Trash Info]")
+        var values: [String: String] = [:]
+        for line in lines.dropFirst() {
+            if let separator = line.firstIndex(of: "=") {
+                values[String(line[..<separator])] = String(line[line.index(after: separator)...])
+            }
+        }
+        return values
+    }
+
+    private func mountVolume() throws -> String {
+        #if os(macOS)
+        throw XCTSkip("A separate writable volume, /dev/shm, is used on Linux")
+        #else
+        volumeTop = "/dev/shm"
+        let volume = volumeTop + "/" + (root as NSString).lastPathComponent
+        try files.createDirectory(atPath: volume, withIntermediateDirectories: true)
+        volumes.append(volume)
+        for name in [".Trash", ".Trash-\(getuid())"] {
+            let path = volumeTop + "/" + name
+            if !exists(path) { createdTrash.append(path) }
+        }
+        let homeDevice = try files.attributesOfItem(atPath: root)[.systemNumber] as? NSNumber
+        let volumeDevice = try files.attributesOfItem(atPath: volume)[.systemNumber] as? NSNumber
+        XCTAssertNotEqual(homeDevice, volumeDevice)
+        return volume
+        #endif
+    }
+
+    func testCompletionCanRecycleAgainAfterFailure() throws {
+        let missing = URL(fileURLWithPath: root + "/missing")
+        let retry = URL(fileURLWithPath: root + "/home/retry.txt")
+        try write(retry.path)
+        let finished = expectation(description: "nested recycle completed")
+        DispatchQueue.global().async { [trash] in
+            trash.recycle([missing]) { _, error in
+                XCTAssertNotNil(error)
+                trash.recycle([retry]) { moved, error in
+                    XCTAssertNil(error)
+                    XCTAssertNotNil(moved[retry])
+                    finished.fulfill()
+                }
+            }
+        }
+        wait(for: [finished], timeout: 5)
+    }
+
+    func testHomeTrashKeepsTheOriginalPathAndDate() throws {
+        let path = root + "/home/Отчёт #1% draft.txt"
+        try write(path, "hello")
+        let before = Date().addingTimeInterval(-2)
+        let result = recycle([path])
+        XCTAssertNil(result.error)
+        let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
+        XCTAssertEqual(destination.path, data + "/Trash/files/Отчёт #1% draft.txt")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
+        XCTAssertFalse(exists(path))
+        let values = try info(data + "/Trash", "Отчёт #1% draft.txt")
+        XCTAssertEqual(values["Path"], path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
+        XCTAssertTrue(values["Path"]?.contains("%20%231%25%20") == true)
+        let date = try XCTUnwrap(values["DeletionDate"])
+        XCTAssertNotNil(date.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(formatter.date(from: date)), before.addingTimeInterval(-1))
+        let permissions = try files.attributesOfItem(atPath: data + "/Trash")[.posixPermissions] as? NSNumber
+        XCTAssertEqual(permissions?.intValue, 0o700)
+    }
+
+    func testEqualNamesNeverReplaceEachOther() throws {
+        let first = root + "/home/a/report.txt"
+        let second = root + "/home/b/report.txt"
+        try write(first, "first")
+        try write(second, "second")
+        try write(data + "/Trash/files/report.2.txt", "orphan")
+        let result = recycle([first, second])
+        XCTAssertNil(result.error)
+        let names = try files.contentsOfDirectory(atPath: data + "/Trash/files").sorted()
+        XCTAssertEqual(names, ["report.2.txt", "report.3.txt", "report.txt"])
+        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.2.txt", encoding: .utf8), "orphan")
+        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.txt", encoding: .utf8), "first")
+        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.3.txt", encoding: .utf8), "second")
+        XCTAssertEqual(try info(data + "/Trash", "report.txt")["Path"]?.removingPercentEncoding, first)
+        XCTAssertEqual(try info(data + "/Trash", "report.3.txt")["Path"]?.removingPercentEncoding, second)
+        XCTAssertEqual(Set(result.moved.values.map(\.lastPathComponent)), ["report.txt", "report.3.txt"])
+    }
+
+    func testDirectoriesAndSymbolicLinksMoveWithTheirContents() throws {
+        let folder = root + "/home/folder"
+        try write(folder + "/nested/file.txt", "nested")
+        let link = root + "/home/link"
+        try files.createSymbolicLink(atPath: link, withDestinationPath: "missing-target")
+        let result = recycle([folder, link])
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.moved.count, 2)
+        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/folder/nested/file.txt", encoding: .utf8), "nested")
+        XCTAssertFalse(exists(folder))
+        XCTAssertEqual(try files.attributesOfItem(atPath: data + "/Trash/files/link")[.type] as? FileAttributeType, .typeSymbolicLink)
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: data + "/Trash/files/link"), "missing-target")
+        XCTAssertEqual(try info(data + "/Trash", "link")["Path"]?.removingPercentEncoding, link)
+    }
+
+    func testAFailedMoveLeavesTheFileInPlace() throws {
+        let path = root + "/home/keep.txt"
+        let missing = root + "/home/missing.txt"
+        try write(path, "keep")
+        try write(data + "/Trash/files", "not a directory")
+        let result = recycle([path, missing])
+        XCTAssertNotNil(result.error)
+        XCTAssertTrue(result.moved.isEmpty)
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "keep")
+        XCTAssertFalse(exists(data + "/Trash/info/keep.txt.trashinfo"))
+
+        try files.removeItem(atPath: data + "/Trash/files")
+        try files.createDirectory(atPath: data + "/Trash/info", withIntermediateDirectories: true)
+        try files.removeItem(atPath: data + "/Trash/info")
+        try write(data + "/Trash/info", "not a directory")
+        XCTAssertNotNil(recycle([path]).error)
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "keep")
+    }
+
+    func testPartialFailureKeepsSuccessfulMovesAndRejectsOtherInputs() throws {
+        let path = root + "/home/ok.txt"
+        try write(path)
+        var moved: [URL: URL] = [:]
+        var failure: Error?
+        let remote = try XCTUnwrap(URL(string: "file://remote/home/file.txt"))
+        let web = try XCTUnwrap(URL(string: "https://example.org/file.txt"))
+        trash.recycle([URL(fileURLWithPath: path), URL(fileURLWithPath: root + "/home/missing"), remote, web, URL(fileURLWithPath: "/")]) { result, error in
+            moved = result
+            failure = error
+        }
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(Array(moved.keys), [URL(fileURLWithPath: path)])
+        XCTAssertTrue(exists(data + "/Trash/files/ok.txt"))
+        var calls = 0
+        trash.recycle([]) { result, error in
+            calls += 1
+            XCTAssertTrue(result.isEmpty)
+            XCTAssertNil(error)
+        }
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testFilesOnAnotherVolumeUseItsOwnTrashWithRelativePaths() throws {
+        let volume = try mountVolume()
+        let path = volume + "/docs/photo.jpg"
+        try write(path, "photo")
+        let result = recycle([path])
+        XCTAssertNil(result.error)
+        let directory = volumeTop + "/.Trash-\(getuid())"
+        XCTAssertEqual(result.moved[URL(fileURLWithPath: path)]?.path, directory + "/files/photo.jpg")
+        XCTAssertEqual(try String(contentsOfFile: directory + "/files/photo.jpg", encoding: .utf8), "photo")
+        XCTAssertFalse(exists(path))
+        XCTAssertEqual(try info(directory, "photo.jpg")["Path"], (volume as NSString).lastPathComponent + "/docs/photo.jpg")
+        XCTAssertFalse(exists(data + "/Trash/files/photo.jpg"))
+    }
+
+    func testTheSharedVolumeTrashIsUsedOnlyWhenItIsStickyAndNotALink() throws {
+        let volume = try mountVolume()
+        let shared = volumeTop + "/.Trash"
+        try files.createDirectory(atPath: shared, withIntermediateDirectories: false)
+        try files.setAttributes([.posixPermissions: 0o1777], ofItemAtPath: shared)
+        let first = volume + "/first.txt"
+        try write(first)
+        XCTAssertNil(recycle([first]).error)
+        let userDirectory = shared + "/\(getuid())"
+        XCTAssertTrue(exists(userDirectory + "/files/first.txt"))
+        XCTAssertEqual(try info(userDirectory, "first.txt")["Path"], (volume as NSString).lastPathComponent + "/first.txt")
+
+        try files.setAttributes([.posixPermissions: 0o777], ofItemAtPath: shared)
+        let second = volume + "/second.txt"
+        try write(second)
+        XCTAssertNil(recycle([second]).error)
+        XCTAssertTrue(exists(volumeTop + "/.Trash-\(getuid())/files/second.txt"))
+        XCTAssertFalse(exists(userDirectory + "/files/second.txt"))
+
+        try files.removeItem(atPath: shared)
+        let elsewhere = root + "/elsewhere"
+        try files.createDirectory(atPath: elsewhere + "/\(getuid())", withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o1777], ofItemAtPath: elsewhere)
+        try files.createSymbolicLink(atPath: shared, withDestinationPath: elsewhere)
+        let third = volume + "/third.txt"
+        try write(third)
+        XCTAssertNil(recycle([third]).error)
+        XCTAssertTrue(exists(volumeTop + "/.Trash-\(getuid())/files/third.txt"))
+        XCTAssertFalse(exists(elsewhere + "/\(getuid())/files/third.txt"))
+    }
+
+    func testAnUnusableVolumeTrashLeavesTheFileInPlace() throws {
+        let volume = try mountVolume()
+        try write(volumeTop + "/.Trash-\(getuid())", "not a directory")
+        let path = volume + "/stay.txt"
+        try write(path, "stay")
+        let result = recycle([path])
+        XCTAssertNotNil(result.error)
+        XCTAssertTrue(result.moved.isEmpty)
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "stay")
+        XCTAssertFalse(exists(data + "/Trash/files/stay.txt"))
+    }
+
+    func testLongNamesLeaveRoomForTheInfoSuffix() throws {
+        let name = String(repeating: "n", count: 250) + ".txt"
+        let path = root + "/home/" + name
+        try write(path)
+        let result = recycle([path])
+        XCTAssertNil(result.error)
+        let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
+        XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
+        XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, path)
+    }
+}
+#endif

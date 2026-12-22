@@ -33,7 +33,7 @@ extension ChatHistoryMediaModeTests {
 
             let photo = attachmentPreviewPhoto(id: 98_740)
             preview.update(media: photo, size: size, parameters: nil)
-            XCTAssertEqual(preview.view.identifier, ChatLoomAttachmentPreview.identifier)
+            XCTAssertEqual(preview.view.identifier?.rawValue, ChatLoomAttachmentPreview.identifier)
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
             XCTAssertTrue(preview.view.runtime.root.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
@@ -77,7 +77,7 @@ extension ChatHistoryMediaModeTests {
             parameters.isProtected = true
             preview.update(media: photo, size: size, parameters: parameters)
 
-            XCTAssertTrue(row.subviews.first === preview.view && preview.view.identifier == ChatLoomAttachmentPreview.identifier && row.identifier != ChatLoomAttachmentPreview.identifier)
+            XCTAssertTrue(row.subviews.first === preview.view && preview.view.identifier?.rawValue == ChatLoomAttachmentPreview.identifier && row.identifier?.rawValue != ChatLoomAttachmentPreview.identifier)
             XCTAssertTrue(preview.view.frame.size == size && preview.media?.id == photo.id && !preview.view.acceptsFocus)
             preview.view.addSubview(NSView(frame: preview.view.bounds))
             XCTAssertNil(preview.view.hitTest(NSPoint(x: 40, y: 40)))

@@ -150,7 +150,7 @@ final class ScenarioRunner {
         case .move(let ref, let spec):
             guard let k = key(ref), let point = insertPoint(spec) else { return nil }
             return edit([.move(k, to: point)])
-        case .replaceWindow(let rows): return PositionTransaction(ops: [.replaceWindow(server.setLoaded(rows))], window: server.windowEdges, cause: .fillHole)
+        case .replaceWindow(let rows): return PositionTransaction(ops: [.replaceWindow(server.setLoaded(rows))], window: server.windowEdges, cause: .remainder)
         case .reflow(let selection, let factor):
             let keys: [RowKey] = { switch selection { case .all: return sim.keys; case .rows(let refs): return refs.compactMap(key) } }()
             return edit(keys.compactMap { k in sim.geometry.row(of: k).map { .update(k, heightPx: Px((Double($0.heightPx) * factor).rounded()), location: .reflow, byUser: false) } }, cause: .width)

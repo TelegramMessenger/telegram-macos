@@ -1,0 +1,6 @@
+meta artwork = "MonochromeIconBitmap"
+
+state width = 0
+state height = 0
+
+MonochromeIconBitmap(width: width, height: height)

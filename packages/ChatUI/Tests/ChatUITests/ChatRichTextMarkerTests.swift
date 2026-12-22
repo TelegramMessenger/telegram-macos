@@ -94,8 +94,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(preview.editorResponder === canvas && preview.currentOutgoing() == blocks)
         let inlineAppearance = try XCTUnwrap(canvas.documentTextInput as? DocumentCanvasSession).editorAppearance
         XCTAssertEqual(inlineAppearance, emptySession.editor.editorAppearance)
-        XCTAssertEqual(inlineAppearance.selectionFocused, theme.colors.accent.withAlphaComponent(0.7))
-        XCTAssertEqual(inlineAppearance.buttonNeutralBlockLabel, theme.colors.text)
+        XCTAssertEqual(inlineAppearance.selectionFocused, theme.colors.accent.withAlphaComponent(0.7).nsColor)
+        XCTAssertEqual(inlineAppearance.buttonNeutralBlockLabel, theme.colors.text.nsColor)
 
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let mediaPreview = try XCTUnwrap(ChatRichDraftEditorMount())
@@ -175,7 +175,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func editableTiles(in view: NSView) -> [LoomView] {
-        (view as? LoomView).flatMap { $0.identifier == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
+        (view as? LoomView).flatMap { $0.identifier?.rawValue == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
     }
 
     @available(macOS 12, *)

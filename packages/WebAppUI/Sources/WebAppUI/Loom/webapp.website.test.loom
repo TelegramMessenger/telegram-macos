@@ -19,9 +19,9 @@ test "navigation closes only after exhausting history" {
 }
 
 test "home keeps the address from when the menu opened" {
-    set(page: ["url": "https://example.org/sub", "mainPage": "https://example.org", "canGoBack": true])
+    handle("location", args: ["https://example.org/sub", "https", "example.org/sub", "example.org", true])
     handle("menuRequested")
-    set(page: ["url": "https://example.com", "mainPage": "", "canGoBack": false])
+    handle("location", args: ["https://example.com", "https", "example.com", "example.com", false])
     handle("menuPicked", args: ["home"])
     expectCall("ui.publish", args: [["address", "https://example.org"]], count: 1)
     handle("webClosed")

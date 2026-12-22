@@ -1,4 +1,5 @@
-import CoreText
+import Foundation
+import LoomAppKit
 
 public struct InstantPageV2RevealCostMap {
     public let total: Int
@@ -290,7 +291,7 @@ private func revealedTextExtent(textItem: InstantPageTextItem, itemFrame: CGRect
                 }
             }
             if partial {
-                let x = CTLineGetOffsetForStringIndex(line.line, line.range.location + revealedChars, nil)
+                let x = line.line.offset(at: line.range.location + revealedChars)
                 maxLocalRight = max(maxLocalRight, line.frame.minX + x)
                 remaining = 0
             } else {

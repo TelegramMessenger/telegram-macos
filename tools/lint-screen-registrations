@@ -8,81 +8,74 @@ import sys
 
 sys.dont_write_bytecode = True
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASELINE = os.path.join(ROOT, "tools", "lint-screen-registrations.baseline.json")
-ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
-EXCLUDED = ("packages/Loom/", "tools/agent-harness/", "submodules/")
-PATTERN = re.compile(r"\bLoomScreenRegistry\s*\.\s*(register|registerScreen)\s*\(")
-HINT = ("Owner rule (2026-12-21): screens are known from their .loom documents, not registered by hand in Swift. "
-        "Open a screen by its document ID and pass its state as document parameters; the generated registry (#939) replaces every "
-        "LoomScreenRegistry.register and registerScreen call. This count only goes down.")
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+CATALOG = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
+CALL = re.compile(r"\bLoomScreenRegistry\s*\.\s*register(?:Screen)?\b")
+HOST = re.compile(r'^meta host = "([^"]+)"', re.M)
+CLASS = re.compile(r"^(?:(?:public|open|final|@\w+(?:\([^)]*\))?)\s+)*(?:class|extension)\s+(\w+)[^{\n]*:\s*[^{\n]*\bLoomBoundLibrary\b", re.M)
+POLICY = ("A Loom screen is known from its document (issue #939): `requires account, slot` in the header, its `state` slots as "
+          "parameters, and libraries named by `binding` in TelegramLibraries.json. Nothing registers a screen in Swift.")
 
 
-def linted(path):
-    return path.endswith(".swift") and path.startswith(ROOTS) and not path.startswith(EXCLUDED) and "/Tests/" not in path
+def tracked(root, *patterns):
+    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+                         check=True, capture_output=True).stdout.decode()
+    return [path for path in out.split("\0") if path and os.path.isfile(os.path.join(root, path))]
 
 
-def scan():
-    command = ["git", "-C", ROOT, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-c", "-E",
-               r"LoomScreenRegistry\s*\.\s*(register|registerScreen)\s*\(", "--"] + [r + "*.swift" for r in ROOTS]
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode not in (0, 1):
-        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
-    counts = {}
-    for line in result.stdout.decode("utf-8", "replace").splitlines():
-        path, _, _ = line.rpartition(":")
-        if not linted(path):
-            continue
-        with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
-            count = len(PATTERN.findall(handle.read()))
-        if count:
-            counts[path] = count
-    return counts
+def scan(root):
+    calls, classes = {}, set()
+    for path in tracked(root, "packages/*.swift", "Telegram-Mac/*.swift"):
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as file:
+            source = file.read()
+        if "LoomScreenRegistry" in source and (count := len(CALL.findall(source))):
+            calls[path] = count
+        if "LoomBoundLibrary" in source and "/Sources/" in path:
+            module = path.split("/Sources/", 1)[1].split("/", 1)[0]
+            classes.update("%s.%s" % (module, name) for name in CLASS.findall(source))
+    return calls, classes
 
 
-def load():
-    if not os.path.exists(BASELINE):
-        return {"total": 0, "files": {}}
-    with open(BASELINE, encoding="utf-8") as handle:
-        return json.load(handle)
+def bindings(root):
+    with open(os.path.join(root, CATALOG), encoding="utf-8") as file:
+        catalog = json.load(file)
+    entries = catalog["libraries"] if isinstance(catalog, dict) else catalog
+    return {entry["name"]: entry["binding"] for entry in entries if entry.get("binding")}
 
 
-def save(counts):
-    data = {"total": sum(counts.values()), "files": dict(sorted(counts.items()))}
-    with open(BASELINE, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=1)
-        handle.write("\n")
+def hosts(root):
+    out = {}
+    for path in tracked(root, "packages/*.loom"):
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as file:
+            if match := HOST.search(file.read()):
+                out[path] = match.group(1)
+    return out
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Hand-written Loom screen registrations in Swift may only go away.")
-    parser.add_argument("--ci", action="store_true")
-    parser.add_argument("--update-baseline", action="store_true")
-    args = parser.parse_args()
-    counts = scan()
-    baseline = load()
-    allowed = baseline.get("files", {})
-    total = sum(counts.values())
-    grew = sorted((path, count, allowed.get(path, 0)) for path, count in counts.items() if count > allowed.get(path, 0))
-    if args.update_baseline:
-        if grew and os.path.exists(BASELINE):
-            print("Not lowering the baseline: registrations grew. " + HINT)
-            for path, count, ceiling in grew:
-                print(f"  {path}: {count}, ceiling {ceiling}")
-            return 1
-        save(counts)
-        print(f"screen registrations: baseline lowered to {total}")
-        return 0
-    print(f"screen registrations: {total} in {len(counts)} files (ceiling {baseline.get('total', 0)})")
-    if grew:
-        print("\nNew hand-written screen registrations:")
-        for path, count, ceiling in grew:
-            print(f"  {path}: {count}, ceiling {ceiling}")
-        print(HINT)
-        return 1
-    if total < baseline.get("total", 0):
-        print("Registrations went down; run tools/lint-screen-registrations --update-baseline to lower the ceiling.")
-    return 0
+def problems(calls, bound, named, classes):
+    out = []
+    for path, count in sorted(calls.items()):
+        out.append("%s: %d hand registration%s" % (path, count, "" if count == 1 else "s"))
+    for name, binding in sorted(bound.items()):
+        if binding not in classes:
+            out.append("%s: library %s is bound to %s, which is not a top-level, non-private class that adopts LoomBoundLibrary" % (CATALOG, name, binding))
+    for path, name in sorted(named.items()):
+        if name not in classes:
+            out.append("%s: meta host names %s, which is not a top-level, non-private class that adopts LoomBoundLibrary" % (path, name))
+    return out
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=POLICY)
+    parser.add_argument("--ci", action="store_true", help="accepted for symmetry with the other lints; any problem fails")
+    parser.add_argument("--root", default=ROOT)
+    options = parser.parse_args(arguments)
+    calls, classes = scan(options.root)
+    found = problems(calls, bindings(options.root), hosts(options.root), classes)
+    print("%d hand registrations in %d files" % (sum(calls.values()), len(calls)))
+    if found:
+        print("\n".join(found + [POLICY]))
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

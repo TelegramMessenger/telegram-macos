@@ -1,5 +1,5 @@
 import Foundation
-import CoreText
+import LoomAppKit
 import Strings
 
 public struct InstantPageCodeHighlightKey: ValueEquatable, Hashable {
@@ -36,7 +36,7 @@ public final class InstantPageCodeHighlight {
 
     private static let queue = DispatchQueue(label: "TelegramCodeHighlightPresentation", qos: .userInitiated)
     public let key: InstantPageCodeHighlightKey
-    private let lookup: () -> [CTLine]?
+    private let lookup: () -> [TextLine]?
     private let retryDelays: [TimeInterval]
     private let lock = NSLock()
     private var complete: Bool
@@ -46,20 +46,20 @@ public final class InstantPageCodeHighlight {
     private var retryGeneration: UInt64 = 0
     private var observerOrder: UInt64 = 0
     private var observers: [ObjectIdentifier: Observer] = [:]
-    private var coloredLines: [CTLine]?
+    private var coloredLines: [TextLine]?
 
     public convenience init(key: InstantPageCodeHighlightKey, ready: @escaping () -> Bool) {
         self.init(key: key, complete: false, lookup: { ready() ? [] : nil })
     }
 
-    init(key: InstantPageCodeHighlightKey, complete: Bool, retryDelays: [TimeInterval] = [1, 2, 4, 8], lookup: @escaping () -> [CTLine]?) {
+    init(key: InstantPageCodeHighlightKey, complete: Bool, retryDelays: [TimeInterval] = [1, 2, 4, 8], lookup: @escaping () -> [TextLine]?) {
         self.key = key
         self.complete = complete
         self.retryDelays = retryDelays
         self.lookup = lookup
     }
 
-    public var lines: [CTLine]? {
+    public var lines: [TextLine]? {
         self.lock.lock()
         defer { self.lock.unlock() }
         return self.coloredLines
@@ -127,7 +127,7 @@ public final class InstantPageCodeHighlight {
         }
     }
 
-    private func finish(lines: [CTLine]?) {
+    private func finish(lines: [TextLine]?) {
         self.lock.lock()
         self.observers = self.observers.filter { $0.value.owner != nil }
         self.coloredLines = lines

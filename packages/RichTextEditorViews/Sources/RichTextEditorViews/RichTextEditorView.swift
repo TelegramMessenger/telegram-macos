@@ -1,6 +1,7 @@
 import AppKit
 import LoomCore
 import LoomUI
+import PlatformServices
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 
@@ -374,8 +375,8 @@ public final class RichTextEditorView {
         _ = window?.makeFirstResponder(canvas.view)
     }
 
-    public func handleKeyDuringComposition(_ event: NSEvent) -> Bool {
-        guard canvas.hasMarkedText() else { return false }
+    public func handleKeyDuringComposition(_ event: PlatformInputEvent) -> Bool {
+        guard canvas.hasMarkedText(), let event = event as? NSEvent else { return false }
         canvas.view.keyDown(with: event)
         return true
     }

@@ -27,6 +27,7 @@ test "lists chosen interests, opens the editor and switches the view" {
     set(mode: 1, interests: ["loaded": true, "failed": false, "categories": [["id": 1, "title": "Tech", "emoji": "", "selected": true], ["id": 2, "title": "Art", "emoji": "", "selected": false]]])
     expect(element("interestsChosen").exists)
     tap("interests")
+    expectCall("ui.push", args: ["news.settings.interests", ["picked": nil, "initialInterests": state("interests")]])
     tap("modeCompact")
     expectCall("newsSettings.setView", args: [0])
     expect(state("mode") == 0)

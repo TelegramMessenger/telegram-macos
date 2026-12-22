@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import InlineStickerLayer
 import SwiftSignalKit
 import LoomCore
@@ -84,7 +84,7 @@ final class PeerMediaTabsImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":")
         guard let account, let fileId = parts.first.flatMap({ Int64($0) }), let file = files[fileId] else {
             update(nil, true)

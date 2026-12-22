@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import PlatformServices
 
@@ -10,7 +9,7 @@ public protocol PortalWorkspaceBus: AnyObject {
 }
 
 public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
-    func loadIcon(_ icon: LinuxThemeIcon, pixels: Int) -> CGImage?
+    func loadIcon(_ icon: LinuxThemeIcon, pixels: Int) -> PlatformImage?
 }
 
 public final class PortalWorkspace: PlatformWorkspace {
@@ -67,12 +66,12 @@ public final class PortalWorkspace: PlatformWorkspace {
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? {
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
         guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .path(path), size: pixelSize, theme: theme, load: theme.loadIcon)
     }
 
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? {
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
         guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .fileExtension(ext), size: pixelSize, theme: theme, load: theme.loadIcon)
     }

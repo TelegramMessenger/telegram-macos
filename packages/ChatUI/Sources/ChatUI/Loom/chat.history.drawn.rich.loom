@@ -9,7 +9,7 @@ component RichRect(e) {
     RichMediaBlock(e: e)
 }
 
-component RichElement(e, t = nil, tk = nil) {
+component RichElement(e, t = nil, tk = nil, now = 0) {
     if e.k == "r" || e.k == "i" || e.k == "rb" || startsWith(e.k, "rt") {
         if e.k == "r" {
             RichRect(e: e)
@@ -56,7 +56,9 @@ component RichElement(e, t = nil, tk = nil) {
             ThinkElement(e: e, t: t)
         }
     } else if startsWith(e.k, "wp") {
-        if e.k == "wpWall" {
+        if e.k == "wpPattern" {
+            NamePattern(image: e.n, color: e.c, x: e.x, y: e.y)
+        } else if e.k == "wpWall" {
             WpWall(e: e)
         } else if e.k == "wpGift" {
             WpGift(e: e)
@@ -66,10 +68,12 @@ component RichElement(e, t = nil, tk = nil) {
             WpSpoiler(e: e)
         } else if e.k == "wpVideoAccessory" {
             VisualAccessory(a: e.badge).id(e.i)
-        } else if e.k == "wpAuctionBackground" {
-            WpAuctionBackground(e: e)
-        } else if e.k == "wpAuctionTime" {
-            WpAuctionTime(e: e, s: tk ? (tk[e.i] ?? e.title) : e.title)
+        } else if e.k == "wpAuction" {
+            WpAuction(e: e, now: now)
+        } else if e.k == "wpStickers" {
+            WpStickers(e: e)
+        } else if e.k == "wpProgress" {
+            WpProgress(e: e, status: tk ? tk[e.i] : nil)
         }
     } else if e.k == "markupButton" {
         RichMarkupButton(e: e, t: t)

@@ -1,3 +1,4 @@
+import motion
 import "./chat.input.motion.loom"
 
 func recordingFadeClosed() = ["o": 0, "od": 0, "from": 1, "kr": 0]
@@ -52,11 +53,53 @@ func recordingOverlayNext(f, v) {
     return visible.shown ? visible : recordingAppear(visible)
 }
 
-func recordingDragInitial() = ["dx": 0, "dy": 0, "lockness": 0, "tp": 0]
+func recordingDragInitial() = ["dx": 0, "dy": 0, "lockness": 0, "tp": 0, "frame": 0, "inside": false, "over": false]
 
 func recordingLockFrame(lockness) = lockness > 0 ? max(1, min(floor(lockness * 30), 29)) : 0
 
 func recordingInside(at, mx, my) = mx != nil && my != nil && mx >= at.x && mx < at.x + 100 && my >= at.y && my < at.y + 100
+
+func recordingDisc(v) = v.paused ? 40 : 60
+
+func recordingPointer(v, d, mx, my) {
+    let live = v.ready && !v.transcribing && !v.handedOff && mx != nil && my != nil
+    let at = recordingBlobAt(v, d)
+    let far = live ? pow(mx - at.x - 50, 2) + pow(my - at.y - 50, 2) : 1000000
+    let radius = recordingDisc(v) / 2
+    return ["inside": live && (v.paused ? far <= radius * radius : recordingInside(at, mx, my)), "over": far <= pow(radius + 4, 2)]
+}
+
+func recordingTint(v, d) = v.paused || v.transcribing || d.tp > 0.25 || d.inside ? "accent" : "redUI"
+
+func recordingLockEase(frame, from, to) {
+    let t = clamp((frame - from) / (to - from), 0, 1)
+    return t * t * (3 - 2 * t)
+}
+func recordingLockOutline(w, h, s) {
+    let x0 = w * (1 - s)
+    let x1 = w * (1 + s)
+    let y0 = h * (1 - s)
+    let y1 = h * (1 + s)
+    let r = 2 * s
+    let k = 0.8933 * s
+    return "M\(x0 + r) \(y0)L\(x1 - r) \(y0)C\(x1 - k) \(y0) \(x1) \(y0 + k) \(x1) \(y0 + r)L\(x1) \(y1 - r)C\(x1) \(y1 - k) \(x1 - k) \(y1) \(x1 - r) \(y1)L\(x0 + r) \(y1)C\(x0 + k) \(y1) \(x0) \(y1 - k) \(x0) \(y1 - r)L\(x0) \(y0 + r)C\(x0) \(y0 + k) \(x0 + k) \(y0) \(x0 + r) \(y0)Z"
+}
+func recordingLockPose(frame) {
+    let turn = recordingLockEase(frame, 13, 23)
+    let half = 14 / 3 + turn * 2 / 3
+    let center = (150 + 50 * recordingLockEase(frame, 0, 13) - 20 * turn) / 9
+    let hole = 0.97 * (1 - recordingLockEase(frame, 10, 20))
+    let outline = recordingLockOutline(16 / 3, half, 1)
+    let arms = 1 - motion.ease(clamp((frame - 5) / 7, 0, 1), cubicBezier(0.333, 0, 0.833, 0.833))
+    return [
+        "half": half, "center": center, "turn": 90 * turn,
+        "outline": outline, "body": hole > 0 ? outline + recordingLockOutline(16 / 3, half, hole) : outline,
+        "shackle": frame < 13 ? center + (72 * motion.ease(min(1, frame / 15), cubicBezier(1, 0, 0.667, 1)) - 32) / 9 : nil,
+        "lean": 10 * (1 - recordingLockEase(frame, 0, 10)),
+        "tip": frame < 12 ? center + (132 - 123.957 * motion.ease(frame / 16, cubicBezier(0.921, 0, 0.498, 1))) / 9 - 2 : nil,
+        "wing": arms * (16 - 14.494 * motion.ease(min(1, frame / 12), cubicBezier(1, 0, 0.667, 1))) / 3, "rise": 4 * arms
+    ]
+}
 
 func recordingDragFollow(d, prev, v) {
     let progressed = v.transcribing != prev.transcribing ? [...d, "tp": 0, "dx": 0] : d
@@ -111,7 +154,7 @@ func recordingLockModel(v, f, d) {
     let height = recordingLockHeight(v, d)
     return [
         ...f.lock, "on": true, "x": v.cx - 20, "y": recordingControlTop(v, "lock", height),
-        "s": ["w": 40, "h": height, "idle": d.lockness <= 0, "ay": (min(height, 40) - 40) / 2 + recordingPixel(5 * (1 - d.lockness), v.scale), "motion": v.m]
+        "s": ["w": 40, "h": height, "idle": d.lockness <= 0, "pose": recordingLockPose(d.frame), "ay": (min(height, 40) - 40) / 2 + recordingPixel(5 * (1 - d.lockness), v.scale), "motion": v.m]
     ]
 }
 
@@ -126,7 +169,7 @@ func recordingOverlayModel(v, f, d) {
         "blob": [
             ...recordingBlobDrag(v, d),
             "on": !v.transcribing && !v.handedOff, "w": 100, "h": 100,
-            "side": (paused ? 40 : 60) / 0.45, "scaleFactor": v.scale,
+            "disc": recordingDisc(v), "side": recordingDisc(v) * 2.8 + 42, "scaleFactor": v.scale,
             "gm": v.transcribing ? v.tm : 0,
             "state": glyph.name, "sw": glyph.w, "sh": glyph.h,
             "lineColor": "accentText",
@@ -188,15 +231,19 @@ component ChatInputRecordingOverlayRound(c, name, fg, m) {
 
 func overlayCenter(b, outer, inner) = floor((outer - inner) / 2 * b.scaleFactor) / b.scaleFactor
 
-component ChatInputRecordingOverlayBlob(b) {
+component ChatInputRecordingOverlayBlob(b, live) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                Media("recording:blob")
-                    .frame(width: b.side, height: b.side)
+                VoiceRecordingBlob(level: live.level, disc: b.disc, tint: live.tint, running: live.running, flat: live.flat)
                     .margin(leading: (b.w - b.side) / 2, top: (b.h - b.side) / 2)
                     .animation(0)
                     .id("overlay.blob")
+                ZStack {}
+                    .frame(width: b.disc, height: b.disc)
+                    .margin(leading: (b.w - b.disc) / 2, top: (b.h - b.disc) / 2)
+                    .animation(0)
+                    .id("overlay.disc")
                 Picture(name: b.state)
                     .frame(width: b.sw, height: b.sh)
                     .margin(leading: overlayCenter(b, b.w, b.sw), top: overlayCenter(b, b.h, b.sh))
@@ -230,9 +277,9 @@ component ChatInputRecordingOverlayBlob(b) {
         .id("overlay.fade")
 }
 
-component ChatInputRecordingOverlayDocument(o) {
+component ChatInputRecordingOverlayDocument(o, live) {
     ZStack(alignment: .topLeading) {
-        ChatInputRecordingOverlayControls(o: o)
+        ChatInputRecordingOverlayControls(o: o, live: live)
     }
         .frame(width: o.w, height: o.h)
         .opacity(o.fade > 0 ? 0 : 1)
@@ -240,7 +287,7 @@ component ChatInputRecordingOverlayDocument(o) {
         .id("overlay.controls")
 }
 
-component ChatInputRecordingOverlayControls(o) {
+component ChatInputRecordingOverlayControls(o, live) {
     ZStack(alignment: .topLeading) {
         if o.lock.on {
             ZStack(alignment: .topLeading) {
@@ -264,7 +311,7 @@ component ChatInputRecordingOverlayControls(o) {
         }
         if o.blob.on {
             ZStack(alignment: .topLeading) {
-                ChatInputRecordingOverlayBlob(b: o.blob)
+                ChatInputRecordingOverlayBlob(b: o.blob, live: live)
             }
                 .frame(width: o.blob.w, height: o.blob.h)
                 .margin(leading: o.at.x, top: o.at.y)

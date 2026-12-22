@@ -1,0 +1,91 @@
+scenario "voice" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 250, "my": 240, "flat": false, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "silent" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 250, "my": 240, "flat": false, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0]]]
+    ])
+}
+
+scenario "outside" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 40, "my": 40, "flat": false, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "locking" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 250, "my": 240, "flat": false, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]],
+        ["handle": ["name": "drag", "args": [0, 60, 250, 180]]]
+    ])
+}
+
+scenario "dictating" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 250, "my": 240, "flat": false, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]],
+        ["handle": ["name": "drag", "args": [70, 0, 180, 240]]]
+    ])
+}
+
+scenario "locked" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 40, "my": 40, "flat": false, "state": "fixed", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": true, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "locked-once" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 40, "my": 40, "flat": false, "state": "fixed", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": true, "canTranscribe": true, "once": true, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "paused" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 40, "my": 40, "flat": false, "state": "fixed", "paused": true, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": true, "canTranscribe": true, "once": false, "resuming": false, "submitting": false, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "busy" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 40, "my": 40, "flat": false, "state": "fixed", "paused": true, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": true, "canTranscribe": true, "once": false, "resuming": false, "submitting": true, "more": "voice"]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}
+
+scenario "video" {
+    width(360)
+    height(320)
+    actions([
+        ["handle": ["name": "update", "args": [["w": 360, "h": 320, "m": 0, "tm": 0, "scale": 2, "ready": true, "cx": 250, "cy": 240, "anchor": nil, "mx": 250, "my": 240, "flat": false, "state": "video", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0, "canPause": false, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "video", "videoShape": 0]]]],
+        ["handle": ["name": "level", "args": [0.4]]]
+    ])
+}

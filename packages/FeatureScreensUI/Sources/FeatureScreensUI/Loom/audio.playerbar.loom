@@ -76,7 +76,7 @@ func playerBar(track) {
         playerControl("close", "theme:Icon_Pip_Close:text", 24, 24, l10n("VoiceOver.Common.Close"), "", true)
     ] + (track.canRepeat == true ? [playerControl("mode", modeImage, 30, 30, modeLabel, modeValue, true)] : []) + [
         playerControl("volume", volumeImage, volumeWidth, 30, l10n("VoiceOver.Common.Volume"), muted ? l10n("VoiceOver.Common.Muted") : "", true),
-        playerControl("rate", "", 30, 30, l10n("VoiceOver.Common.PlaybackSpeed"), "", true)
+        playerControl("rate", "", 30, 30, l10n("VoiceOver.Common.PlaybackSpeed"), fixed(track.rate ?? 1, 1) + "x", true)
     ]
     return [...track, ...trackLabels(track), "controls": controls, "playlist": playlist, "muted": muted, "volumeWidth": volumeWidth,
         "modeWidth": track.canRepeat == true ? 30 : 0]

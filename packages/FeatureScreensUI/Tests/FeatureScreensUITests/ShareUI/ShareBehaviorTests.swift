@@ -56,6 +56,17 @@ final class ShareBehaviorTests: XCTestCase {
         }
     }
 
+    func testScheduledShareKeepsRepeatPeriod() {
+        let peer = testUser(2, first: "Alice"), share = ShareContactObject(context, user: peer)
+        let schedule = { share.attributes(peer.id, sendPaidMessageStars: nil).compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first }
+        XCTAssertNil(schedule())
+        share.scheduleDate = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(schedule()?.scheduleTime, 1_800_000_000)
+        XCTAssertNil(schedule()?.repeatPeriod)
+        share.scheduleRepeatPeriod = 604_800
+        XCTAssertEqual(schedule()?.repeatPeriod, 604_800)
+    }
+
     func testPeerFilteringShareObjects() {
         let u = testUser(2, first: "Alice", last: "Smith", phone: "+123"), bot = testUser(3, botFlags: [])
         let broadcast = testChannel(4, broadcast: true, username: "news", admin: true), group = testChannel(5, broadcast: false), bannedMedia = testChannel(6, broadcast: false, banned: [.banSendMedia])

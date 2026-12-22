@@ -11,7 +11,9 @@ meta closable = "canClose"
 meta returnKey = "primary"
 meta rightButton = "countButton"
 meta analytics = "gifts.preview"
+requires account
 
+import giftOrder
 import "telegram:giftcard"
 import account
 import peers
@@ -23,7 +25,7 @@ import format
 import text
 import "./stars.balance.loom"
 import "./stars.tail-badge.loom"
-import "./stars.timer.loom"
+import "telegram:timer"
 import "./stars.gift.message.loom"
 import entities from "telegram:entities"
 import markdown from "telegram:markdown"

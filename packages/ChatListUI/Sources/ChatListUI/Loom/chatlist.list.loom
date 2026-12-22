@@ -261,7 +261,7 @@ component ChatPreview(chat, active, topicsActive, hasTags, sender, write = false
         let width = kind == 4 ? 24 : 26
         let tint = active ? "listSelectionText" : "grayIcon"
         HStack(spacing: 0, alignment: .top) {
-            TypingIndicator(kind: kind, color: tint, base: active && !savedMessages ? "#000000" : "card", still: reduceMotion)
+            TypingIndicator(kind: kind, color: tint, base: active && !savedMessages ? "clear" : "card", still: reduceMotion)
                 .offset(y: kind == 4 ? -1 : -4).id(reduceMotion && kind == 1 ? "chatlist-typing-dots:" + chat.id : "chatlist-activity:" + chat.id)
             ChatListText(text: chat.activity.text, role: .activity, active: active, smooth: smoothText)
                 .lineLimit(1).grow()
@@ -376,7 +376,7 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring 
         if !chat.hidden { Spacer() }
         ZStack(alignment: .topLeading) {
             if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)) }
-            if chat.stack { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true) }
+            if chat.stack { CommunityAvatarStack(size: 50).margin(leading: 7, top: 7) }
             if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: 17, top: 17) }
             else if ring != "" { ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).margin(leading: 7, top: 7) }
             else if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true).accessibility(role: "none") }
@@ -407,7 +407,7 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
         HStack(spacing: 0) {
             if rail { Spacer().frame(width: floor((tokens.forumRailWidth - side) / 2)) } else { Spacer() }
             ZStack(alignment: .topLeading) {
-                if chat.stack { Media("chatlist-stack").frame(width: side, height: side).disabled(true) }
+                if chat.stack { CommunityAvatarStack(size: side) }
                 if (chat.topicIcon ?? "") != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: (side - 30) / 2, top: (side - 30) / 2) }
                 else if ring != "" {
                     marks.StoryRing(ring: ring, loading: storyLoading == chat.id, active: active, size: side).id("ring-" + chat.id)
@@ -545,7 +545,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                                 if chat.typing != "" {
                                     HStack(spacing: 0) {
                                         let kind = chat.activity.kind ?? 1
-                                        TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "#000000" : "card")
+                                        TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "clear" : "card")
                                             .offset(y: (kind == 4 ? -1 : -4) + 2 - (tokens.chatRowTypingLift ?? 0)).id("chatlist-activity:" + chat.id)
                                         ChatListText(text: chat.activity.text, role: .preview, active: active, ink: "accent").lineLimit(1)
                                     }
@@ -597,7 +597,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 if chat.topicIcon != "" {
                     if shown { TopicIcon(chat: chat, active: active, size: chat.hidden || chat.short != true ? 30 : 16).margin(leading: chat.hidden ? 20 : 12, top: chat.hidden ? 20 : chat.short == true ? 12 : 15) }
                 } else if shown {
-                    if chat.stack && !prefill(fill) { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 10, top: 10).disabled(true) }
+                    if chat.stack && !prefill(fill) { CommunityAvatarStack(size: 50).margin(leading: 10, top: 10) }
                     if rowFields.storyRing(chat) != "" {
                         if full { if !prefill(fill) { ChatAvatarRing(chat: chat, active: active) } }
                         else { ChatRingAvatar(chat: chat, active: active).margin(leading: 10, top: 10) }

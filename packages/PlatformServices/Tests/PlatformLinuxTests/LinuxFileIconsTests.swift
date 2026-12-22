@@ -1,10 +1,20 @@
 import Foundation
+import PlatformServices
 @testable import PlatformLinux
 import XCTest
 
 final class LinuxFileIconsTests: XCTestCase {
     private let theme = TestIconTheme()
     private let size = CGSize(width: 24.5, height: 32)
+
+    func testWorkspaceReturnsThemeImageForBothLookups() throws {
+        let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 255]))))
+        theme.image = image
+        let workspace = PortalWorkspace(bus: theme, base: Platform.current.workspace)
+        XCTAssertEqual(workspace.iconImage(forFile: "/missing/icon.png", pixelSize: size), image)
+        XCTAssertEqual(workspace.iconImage(forFileExtension: "png", pixelSize: size), image)
+        XCTAssertEqual(theme.loads, ["fallback:32", "fallback:32"])
+    }
 
     func testCompoundExtensionAndPathUseTheSameMIMEIcon() {
         theme.mime = "Application/X-Compressed-Tar"
@@ -68,7 +78,16 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 }
 
-private final class TestIconTheme: LinuxIconTheme {
+private final class TestIconTheme: LinuxFileIconBus {
+    var image: PlatformImage?
+    func loadIcon(_ icon: LinuxThemeIcon, pixels: Int) -> PlatformImage? {
+        loads.append("\(icon.identifier):\(pixels)")
+        return image
+    }
+    func openURI(_ uri: String) -> Bool { false }
+    func openFile(_ path: String) -> Bool { false }
+    func showItems(_ uris: [String]) -> Bool { false }
+    func openDirectory(containing path: String) {}
     var mime: String? = "image/png"
     var files: [String] = []
     var lookups: [String] = []

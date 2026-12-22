@@ -1,6 +1,4 @@
-import AppKit
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -102,10 +100,7 @@ final class BoostGiveawayScreenTests: XCTestCase {
         defer { BoostHooks.install(previous) }
         let host = BoostLoomScreens.giveawayHost(FeatureTestAccountContext())
         var picked: [[PeerId]] = []
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered, defer: true)
-        let origin = NSView()
-        window.contentView = origin
-        let call = LoomCall(origin: origin) { _, _ in }
+        let call = LoomCall { _, _ in }
         _ = host.pickRecipients(PeerId(7), [], false, call) { picked.append($0) }
         _ = host.pickRecipients(PeerId(7), [PeerId(5)], true, call) { picked.append($0) }
         XCTAssertEqual(offered, [false, true])

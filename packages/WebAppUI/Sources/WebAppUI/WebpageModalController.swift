@@ -3,7 +3,7 @@ import InputDataUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import LoomAppKit
+import LoomUI
 
 struct WebpageModalPage {
     let controller: LoomScreenHost

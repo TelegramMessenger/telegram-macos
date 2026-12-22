@@ -5,7 +5,9 @@ meta analytics = "stars.payment"
 meta background = "card"
 meta modalBackground = "card"
 meta closable = "canClose"
+requires account
 
+import starInvoice
 import format
 import navigate
 import payments

@@ -219,12 +219,12 @@ def write_catalog(target, sets, names):
 
 def theme_source(hooks, theme_cases, sets):
     included = set(theme_cases)
-    lines = ['import Cocoa', 'import LoomCore', 'import LoomUI', 'import TelegramIconsTheme', '', 'func shareThemeHookImage(_ image: TelegramThemeImage) -> NSImage {', '    switch image {']
+    lines = ['import CoreGraphics; import Foundation', 'import LoomCore', 'import LoomUI', 'import TelegramIconsTheme', '', 'func shareThemeHookImage(_ image: TelegramThemeImage) -> LoomImage {', '    switch image {']
     for case in sorted(hooks):
         if case in included and hooks[case] not in sets:
             lines.append('    case .%s: return shareThemeVectorImage("%s")' % (case, hooks[case]))
         elif case in included:
-            lines.append('    case .%s: return NSImage(resource: .%s)' % (case, symbol(hooks[case])))
+            lines.append('    case .%s: return LoomImage(named: "%s") ?? shareThemeVectorImage("%s")' % (case, hooks[case], hooks[case]))
         else:
             lines.append('    case .%s: return shareThemeVectorImage("%s")' % (case, hooks[case]))
     lines += ['    }', '}', '',
@@ -244,38 +244,32 @@ def theme_source(hooks, theme_cases, sets):
               '}()',
               '',
               'private let shareVectorImagesLock = NSLock()',
-              'private var shareVectorImages: [String: NSImage] = [:]',
+              'private var shareVectorImages: [String: LoomImage] = [:]',
               '',
-              'private func shareVectorTableImage(_ name: String) -> NSImage? {',
+              'private func shareVectorTableImage(_ name: String) -> LoomImage? {',
               '    shareVectorImagesLock.lock()',
               '    defer { shareVectorImagesLock.unlock() }',
               '    if let image = shareVectorImages[name] {',
               '        return image',
               '    }',
-              '    guard let table = shareVectorIcons, let vector = table.vector(named: name), let image = LoomIconRaster.shared.nsImage(vector, scaling: table.scaling(named: name) ?? .vector) else {',
+              '    guard let table = shareVectorIcons, let vector = table.vector(named: name), let image = LoomImage(vector: vector, scaling: table.scaling(named: name) ?? .vector) else {',
               '        return nil',
               '    }',
               '    shareVectorImages[name] = image',
               '    return image',
               '}',
               '',
-              'private func shareThemeVectorImage(_ name: String) -> NSImage {',
+              'private func shareThemeVectorImage(_ name: String) -> LoomImage {',
               '    shareVectorTableImage(name) ?? shareThemeFallbackImage(name)',
               '}',
               '',
-              'func shareNamedImage(_ name: String) -> NSImage? {',
-              '    shareVectorTableImage(name) ?? NSImage(named: name)',
+              'func shareNamedImage(_ name: String) -> LoomImage? {',
+              '    shareVectorTableImage(name) ?? LoomImage(named: name)',
               '}',
               '',
-              'private func shareThemeFallbackImage(_ name: String) -> NSImage {',
-              '    if let image = containingAppBundle?.image(forResource: name), image.cgImage(forProposedRect: nil, context: nil, hints: nil) != nil {',
-              '        return image',
-              '    }',
-              '    let image = NSImage(size: NSMakeSize(1, 1))',
-              '    if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 4, bitsPerPixel: 32) {',
-              '        image.addRepresentation(bitmap)',
-              '    }',
-              '    return image',
+              'private func shareThemeFallbackImage(_ name: String) -> LoomImage {',
+              '    if let bundle = containingAppBundle, let image = LoomImage(named: name, in: bundle), image.cgImage != nil { return image }',
+              '    return LoomImage(CGContext.bitmap(size: CGSize(width: 1, height: 1), scale: 1, clear: true).makeImage()!)',
               '}',
               '']
     return '\n'.join(lines)

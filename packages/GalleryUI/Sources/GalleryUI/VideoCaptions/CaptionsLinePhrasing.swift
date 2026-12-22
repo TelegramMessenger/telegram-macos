@@ -6,7 +6,7 @@ private let lineLinger: Double = 0.3
 
 private func captionsLastMark(_ text: String) -> Character? {
 
-    return text.last(where: { !"\"'”’»)]}".contains($0) })
+    return text.last(where: { !"\"'”’»)]}」』）】〕〉》］｝".contains($0) })
 }
 
 private func captionsLineEndsSentence(_ text: String) -> Bool {

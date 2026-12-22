@@ -8,11 +8,10 @@ import TelegramCore
 extension LoomAppDataAccountHooks {
     public typealias EventLogHost = (
         peerId: (LoomCall) -> PeerId?,
-        bind: (LoomCall, @escaping () -> Void, @escaping (String) -> Void) -> () -> Void,
-        push: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool, Bool) -> Void,
-        setQuery: (LoomCall, String) -> Void,
-        latest: (LoomCall) -> Void,
-        reveal: (LoomCall, [String], [String]) -> Void,
+        bind: (LoomCall) -> () -> Void,
+        page: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool) -> Value,
+        messages: (LoomCall, [String], Set<String>, String, String) -> Void,
+        menu: (LoomCall, Value) -> Void,
         openFilters: (LoomCall, [RenderedChannelParticipant], Value) -> Void,
         openPeer: (LoomCall, PeerId) -> Void,
         focusMessage: (LoomCall, Int) -> Void,
@@ -322,15 +321,11 @@ extension LoomAppDataAccountBackend {
                 } |> afterCompleted { if !event.isEmpty { call.send(event, []) } }
             }
         case .channelAdminTwoStep: host?.openTwoStep()
-        case .recentActionsRequest(let inputQuery, let inputSelection):
-            let query = inputQuery, filter = RecentActionsFilter((inputSelection.map(Value.record) ?? .null))
-            host?.eventLog.setQuery(call, query)
-            if let origin = call.origin, let eventLog = store.eventLogs[ObjectIdentifier(origin)] {
-                eventLog.setFilter(.init(query: query.isEmpty ? nil : query, events: filter.selectedFlags, adminPeerIds: filter.selectedAdmins))
-            }
-        case .recentActionsLatest: host?.eventLog.latest(call)
-        case .recentActionsRevealRows(let inputExpandedDeletions, let inputUnhiddenMedia):
-            host?.eventLog.reveal(call, (inputExpandedDeletions).map(\.text), (inputUnhiddenMedia).map(\.text))
+        case .recentActionsLoadMore:
+            if let origin = call.origin { store.eventLogs[ObjectIdentifier(origin)]?.loadMoreEntries() }
+        case let .recentActionsMessages(ids, revealed, query, original):
+            host?.eventLog.messages(call, ids.map(\.text), Set(revealed.map(\.text)), query, original)
+        case let .recentActionsMenu(items): host?.eventLog.menu(call, .list(items))
         case .recentActionsOpenPeer(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }
             host?.eventLog.openPeer(call, id)
@@ -342,7 +337,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func startRecentActions(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+    func startRecentActions(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         guard let host = hooks.channelAdminHost(), let peerId = host.eventLog.peerId(call), let origin = call.origin else {
             emit(.null)
             return {}
@@ -350,11 +345,13 @@ extension LoomAppDataAccountBackend {
         let key = ObjectIdentifier(origin), store = channelAdminStore
         let eventLog = engine.peers.channelAdminEventLog(peerId: peerId)
         store.eventLogs[key] = eventLog
-        let unbind = host.eventLog.bind(call, { [weak eventLog] in eventLog?.loadMoreEntries() }, { status in
-            emit(["status": .string(status)])
-        })
+        guard case let .recentActionsHistory(query, flags, admins) = request.fields else { return {} }
+        let unbind = host.eventLog.bind(call)
+        let filter = ChannelAdminEventLogFilter(query: query.isEmpty ? nil : query, events: AdminLogEventsFlags(rawValue: UInt32(flags)), adminPeerIds: admins?.compactMap(LoomAppDataRecords.peerId))
+        if filter.isEmpty { eventLog.loadMoreEntries() } else { eventLog.setFilter(filter) }
         let disposable = (eventLog.get() |> deliverOnMainQueue).start(next: { result in
-            host.eventLog.push(call, result.0, result.1, result.2 == .initial, result.3)
+            guard store.eventLogs[key] === eventLog else { return }
+            emit(host.eventLog.page(call, result.0, result.1, result.3))
         })
         return {
             disposable.dispose()

@@ -4,6 +4,8 @@ meta doneState = "bar"
 meta backKeyPassThrough = true
 meta analytics = "create.group"
 meta ready = "options"
+meta host = "ChatListUI.CreationPhoto"
+requires account
 
 import "./compose.username_status.loom"
 import account

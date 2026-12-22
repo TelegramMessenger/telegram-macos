@@ -4,7 +4,9 @@ meta widthState = "width"
 meta heightState = "viewport"
 meta done = "Navigation.Edit"
 meta doneState = "bar"
-meta analytics = "settings.storage_usage"
+meta analytics = peerId == "" ? "settings.storage_usage" : "settings.storage_usage.chat"
+meta avatarFont = 14
+requires account
 
 import text
 import ui
@@ -14,6 +16,7 @@ import scroll
 import storageUsageScreen
 import byteSize from "./byte-size.loom"
 
+state peerId = ""
 state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "segments": false, "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
 state viewport = 0
 state width = 0

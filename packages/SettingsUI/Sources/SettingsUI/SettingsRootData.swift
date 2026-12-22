@@ -84,13 +84,6 @@ struct SettingsRootSource {
     var update: Value?
     var hasPassport: Bool
     var starsBlocked: Bool
-    static var giftMarketBuild: Bool {
-        #if DEBUG
-        return true
-        #else
-        return false
-        #endif
-    }
     var stars: StarsAmount?
     var ton: StarsAmount?
     var hasTonTransactions = false
@@ -98,7 +91,6 @@ struct SettingsRootSource {
 
     var showsWallet: Bool { walletInstalled && walletAvailable }
     var showsPremium: Bool { !accountPicker.premiumBlocked }
-    var showsGiftMarket: Bool { showsPremium && Self.giftMarketBuild }
     var opensStars: Bool { showsPremium && !starsBlocked && stars != nil }
     var opensTon: Bool { showsPremium && ton != nil }
     var opensUpdate: Bool { !accountPicker.support && update != nil }
@@ -231,7 +223,7 @@ public final class SettingsRootData<Context: AccountContextProtocol> {
 
     var source: Signal<SettingsRootSource, NoError> {
         let context = self.context
-        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.shared.appUpdateState()
+        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.shared.appUpdateState() ?? .single(nil)
         let sessionsCount = context.activeSessionsContext.state |> map {
             $0.sessions.count
         }

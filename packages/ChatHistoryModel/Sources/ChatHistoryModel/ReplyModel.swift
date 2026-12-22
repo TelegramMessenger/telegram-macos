@@ -1,5 +1,5 @@
-import QuartzCore
-import LoomAppKit; import FoundationUtils
+import Foundation; import LoomCore
+import FoundationUtils
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
@@ -143,7 +143,7 @@ public class ReplyModel: ChatAccessoryModel {
     private let translate: ChatLiveTranslateContext.State.Result?
     private let forceClassic: Bool
     private let plainHeader: Bool
-    public private(set) var pollIcon: CGImage?
+    public private(set) var pollIcon: LoomPixelImage?
     private let quote: EngineMessageReplyQuote?
     private let innerSubject: EngineMessageReplyInnerSubject?
 
@@ -175,7 +175,7 @@ public class ReplyModel: ChatAccessoryModel {
         }
     }
 
-    public override var quoteIcon: CGImage? { quote != nil && parent?.replyAttribute?.isQuote != false ? presentation.quoteIcon : super.quoteIcon }
+    public override var quoteIcon: LoomPixelImage? { quote != nil && parent?.replyAttribute?.isQuote != false ? presentation.quoteIcon : super.quoteIcon }
     public override var modelType: ChatAccessoryModel.ModelType { (isPinned || forceClassic) ? .classic : super.modelType }
     public override var mediaInset: CGFloat { updatedMedia != nil ? plate.mediaInset : 0 }
     public override var updatedMedia: Media? { supportedReplyThumbnailMedia(quote?.media ?? (replyMessage?.containsSecretMedia == false ? replyMessage?.anyMedia : nil)) }

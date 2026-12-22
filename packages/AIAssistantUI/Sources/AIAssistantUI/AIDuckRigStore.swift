@@ -1,5 +1,5 @@
 import Foundation
-import QuartzCore
+import LoomCore
 
 final class AIDuckRigStore {
     static let shared = AIDuckRigStore()
@@ -16,7 +16,7 @@ final class AIDuckRigStore {
     private var settledStamp: String?
     private var loadingStamp: String?
     private var waiting: [() -> Void] = []
-    private var stills: [String: CGImage] = [:]
+    private var stills: [String: LoomPixelImage] = [:]
     private var wantedStills: [(key: String, request: AIDuckFrameRequest)] = []
     private var stillInFlight: String?
     private var stillClient: AIDuckRemote?
@@ -174,7 +174,7 @@ final class AIDuckRigStore {
         }
     }
 
-    func still(_ style: AIDuckStyle, _ pose: AIDuckPose) -> CGImage? {
+    func still(_ style: AIDuckStyle, _ pose: AIDuckPose) -> LoomPixelImage? {
         let key = pose.key(style)
         if let image = stills[key] {
             return image

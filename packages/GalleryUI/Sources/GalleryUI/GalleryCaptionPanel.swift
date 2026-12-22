@@ -6,7 +6,7 @@ import LoomTelegram
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 
 enum GalleryCaptionScroll {
     static let inset: CGFloat = 5
@@ -112,6 +112,8 @@ final class GalleryCaptionPanel {
     var scrollOffset: CGFloat {
         CGFloat(screen.view.runtime.value(of: "offset")?.asDouble ?? 0)
     }
+
+    func waitForIdle(pointerOnMedia: Bool) { screen.handle("waitForIdle", [.bool(pointerOnMedia)]) }
 
     func containsContent(at windowPoint: NSPoint) -> Bool {
         guard view.superview != nil else { return false }
@@ -246,20 +248,20 @@ final class GalleryCaptionPanel {
 
     private static func disclosureBlocks(_ section: GalleryMessageCaption.Section) -> [Value] {
         guard section.canDisclose else { return [] }
-        func color(_ value: NSColor) -> Value {
+        func color(_ value: PlatformColor) -> Value {
             .string(LoomColorHex.clampedSRGB(value))
         }
         return section.shape.blocks.map { block in
             let data = section.content.blockData[block.index]
             let colors = data.colors
             var fields = frameFields(block.frame)
-            let main = color(colors.main)
+            let main = color(PlatformColor(colors.main))
             fields["main"] = main
-            fields["opaque"] = colors.main.alphaComponent == 1 ? main : color(colors.main.withAlphaComponent(1))
-            fields["secondary"] = colors.secondary.map(color) ?? .null
-            fields["tertiary"] = colors.tertiary.map(color) ?? .null
-            fields["secondaryAlpha"] = colors.secondary.map { .double(Double($0.alphaComponent)) } ?? .null
-            fields["codeFill"] = data.isCode ? color((colors.tertiary ?? colors.main).darker(amount: 0.5).withAlphaComponent(1)) : .null
+            fields["opaque"] = colors.main.alpha == 1 ? main : color(PlatformColor(colors.main.copy(alpha: 1) ?? colors.main))
+            fields["secondary"] = colors.secondary.map { color(PlatformColor($0)) } ?? .null
+            fields["tertiary"] = colors.tertiary.map { color(PlatformColor($0)) } ?? .null
+            fields["secondaryAlpha"] = colors.secondary.map { .double(Double($0.alpha)) } ?? .null
+            fields["codeFill"] = data.isCode ? color(PlatformColor(colors.tertiary ?? colors.main).darker(amount: 0.5).withAlphaComponent(1)) : .null
             fields["header"] = data.header.map { layout in
                 .record(["title": .string(layout.label.string),
                          "width": .double(Double(layout.size.width)), "height": .double(Double(layout.size.height))])
@@ -282,8 +284,8 @@ final class GalleryCaptionPanel {
             let serial = serials[index]
             let original = section.content.original
             let foreground = original.length > 0 ? original.attribute(.foregroundColor, at: original.length - 1, effectiveRange: nil) as? NSColor : nil
-            let layout = GalleryCaptionSectionLayout(section, serial: serial, tint: (foreground ?? theme.colors.text).cgColor,
-                                                     spoilerColor: NSColor.white.cgColor, emojis: &emojis) { [weak section] in
+            let layout = GalleryCaptionSectionLayout(section, serial: serial, tint: foreground?.cgColor ?? theme.colors.text.cgColor,
+                                                     spoilerColor: PlatformColor.white.cgColor, emojis: &emojis) { [weak section] in
                 section?.presentation.spoilersVisible = true
             }
             layouts.append(layout)
@@ -364,6 +366,10 @@ final class GalleryCaptionPanel {
             section.interactions.copyToClipboard?(section.content.codeText(from: layouts[index].headers[header].firstLine))
         case "captionCopy":
             pendingCopy?()
+        case "captionRested":
+            screen.handle("captionIdle", [.bool(view._mouseInside())])
+        case "captionOpacity":
+            if let opacity = args.first?.asDouble { view._change(opacity: CGFloat(opacity)) }
         case "captionLink":
             guard let target = args.first?.text else { return }
             open(target)
@@ -408,7 +414,7 @@ final class GalleryCaptionPanel {
         section.interactions.processURL(link.value)
     }
 
-    private func sectionIndex(at event: NSEvent) -> Int? {
+    private func sectionIndex(at event: PlatformInputEvent) -> Int? {
         let point = screen.view.convert(event.locationInWindow, from: nil)
         return serials.firstIndex { serial in
             guard let element = screen.view.element(id: "captionSection.\(serial)") else { return false }
@@ -447,7 +453,7 @@ final class GalleryCaptionPanel {
         }
     }
 
-    private func showCopyMenu(_ title: String, event: NSEvent, copy: @escaping () -> Void) {
+    private func showCopyMenu(_ title: String, event: PlatformInputEvent, copy: @escaping () -> Void) {
         pendingCopy = copy
         GalleryMenuPresentation.runInAppTheme(in: screen.view, event: event, anchor: view) {
             _ = screen.view.handle("textMenu", [.string(title)])

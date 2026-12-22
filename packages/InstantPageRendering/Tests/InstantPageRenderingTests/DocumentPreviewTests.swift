@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import DocumentXPC
 import PDFKit
@@ -17,8 +18,8 @@ final class DocumentPreviewTests: XCTestCase {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         expected.setAttributes([.font: manager.convert(bold, toHaveTrait: .italicFontMask), .underlineStyle: 9,
-                                .foregroundColor: NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1), .paragraphStyle: paragraph], range: NSRange(3..<7))
-        expected.setAttributes([.strikethroughStyle: 2, .backgroundColor: NSColor(deviceRed: 0, green: 1, blue: 0, alpha: 1),
+                                .foregroundColor: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).nsColor, .paragraphStyle: paragraph], range: NSRange(3..<7))
+        expected.setAttributes([.strikethroughStyle: 2, .backgroundColor: PlatformColor(red: 0, green: 1, blue: 0, alpha: 1).nsColor,
                                 .link: "https://example.org"], range: NSRange(8..<12))
         XCTAssertEqual(label.bridged, expected)
         try compareRaster(.rich(value), expected)
@@ -46,7 +47,7 @@ final class DocumentPreviewTests: XCTestCase {
         let actual = try XCTUnwrap(DocumentPreviewRenderer.raster(content, size: size))
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 96, bitsPerComponent: 8, bytesPerRow: 576,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(NSColor.white.cgColor)
+        context.setFillColor(PlatformColor.white.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)

@@ -27,23 +27,23 @@ final class ChatLoomDrawnRichTests: XCTestCase {
     }
 
     func testElementEncodingValidationImageOrderAndBoundedGeneratedCache() throws {
-        let uniform = try fields(ChatLoomDrawnElement.rect("mk0_0", CGRect(x: 10, y: 20, width: 98, height: 34), color: .red, radius: .cornerRadius).value(imageName: nil, key: 7))
+        let uniform = try fields(ChatLoomDrawnElement.rect("mk0_0", CGRect(x: 10, y: 20, width: 98, height: 34), color: PlatformColor(0xff0000), radius: .cornerRadius).value(imageName: nil, key: 7))
         XCTAssertEqual(uniform["k"], .string("r"))
         XCTAssertEqual(uniform["u"], .bool(false))
         XCTAssertEqual(uniform["cv"], .bool(true))
         XCTAssertEqual(uniform["r"], .double(5))
         XCTAssertNil(uniform["tl"])
 
-        var uneven = ChatLoomDrawnElement.rect("mk1_0", CGRect(x: 0, y: 0, width: 50, height: 34), color: .gray, radius: 5)
+        var uneven = ChatLoomDrawnElement.rect("mk1_0", CGRect(x: 0, y: 0, width: 50, height: 34), color: PlatformColor(white: 0.5, alpha: 1), radius: 5)
         uneven.corners = .init(5, 5, 12, 5)
-        uneven.material = NSColor.black.withAlphaComponent(0.25)
+        uneven.material = PlatformColor.black.withAlphaComponent(0.25)
         let unevenFields = try fields(uneven.value(imageName: nil, key: 1))
         XCTAssertEqual(unevenFields["u"], .bool(true))
         XCTAssertEqual(unevenFields["cv"], .bool(false))
         XCTAssertEqual(unevenFields["bl"], .double(12))
         XCTAssertNotEqual(unevenFields["t"], .null)
 
-        var invalid = ChatLoomDrawnElement.rect("x", CGRect(x: CGFloat.nan, y: 0, width: 1, height: 1), color: .red)
+        var invalid = ChatLoomDrawnElement.rect("x", CGRect(x: CGFloat.nan, y: 0, width: 1, height: 1), color: PlatformColor(0xff0000))
         XCTAssertFalse(invalid.valid)
         invalid.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
         XCTAssertTrue(invalid.valid)

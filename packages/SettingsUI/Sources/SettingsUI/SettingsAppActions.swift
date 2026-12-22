@@ -43,10 +43,6 @@ public extension AppAction where Input == (SettingsStarsCurrency, (() -> NSView?
     static var settingsShowStarsList: Self { .init("settings.showStarsList") }
 }
 
-public extension AppAction where Input == SettingsPremiumSource, Output == LoomScreenHost? {
-    static var settingsMakePremiumBoardingController: Self { .init("settings.makePremiumBoardingController") }
-}
-
 public extension AppAction where Input == (SettingsPremiumSource, Bool, Window, (() -> NSView?)?), Output == Void {
     static var settingsShowPremiumBoarding: Self { .init("settings.showPremiumBoarding") }
 }
@@ -91,10 +87,6 @@ public extension AppAction where Input == (SelectivePrivacySettings, SelectivePr
     static var settingsUpdatePrivacy: Self { .init("settings.updatePrivacy") }
 }
 
-public extension AppAction where Input == ChatLocation, Output == LoomScreenHost {
-    static var settingsMakeChatController: Self { .init("settings.makeChatController") }
-}
-
 public extension AppAction where Input == (LoomNavigationHost, PeerId, Bool), Output == Void {
     static var settingsPushPeerInfo: Self { .init("settings.pushPeerInfo") }
 }
@@ -118,14 +110,14 @@ public enum SettingsAvatarVideoState: Equatable {
     case error
 }
 
-public extension AppAction where Input == (String, String, (Signal<(SettingsAvatarVideoState, NSImage?), NoError>) -> Void), Output == Void {
+public extension AppAction where Input == (String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Output == Void {
     static var settingsSelectVideoAvatar: Self { .init("settings.selectVideoAvatar") }
 }
 
 public struct SettingsAvatarConstructorSelection {
-    public let apply: (@escaping (Signal<NSImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, NSImage?), NoError>) -> Void) -> Void
+    public let apply: (@escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void) -> Void
 
-    public init(apply: @escaping (@escaping (Signal<NSImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, NSImage?), NoError>) -> Void) -> Void) {
+    public init(apply: @escaping (@escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void) -> Void) {
         self.apply = apply
     }
 }

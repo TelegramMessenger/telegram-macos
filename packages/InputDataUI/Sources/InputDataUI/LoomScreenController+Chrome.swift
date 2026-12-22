@@ -9,13 +9,13 @@ import LoomUI
 public extension LoomSearchField.Style {
     init(_ theme: SearchTheme) {
         self.init(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage,
-                  placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor,
+                  placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor,
                   font: .normal(.text), cornerRadius: 15, imageScale: System.backingScale)
     }
 }
 public struct LoomSearchBandStyle {
-    let background: NSColor?, search: SearchTheme?, ink: NSColor?
-    public init(background: NSColor?, search: SearchTheme?, ink: NSColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
+    let background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?
+    public init(background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
 }
 final class LoomSearchBand {
     private let screen: LoomEmbeddedScreen
@@ -94,14 +94,14 @@ final class LoomPasteHandlerNode {
     }
 }
 private struct LoomMenuAnchor {
-    weak var view: NSView?
+    weak var view: PlatformHost?
     let event: NSEvent
 }
 private var loomMenuAnchor: LoomMenuAnchor?
 extension LoomView {
-    var menuAnchor: (view: NSView, event: NSEvent)? {
+    var menuAnchor: (view: PlatformHost, event: NSEvent)? {
         guard let anchor = loomMenuAnchor, let window else { return nil }
-        if let view = anchor.view, view.window === window { return (view, anchor.event) }
+        if let view = anchor.view, view.hostWindow === window { return (view, anchor.event) }
         return anchor.event.window === window ? (self, anchor.event) : nil
     }
 }
@@ -131,7 +131,7 @@ extension LoomScreenController {
         insetSectionsForSearch(shown, animated: animated)
         band.layer?.removeAnimation(forKey: "opacity")
         band.layer?.removeAnimation(forKey: "position")
-        LoomHostMotion.stop(on: band.layer)
+        band.layer?.stopLoomMotion()
         if shown {
             if inContent { band.frame = target }
             band.isHidden = false
@@ -187,7 +187,7 @@ extension LoomScreenController {
         while let view = anchor, !(view is LoomAttributedText) { anchor = view.superview }
         handleAnchored(name, to: anchor)
     }
-    func handleAnchored(_ name: String, _ arguments: [Value] = [], to view: NSView?) {
+    func handleAnchored(_ name: String, _ arguments: [Value] = [], to view: PlatformHost?) {
         guard let view, let event = Platform.current.input.nativeEvent else { handle(name, arguments); return }
         loomMenuAnchor = LoomMenuAnchor(view: view, event: event)
         handle(name, arguments)

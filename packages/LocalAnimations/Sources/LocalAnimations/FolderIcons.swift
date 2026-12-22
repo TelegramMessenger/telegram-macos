@@ -1,15 +1,6 @@
 import TelegramCore
 import TelegramUtils
 
-public let allSidebarFolderIcons: [FolderIcon] = [
-    "🐱", "📕", "💰", "📸", "🎮",
-    "🏡", "💡", "👍", "🔒", "❤️",
-    "➕", "🎵", "🎨", "✈️", "⚽️",
-    "⭐", "🎓", "🛫", "👨‍💼", "👤",
-    "👥", "💬", "✅", "☑️", "🤖",
-    "🗂"
-].map { FolderIcon(emoticon: .emoji($0)) }
-
 public enum FolderEmoticon {
     case emoji(String)
     case allChats

@@ -4,6 +4,7 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -49,6 +50,21 @@ open class PeerMediaSearchBase: PeerMediaSearchable {
 
     public func setSearchValue(_ value: Signal<SearchState, NoError>) {
         search.set(value |> deliverOnMainQueue |> beforeNext { [weak self] in self?.isFocused = $0.state == .Focus })
+    }
+
+    func measure(_ view: LoomView?, messages: [String: Message]) {
+        struct Frame: Encodable { let id: String; let x, y, height: Double }
+        struct Viewport: LoomEncodableRecord { let y, top, height: Double; let items: [Frame] }
+        guard let view, !messages.isEmpty, let scroll = view.firstScroll() else { return }
+        let bounds = view.rect(of: scroll)
+        var items: [Frame] = []
+        scroll.forEachDescendant { element in
+            let key = element.style.id
+            guard messages[key] != nil else { return }
+            let rect = view.rect(of: element)
+            items.append(Frame(id: key, x: rect.minX - bounds.minX, y: rect.minY - bounds.minY, height: rect.height))
+        }
+        view.runtime.set("viewport", Viewport(y: scroll.scrollOffset.y, top: scroll.contentInsetTop, height: bounds.height - scroll.contentInsetBottom, items: items).loomValue)
     }
 
     func publish(_ state: MediaSearchState) {
@@ -249,18 +265,25 @@ final class PeerMediaChatRowsDriver {
 
     private(set) var data: PeerMediaHistoryData?
 
-    func makeScreen(_ id: String, search: @escaping (String) -> Void = { _ in }) -> LoomScreenController? {
-        guard let screen = rows.makeScreen(id) else { return nil }
-        let binding = PeerMediaHistoryBinding(observe: { [weak screen] update in
-            guard let screen else { return {} }
+    func configuration(search: @escaping (String) -> Void = { _ in }) -> LoomScreenConfiguration? {
+        guard var config = rows.configuration else { return nil }
+        let binding = PeerMediaHistoryBinding(observe: { update in
+            guard let screen = self.screen else { return {} }
             return self.subscribe(screen, update: update)
         }, page: { if let direction = PeerMediaHistoryDirection(rawValue: $0) { self.schedulePage(direction) } },
         vote: vote, close: closePoll, reveal: revealMedia, search: search)
-        guard let (backend, data) = PeerMediaUIHooks.shared.mediaHistory?(context, peerId, config.isSavedMessages, binding) else { return nil }
+        guard let (backend, data) = PeerMediaUIHooks.shared.mediaHistory?(context, peerId, self.config.isSavedMessages, binding) else { return nil }
         self.data = data
-        _ = screen.hostObject("mediaHistory") { backend }
-        return screen
+        let attach = config.configure
+        config.configure = { [self] page in
+            attach?(page)
+            screen = page as? LoomScreenController
+            _ = screen?.hostObject("mediaHistory") { backend }
+        }
+        return config
     }
+
+    private weak var screen: LoomScreenController?
 
     func resetToLatest() {
         paging = nil

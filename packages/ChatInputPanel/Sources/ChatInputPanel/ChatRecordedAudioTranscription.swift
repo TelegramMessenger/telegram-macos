@@ -1,10 +1,43 @@
+import AppAnalytics
 import Foundation
+import InputDataUI
+import LoomAppKit
+import LoomCore
 import SwiftSignalKit
+import TelegramCallsCore
 import TelegramCore
+import TelegramUtils
 
 public enum ChatRecordedAudioTranscriptionError: Error, Equatable {
     case native(ChatDictationError)
     case server(AudioFileTranscriptionError)
+}
+
+struct ChatTranscriptionNotice: Equatable {
+    let kind: String
+    var seconds = 0
+
+    init(_ error: ChatRecordedAudioTranscriptionError) {
+        switch error {
+        case let .native(error): kind = (error == .failed ? .unavailable : error).rawValue
+        case .server(.premiumRequired): kind = "premiumRequired"
+        case let .server(.limitExceeded(delay)): (kind, seconds) = ("limitExceeded", Int(delay))
+        case .server(.tooBig): kind = "tooBig"
+        case .server(.tooLong): kind = "tooLong"
+        case .server(.invalidAudio), .server(.inputFileInvalid): kind = "invalidAudio"
+        case .server: kind = "failed"
+        }
+    }
+
+    var prompt: Value { ChatInputRootPlanner.shared.resolve("transcriptionNotice", [.string(kind), .int(seconds)], document: nil, cache: false)["prompt"] ?? .null }
+
+    func show(for window: Window, analyticsContext: AnalyticsContext) {
+        let presentation = analyticsContext.beginPresentation()
+        LoomAsk.present(for: window, spec: prompt, appName: appName, images: nil) { [kind] answer in
+            if case let .record(answer) = answer, answer["button"] == .string("third") { openSystemSettings(kind == "microphoneDenied" ? .microphone : .speechRecognition) }
+            presentation.end()
+        }
+    }
 }
 
 enum ChatRecordedAudioTranscriptionPolicy {

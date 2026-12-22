@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import Postbox
 import TelegramCore
 import SwiftSignalKit

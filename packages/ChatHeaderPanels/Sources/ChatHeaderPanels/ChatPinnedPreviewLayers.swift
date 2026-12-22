@@ -10,13 +10,13 @@ import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 
 final class ChatPinnedGlyphLayer: LoomHostedLayer {
     let layer: CALayer = SimpleLayer()
     let playsMedia = true
     private weak var item: ReplyLayerBinding?
-    private weak var view: NSView?
+    private weak var view: PlatformHost?
     private let header: Bool
     private let glyphs = TelegramTextLayer()
     private var stickers: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
@@ -82,7 +82,7 @@ final class ChatPinnedGlyphLayer: LoomHostedLayer {
     }
 
     private func updatePlayback() {
-        let playable = visible && view?.window?.isKeyWindow == true && item?.node.context.isLite(.emoji) == false
+        let playable = visible && view?.hostWindow?.isKeyWindow == true && item?.node.context.isLite(.emoji) == false
         for sticker in stickers.values { sticker.isPlayable = playable }
     }
 }
