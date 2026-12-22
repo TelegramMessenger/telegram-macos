@@ -23,7 +23,7 @@ tree_key() {
     done
 }
 source_key() {
-    local paths=(tools/loom-bindings tools/loom_app_data.py) package input
+    local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py) package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
     { tree_key "$root/packages/Loom" "${inputs[@]}" && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | shasum -a 256 | cut -d' ' -f1
 }
