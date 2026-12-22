@@ -1,0 +1,231 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class DesktopNotificationTests: XCTestCase {
+    private let full = DesktopNotificationCapabilities(["actions", "body", "body-markup", "inline-reply", "sound"])
+    private let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Reply", buttonTitle: "Send", placeholder: "Message")
+
+    func testCallUsesOnlyWhatTheServerSupports() {
+        let request = PlatformNotificationRequest(identifier: "a", title: "A & B", subtitle: "Group", body: "1 < 2 & 3", soundName: PlatformNotificationRequest.defaultSoundName,
+                                                  userInfo: ["secret": "hidden"], dismissButtonTitle: "Read")
+        let rich = DesktopNotificationCall(request, reply: reply, capabilities: full)
+        XCTAssertEqual(rich.summary, "A & B")
+        XCTAssertEqual(rich.body, "Group\n1 &lt; 2 &amp; 3")
+        XCTAssertEqual(rich.actions, ["default", "", "dismiss", "Read", "inline-reply", "Reply"])
+        XCTAssertEqual(rich.hints, ["category": .string("im.received"), "sound-name": .string("message-new-instant"),
+                                    "x-kde-reply-placeholder-text": .string("Message"), "x-kde-reply-submit-button-text": .string("Send")])
+        let plain = DesktopNotificationCall(request, reply: reply, capabilities: DesktopNotificationCapabilities(["body", "actions"]))
+        XCTAssertEqual(plain.body, "Group\n1 < 2 & 3")
+        XCTAssertEqual(plain.actions, ["default", "", "dismiss", "Read"])
+        XCTAssertEqual(plain.hints, ["category": .string("im.received")])
+        let bare = DesktopNotificationCall(request, reply: reply, capabilities: DesktopNotificationCapabilities([]))
+        XCTAssertEqual(bare.body, "")
+        XCTAssertEqual(bare.actions, [])
+    }
+
+    func testSoundHints() {
+        func hints(_ sound: String?) -> [String: DesktopNotificationCall.Hint] {
+            DesktopNotificationCall(PlatformNotificationRequest(identifier: "a", title: "", body: "", soundName: sound), reply: nil, capabilities: full).hints
+        }
+        XCTAssertEqual(hints(nil)["suppress-sound"], .flag(true))
+        XCTAssertEqual(hints("/tmp/a.ogg")["sound-file"], .string("/tmp/a.ogg"))
+        XCTAssertEqual(hints("note")["sound-name"], .string("message-new-instant"))
+    }
+
+    func testTheSameIdentifierInTwoAccountsStaysSeparate() {
+        var log = Log(capabilities: full)
+        log.post("m1", account: 1)
+        log.post("m1", account: 2)
+        log.acknowledge(1, id: 10)
+        log.acknowledge(2, id: 11)
+        XCTAssertEqual(log.commands, ["notify 1 replaces 0", "notify 2 replaces 0"])
+        log.invoke(11, "default")
+        XCTAssertEqual(log.events, ["delivered m1/1", "delivered m1/2", "opened m1/2"])
+        XCTAssertEqual(log.delivered, ["m1/1"])
+    }
+
+    func testReplacementKeepsOneRecordWhenAcknowledgementsArriveOutOfOrder() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.post("m1")
+        log.acknowledge(2, id: 21)
+        log.acknowledge(1, id: 20)
+        XCTAssertEqual(log.commands, ["notify 1 replaces 0", "notify 2 replaces 0", "close 20"])
+        XCTAssertEqual(log.delivered, ["m1/1"])
+        log.post("m1")
+        log.post("m1")
+        log.acknowledge(4, id: 21)
+        log.acknowledge(3, id: 21)
+        XCTAssertEqual(log.commands.suffix(2), ["notify 3 replaces 21", "notify 4 replaces 21"])
+        XCTAssertEqual(log.delivered, ["m1/1"])
+        XCTAssertEqual(log.pending, [])
+    }
+
+    func testRemovalBeforeDeliveryClosesTheLateNotification() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.store.removePending(identifiers: ["m1"])
+        XCTAssertEqual(log.pending, [])
+        log.acknowledge(1, id: 30)
+        XCTAssertEqual(log.commands.last, "close 30")
+        XCTAssertEqual(log.events, [])
+        XCTAssertEqual(log.delivered, [])
+    }
+
+    func testRemovingAReplacementAlsoClosesTheAlertItOverwrote() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.store.removePending(identifiers: ["m1"])
+        log.acknowledge(2, id: 30)
+        XCTAssertEqual(log.commands.last, "close 30")
+        XCTAssertEqual(log.delivered, [])
+    }
+
+    func testRemovingADeliveredAlertKeepsItsReplacement() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.removeDelivered("m1")
+        XCTAssertEqual(log.commands.last, "notify 2 replaces 30")
+        log.acknowledge(2, id: 30)
+        XCTAssertEqual(log.delivered, ["m1/1"])
+        log.post("m1")
+        log.removeDelivered("m1")
+        log.fail(3)
+        XCTAssertEqual(log.commands.last, "close 30")
+        XCTAssertEqual(log.delivered + log.pending, [])
+    }
+
+    func testRestartDropsDeliveredAlertsAndSendsPendingOnesAgain() {
+        var log = Log(capabilities: full)
+        log.post("old")
+        log.acknowledge(1, id: 5)
+        log.post("new")
+        log.restart()
+        XCTAssertEqual(log.commands.last, "notify 3 replaces 0")
+        XCTAssertEqual(log.delivered, [])
+        log.acknowledge(2, id: 5)
+        XCTAssertEqual(log.delivered, [])
+        log.acknowledge(3, id: 5)
+        XCTAssertEqual(log.delivered, ["new/1"])
+        log.invoke(5, "default")
+        XCTAssertEqual(log.events, ["delivered old/1", "delivered new/1", "opened new/1"])
+    }
+
+    func testEachActionIsReportedOnce() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 1)
+        log.invoke(1, "snooze")
+        log.invoke(2, "default")
+        log.invoke(1, "dismiss")
+        XCTAssertEqual(log.events, ["delivered m1/1"])
+        log.invoke(1, "default")
+        log.invoke(1, "default")
+        log.store.closed(id: 1)
+        XCTAssertEqual(log.events, ["delivered m1/1", "opened m1/1"])
+        XCTAssertEqual(log.delivered, [])
+    }
+
+    func testDismissButtonAndReply() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("m1", dismiss: "Read")
+        log.post("m2")
+        log.acknowledge(1, id: 1)
+        log.acknowledge(2, id: 2)
+        log.invoke(1, "dismiss")
+        log.reply(2, "hi")
+        log.reply(2, "again")
+        XCTAssertEqual(log.events.suffix(2), ["dismissed m1/1", "replied hi m2/1"])
+        var unsupported = Log(capabilities: DesktopNotificationCapabilities(["actions"]), reply: reply)
+        unsupported.post("m1")
+        unsupported.acknowledge(1, id: 1)
+        unsupported.reply(1, "hi")
+        XCTAssertEqual(unsupported.events, ["delivered m1/1"])
+        XCTAssertEqual(unsupported.delivered, ["m1/1"])
+    }
+
+    func testAnAlertClosedByTheUserLeavesNoRecordAndNoResponse() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 1)
+        log.store.closed(id: 1)
+        log.post("m2")
+        log.store.closed(id: 2)
+        log.acknowledge(2, id: 2)
+        XCTAssertEqual(log.events, ["delivered m1/1", "delivered m2/1"])
+        XCTAssertEqual(log.delivered + log.pending, [])
+    }
+
+    func testAFailedPostLeavesNoRecord() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.fail(1)
+        log.post("m2")
+        log.acknowledge(2, id: 0)
+        XCTAssertEqual(log.delivered + log.pending + log.events, [])
+    }
+
+    func testUserInfoComesBackUnchanged() {
+        var store = DesktopNotificationStore()
+        let request = PlatformNotificationRequest(identifier: "a", title: "", body: "", userInfo: ["accountId": Int64(7), "timestamp": Int32(9)])
+        _ = store.post(request, call: DesktopNotificationCall(request, reply: nil, capabilities: full))
+        _ = store.acknowledge(ticket: 1, id: 1)
+        XCTAssertEqual(store.delivered.first?.userInfo["accountId"] as? Int64, 7)
+        XCTAssertEqual(store.delivered.first?.userInfo["timestamp"] as? Int32, 9)
+    }
+}
+
+private struct Log {
+    let capabilities: DesktopNotificationCapabilities
+    var reply: PlatformNotificationReplyAction?
+    var store = DesktopNotificationStore()
+    var commands: [String] = []
+    var events: [String] = []
+
+    init(capabilities: DesktopNotificationCapabilities, reply: PlatformNotificationReplyAction? = nil) {
+        self.capabilities = capabilities
+        self.reply = reply
+    }
+
+    var delivered: [String] { store.delivered.map(Self.name) }
+    var pending: [String] { store.pending.map(Self.name) }
+
+    mutating func post(_ identifier: String, account: Int64 = 1, dismiss: String? = nil) {
+        let request = PlatformNotificationRequest(identifier: identifier, title: "", body: "", userInfo: ["accountId": account], dismissButtonTitle: dismiss)
+        record(store.post(request, call: DesktopNotificationCall(request, reply: reply, capabilities: capabilities)))
+    }
+
+    mutating func acknowledge(_ ticket: UInt64, id: UInt32) { record(store.acknowledge(ticket: ticket, id: id)) }
+    mutating func fail(_ ticket: UInt64) { record(store.fail(ticket: ticket)) }
+    mutating func invoke(_ id: UInt32, _ action: String) { record(store.invoked(id: id, action: action)) }
+    mutating func reply(_ id: UInt32, _ text: String) { record(store.replied(id: id, text: text)) }
+    mutating func removeDelivered(_ identifier: String) { record(store.removeDelivered(identifiers: [identifier])) }
+    mutating func restart() { record(store.serverRestarted()) }
+
+    private mutating func record(_ update: DesktopNotificationStore.Update) {
+        commands += update.commands.map { command in
+            switch command {
+            case let .notify(ticket, replaces, _): return "notify \(ticket) replaces \(replaces)"
+            case let .close(id): return "close \(id)"
+            }
+        }
+        events += update.events.map { event in
+            switch event {
+            case let .delivered(notification): return "delivered " + Self.name(notification)
+            case let .response(notification, .opened): return "opened " + Self.name(notification)
+            case let .response(notification, .replied(text)): return "replied \(text) " + Self.name(notification)
+            case let .response(notification, .dismissedWithButton): return "dismissed " + Self.name(notification)
+            }
+        }
+    }
+
+    private static func name(_ notification: PlatformDeliveredNotification) -> String {
+        "\(notification.identifier)/\(notification.userInfo["accountId"] as? Int64 ?? 0)"
+    }
+}
