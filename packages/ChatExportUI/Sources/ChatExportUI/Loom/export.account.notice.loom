@@ -3,7 +3,7 @@ import ui
 func exportDelayText(seconds, now, locale, zone) {
     let delay = max(1, seconds)
     let hours = floor(delay / 3600)
-    let wait = hours == 0 ? l10n("ExportData.DelayLessThanHour") : replace(l10n("ExportData.DelayHours"), "{count}", str(hours))
+    let wait = hours == 0 ? l10n("ExportData.DelayLessThanHour") : l10nPlural("Timer.Hours", hours)
     let date = formatDate(now + delay, "longDateTime", locale, zone)
     return replace(replace(l10n("ExportData.DelayText"), "{hours}", wait), "{date}", date)
 }
