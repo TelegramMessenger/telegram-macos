@@ -73,6 +73,34 @@ class MarkdownLinkTests(unittest.TestCase):
             self.assertNotIn("example.org", result.stdout)
             self.assertEqual(result.stdout.count("missing target"), 1, result.stdout)
 
+    def test_indented_code_is_not_scanned_for_links_or_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text(
+                "Intro\n\n"
+                "    [hidden](missing.md)\n"
+                "\t<a id=\"hidden\"></a>\n"
+                "    # Hidden\n\n"
+                "- item\n"
+                "    [continued](also-missing.md)\n"
+                "Paragraph\n"
+                "    [wrapped](wrapped-missing.md)\n"
+                "   [three](three-missing.md)\n"
+                "[anchor](#hidden)\n"
+                "[real](real-missing.md)\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn(": missing.md (missing target)", result.stdout)
+            self.assertIn("also-missing.md (missing target)", result.stdout)
+            self.assertIn("wrapped-missing.md (missing target)", result.stdout)
+            self.assertIn("three-missing.md (missing target)", result.stdout)
+            self.assertIn("real-missing.md (missing target)", result.stdout)
+            self.assertIn("missing anchor #hidden", result.stdout)
+            self.assertIn("5 relative links: 5 broken", result.stdout)
+
     def test_reference_destinations_with_spaces(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
