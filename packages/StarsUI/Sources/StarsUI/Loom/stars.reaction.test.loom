@@ -36,6 +36,14 @@ test "anonymous paid reactions use the message's identity until the sender opts 
     expectCall("messages.setPaidReactionPrivacy", args: [nil], count: 1)
 }
 
+test "earlier paid reactions below the top three count toward the sender preview" {
+    set(maximum: 1000)
+    set(details: ["ready": true, "own": ["id": "1"], "leaders": [["amount": 500], ["amount": 400], ["amount": 300], ["mine": true, "amount": 280]]])
+    set(slider: sliderPosition(50, 1000))
+    expect(displayLeaders()[2].amount == 330)
+    expect(count(displayLeaders()) == 3)
+}
+
 test "a live stream does not edit message privacy" {
     set(live: true)
     set(details: ["ready": true, "own": ["id": "1"], "leaders": [["mine": true, "anonymous": true, "amount": 12]]])
