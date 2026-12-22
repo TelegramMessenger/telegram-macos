@@ -27,6 +27,12 @@ final class ExportJsonWriterTests: XCTestCase {
         XCTAssertEqual(messages.map { $0["text"] as? String }, ["", large])
     }
 
+    func testLinkPreviewPhotoPathStartsAtTheChatFolder() {
+        let render = ExportMediaRender.webpage(siteName: nil, title: nil, text: nil, url: nil, photo: "webpage_thumbs/a.jpg", accent: nil)
+        let json = ChatExportRun.jsonMedia(render, prefix: "chats/0000_A/")
+        XCTAssertEqual((json["webpage"] as? [String: Any])?["photo"] as? String, "chats/0000_A/webpage_thumbs/a.jpg")
+    }
+
     func testLargeMultibyteStringKeepsItsExactBytes() throws {
         let directory = makeDirectory()
         let text = String(repeating: "Ж字🌍é", count: 200_000)

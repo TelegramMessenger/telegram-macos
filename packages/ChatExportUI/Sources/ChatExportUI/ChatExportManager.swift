@@ -274,7 +274,7 @@ func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCan
     return result
 }
 
-private final class ChatExportRun {
+final class ChatExportRun {
     private let context: any AccountContextProtocol
     private let peerId: PeerId
     private let peerTitle: String
@@ -982,7 +982,7 @@ private final class ChatExportRun {
             }
         }
         for render in media {
-            for (key, value) in jsonMedia(render) {
+            for (key, value) in Self.jsonMedia(render, prefix: jsonMediaPrefix) {
                 object[key] = value
             }
         }
@@ -999,9 +999,9 @@ private final class ChatExportRun {
         ]
     }
 
-    private func jsonMedia(_ render: ExportMediaRender) -> [String: Any] {
+    static func jsonMedia(_ render: ExportMediaRender, prefix: String) -> [String: Any] {
         func prefixed(_ src: String?) -> String? {
-            return src.map { jsonMediaPrefix + $0 }
+            return src.map { prefix + $0 }
         }
         switch render {
         case let .photo(src, width, height):
@@ -1066,7 +1066,7 @@ private final class ChatExportRun {
             if let title = title { web["title"] = title }
             if let text = text { web["description"] = text }
             if let url = url { web["url"] = url }
-            if let photo = photo { web["photo"] = photo }
+            if let photo = prefixed(photo) { web["photo"] = photo }
             return web.isEmpty ? [:] : ["webpage": web]
         case .unsupported:
             return [:]
