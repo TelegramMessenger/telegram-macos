@@ -11,6 +11,7 @@ tool = importlib.util.module_from_spec(spec)
 loader.exec_module(tool)
 
 MAC = {"platformNames": ["macos"]}
+WINDOWS = {"platformNames": ["windows"]}
 
 
 def target(name, *dependencies, kind="regular"):
@@ -18,21 +19,22 @@ def target(name, *dependencies, kind="regular"):
 
 
 class ClosureTests(unittest.TestCase):
-    def test_follows_linux_dependencies_only(self):
+    def test_follows_dependencies_of_the_platform_only(self):
         manifest = {"name": "Demo", "targets": [
             target("CoreTests", {"byName": ["Core", None]}, {"target": ["Server", MAC]}, kind="test"),
-            target("Core", {"product": ["Payload", "Loom", None, None]}, {"product": ["Transport", "Loom", None, MAC]}, {"byName": ["Native", None]}),
-            target("Native"), target("Server", {"product": ["Mac", "MacPackage", None, None]}),
+            target("Core", {"product": ["Payload", "Loom", None, None]}, {"product": ["Transport", "Loom", None, MAC]}, {"byName": ["Native", None]}, {"target": ["Pipe", WINDOWS]}),
+            target("Native"), target("Pipe"), target("Server", {"product": ["Mac", "MacPackage", None, None]}),
         ]}
-        self.assertEqual(tool.closure(manifest, "CoreTests"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
+        self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
+        self.assertEqual(tool.closure(manifest, "CoreTests", "windows"), (["Core", "CoreTests", "Native", "Pipe"], ["Payload"], ["Loom"]))
         for suite in ["Core", "Missing"]:
             with self.assertRaises(SystemExit):
-                tool.closure(manifest, suite)
+                tool.closure(manifest, suite, "linux")
 
     def test_manifest_keeps_the_original_text(self):
-        text = tool.linux_manifest("let package = 1\n", ["A"], [], ["Loom"])
+        text = tool.portable_manifest("let package = 1\n", ["A"], [], ["Loom"])
         self.assertTrue(text.startswith("let package = 1\n"))
-        self.assertIn('let linuxTargets: Set<String> = ["A"]', text)
+        self.assertIn('let portableTargets: Set<String> = ["A"]', text)
 
 
 class ReportTests(unittest.TestCase):

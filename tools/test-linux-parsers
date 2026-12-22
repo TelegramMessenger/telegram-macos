@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PLATFORM = "windows" if sys.platform == "win32" else "linux"
+SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 
 SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
@@ -20,22 +22,23 @@ SUITES = [
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
 ONE_AT_A_TIME = ["--parallel", "--num-workers", "1"]
+ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if PLATFORM == "windows" else []
 
 FILTER = """
-let linuxTargets: Set<String> = %s
-let linuxProducts: Set<String> = %s
-let linuxPackages: Set<String> = %s
+let portableTargets: Set<String> = %s
+let portableProducts: Set<String> = %s
+let portablePackages: Set<String> = %s
 package.products = []
 package.dependencies.removeAll {
     guard case let .fileSystem(name, path) = $0.kind else { return false }
-    return !linuxPackages.contains(name ?? String(path.split(separator: "/").last ?? ""))
+    return !portablePackages.contains(name ?? String(path.split(separator: "/").last ?? ""))
 }
-package.targets.removeAll { !linuxTargets.contains($0.name) }
+package.targets.removeAll { !portableTargets.contains($0.name) }
 for target in package.targets {
     target.dependencies.removeAll {
         switch $0 {
-        case let .productItem(name, _, _, _): return !linuxProducts.contains(name)
-        case let .targetItem(name, _), let .byNameItem(name, _): return !linuxTargets.contains(name) && !linuxProducts.contains(name)
+        case let .productItem(name, _, _, _): return !portableProducts.contains(name)
+        case let .targetItem(name, _), let .byNameItem(name, _): return !portableTargets.contains(name) && !portableProducts.contains(name)
         @unknown default: return false
         }
     }
@@ -43,12 +46,12 @@ for target in package.targets {
 """
 
 
-def on_linux(condition):
+def applies(condition, platform):
     platforms = (condition or {}).get("platformNames") or []
-    return not platforms or "linux" in platforms
+    return not platforms or platform in platforms
 
 
-def closure(manifest, suite):
+def closure(manifest, suite, platform):
     targets = {target["name"]: target for target in manifest["targets"]}
     if targets.get(suite, {}).get("type") != "test":
         raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
@@ -60,7 +63,7 @@ def closure(manifest, suite):
         found.add(name)
         for dependency in targets[name]["dependencies"]:
             kind, value = next(iter(dependency.items()))
-            if not on_linux(value[-1]):
+            if not applies(value[-1], platform):
                 continue
             if kind == "product":
                 products.add(value[0])
@@ -73,7 +76,7 @@ def closure(manifest, suite):
     return sorted(found), sorted(products), sorted(packages)
 
 
-def linux_manifest(source, targets, products, packages):
+def portable_manifest(source, targets, products, packages):
     return source + FILTER % tuple(json.dumps(names) for names in (targets, products, packages))
 
 
@@ -84,13 +87,13 @@ def executed(report):
 
 
 def sibling_keeping_relative_paths(package):
-    return package.with_name(package.name + ".linux")
+    return package.with_name(f"{package.name}.{PLATFORM}")
 
 
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
     dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
-    targets, products, packages = closure(json.loads(dump.stdout), entry["suite"])
+    targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
@@ -98,8 +101,8 @@ def run(entry, scratch, prefix):
     shutil.rmtree(copy, ignore_errors=True)
     try:
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"))
-        (copy / "Package.swift").write_text(linux_manifest((package / "Package.swift").read_text(), targets, products, packages))
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
+        (copy / "Package.swift").write_text(portable_manifest((package / "Package.swift").read_text(encoding="utf-8"), targets, products, packages), encoding="utf-8")
+        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *OPTIMIZED, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     finally:
         shutil.rmtree(copy, ignore_errors=True)
     count = executed(report)
@@ -119,8 +122,13 @@ def sandbox():
     }
 
 
+def toolchain_clang():
+    swift = shutil.which("swift") if PLATFORM == "windows" else None
+    return str(Path(swift).with_name("clang.exe")) if swift else "clang"
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Build and test the portable parser targets on Linux.")
+    parser = argparse.ArgumentParser(description="Build and test the portable parser targets on Linux or Windows.")
     parser.add_argument("suites", nargs="*", help="only these suites")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--submodules", action="store_true", help="print the submodules the suites need")
@@ -131,18 +139,20 @@ def main():
     if options.submodules:
         print("\n".join(sorted({path for entry in entries for path in entry["submodules"]})))
         return 0
-    versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", "clang")]
-    lines = ["## Isolated parsers on Linux", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]
+    versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", toolchain_clang())]
+    lines = [f"## Isolated parsers on {PLATFORM.capitalize()}", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]
     print("\n".join(versions), flush=True)
-    scratch, failed = ROOT / ".build" / "linux-parsers", False
+    scratch, failed = ROOT / ".build" / f"{PLATFORM}-parsers", False
     scratch.mkdir(parents=True, exist_ok=True)
     for entry in entries:
         started = time.time()
         targets, count, result = run(entry, scratch, options.prefix)
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
-    lines += ["", "The sandboxed helper smoke test does not run yet (#761). Prerequisites in this job:", ""]
-    lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
+    lines += ["", f"The sandboxed helper smoke test does not run yet ({SMOKE_TESTS[PLATFORM]})."]
+    if PLATFORM == "linux":
+        lines += ["", "Prerequisites in this job:", ""]
+        lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
     print("\n".join(lines))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a") as file:
