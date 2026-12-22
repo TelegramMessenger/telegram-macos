@@ -2570,7 +2570,8 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         case .editVideoCover: editVideoCover()
         case .removeVideoCover: removeVideoCover()
         case .editFirstAttachment: openPrimaryEditor()
-        case let .reorderAttachments(from, to): reorderIndex(from: from, to: to)
+        case let .reorderAttachments(from, to):
+            if rowEntries.count == _urls.count { reorderIndex(from: from, to: to) }
         case let .openEmojiPicker(anchor): showEmoji(anchorId: anchor, call: call)
         case .cancelMediaRender: cancelRender()
         case let .openSendMenu(event, anchor, items, effects, title):

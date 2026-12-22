@@ -612,14 +612,22 @@ test "document mode keeps a prepared photo thumbnail and restores the interactiv
 }
 
 test "each document or audio file keeps its own controls beside the preview" {
-    set(session: ["ready": true, "mode": "file", "totalCount": 3, "isAppFile": false, "composerHeight": 40,
+    set(session: ["ready": true, "mode": "file", "totalCount": 4, "isAppFile": false, "composerHeight": 40,
                   "rows": [["id": "a", "key": "a", "attachment": ["kind": "file", "width": 320, "fileName": "Report.pdf", "deletable": true]],
                            ["id": "b", "key": "b", "attachment": ["kind": "music", "width": 320, "music": true, "deletable": true]],
-                           ["id": "c", "key": "c", "attachment": ["kind": "voice", "width": 320, "voice": true, "deletable": true]]]])
+                           ["id": "c", "key": "c", "attachment": ["kind": "voice", "width": 320, "voice": true, "deletable": true]],
+                           ["id": "d", "key": "d", "attachment": ["kind": "file", "width": 320, "fileName": "Notes.txt", "deletable": true]]]])
     expect(element("amore").exists == includeDialogChrome)
     expect(!includeDialogChrome || element("adelete").frame.x == element("bdelete").frame.x)
     expect(!includeDialogChrome || element("bmore").frame.y + 44 == element("cmore").frame.y)
     expect(!includeDialogChrome || element("cdelete").frame.y == element("row.c").frame.y + 2)
+    expect(sessionCanReorderRows())
+    move("row.c", to: 1)
+    expectCall("app.reorderAttachments", args: [2, 1])
+    set(session: [...session, "totalCount": 3])
+    expect(!sessionCanReorderRows())
+    set(session: [...session, "rows": slice(session.rows, 1, 4)])
+    expect(sessionCanReorderRows())
 }
 
 test "a single media preview fits the attachment and keeps controls at the upper right" {
