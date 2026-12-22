@@ -69,7 +69,7 @@ component RowIcon(name, tile = "") {
             let large = tile == "deviceFallback" && (device == "Other" || device == "Web")
             let side = large ? 60 : size
             ZStack {
-                AvatarGradientDisc(colors: colors, side: size)
+                AvatarBackground(colors: colors, side: size, radius: size / 2)
                 if tile != "deviceCover" {
                     Image("td_device_" + (assets[device] ?? "other") + (large ? "_large" : "")).frame(width: side, height: side).tint("white")
                 }

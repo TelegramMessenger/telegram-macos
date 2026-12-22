@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import CoreVideo
+import TelegramTheme
 
 func avatarDrawingFrame(size: CGSize, zoom: CGFloat, offset: CGPoint) -> CGRect? {
     guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0, zoom.isFinite, zoom > 0, offset.x.isFinite, offset.y.isFinite else { return nil }
@@ -11,6 +12,11 @@ func avatarDrawingFrame(size: CGSize, zoom: CGFloat, offset: CGPoint) -> CGRect?
     frame.origin.y -= frame.origin.y * offset.y * 2 * zoom / 3
     guard frame.origin.x.isFinite, frame.origin.y.isFinite, frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0 else { return nil }
     return frame
+}
+
+func avatarBackgroundImage(_ colors: [Int], side: Int) -> CGImage? {
+    TelegramThemeInk.avatarBackground.renderIfPossible(state: ["stops": .list(colors.map { .int($0) }), "side": .int(side)], theme: .light,
+        size: CGSize(width: side, height: side)) { $0.renderedImage(scale: 1) }
 }
 
 func avatarDrawingImage(size: CGSize, flipped: Bool = false, draw: (CGSize, CGContext) -> Bool) -> CGImage? {
