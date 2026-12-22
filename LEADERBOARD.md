@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@starsinc1708](https://github.com/starsinc1708) | 130 | Contributor | 41 | 0 | – |
 | 35 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
-| 37 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
+| 37 | [@elaylama](https://github.com/elaylama) | 122 | Contributor | 8 | 1 | – |
 | 38 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
 | 39 | [@Vantorrr](https://github.com/Vantorrr) | 111 | Contributor | 13 | 1 | – |
 | 40 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
