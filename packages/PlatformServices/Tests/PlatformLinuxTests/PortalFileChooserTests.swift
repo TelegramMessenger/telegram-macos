@@ -4,6 +4,26 @@ import PlatformServices
 import XCTest
 
 final class PortalFileChooserTests: XCTestCase {
+    func testSaveNameFitsLinuxFileComponent() throws {
+        func suggestion(_ name: String, _ types: [String]? = nil) -> PortalOption? {
+            save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: types), "t").options["current_name"]
+        }
+        let stem = String(repeating: "猫", count: 83)
+        XCTAssertEqual(suggestion(stem + "ab.png"), .string(stem + "ab.png"))
+        XCTAssertEqual(suggestion(stem + "👩‍💻x", ["png"]), .string(stem + ".png"))
+        let archive = String(repeating: "a", count: 248)
+        XCTAssertEqual(suggestion(archive + "long.Tar.GZ", ["gz", "tar.gz"]), .string(archive + ".Tar.GZ"))
+        XCTAssertNil(suggestion("a." + String(repeating: "x", count: 254)))
+        #if os(Linux)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        guard case let .string(name) = suggestion(stem + "猫猫.png") else { return XCTFail() }
+        try Data([1]).write(to: directory.appendingPathComponent(name))
+        XCTAssertEqual(name, stem + ".png")
+        #endif
+    }
+
     private let files = URL(fileURLWithPath: "/home/runner/portal/files", isDirectory: true)
     private let folder = URL(fileURLWithPath: "/home/runner/portal/Папка с файлами", isDirectory: true)
 
