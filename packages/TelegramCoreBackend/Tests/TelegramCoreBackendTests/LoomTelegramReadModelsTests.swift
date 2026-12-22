@@ -597,14 +597,22 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
-    private func textEntry(_ peer: Int64, _ timestamp: Int32, _ text: String, messageId: Int32? = nil, tags: MessageTags = [], author: Peer? = nil) -> MessageHistoryEntry {
+    private func textEntry(_ peer: Int64, _ timestamp: Int32, _ text: String, messageId: Int32? = nil, tags: MessageTags = [], author: Peer? = nil, attributes: [MessageAttribute] = []) -> MessageHistoryEntry {
         let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer))
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: messageId ?? timestamp),
                               globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming],
                               tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text,
-                              attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
+                              attributes: attributes, media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
                               associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         return MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+    }
+
+    func testPublicForwardsKeepTheirShareCount() {
+        for (attributes, shares) in [([ForwardCountMessageAttribute(count: 2)], 2), ([ForwardCountMessageAttribute(count: 0)], 0), ([], 0)] as [([MessageAttribute], Int)] {
+            let message = EngineMessage(textEntry(7, 1, "Post", attributes: attributes).message)
+            guard case let .record(record) = LoomAppDataAccountBackend.forwardRecord(.message(message), avatarName: { _ in "" }).value else { return XCTFail("Missing forward") }
+            XCTAssertEqual(record["shares"], .int(shares))
+        }
     }
 
     func testEngineAndMemberPresenceKeepHiddenFlagsAndLastSeenTimes() {
