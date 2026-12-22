@@ -1,3 +1,10 @@
+test "a vertically aligned birthday digit reaches the top of the window" {
+    handle("fly", args: [["x": 500, "y": 320], ["w": 1000, "h": 800], 800, ["birthday:digit:0"], 80])
+    expect(birthdayParabola(digits[0].from, digits[0].to)[0].y == 360)
+    expect(birthdayParabola(digits[0].from, digits[0].to)[9].y == 0)
+    expect(abs(birthdayPathAt(birthdayParabola(digits[0].from, digits[0].to), 0.5).y - 180) < 0.001)
+}
+
 test "birthday digits fly from the row to the top centre of the window on the native parabola" {
     handle("fly", args: [["x": 100, "y": 300], ["w": 1000, "h": 800], 800, ["birthday:digit:0", "birthday:digit:1"], 80])
     expect(count(digits) == 2)
