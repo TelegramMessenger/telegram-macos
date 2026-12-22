@@ -34,6 +34,9 @@ test "dragging keeps the cursor anchored when a tile shrinks and reclamps at rel
     handle("endDrag", args: [["x": -5, "y": 190]])
     expect(state("target") == 1)
     expect(state("dragIndex") == nil && state("dragFrame") == nil)
+    handle("beginDrag", args: [["x": 87, "y": 56], 2])
+    handle("endDrag", args: [["x": 87, "y": 158]])
+    expect(state("target") == nil)
 }
 
 test "a release on the source tile or a gap is cancelled" {
@@ -100,4 +103,45 @@ test "album buttons center on narrow tiles and hide on tiny ones" {
     expect(albumButtons(["x": 5, "y": 7, "w": 37, "h": 60]).vertical)
     expect(albumButtons(["x": 5, "y": 7, "w": 37, "h": 60]).x == 8)
     expect(!albumButtons(["x": 5, "y": 7, "w": 37, "h": 28]).visible)
+}
+
+test "releasing inside a centered source tile or its adjacent gap keeps the album order" {
+    handle("configure", args: [["width": 364, "height": 164, "albumWidth": 308, "tiles": [
+        ["key": "a", "facts": ["kind": "photo", "image": true], "x": 0, "y": 0, "w": 152, "h": 152],
+        ["key": "b", "facts": ["kind": "photo", "image": true], "x": 156, "y": 0, "w": 152, "h": 152]
+    ]]])
+    handle("pick", args: [["x": 170, "y": 80], 2])
+    expect(state("picked") == 0)
+    handle("tileDrag", args: [80, 80, 10, 0, true, false])
+    handle("tileDrag", args: [80, 80, 90, 0, false, true])
+    expectEvent("albumMove", args: ["a", "b"], count: 0)
+    handle("tileDrag", args: [80, 80, 10, 0, true, false])
+    handle("tileDrag", args: [80, 80, 102, 0, false, true])
+    expectEvent("albumMove", args: ["a", "b"], count: 0)
+}
+
+test "a drop on the visible right edge of a centered album moves the selected attachment" {
+    handle("configure", args: [["width": 364, "height": 164, "albumWidth": 308, "tiles": [
+        ["key": "a", "facts": ["kind": "photo", "image": true], "x": 0, "y": 0, "w": 152, "h": 152],
+        ["key": "b", "facts": ["kind": "photo", "image": true], "x": 156, "y": 0, "w": 152, "h": 152]
+    ]]])
+    handle("pick", args: [["x": 320, "y": 80], 2])
+    expect(state("picked") == 1)
+    handle("tileDrag", args: [80, 80, 10, 0, true, false])
+    handle("tileDrag", args: [80, 80, 240, 0, false, true])
+    expectEvent("albumMove", args: ["a", "b"], count: 1)
+}
+
+test "the attachment menu and a drop agree on the lower tile in a three-photo album" {
+    handle("configure", args: [["width": 364, "height": 320, "albumWidth": 308, "tiles": [
+        ["key": "a", "facts": ["kind": "photo", "image": true], "x": 0, "y": 0, "w": 308, "h": 200],
+        ["key": "b", "facts": ["kind": "photo", "image": true], "x": 0, "y": 204, "w": 152, "h": 104],
+        ["key": "c", "facts": ["kind": "photo", "image": true], "x": 156, "y": 204, "w": 152, "h": 104]
+    ]]])
+    handle("tileMenu", args: [170, 250])
+    expectEvent("attachmentMenu", args: ["b", 170, 250], count: 1)
+    handle("tileDrag", args: [80, 80, 10, 0, true, false])
+    handle("tileDrag", args: [80, 80, 90, 170, false, true])
+    expect(state("target") == 1)
+    expectEvent("albumMove", args: ["a", "b"], count: 1)
 }
