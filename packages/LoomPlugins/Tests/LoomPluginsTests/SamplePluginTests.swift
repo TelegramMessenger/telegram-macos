@@ -99,6 +99,27 @@ final class SamplePluginTests: PluginArchiveTestCase {
         }
     }
 
+    func testRemindersFillsTheNoteFromTheNewlyChosenMessage() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("reminders", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = MessageTextBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let peer = LoomPluginPeer(namespace: 2, id: 42)
+        func context(_ id: Int32) -> LoomPluginContext {
+            .floatingPanel(peer, message: LoomPluginMessage(peer: peer, namespace: 0, id: id))
+        }
+        let item = try XCTUnwrap(runtime.contributions(context(1)).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context(1))
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+
+        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:1") })
+        session.reinvoke(context(2))
+        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:2") })
+    }
+
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
         for slug in slugs {
@@ -457,6 +478,21 @@ private final class HeldCountBackend: TelegramReadBackend {
             return mock.start(source, arguments: arguments, emit: emit, complete: complete)
         }
         held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
+        return {}
+    }
+}
+
+private final class MessageTextBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        guard source == .messagesGet, let id = arguments.string(0) else {
+            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        emit(TelegramReadRecords.message(id: .string(id), peerId: .string("peer:2:42"),
+                                         text: id, timestamp: 1795342800, isIncoming: true))
+        complete()
         return {}
     }
 }

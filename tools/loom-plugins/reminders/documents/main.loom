@@ -13,6 +13,7 @@ state now = 1795350000 from time.now(1000)
 state targetMsgId = nil
 state highlightedId = ""
 state noteDraft = ""
+state filledNote = ""
 state viewFilter: model.ReminderFilter = .upcoming
 state feedback = ""
 state errorText = ""
@@ -88,7 +89,11 @@ async func clearCompletedConfirmed() {
 }
 
 on invoke(input) {
-    if input.messageId != nil { targetMsgId = input.messageId }
+    if input.messageId != nil && input.messageId != targetMsgId {
+        if noteDraft == filledNote { noteDraft = "" }
+        sourceMessage = "__loading__"
+        targetMsgId = input.messageId
+    }
     if input.payload != nil && input.payload.reminderId != nil {
         highlightedId = input.payload.reminderId
         viewFilter = .upcoming
@@ -97,7 +102,8 @@ on invoke(input) {
 
 on change(name) {
     if name == "sourceMessage" && sourceMessage != "__loading__" && sourceMessage != nil && noteDraft == "" {
-        noteDraft = substring(trim(sourceMessage.text ?? ""), 0, 90)
+        filledNote = substring(trim(sourceMessage.text ?? ""), 0, 90)
+        noteDraft = filledNote
     }
 }
 
