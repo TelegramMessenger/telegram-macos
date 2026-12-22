@@ -49,6 +49,18 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(results, ["m1 cancelled", "m2 ok"])
     }
 
+    func testQueuedReplacementOnlySubmitsLatestContentForItsAccount() {
+        daemon.holdsCapabilities = true
+        post("m1", title: "original")
+        post("m1", account: 2, title: "other account")
+        post("m1", title: "updated")
+        XCTAssertEqual(pending(), ["m1/2", "m1/1"])
+        daemon.answerCapabilities()
+        XCTAssertEqual(daemon.calls.map(\.summary), ["other account", "updated"])
+        XCTAssertEqual(results, ["m1 cancelled", "m1 ok", "m1 ok"])
+        XCTAssertEqual(delivered(), ["m1/2", "m1/1"])
+    }
+
     func testRemovalBeforeTheAcknowledgementClosesTheAlert() {
         daemon.holdsReplies = true
         post("m1")
