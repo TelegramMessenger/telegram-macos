@@ -214,7 +214,7 @@ private func chatExportFolderName(_ peerTitle: String) -> String {
     return "ChatExport_" + sanitize(peerTitle)
 }
 
-private func sanitize(_ name: String) -> String {
+func sanitize(_ name: String) -> String {
     var result = name
     for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] {
         result = result.replacingOccurrences(of: character, with: "_")
@@ -223,7 +223,27 @@ private func sanitize(_ name: String) -> String {
     if result.isEmpty {
         result = "chat"
     }
-    return result
+    return shortened(result)
+}
+
+private func shortened(_ name: String) -> String {
+    let volumeNameLimit = 255
+    let reservedForPrefixAndSuffix = 15
+    let limit = volumeNameLimit - reservedForPrefixAndSuffix
+    func length(_ string: String) -> Int {
+        return string.decomposedStringWithCanonicalMapping.utf16.count
+    }
+    guard length(name) > limit else {
+        return name
+    }
+    let pathExtension = (name as NSString).pathExtension
+    let suffix = pathExtension.isEmpty || length(pathExtension) > 16 ? "" : "." + pathExtension
+    var available = limit - length(suffix)
+    let stem = name.dropLast(suffix.count).prefix { character in
+        available -= length(String(character))
+        return available >= 0
+    }
+    return stem.trimmingCharacters(in: .whitespaces) + suffix
 }
 
 private func colorIndexForInt(_ value: Int64) -> Int {
