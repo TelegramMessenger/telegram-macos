@@ -12,6 +12,8 @@ public protocol PlatformApplicationIcon: AnyObject {
 }
 
 public protocol PlatformStatusItem: AnyObject {
+    var onActivate: (() -> Void)? { get set }
+    var onMenuAction: ((String) -> Void)? { get set }
     func remove()
     func setIcon(_ icon: PlatformStatusIcon?)
     func setTooltip(_ tooltip: String?)
@@ -19,6 +21,14 @@ public protocol PlatformStatusItem: AnyObject {
 }
 
 public extension PlatformStatusItem {
+    var onActivate: (() -> Void)? {
+        get { nil }
+        set {}
+    }
+    var onMenuAction: ((String) -> Void)? {
+        get { nil }
+        set {}
+    }
     func setIcon(_ icon: PlatformStatusIcon?) {}
     func setTooltip(_ tooltip: String?) {}
     func setMenu(_ menu: [PlatformStatusMenuItem]) {}
