@@ -11,8 +11,6 @@ public final class CallWindowSource {
         case point(NSPoint)
     }
 
-    private static let maxControlSize = NSMakeSize(200, 120)
-
     private weak var sourceView: NSView?
     private let anchor: Anchor
 
@@ -39,7 +37,7 @@ public final class CallWindowSource {
             if let source = (view as? LoomView).flatMap({ element(in: $0, at: point) }) {
                 return source
             }
-            if view is LoomAttributedText || view is NSControl, fits(view.bounds.size) {
+            if view is LoomAttributedText || view is NSControl, CallWindowGeometry.fits(view.bounds.size) {
                 return CallWindowSource(view, .control)
             }
         }
@@ -47,14 +45,10 @@ public final class CallWindowSource {
     }
 
     private static func element(in view: LoomView, at point: NSPoint) -> CallWindowSource? {
-        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, fits(view.rect(of: element).size) else {
+        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, CallWindowGeometry.fits(view.rect(of: element).size) else {
             return nil
         }
         return CallWindowSource(view, .element(element.style.id))
-    }
-
-    private static func fits(_ size: NSSize) -> Bool {
-        return size.width <= maxControlSize.width && size.height <= maxControlSize.height
     }
 
     private var element: (view: LoomView, element: Element)? {
@@ -76,15 +70,10 @@ public final class CallWindowSource {
     }
 
     public var screenRect: NSRect? {
-        guard let view = sourceView, let window = view.window, let rect else {
-            return nil
-        }
-        guard window.isVisible, !window.isMiniaturized, window.isOnActiveSpace, !window.styleMask.contains(.fullScreen), window.occlusionState.contains(.visible) else {
-            return nil
-        }
-        guard !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else {
-            return nil
-        }
+        guard let view = sourceView, let window = view.window, let rect,
+              window.isVisible, !window.isMiniaturized, window.isOnActiveSpace,
+              !window.styleMask.contains(.fullScreen), window.occlusionState.contains(.visible),
+              !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(view.convert(rect, to: nil))
     }
 
@@ -140,7 +129,7 @@ public final class CallWindowTransition {
             return nil
         }
         func local(_ rect: NSRect) -> Value {
-            return .list([.double(Double(rect.minX - screenFrame.minX)), .double(Double(screenFrame.maxY - rect.maxY)), .double(Double(rect.width)), .double(Double(rect.height))])
+            .list(CallWindowGeometry.local(rect, in: screenFrame).map { .double($0) })
         }
         let images = LoomSnapshotImages()
         let snapshot = opening ? source?.snapshot(maximumPointSize: snapshotMaxSide) : nil

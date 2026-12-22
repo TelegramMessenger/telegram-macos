@@ -41,24 +41,16 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
 
 extension CallVideoFrame {
     init?(pixelLayout: PixelLayout, orientation: OngoingCallVideoOrientation, deviceRelativeOrientation: OngoingCallVideoOrientation?, mirrorHorizontally: Bool, mirrorVertically: Bool) {
-        let shownOrientation = deviceRelativeOrientation ?? orientation
-        let rotationAngle: Float
-        switch shownOrientation {
-        case .rotation0: rotationAngle = 0.0
-        case .rotation90: rotationAngle = Float.pi * 0.5
-        case .rotation180: rotationAngle = Float.pi
-        case .rotation270: rotationAngle = Float.pi * 3.0 / 2.0
+        func turns(_ value: OngoingCallVideoOrientation) -> Int {
+            switch value {
+            case .rotation0: return 0
+            case .rotation90: return 1
+            case .rotation180: return 2
+            case .rotation270: return 3
+            }
         }
-        
-        let isMirrored = mirrorHorizontally || mirrorVertically
-        var mirrorDirection: MirrorDirection = []
-        if isMirrored && shownOrientation != orientation {
-            mirrorDirection = shownOrientation == .rotation90 || shownOrientation == .rotation270 ? .vertical : .horizontal
-        } else {
-            if mirrorHorizontally { mirrorDirection.insert(.horizontal) }
-            if mirrorVertically { mirrorDirection.insert(.vertical) }
-        }
-        self.init(pixelLayout: pixelLayout, rotationAngle: rotationAngle, followsDeviceOrientation: deviceRelativeOrientation != nil, mirrorDirection: mirrorDirection, sourceId: isMirrored ? 1 : 0)
+        self.init(pixelLayout: pixelLayout, turns: turns(orientation), deviceTurns: deviceRelativeOrientation.map(turns),
+                  horizontal: mirrorHorizontally, vertical: mirrorVertically)
     }
 }
 

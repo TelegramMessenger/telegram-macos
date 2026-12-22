@@ -47,6 +47,21 @@ public struct CallVideoFrame: Equatable {
         self.sourceId = sourceId
     }
 
+    init?(pixelLayout: PixelLayout, turns: Int, deviceTurns: Int?, horizontal: Bool, vertical: Bool) {
+        let shown = deviceTurns ?? turns
+        guard (0...3).contains(shown), (0...3).contains(turns) else { return nil }
+        var mirror: MirrorDirection = []
+        if horizontal { mirror.insert(.horizontal) }
+        if vertical { mirror.insert(.vertical) }
+        if !mirror.isEmpty && shown != turns { mirror = shown.isMultiple(of: 2) ? .horizontal : .vertical }
+        self.init(pixelLayout: pixelLayout, rotationAngle: Float.pi * Float(shown) / 2,
+                  followsDeviceOrientation: deviceTurns != nil, mirrorDirection: mirror, sourceId: mirror.isEmpty ? 0 : 1)
+    }
+
+    var mirrorAxes: SIMD2<UInt32> {
+        SIMD2(mirrorDirection.contains(.horizontal) ? 1 : 0, mirrorDirection.contains(.vertical) ? 1 : 0)
+    }
+
     public var resolution: CGSize {
         switch pixelLayout {
         case let .bgra(plane), let .biPlanar(plane, _):

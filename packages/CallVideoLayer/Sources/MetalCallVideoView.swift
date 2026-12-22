@@ -142,8 +142,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             if let layout, layout.matches(resolution: resolution, bounds: size, scale: System.backingScale) {
                 isCovered = layout.coversBounds
             } else {
-                let fitted = resolution.aspectFitted(size)
-                isCovered = size.width - fitted.width < 1 && size.height - fitted.height < 1
+                isCovered = CallVideoRenderLayout.covers(size, fitted: resolution.aspectFitted(size))
             }
         }
         if videoLayer.blurredLayer.isHidden != isCovered { videoLayer.blurredLayer.isHidden = isCovered }
