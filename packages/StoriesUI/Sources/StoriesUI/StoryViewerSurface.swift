@@ -2265,10 +2265,8 @@ enum StoryViewerLoomLibrary {
                     else { self?.showTooltip(.notice("saveToGalleryPremium")) }
                 case "pin": self?.togglePinned(story)
                 case "stealth":
-                    if presentation.stealthMode.activeUntilTimestamp != nil {
-                        if let timestamp = self?.interactions.presentation.stealthMode.activeUntilTimestamp {
-                            self?.showTooltip(.countdown("stealthModeActive", Int(timestamp - context.timestamp)))
-                        }
+                    if let timestamp = self?.interactions.presentation.stealthMode.activeUntilTimestamp, timestamp > context.timestamp {
+                        self?.showTooltip(.countdown("stealthModeActive", Int(timestamp - context.timestamp)))
                     } else if let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) {
                         LoomScreens.present("stories.stealthmode", environment: environment, account: context, for: context.window, onResult: { result in
                             guard result == .bool(true) else { return }
