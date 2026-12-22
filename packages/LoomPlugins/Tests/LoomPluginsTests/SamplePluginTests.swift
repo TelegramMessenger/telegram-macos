@@ -62,6 +62,43 @@ final class SamplePluginTests: PluginArchiveTestCase {
         }
     }
 
+    func testSmartSearchKeepsDeletedSavedSearchesDeleted() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("smart-search", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .populated)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        runtime.confirmAction = { _, _, _, _, _, done in done(true) }
+        runtime.confirmLocalWrite = { _, _, done in done(true) }
+        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        view.publish("tab", "saved")
+        func element(_ id: String) -> Element? {
+            view.updateNow()
+            return view.element(id: id)
+        }
+
+        for id in ["preset-specs", "preset-links", "preset-release"] {
+            XCTAssertTrue(waitFor { element("del-" + id) != nil }, id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(element("del-" + id), id)), id)
+            XCTAssertTrue(waitFor {
+                guard case let .list(items)? = view.runtime.value(of: "storedSaved") else { return false }
+                return !items.contains { item in
+                    guard case let .record(fields) = item else { return false }
+                    return fields["id"] == .string(id)
+                }
+            }, id)
+        }
+        XCTAssertEqual(view.runtime.value(of: "storedSaved"), .list([]))
+        for id in ["preset-specs", "preset-links", "preset-release"] {
+            XCTAssertNil(element("saved-" + id), id)
+        }
+    }
+
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
         for slug in slugs {
