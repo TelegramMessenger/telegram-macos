@@ -416,6 +416,42 @@ component QrStudioCardPlate(height, glow, animated = false) {
         .shadow(color: "#000000", radius: 22, x: 0, y: 12, opacity: glow)
         .animation(duration: animated ? 0.45 : 0, curve: "easeInOut")
 }
+component QrStudioCodeShape(shape, side, ink = "#000000") {
+    ZStack(alignment: .topLeading) {
+        for band, index in shape key index {
+            Path(band).fill(ink).frame(width: side, height: side)
+        }
+    }.frame(width: side, height: side)
+}
+component QrStudioCardInk(ink, height, shape, logo, line) {
+    ZStack(alignment: .topLeading) {
+        if count(shape) > 0 {
+            QrStudioCodeShape(shape: shape, side: 200, ink: ink).offset(x: 50, y: 50)
+            Rect().color(ink).frame(width: logo, height: logo).cornerRadius(logo / 2, curve: "path").offset(x: 150 - logo / 2, y: 150 - logo / 2)
+        }
+        if line != nil {
+            Text("@").font(size: line.size, weight: "heavy", design: "rounded").kerning(-0.24).color(ink).lineLimit(1).smoothFonts()
+                .frame(width: line.sign + 1).offset(x: line.x, y: line.signTop)
+            Text(line.text).font(size: line.size, weight: "bold", design: "rounded").kerning(-0.24).color(ink).lineLimit(1).smoothFonts()
+                .frame(width: line.body).offset(x: line.x + line.sign, y: line.top)
+        }
+    }.frame(width: 300, height: height)
+}
+component QrStudioCardFace(height, ink, colors, shape, logo, line, plane = "") {
+    ZStack(alignment: .topLeading) {
+        Rect().color("#ffffff").frame(width: 300, height: height).cornerRadius(40, curve: "path")
+        QrStudioCardInk(ink: ink, height: height, shape: shape, logo: logo, line: line)
+        if count(colors) > 0 {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: 300, height: 300).gradient(colors: colors, start: [0, 0], end: [1, 1]).scale(y: height / 300).offset(y: (height - 300) / 2)
+            }.frame(width: 300, height: height)
+                .mask { QrStudioCardInk(ink: "#000000", height: height, shape: shape, logo: logo, line: line) }
+        }
+        if count(shape) > 0 && plane != "" {
+            Image(plane).contentMode("stretch").frame(width: logo + 8, height: logo + 8).offset(x: 146 - logo / 2, y: 145 - logo / 2)
+        }
+    }.frame(width: 300, height: height)
+}
 component QrStudioCaption(spans, smooth, digits) {
     Text(spans: spans).monospaced(digits ? "digits" : false).kerning(-0.24).smoothFonts(smooth)
 }

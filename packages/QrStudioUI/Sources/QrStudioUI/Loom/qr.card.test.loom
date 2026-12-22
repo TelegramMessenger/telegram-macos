@@ -1,0 +1,10 @@
+test "the card keeps its size with and without a code, colours and a name" {
+    expect(element("card").frame.width == 300)
+    expect(element("card").frame.height == 300)
+    set(height: 319)
+    set(shape: ["M0 0H252V252H0Z"])
+    set(logo: 50)
+    set(colors: ["#b33f55", "#195a8e"])
+    set(line: ["text": "DUROV", "size": 24, "x": 95, "sign": 24, "body": 88, "signTop": 270, "top": 270])
+    expect(element("card").frame.height == 319)
+}

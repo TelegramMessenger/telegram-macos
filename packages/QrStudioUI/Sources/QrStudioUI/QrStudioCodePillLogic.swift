@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 enum QrStudioCodeAction: String, Hashable {
     case expire, permanent, restore, renew
@@ -132,18 +131,17 @@ enum QrStudioBurn {
         height / 2.0 - self.capsuleChord(y, height: height)
     }
 
-    static func cutPath(front: CGFloat, rect: CGRect, time: Double, liquid: CGFloat) -> CGPath? {
-        if front >= rect.maxX + self.band { return CGPath(rect: rect.insetBy(dx: -2.0, dy: -2.0), transform: nil) }
-        guard front > rect.minX else { return nil }
-        let path = CGMutablePath(), steps = 26
-        path.move(to: CGPoint(x: rect.minX - 2.0, y: rect.minY - 2.0))
-        for i in 0 ... steps {
-            let y = rect.minY - 2.0 + (rect.height + 4.0) * CGFloat(i) / CGFloat(steps)
-            path.addLine(to: CGPoint(x: front - self.edge * self.ragged(y, time) * (1.0 - liquid) - self.meniscus(y - rect.minY, height: rect.height, time: time) * liquid, y: y))
+    static func cutOutline(front: CGFloat, rect: CGRect, time: Double, liquid: CGFloat) -> [CGPoint] {
+        if front >= rect.maxX + self.band {
+            return [CGPoint(x: rect.minX - 2.0, y: rect.minY - 2.0), CGPoint(x: rect.maxX + 2.0, y: rect.minY - 2.0), CGPoint(x: rect.maxX + 2.0, y: rect.maxY + 2.0), CGPoint(x: rect.minX - 2.0, y: rect.maxY + 2.0)]
         }
-        path.addLine(to: CGPoint(x: rect.minX - 2.0, y: rect.maxY + 2.0))
-        path.closeSubpath()
-        return path
+        guard front > rect.minX else { return [] }
+        let steps = 26
+        let edge = (0 ... steps).map { i -> CGPoint in
+            let y = rect.minY - 2.0 + (rect.height + 4.0) * CGFloat(i) / CGFloat(steps)
+            return CGPoint(x: front - self.edge * self.ragged(y, time) * (1.0 - liquid) - self.meniscus(y - rect.minY, height: rect.height, time: time) * liquid, y: y)
+        }
+        return [CGPoint(x: rect.minX - 2.0, y: rect.minY - 2.0)] + edge + [CGPoint(x: rect.minX - 2.0, y: rect.maxY + 2.0)]
     }
 
     static func timerParticles(_ state: QrStudioCodeState, pill: CGSize, at time: Double) -> [QrStudioParticle] {

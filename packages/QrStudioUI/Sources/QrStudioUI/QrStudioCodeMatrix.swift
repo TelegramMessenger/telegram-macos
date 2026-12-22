@@ -16,14 +16,6 @@ struct QrCodeMatrix: Equatable {
     subscript(x: Int, y: Int) -> Bool {
         return x >= 0 && y >= 0 && x < self.size && y < self.size && self.bits[y * self.size + x]
     }
-
-    static func isEye(x: Int, y: Int, size: Int) -> Bool {
-        return (x < 7 && y < 7) || (x >= size - 7 && y < 7) || (x < 7 && y >= size - 7)
-    }
-
-    var eyes: [(x: Int, y: Int)] {
-        return [(0, 0), (self.size - 7, 0), (0, self.size - 7)]
-    }
 }
 
 private let matrixContext = CIContext(options: [.useSoftwareRenderer: true, .workingColorSpace: NSNull()])

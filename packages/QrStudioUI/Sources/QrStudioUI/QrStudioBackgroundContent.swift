@@ -1,6 +1,8 @@
 import ImageDecodeXPC
 import InputDataUI
+import LoomCore
 import LoomUI
+import TelegramTheme
 import Cocoa
 import QuartzCore
 import TelegramCore
@@ -20,6 +22,10 @@ extension QrStudioBackgroundContent {
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {}
     func beginReveal(at time: Double) {}
     func setVisible(_ isVisible: Bool) {}
+}
+
+extension QrStudioColor {
+    var cgColor: CGColor { CGColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
 let qrStudioSRGB: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -52,22 +58,16 @@ func qrStudioBitmapImage(width: Int, height: Int, opaque: Bool = false, _ draw: 
     return context.makeImage()
 }
 
-func qrStudioRenderFlippedImage(size: CGSize, scale: CGFloat, _ draw: (CGContext) -> Void) -> CGImage? {
-    let width = Int(ceil(size.width * scale))
-    let height = Int(ceil(size.height * scale))
-    return qrStudioBitmapImage(width: width, height: height) { context in
-        context.translateBy(x: 0.0, y: CGFloat(height))
-        context.scaleBy(x: scale, y: -scale)
-        draw(context)
-    }
+func qrStudioInkImage(_ id: String, state: [String: Value], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), images: [String: CGImage] = [:], scale: CGFloat = 1.0) -> CGImage? {
+    guard let document = LoomArtwork.document(id, bundle: .module) else { return nil }
+    let ink = LoomContextInk(document: document, trust: .app)
+    ink.prepare(state: state, size: size, theme: .light, images: images)
+    return ink.renderedImage(scale: scale, colorSpace: qrStudioSRGB)
 }
 
-func qrStudioDrawFlipped(_ image: CGImage, in rect: CGRect, context: CGContext) {
-    context.saveGState()
-    context.translateBy(x: rect.minX, y: rect.maxY)
-    context.scaleBy(x: 1.0, y: -1.0)
-    context.draw(image, in: CGRect(origin: .zero, size: rect.size))
-    context.restoreGState()
+func qrStudioCardImage(state: QrStudioCardState, code: QrStudioCode?, plane: CGImage?, scale: CGFloat) -> CGImage? {
+    guard state.size.width > 0.0, state.size.height > 0.0, scale > 0.0 else { return nil }
+    return qrStudioInkImage("qr.card", state: state.ink(code: code, plane: plane == nil ? "" : "plane"), size: state.size, images: plane.map { ["plane": $0] } ?? [:], scale: scale)
 }
 
 func qrStudioPixelsImage(_ pixels: [UInt8], width: Int, height: Int, premultipliedAlpha: Bool) -> CGImage? {

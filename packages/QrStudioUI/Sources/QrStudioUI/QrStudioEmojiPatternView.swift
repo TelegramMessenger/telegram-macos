@@ -12,7 +12,7 @@ private final class QrStudioPatternNode {
 }
 
 final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
-    private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: CGVector(dx: -3.5, dy: -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
+    private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: SIMD2(-3.5, -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
     private static let nodeSide: CGFloat = 38.0
 
     let layer = qrStudioMakeRootLayer(masksToBounds: false)

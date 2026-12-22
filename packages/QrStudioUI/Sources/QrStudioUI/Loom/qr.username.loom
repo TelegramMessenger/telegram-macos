@@ -9,17 +9,24 @@ func fit(name, size, room) {
     let width = runWidth(name, size)
     return width > room && size > 12 ? narrowed(size, width, room) : size
 }
+func bodyWidth(name, size, room) = text.size(upper(name), [...face(size, "bold"), "kern": -0.24], room, 1)[0]
+func baseline(size, weight) = text.lines("@", face(size, weight))[0].baseline
 func lineHeight(font) = font.ascender - font.descender + font.leading
 
 on place(name, cardWidth, cardHeight, codeSide, scale) {
     let room = cardWidth - 40
     let base = text.font(face(24, "bold"))
     let height = ceil(lineHeight(base))
-    let baseline = (50 + codeSide + cardHeight) * 0.5 + base.capHeight * 0.5
+    let middle = (50 + codeSide + cardHeight) * 0.5 + base.capHeight * 0.5
     let size = reduce(range(8), 24, (size, i) => fit(name, size, room))
     let fitted = text.font(face(size, "bold"))
-    result = ["y": round((baseline - base.ascender - (height - lineHeight(base)) * 0.5) * scale) / scale, "width": room, "height": height,
-        "size": size, "origin": (height - lineHeight(fitted)) * 0.5 + fitted.ascender]
+    let y = round((middle - base.ascender - (height - lineHeight(base)) * 0.5) * scale) / scale
+    let origin = (height - lineHeight(fitted)) * 0.5 + fitted.ascender
+    let sign = text.size("@", [...face(size, "heavy"), "kern": -0.24])[0]
+    let full = runWidth(name, size)
+    let width = full > room ? sign + bodyWidth(name, size, room - sign) + 0.24 : full
+    result = ["y": y, "width": room, "height": height, "size": size, "origin": origin, "x": (cardWidth - width) * 0.5, "sign": sign, "body": full > room ? room - sign : ceil(full - sign) + 1, "text": upper(name),
+        "signTop": y + origin - baseline(size, "heavy"), "top": y + origin - baseline(size, "bold")]
 }
 
 Spacer()
