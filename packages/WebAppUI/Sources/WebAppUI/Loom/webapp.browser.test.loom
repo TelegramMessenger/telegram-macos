@@ -49,6 +49,20 @@ test "the More button and the tab's right click hand the menu to the document" {
     expectCall("ui.publish", args: [["moreMenu", "more", "moreMenu"]], count: 1)
 }
 
+test "fullscreen Find leaves room for the browser close and more buttons" {
+    set(data: ["fullscreen": true, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "tonsite"], "pageReady": true, "loadingState": "none", "pageError": false]]])
+    handle("key", args: ["findNext"])
+    type("findField", "delta")
+    set(found: ["status": "found"])
+    expect(element("fs-more").exists && element("fs-close").exists)
+    expect(element("findNext").exists && !element("findNext").disabled)
+    expect(element("findNext").frame.x + element("findNext").frame.width <= element("fs-more").frame.x)
+    expect(element("findClose").frame.x + element("findClose").frame.width <= element("fs-more").frame.x)
+    expect(element("findField").frame.x >= element("fs-close").frame.x + element("fs-close").frame.width)
+    tap("findNext")
+    expectCall("ui.publish", args: [["findNext", false]], count: 1)
+}
+
 test "Close from the tab menu closes that tab through the same confirmation path" {
     handle("tabMenu", args: [["id": "t3", "page": [], "fullscreen": false]])
     handle("requestClose", args: ["t3", true])

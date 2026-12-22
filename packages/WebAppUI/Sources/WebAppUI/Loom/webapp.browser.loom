@@ -278,7 +278,7 @@ BrowserFrame {
                     .id("findField")
             }
                 .clip()
-                .margin(bottom: 6)
+                .margin(h: data.fullscreen ? 60 : 0, bottom: 6)
                 .transition(.fade)
                 .id("findBar")
         }
