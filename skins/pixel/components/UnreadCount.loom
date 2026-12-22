@@ -1,0 +1,20 @@
+component UnreadCount(text, state = "unread", smooth = false, ink = "", variant = "row") {
+    if variant == "avatar" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .bold).color(state == "selected" ? "chatBadgeSelectedText" : "accentText")
+                .lineLimit(1).padding(h: 5).offsetY(-0.5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 19, height: 19).background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(0).border("background", 2).accessibility(role: "none")
+    } else if variant == "dense" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .bold).color(state == "selected" ? "chatBadgeSelectedText" : "accentText")
+                .lineLimit(1).padding(h: 5).offsetY(-0.5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 19, height: 19).background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(0)
+    } else {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .bold).smoothFonts(smooth)
+                .color(ink != "" ? ink : (state == "selected" ? "chatBadgeSelectedText" : "accentText"))
+                .lineLimit(1).padding(h: 5).offsetY(-0.5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 19, height: 19)
+            .background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(0).accessibility(role: "none")
+    }
+}

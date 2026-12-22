@@ -1,0 +1,8 @@
+component TooltipBubble(outline, width, height, radius, shown = false) {
+    Rect()
+        .frame(width: width, height: max(0, height - 9.34))
+        .background("tooltip")
+        .border("tooltipBorder", width: 2)
+        .animation(duration: shown ? 0.2 : 0, curve: "easeOut")
+        .id("bubble")
+}

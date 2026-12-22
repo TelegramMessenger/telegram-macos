@@ -1,0 +1,614 @@
+{
+  "loom": {
+    "peerAvatarBlueTop": {
+      "day": "#5CAFFA",
+      "night": "#5CAFFA"
+    },
+    "peerAvatarBlueBottom": {
+      "day": "#408ACF",
+      "night": "#408ACF"
+    },
+    "titlebar": {
+      "day": "#E9D9C3",
+      "night": "#0E1020"
+    },
+    "card": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "background": {
+      "day": "#F3E4D2",
+      "night": "#12141F"
+    },
+    "text": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "secondary": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "accent": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "accentText": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "separator": {
+      "day": "#C9B6A2",
+      "night": "#2E3350"
+    },
+    "highlight": {
+      "day": "#F3DCC4",
+      "night": "#2C3050"
+    },
+    "listSelection": {
+      "day": "#1D2B53",
+      "night": "#3A2F63"
+    },
+    "listSelectionText": {
+      "day": "#FFEC27",
+      "night": "#FFEC27"
+    },
+    "listSelectionGray": {
+      "day": "#C2C3C7",
+      "night": "#C2C3C7"
+    },
+    "chatBadge": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "chatBadgeMuted": {
+      "day": "#B8AE9E",
+      "night": "#4C4F73"
+    },
+    "chatBadgeSelected": {
+      "day": "#FFF1E8",
+      "night": "#FFF1E8"
+    },
+    "chatBadgeSelectedText": {
+      "day": "#1D2B53",
+      "night": "#3A2F63"
+    },
+    "chatTagSelected": {
+      "day": "#FFF1E8",
+      "night": "#FFF1E8"
+    },
+    "chatTagSelectedText": {
+      "day": "#1D2B53",
+      "night": "#3A2F63"
+    },
+    "chatName": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "chatListHover": {
+      "day": "#F3DCC4",
+      "night": "#2C3050"
+    },
+    "sidebar": {
+      "day": "#1D2B53",
+      "night": "#0B0F1F"
+    },
+    "sidebarSelected": {
+      "day": "#0F1733",
+      "night": "#1F2440"
+    },
+    "sidebarIcon": {
+      "day": "#C2C3C7",
+      "night": "#A9A2C4"
+    },
+    "sidebarText": {
+      "day": "#E6D7C3",
+      "night": "#C9C2DC"
+    },
+    "sidebarIconSelected": {
+      "day": "#FFEC27",
+      "night": "#FF77A8"
+    },
+    "sidebarTextSelected": {
+      "day": "#FFEC27",
+      "night": "#FF77A8"
+    },
+    "sidebarBadge": {
+      "day": "#FF4D6D",
+      "night": "#FF4D6D"
+    },
+    "sidebarBadgeMuted": {
+      "day": "#83769C",
+      "night": "#83769C"
+    },
+    "searchField": {
+      "day": "#F2E3D0",
+      "night": "#24273D"
+    },
+    "searchFieldFocused": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "searchFieldBorder": {
+      "day": "#C9B6A2",
+      "night": "#3A3F63"
+    },
+    "onlineDot": {
+      "day": "#008751",
+      "night": "#00E436"
+    },
+    "delivery": {
+      "day": "#008751",
+      "night": "#FFEC27"
+    },
+    "draftLabel": {
+      "day": "#C9184A",
+      "night": "#FF6B81"
+    },
+    "chatListService": {
+      "day": "#0B5FA8",
+      "night": "#58B8FF"
+    },
+    "chatListPreview": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "chatListDate": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "chatListArchiveName": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "storyUnreadStart": {
+      "day": "#008751",
+      "night": "#00E436"
+    },
+    "storyUnreadEnd": {
+      "day": "#0B7FA8",
+      "night": "#58B8FF"
+    },
+    "storyRead": {
+      "day": "#C2C3C7",
+      "night": "#4C4F73"
+    },
+    "sectionBar": {
+      "day": "#E9D9C3",
+      "night": "#24273D"
+    },
+    "sectionBarText": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "serviceBackground": {
+      "day": "#1D2B53",
+      "night": "#2E3358"
+    },
+    "serviceText": {
+      "day": "#FFF1E8",
+      "night": "#FFF1E8"
+    },
+    "accentFill": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "panelBackground": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "boxTitle": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "rowText": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "controlOff": {
+      "day": "#B8AE9E",
+      "night": "#4C4F73"
+    },
+    "toggleOff": {
+      "day": "#9A8F80",
+      "night": "#5A5E82"
+    },
+    "buttonHover": {
+      "day": "#F5DCCB",
+      "night": "#2F3455"
+    },
+    "buttonRipple": {
+      "day": "#F0CDB8",
+      "night": "#3A4068"
+    },
+    "dangerHover": {
+      "day": "#FFD6CC",
+      "night": "#5A2A3F"
+    },
+    "divider": {
+      "day": "#D4C2AF",
+      "night": "#2E3350"
+    },
+    "shadowLine": {
+      "day": "#1D2B5326",
+      "night": "#00000066"
+    },
+    "tooltip": {
+      "day": "#1D2B53",
+      "night": "#2A2E4A"
+    },
+    "tooltipText": {
+      "day": "#FFF1E8",
+      "night": "#FFF1E8"
+    },
+    "tooltipBorder": {
+      "day": "#FFEC27",
+      "night": "#FF77A8"
+    },
+    "toast": {
+      "day": "#1D2B53F2",
+      "night": "#0B0F1FF2"
+    },
+    "toastText": {
+      "day": "#FFF1E8",
+      "night": "#FFF1E8"
+    },
+    "filledButton": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "filledButtonHover": {
+      "day": "#B5123F",
+      "night": "#FF90B8"
+    },
+    "filledButtonText": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    }
+  },
+  "native": {
+    "background": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "listBackground": {
+      "day": "#F3E4D2",
+      "night": "#12141F"
+    },
+    "text": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "grayText": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "listGrayText": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "darkGrayText": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "accent": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "link": {
+      "day": "#0B5FA8",
+      "night": "#58B8FF"
+    },
+    "accentIcon": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "accentSelect": {
+      "day": "#1D2B53",
+      "night": "#3A2F63"
+    },
+    "border": {
+      "day": "#C9B6A2",
+      "night": "#2E3350"
+    },
+    "grayBackground": {
+      "day": "#F2E3D0",
+      "night": "#24273D"
+    },
+    "grayForeground": {
+      "day": "#E6D3BC",
+      "night": "#30345A"
+    },
+    "grayIcon": {
+      "day": "#5F574F",
+      "night": "#A9A2C4"
+    },
+    "grayHighlight": {
+      "day": "#F3DCC4",
+      "night": "#2C3050"
+    },
+    "badge": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "badgeMuted": {
+      "day": "#B8AE9E",
+      "night": "#4C4F73"
+    },
+    "bubbleBackground_incoming": {
+      "day": "#FFF1E8",
+      "night": "#2A2E4A"
+    },
+    "bubbleBackground_outgoing": {
+      "day": "#FFEC27",
+      "night": "#7E2553"
+    },
+    "textBubble_incoming": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "textBubble_outgoing": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "grayTextBubble_incoming": {
+      "day": "#5F574F",
+      "night": "#B0A8C8"
+    },
+    "grayTextBubble_outgoing": {
+      "day": "#5A4700",
+      "night": "#FFCCAA"
+    },
+    "grayIconBubble_incoming": {
+      "day": "#5F574F",
+      "night": "#B0A8C8"
+    },
+    "grayIconBubble_outgoing": {
+      "day": "#5A4700",
+      "night": "#FFCCAA"
+    },
+    "accentIconBubble_incoming": {
+      "day": "#5F574F",
+      "night": "#B0A8C8"
+    },
+    "accentIconBubble_outgoing": {
+      "day": "#006B3E",
+      "night": "#FFEC27"
+    },
+    "linkBubble_incoming": {
+      "day": "#0B5FA8",
+      "night": "#6FC3FF"
+    },
+    "linkBubble_outgoing": {
+      "day": "#0B4F8C",
+      "night": "#FFEC27"
+    },
+    "chatReplyTitleBubble_incoming": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "chatReplyTitleBubble_outgoing": {
+      "day": "#7E2553",
+      "night": "#FFEC27"
+    },
+    "chatReplyTextDisabledBubble_incoming": {
+      "day": "#7A7268",
+      "night": "#8A84A8"
+    },
+    "chatReplyTextDisabledBubble_outgoing": {
+      "day": "#6B5A00",
+      "night": "#F2C9DA"
+    },
+    "webPreviewActivityBubble_incoming": {
+      "day": "#C9184A",
+      "night": "#FF77A8"
+    },
+    "webPreviewActivityBubble_outgoing": {
+      "day": "#5A4700",
+      "night": "#FFCCAA"
+    },
+    "fileActivityBackgroundBubble_incoming": {
+      "day": "#0B5FA8",
+      "night": "#29ADFF"
+    },
+    "fileActivityBackgroundBubble_outgoing": {
+      "day": "#7E2553",
+      "night": "#FFEC27"
+    },
+    "waveformForegroundBubble_incoming": {
+      "day": "#1D6FC4",
+      "night": "#29ADFF"
+    },
+    "waveformBackgroundBubble_incoming": {
+      "day": "#D7E6F2",
+      "night": "#3A405F"
+    },
+    "waveformForegroundBubble_outgoing": {
+      "day": "#7E2553",
+      "night": "#FFEC27"
+    },
+    "waveformBackgroundBubble_outgoing": {
+      "day": "#F5DB7A",
+      "night": "#5A2040"
+    },
+    "selectText": {
+      "day": "#FFD27A",
+      "night": "#4C3F8A"
+    },
+    "selectTextBubble_incoming": {
+      "day": "#D7E6F2",
+      "night": "#3A4A7A"
+    },
+    "selectTextBubble_outgoing": {
+      "day": "#FFD27A",
+      "night": "#5A2040"
+    },
+    "monospacedPreBubble_incoming": {
+      "day": "#0B4F8C",
+      "night": "#7CC0FF"
+    },
+    "monospacedCodeBubble_incoming": {
+      "day": "#0B4F8C",
+      "night": "#7CC0FF"
+    },
+    "monospacedPreBubble_outgoing": {
+      "day": "#5A4700",
+      "night": "#FFE082"
+    },
+    "monospacedCodeBubble_outgoing": {
+      "day": "#5A4700",
+      "night": "#FFE082"
+    },
+    "redUI": {
+      "day": "#C9184A",
+      "night": "#FF6B81"
+    },
+    "greenUI": {
+      "day": "#008751",
+      "night": "#00E436"
+    },
+    "bubbleBackgroundHighlight_incoming": {
+      "day": "#D7E6F2",
+      "night": "#3A4A7A"
+    },
+    "bubbleBackgroundHighlight_outgoing": {
+      "day": "#FFD27A",
+      "night": "#5A2040"
+    },
+    "selectMessage": {
+      "day": "#C9184A4C",
+      "night": "#FF77A84C"
+    },
+    "selectMessageBubble": {
+      "day": "#C9184A4C",
+      "night": "#FF77A84C"
+    },
+    "fileActivityForegroundBubble_incoming": {
+      "day": "#FFF1E8",
+      "night": "#0B0F1F"
+    },
+    "fileActivityForegroundBubble_outgoing": {
+      "day": "#FFF1E8",
+      "night": "#1A1C2C"
+    },
+    "chatReplyTextEnabledBubble_incoming": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "chatReplyTextEnabledBubble_outgoing": {
+      "day": "#1D2B53",
+      "night": "#FFF1E8"
+    },
+    "redBubble_incoming": {
+      "day": "#C9184A",
+      "night": "#FF6B81"
+    },
+    "redBubble_outgoing": {
+      "day": "#C9184A",
+      "night": "#FF6B81"
+    },
+    "greenBubble_incoming": {
+      "day": "#008751",
+      "night": "#00E436"
+    },
+    "greenBubble_outgoing": {
+      "day": "#008751",
+      "night": "#00E436"
+    },
+    "groupPeerNameRed": {
+      "day": "#C9184A",
+      "night": "#FF6B81"
+    },
+    "groupPeerNameOrange": {
+      "day": "#A34A00",
+      "night": "#FFB050"
+    },
+    "groupPeerNameViolet": {
+      "day": "#6A3DDB",
+      "night": "#B48BF2"
+    },
+    "groupPeerNameGreen": {
+      "day": "#00703F",
+      "night": "#6BE36B"
+    },
+    "groupPeerNameCyan": {
+      "day": "#096B8C",
+      "night": "#5AD8E6"
+    },
+    "groupPeerNameLightBlue": {
+      "day": "#0B5FA8",
+      "night": "#6FC3FF"
+    },
+    "groupPeerNameBlue": {
+      "day": "#1D4ED8",
+      "night": "#7CA8FF"
+    },
+    "peerAvatarRedTop": {
+      "day": "#FF8A8A",
+      "night": "#FF8A8A"
+    },
+    "peerAvatarRedBottom": {
+      "day": "#D1003F",
+      "night": "#D1003F"
+    },
+    "peerAvatarOrangeTop": {
+      "day": "#FFC15E",
+      "night": "#FFC15E"
+    },
+    "peerAvatarOrangeBottom": {
+      "day": "#E07A00",
+      "night": "#E07A00"
+    },
+    "peerAvatarVioletTop": {
+      "day": "#C3A6FF",
+      "night": "#C3A6FF"
+    },
+    "peerAvatarVioletBottom": {
+      "day": "#7A52E0",
+      "night": "#7A52E0"
+    },
+    "peerAvatarGreenTop": {
+      "day": "#9BE07A",
+      "night": "#9BE07A"
+    },
+    "peerAvatarGreenBottom": {
+      "day": "#2B9E4B",
+      "night": "#2B9E4B"
+    },
+    "peerAvatarCyanTop": {
+      "day": "#7BE0F0",
+      "night": "#7BE0F0"
+    },
+    "peerAvatarCyanBottom": {
+      "day": "#1E94B8",
+      "night": "#1E94B8"
+    },
+    "peerAvatarBlueTop": {
+      "day": "#7BC8FF",
+      "night": "#7BC8FF"
+    },
+    "peerAvatarBlueBottom": {
+      "day": "#2B7BD6",
+      "night": "#2B7BD6"
+    },
+    "peerAvatarPinkTop": {
+      "day": "#FF9BC0",
+      "night": "#FF9BC0"
+    },
+    "peerAvatarPinkBottom": {
+      "day": "#D93F7A",
+      "night": "#D93F7A"
+    },
+    "chatBackground": {
+      "day": "#C2C3C7",
+      "night": "#14162B"
+    },
+    "bubbleBorder_incoming": {
+      "day": "#1D2B53",
+      "night": "#3D4470"
+    },
+    "bubbleBorder_outgoing": {
+      "day": "#1D2B53",
+      "night": "#A84477"
+    }
+  }
+}
