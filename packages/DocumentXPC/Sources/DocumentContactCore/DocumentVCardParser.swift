@@ -19,7 +19,19 @@ public enum DocumentVCardParser {
         if data.starts(with: [0xfe, 0xff]) { return String(data: data.dropFirst(2), encoding: .utf16BigEndian) }
         if data.count >= 4, data[data.startIndex] == 0, data[data.startIndex + 1] != 0 { return String(data: data, encoding: .utf16BigEndian) }
         if data.count >= 4, data[data.startIndex] != 0, data[data.startIndex + 1] == 0 { return String(data: data, encoding: .utf16LittleEndian) }
-        return String(data: data, encoding: .utf8)
+        if let text = String(data: data, encoding: .utf8) { return text }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(data.count)
+        for byte in data {
+            if byte & 0xc0 == 0x80 {
+                while bytes.count >= 3, bytes[bytes.count - 3] == 13, bytes[bytes.count - 2] == 10,
+                      bytes.last == 32 || bytes.last == 9 {
+                    bytes.removeLast(3)
+                }
+            }
+            bytes.append(byte)
+        }
+        return String(validating: bytes, as: UTF8.self)
     }
 
     static func unescape(_ value: String) -> String {
