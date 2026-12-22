@@ -22,7 +22,17 @@ state preset = "original"
 
 func rect(x, y, ww, hh) = ["x": x, "y": y, "w": ww, "h": hh]
 let cropRatios = ["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16]
-func ratio(a, W, H) = a == "original" ? H / W : (cropRatios[a] ?? 0)
+
+func rotatedAspect(a) {
+    let sides = split(a, "x")
+    return count(sides) == 2 ? sides[1] + "x" + sides[0] : a
+}
+
+func ratio(a, W, H) {
+    let inverse = cropRatios[rotatedAspect(a)]
+    return a == "original" ? H / W : (cropRatios[a] ?? (inverse == nil ? 0 : 1 / inverse))
+}
+
 func presetForSize(W, H) {
     if W <= 0 || H <= 0 { return "none" }
     return first(keys(cropRatios), key => cropRatios[key] == H / W) ?? "original"
@@ -143,7 +153,9 @@ func centeredSquare() {
 func rotatedRect(r, oldW, oldH, newW, newH) {
     let mx = newW / oldH
     let my = newH / oldW
-    return rect(round(r.y * mx), round((oldW - r.x - r.w) * my), round(r.h * mx), round(r.w * my))
+    let x = mirrored ? oldH - r.y - r.h : r.y
+    let y = mirrored ? r.x : oldW - r.x - r.w
+    return rect(round(x * mx), round(y * my), round(r.h * mx), round(r.w * my))
 }
 
 func cutout(W, H, cx, cy, a, b) = "M0 0 H\(W) V\(H) H0 Z M\(cx + a) \(cy) C\(cx + a) \(cy + b * 0.55228475) \(cx + a * 0.55228475) \(cy + b) \(cx) \(cy + b) C\(cx - a * 0.55228475) \(cy + b) \(cx - a) \(cy + b * 0.55228475) \(cx - a) \(cy) C\(cx - a) \(cy - b * 0.55228475) \(cx - a * 0.55228475) \(cy - b) \(cx) \(cy - b) C\(cx + a * 0.55228475) \(cy - b) \(cx + a) \(cy - b * 0.55228475) \(cx + a) \(cy) Z"
@@ -416,6 +428,7 @@ on canvasCommand(command) {
         let oldHeight = h
         if command == "rotate" {
             rotation = nextOrientation(rotation)
+            if fixedSize == nil { aspect = rotatedAspect(aspect) }
         } else if command == "flip" {
             mirrored = !mirrored
             emit("mirrorRect")
