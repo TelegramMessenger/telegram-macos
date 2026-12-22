@@ -637,23 +637,23 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     fileprivate func received(allocation: WidgetSurfaceAllocation, slot: Int) {
-        guard !destroyed, slot >= 0, slot < WidgetRenderXPCInterface.slots else { return }
+        guard !destroyed, WidgetRenderLimits.accepts(slot: slot) else { return }
         surfaces[slot] = allocation
         surfacesReceived += 1
     }
 
     fileprivate func received(frame number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
-        guard !destroyed, let allocation = surfaces[slot], width.isFinite, height.isFinite, top.isFinite, width >= 1, height > 0, height <= WidgetRenderXPCInterface.maxHeight, top >= 0, top < height else {
+        guard !destroyed, let allocation = surfaces[slot],
+              let geometry = WidgetFrameGeometry(width: width, height: height, top: top, pixelWidth: allocation.width, pixelHeight: allocation.height) else {
             return
         }
         let surface = allocation.surface
-        let scale = min(4, max(1, CGFloat(allocation.width) / CGFloat(width)))
         shownAllocation = allocation
-        shownTop = CGFloat(top)
-        shownHeight = CGFloat(height)
-        shownSize = CGSize(width: min(CGFloat(width), CGFloat(allocation.width) / scale), height: min(CGFloat(height - top), CGFloat(allocation.height) / scale))
-        shownScale = scale
-        remoteView.show(surface, size: CGSize(width: CGFloat(allocation.width) / scale, height: CGFloat(allocation.height) / scale), top: CGFloat(top), scale: scale)
+        shownTop = geometry.top
+        shownHeight = geometry.height
+        shownSize = geometry.shownSize
+        shownScale = geometry.scale
+        remoteView.show(surface, size: geometry.surfaceSize, top: geometry.top, scale: geometry.scale)
         framesShown += 1
         if sizes > 0, !contentReady, contentTimer == nil {
             let timer = DispatchWorkItem { [weak self] in
@@ -1183,7 +1183,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
     }
 
     func surface(_ slot: Int, surface: IOSurface) {
-        guard slot >= 0, slot < WidgetRenderXPCInterface.slots, !orphaned else {
+        guard WidgetRenderLimits.accepts(slot: slot), !orphaned else {
             return
         }
         guard let allocation = WidgetSurfaceAllocation(surface) else {

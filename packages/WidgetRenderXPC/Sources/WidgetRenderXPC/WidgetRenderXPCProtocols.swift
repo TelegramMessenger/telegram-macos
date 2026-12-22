@@ -1,6 +1,7 @@
 import Foundation
 import IOSurface
 import LoomAssetWire
+@_exported import WidgetRenderContract
 
 @objc public protocol WidgetRenderServiceXPC {
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
@@ -32,15 +33,15 @@ import LoomAssetWire
 public enum WidgetRenderXPCInterface {
     public static let bundleName = "WidgetService.xpc"
     public static let openTimeout: TimeInterval = 15
-    public static let slots = 4
-    public static let initialSlots = 2
+    public static let slots = WidgetRenderLimits.slots
+    public static let initialSlots = WidgetRenderLimits.initialSlots
     public static let maxMessageBytes = 4 << 20
     public static let maxStateBytes = 2 << 20
     public static let maxSelectedText = 1 << 20
-    public static let maxPixels = 4096 * 16384
+    public static let maxPixels = WidgetRenderLimits.maxPixels
     public static let maxRegions = 256
     public static let maxSurfaces = 8
-    public static let maxHeight: Double = 16384
+    public static let maxHeight = WidgetRenderLimits.maxHeight
     public static var windowThreshold: Double = 1536
 
     public static func service() -> NSXPCInterface {

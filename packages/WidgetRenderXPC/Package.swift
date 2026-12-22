@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "WidgetRenderXPC", targets: ["WidgetRenderXPC"]),
         .library(name: "WidgetRenderServer", targets: ["WidgetRenderServer"]),
+        .library(name: "WidgetRenderCore", targets: ["WidgetRenderCore"]),
     ],
     dependencies: [
         .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -19,8 +20,20 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "WidgetRenderContract",
+            path: "Sources/WidgetRenderContract"),
+        .target(
+            name: "WidgetRenderCore",
+            dependencies: [
+                "WidgetRenderContract",
+                .product(name: "BoundedInflateNative", package: "BoundedInflate", condition: .when(platforms: [.macOS])),
+                .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux])),
+            ],
+            path: "Sources/WidgetRenderCore"),
+        .target(
             name: "WidgetRenderXPC",
             dependencies: [
+                "WidgetRenderContract",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -40,6 +53,7 @@ let package = Package(
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                "WidgetRenderCore",
                 "WidgetRenderNative",
                 "WidgetRenderXPC",
                 .product(name: "TwidgetRenderer", package: "twidget"),
@@ -47,6 +61,10 @@ let package = Package(
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
             ],
             path: "Sources/WidgetRenderServer"),
+        .testTarget(
+            name: "WidgetRenderCoreTests",
+            dependencies: ["WidgetRenderContract", "WidgetRenderCore"],
+            path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
             name: "WidgetRenderXPCTests",
             dependencies: [

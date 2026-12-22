@@ -1,9 +1,9 @@
 import Foundation
 import WidgetEngineXPC
 import WidgetEngineServer
+import WidgetRenderCore
 import WidgetRenderXPC
 import WidgetRenderServer
-import BoundedInflateNative
 import WidgetSandbox
 
 @objc public protocol WidgetServiceXPC: WidgetEngineServiceXPC, WidgetRenderServiceXPC, WidgetValidatorServiceXPC, WidgetPayloadServiceXPC {}
@@ -100,9 +100,7 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
         Self.payloadLock.unlock()
         guard admitted else { reply(nil); return }
         Self.payloadWorkers.addOperation {
-            let html = autoreleasepool {
-                NativeBoundedInflate.decompress(payload, format: gzipOnly ? .gzip : .automatic, maximumOutputSize: WidgetPayloadDecoder.maximumBytes).flatMap { String(data: $0, encoding: .utf8) }
-            }
+            let html = autoreleasepool { WidgetPayload.decode(payload, gzipOnly: gzipOnly) }
             Self.payloadLock.lock()
             Self.payloadCount -= 1
             Self.payloadBytes -= payload.count

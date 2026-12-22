@@ -91,26 +91,6 @@ final class SurfaceAdmissionTests: XCTestCase {
         }
     }
 
-    func testPixelConversionRejectsUnrepresentableAndExcessiveGeometry() {
-        XCTAssertNil(WidgetSurfaceLayout.pixelSize(width: .infinity, height: 100, scale: 2))
-        XCTAssertNil(WidgetSurfaceLayout.pixelSize(width: 1e300, height: 100, scale: 2))
-        XCTAssertNil(WidgetSurfaceLayout.pixelSize(width: 300, height: .nan, scale: 2))
-        XCTAssertNil(WidgetSurfaceLayout.pixelSize(width: 300, height: 100, scale: 1e300))
-        XCTAssertNil(WidgetSurfaceLayout.pixelSize(width: 300, height: 100, scale: 0))
-        XCTAssertEqual(WidgetSurfaceLayout.pixelSize(width: 300.5, height: 200.5, scale: 2)?.width, 601)
-        XCTAssertEqual(WidgetSurfaceLayout.pixelSize(width: 300.5, height: 200.5, scale: 2)?.height, 401)
-    }
-
-    func testCheckedGeometryAndPaddingLimits() {
-        XCTAssertFalse(WidgetSurfaceLayout.acceptable(width: Int.max, height: Int.max, stride: Int.max, allocation: Int.max))
-        XCTAssertFalse(WidgetSurfaceLayout.acceptable(width: 16, height: 16, stride: 65536, allocation: 1 << 20))
-        XCTAssertFalse(WidgetSurfaceLayout.acceptable(width: 16, height: 16, stride: 64, allocation: 1 << 20))
-        XCTAssertFalse(WidgetSurfaceLayout.acceptable(width: 16385, height: 1, stride: 65540, allocation: 65540))
-        XCTAssertTrue(WidgetSurfaceLayout.acceptable(width: 301, height: 201, stride: 1280, allocation: 258048))
-        XCTAssertTrue(WidgetSurfaceLayout.acceptable(width: 4096, height: 16384))
-        XCTAssertFalse(WidgetSurfaceLayout.acceptable(width: Int.max, height: 2))
-    }
-
     func testDisproportionateStrideAndAllocationAreRejected() throws {
         guard let surface = IOSurface(properties: [
             .width: 16,
