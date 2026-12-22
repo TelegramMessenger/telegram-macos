@@ -42,6 +42,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
+    public func videoLoop(contentsOf url: URL, cornerRadius: CGFloat) -> PlatformVideoLoop? { MacVideoLoop(url: url, cornerRadius: cornerRadius) }
 
     public func pasteboard(named name: String) -> PlatformPasteboard {
         return MacPasteboard(NSPasteboard(name: NSPasteboard.Name(name)))

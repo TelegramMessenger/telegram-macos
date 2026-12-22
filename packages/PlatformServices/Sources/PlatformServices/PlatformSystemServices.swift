@@ -36,6 +36,11 @@ final class UnavailableGeocoder: PlatformGeocoder {
     }
 }
 
+public protocol PlatformVideoLoop: AnyObject {
+    func play()
+    func pause()
+}
+
 public struct PlatformPasskeyAssertion: Equatable {
     public let credentialID, clientDataJSON, authenticatorData, signature, userID: Data
     public init(credentialID: Data, clientDataJSON: Data, authenticatorData: Data, signature: Data, userID: Data) {
