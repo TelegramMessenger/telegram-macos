@@ -66,9 +66,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 31 | [@akamevsworld](https://github.com/akamevsworld) | 142 | Contributor | 10 | 0 | 10 |
-| 32 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
-| 33 | [@starsinc1708](https://github.com/starsinc1708) | 130 | Contributor | 41 | 0 | – |
-| 34 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 130 | Contributor | 5 | 1 | 10 |
+| 32 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 140 | Contributor | 6 | 1 | 10 |
+| 33 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
+| 34 | [@starsinc1708](https://github.com/starsinc1708) | 130 | Contributor | 41 | 0 | – |
 | 35 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
 | 37 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
@@ -78,7 +78,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 42 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 43 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 44 | [@larrymandes](https://github.com/larrymandes) | 96 | Contributor | 9 | 0 | 20 |
+| 44 | [@larrymandes](https://github.com/larrymandes) | 99 | Contributor | 10 | 0 | 20 |
 | 45 | [@ixorium1337](https://github.com/ixorium1337) | 94 | Contributor | 5 | 1 | – |
 | 46 | [@zetgame123](https://github.com/zetgame123) | 94 | Contributor | 15 | 0 | – |
 | 47 | [@viteax](https://github.com/viteax) | 89 | Contributor | 7 | 0 | 10 |
