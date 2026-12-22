@@ -48,6 +48,7 @@ let package = Package(
         .target(
             name: "LoomCompilerServer",
             dependencies: [
+                "LoomCompilerContract",
                 "LoomCompilerCore",
                 "LoomCompilerXPC",
                 .product(name: "LoomCompiler", package: "Loom"),
