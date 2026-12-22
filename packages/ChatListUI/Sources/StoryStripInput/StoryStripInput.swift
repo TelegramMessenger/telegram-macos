@@ -43,13 +43,14 @@ package struct StoryStripScrollRouter {
 
     package mutating func route(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, dy: CGFloat, precise: Bool, expanded: Bool, time: Double, composeAtLeadingEdge: Bool = false) -> StoryStripScrollRoute {
         let route = decide(phase: phase, momentum: momentum, dx: dx, dy: dy, precise: precise, expanded: expanded, time: time)
+        let canPull = ownsGesture && axis == .horizontal && expanded && composeAtLeadingEdge
         if phase == .ended || phase == .cancelled { ownsGesture = false }
-        return routeComposePull(phase: phase, momentum: momentum, dx: dx, precise: precise, expanded: expanded, atLeadingEdge: composeAtLeadingEdge, route: route) ?? route
+        return routeComposePull(phase: phase, momentum: momentum, dx: dx, precise: precise, canPull: canPull) ?? route
     }
 
-    private mutating func routeComposePull(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, precise: Bool, expanded: Bool, atLeadingEdge: Bool, route: StoryStripScrollRoute) -> StoryStripScrollRoute? {
+    private mutating func routeComposePull(phase: StoryStripPhase, momentum: StoryStripPhase, dx: CGFloat, precise: Bool, canPull: Bool) -> StoryStripScrollRoute? {
         if phase == .mayBegin || phase == .began { composePull = nil }
-        if !expanded || !atLeadingEdge || phase == .cancelled {
+        if !canPull || phase == .cancelled {
             guard composePull != nil else { return nil }
             composePull = nil
             return .composePull(distance: 0, open: false)
@@ -65,9 +66,8 @@ package struct StoryStripScrollRouter {
         switch composePull {
         case let .tracking(current): distance = max(0, current + dx)
         case .opened: return .composePull(distance: 0, open: false)
-        case nil:
-            guard route == .native, dx > 0 else { return nil }
-            distance = dx
+        case nil where dx > 0: distance = dx
+        case nil: return nil
         }
         if distance >= Self.composeOpenDistance {
             composePull = .opened
