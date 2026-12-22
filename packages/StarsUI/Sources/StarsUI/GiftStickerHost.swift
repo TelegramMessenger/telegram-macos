@@ -1,6 +1,6 @@
 import InputDataUI
+import Foundation
 import LoomAppKit
-import Cocoa
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
@@ -242,7 +242,7 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
     }
 }
 
-public final class GiftStickerHost: LoomHostedPlaybackLayer {
+public final class GiftStickerHost: LoomHostedArtwork, LoomHostedPlaybackLayer {
     static func layers(_ context: (any AccountContextProtocol)?, file: @escaping (String) -> TelegramMediaFile?) -> LoomHostedLayerFactory {
         { [weak context] element in
             let name = element.style.image
@@ -254,24 +254,23 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         }
     }
 
-    public let layer = CALayer()
     private let account: Account
     private var file: TelegramMediaFile?
     private let playPolicy: LottiePlayPolicy
     private var sticker: InlineStickerItemLayer?
     private var placeholder: StickerShimmer?
-    private weak var view: PlatformHost? { didSet { sticker?.superview = view } }
     private var didReportReady = false
     private var model: (() -> TelegramMediaFile?)?
     private var reportsLoaded = false
     public var onPlaybackEvent: ((Value) -> Void)?
 
-    public func hosted(in view: NSView?) { self.view = view }
+    public override func hostChanged() { sticker?.superview = host }
 
     public init(account: Account, file: TelegramMediaFile?, playPolicy: LottiePlayPolicy) {
         self.account = account
         self.file = file
         self.playPolicy = playPolicy
+        super.init(playsMedia: false)
     }
 
     convenience init(account: Account, reportsLoaded: Bool = false, model: @escaping () -> TelegramMediaFile?) {
@@ -280,7 +279,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         self.reportsLoaded = reportsLoaded
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let file = model == nil ? self.file : model?()
         let sameFile = self.file?.fileId == file?.fileId
         self.file = file
@@ -295,7 +294,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         guard !sameFile || sticker?.frame.size != size else { return }
         sticker?.removeFromSuperlayer()
         let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: .init(color: .clear, circle: false))
-        current.superview = view
+        current.superview = host
         didReportReady = false
         current.triggerNextState = { [weak current, weak self] state in
             current?.ignorePreview = true
