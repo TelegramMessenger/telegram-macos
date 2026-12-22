@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 71 | Contributor | 9 | 0 | – |
 | 26 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 27 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 28 | [@tazhate](https://github.com/tazhate) | 57 | Contributor | 19 | 0 | – |
+| 28 | [@tazhate](https://github.com/tazhate) | 60 | Contributor | 20 | 0 | – |
 | 29 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
 | 30 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 31 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
