@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
-| 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 159 | Regular | 6 | 1 | – |
+| 13 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
 | 14 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 15 | [@synt2x](https://github.com/synt2x) | 155 | Regular | 11 | 0 | – |
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
@@ -63,7 +63,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@elaylama](https://github.com/elaylama) | 59 | Contributor | 5 | 0 | – |
 | 27 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 28 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 29 | [@polikhronidi](https://github.com/polikhronidi) | 38 | Newcomer | 6 | 0 | 6 |
+| 29 | [@polikhronidi](https://github.com/polikhronidi) | 41 | Newcomer | 7 | 0 | 6 |
 | 30 | [@yakushevhk](https://github.com/yakushevhk) | 37 | Newcomer | 5 | 0 | – |
 | 31 | [@viteax](https://github.com/viteax) | 34 | Newcomer | 4 | 0 | – |
 | 32 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
