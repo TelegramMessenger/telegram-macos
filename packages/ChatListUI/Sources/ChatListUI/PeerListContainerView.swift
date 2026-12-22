@@ -578,7 +578,7 @@ public final class PeerListPane: NSObject {
             if let toast {
                 let accent = TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex(uppercase: false)
                 runtime.handle("toast", [
-                    .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(CACurrentMediaTime())
+                    .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(ProcessInfo.processInfo.systemUptime)
                 ])
             }
         }
