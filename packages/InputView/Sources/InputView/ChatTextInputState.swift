@@ -686,7 +686,17 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                         if NSIntersectionRange(attrRange, match.delimitedRange).length > 0 {
                             let body = match.range(at: 3)
                             let closing = match.range(at: 4)
-                            if case .pre = attr, body.location != NSNotFound, attrRange.location >= body.location, NSMaxRange(attrRange) <= NSMaxRange(closing) {
+                            let inlineCode = match.range(at: 8)
+                            var isQuote = false
+                            var isPre = false
+                            switch attr {
+                            case .quote: isQuote = true
+                            case .pre: isPre = true
+                            default: break
+                            }
+                            if !isQuote, body.location != NSNotFound, attrRange.location >= body.location, NSMaxRange(attrRange) <= NSMaxRange(isPre ? closing : body) {
+                                enclosed.insert(attributeIndex)
+                            } else if !isQuote, !isPre, inlineCode.location != NSNotFound, source.substring(with: match.range(at: 7)) == "`", attrRange.location >= inlineCode.location, NSMaxRange(attrRange) <= NSMaxRange(inlineCode) {
                                 enclosed.insert(attributeIndex)
                             } else if case .quote = attr, body.location != NSNotFound, attrRange.location <= match.range(at: 2).location, NSMaxRange(attrRange) >= NSMaxRange(closing) {
                                 continue
