@@ -1600,19 +1600,18 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @IBAction func showQuickSwitcher(_ sender: Any) {
-        if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: Platform.current.input.nativeEvent) == .invoked {
-            return
-        }
+        let event = Platform.current.input.nativeEvent
+        if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: event) == .invoked { return }
         guard authContextValue == nil else { return }
         _ = sharedContextOnce.start(next: { applicationContext in
             guard !applicationContext.notificationManager.isLocked else { return }
             self.enumerateApplicationContexts { applicationContext in
                 let window = applicationContext.context.window
                 guard window.isKeyWindow else { return }
-                for notice in LoomModals.controllers(in: window) where notice.redirectMouseAfterClosing {
-                    notice.close()
-                }
+                let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
+                notices.forEach { $0.close() }
                 guard !LoomModals.has(in: window) else { return }
+                if !notices.isEmpty, window.perform(shortcut: "quick_search", event: event) == .invoked { return }
                 LoomScreens.present(QuickSwitcherModalController(applicationContext.context), for: window)
                 window.makeKeyAndOrderFront(sender)
             }
