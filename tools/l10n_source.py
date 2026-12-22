@@ -60,11 +60,13 @@ _STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
 ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
 OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN_TO_CLOSE.values())
-REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
+REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "?", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
 REGEX_PREFIX_WORDS = frozenset((
     "await", "case", "default", "else", "guard", "if", "in", "let", "return",
     "throw", "try", "var", "where", "while",
 ))
+REGEX_ADJACENT_TOKEN = re.compile(r"[A-Za-z_]\w*|[0-9`]")
+REGEX_SUFFIX_KEYWORDS = frozenset(("as", "else", "in", "is", "where"))
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
@@ -150,7 +152,10 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
 
 
 def _regex_literal_end(source: str, start: int) -> int | None:
-    in_character_class = False
+    if start == len(source) or source[start] in " \t":
+        return None
+    character_classes = 0
+    parentheses = 0
     index = start
     while index < len(source):
         character = source[index]
@@ -160,11 +165,24 @@ def _regex_literal_end(source: str, start: int) -> int | None:
             index += 2
             continue
         if character == "[":
-            in_character_class = True
-        elif character == "]":
-            in_character_class = False
-        elif character == "/" and not in_character_class:
-            return index + 1
+            character_classes += 1
+        elif character == "]" and character_classes:
+            character_classes -= 1
+        elif not character_classes:
+            if character == "/":
+                end = index + 1
+                suffix = REGEX_ADJACENT_TOKEN.match(source, end)
+                if suffix and suffix[0] not in REGEX_SUFFIX_KEYWORDS:
+                    return None
+                return end
+            if character == "(":
+                parentheses += 1
+            elif character == ")":
+                if parentheses == 0:
+                    return None
+                parentheses -= 1
+            elif character in " \t" and source.startswith("/", index + 1):
+                return None
         index += 1
     return None
 
@@ -207,7 +225,7 @@ def _tokenize(
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
                     return tokens, cursor
-            if text == "/" and not loom and not interpolation and _regex_can_start(tokens):
+            if text == "/" and not loom and _regex_can_start(tokens):
                 end = _regex_literal_end(source, cursor)
                 if end is not None:
                     append(token_cls("", start, end, "interpolated"))
