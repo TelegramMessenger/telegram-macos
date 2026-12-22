@@ -57,7 +57,7 @@ def scan():
     for path in files():
         patterns = LOOM if path.endswith(".loom") else SWIFT
         try:
-            text = (ROOT / path).read_text()
+            text = (ROOT / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         hits = []
@@ -107,4 +107,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

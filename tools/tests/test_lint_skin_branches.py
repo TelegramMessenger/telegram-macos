@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -7,6 +8,35 @@ from pathlib import Path
 
 
 class SkinBranchPathsTests(unittest.TestCase):
+    def test_locale_encoding_does_not_hide_skin_branches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = root / "tools/lint-skin-branches"
+            tool.parent.mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            (root / "page.loom").write_text('Text("История Аккаунта")\nskin.header', encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            env = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("page.loom:2: skin.header", result.stdout)
+
+    def test_unencodable_paths_keep_the_lint_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = root / "tools/lint-skin-branches"
+            tool.parent.mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            (root / "Экран.loom").write_text("skin.header", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            env = {**os.environ, "PYTHONIOENCODING": "ascii:strict"}
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, env=env, capture_output=True, encoding="ascii")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, "")
+            self.assertIn("".join(f"\\u{ord(c):04x}" for c in "Экран") + ".loom:1: skin.header", result.stdout)
+
     def test_git_quoting_does_not_hide_skin_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -21,7 +51,7 @@ class SkinBranchPathsTests(unittest.TestCase):
             for setting in ("true", "false"):
                 with self.subTest(quote_path=setting):
                     subprocess.run(["git", "config", "core.quotePath", setting], cwd=root, check=True)
-                    result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+                    result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, capture_output=True, encoding="utf-8")
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertIn("Экран.loom:1: skin.header", result.stdout)
                     self.assertIn("Меню.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
