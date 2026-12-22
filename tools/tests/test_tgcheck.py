@@ -51,8 +51,10 @@ class SourceTests(unittest.TestCase):
                 self.assertIsNone(problem)
                 self.assertEqual(tgcheck["sources"](targets[0]), [])
                 self.assertEqual(tgcheck["typecheck"](targets[0], None, False, False, directory), (0, ["Demo has no Swift sources"]))
-                (package / "Real.swift").touch()
-                self.assertEqual(tgcheck["sources"](targets[0]), [str(package / "Real.swift")])
+                nested = package / "Models/Package.swift"
+                nested.parent.mkdir()
+                nested.touch()
+                self.assertEqual(tgcheck["sources"](targets[0]), [str(nested)])
 
     def test_slash_delimited_target_excludes_files_and_directories(self):
         with tempfile.TemporaryDirectory() as directory:
