@@ -51,8 +51,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 15 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 16 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 17 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 18 | [@synt2x](https://github.com/synt2x) | 100 | Contributor | 7 | 0 | – |
+| 17 | [@synt2x](https://github.com/synt2x) | 110 | Contributor | 8 | 0 | – |
+| 18 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 85 | Contributor | 26 | 0 | – |
 | 20 | [@oviron](https://github.com/oviron) | 76 | Contributor | 5 | 0 | – |
 | 21 | [@starsinc1708](https://github.com/starsinc1708) | 67 | Contributor | 20 | 0 | – |
