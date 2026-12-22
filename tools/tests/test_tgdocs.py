@@ -560,6 +560,19 @@ class TgdocsCommandTests(unittest.TestCase):
                 self.assertIsNotNone(refreshed.section("packages/Example/README"))
                 self.assertEqual(tgdocs_core.modules_data()["modules"]["Example"]["readme"], "packages/Example/README.md")
 
+    def test_loom_readmes_have_distinct_show_ids(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root, patch.object(tgdocs_core, "ROOT", root):
+            loom = Path(root, "packages/Loom")
+            (loom / "docs").mkdir(parents=True)
+            (loom / "README.md").write_text("# Loom")
+            (loom / "docs/README.md").write_text("# Loom documentation")
+            (loom / "docs/layout.md").touch()
+            ids = {Path(path).as_posix(): key for path, key, _, _ in tgdocs_core.doc_sources()}
+            self.assertEqual(ids["packages/Loom/README.md"], "loom-repo/README")
+            self.assertEqual(ids["packages/Loom/docs/README.md"], "loom-repo/docs/README")
+            self.assertEqual(ids["packages/Loom/docs/layout.md"], "loom-repo/layout")
+
     def test_every_recipe_path_exists(self):
         import tgdocs_lint
         problems = tgdocs_lint.lint(str(ROOT), ["docs/HOW_TO.md", "docs/ARCHITECTURE.md", "docs/FINDING_CODE.md", "docs/CRASH_REPORTS.md", "AGENTS.md", "docs/START_HERE.md", "docs/PORTING_FROM_IOS.md"])

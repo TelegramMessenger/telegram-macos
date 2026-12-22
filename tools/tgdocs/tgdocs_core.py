@@ -360,6 +360,8 @@ def doc_sources(watch_dirs=None):
                 if path in exclude:
                     continue
                 inner = os.path.relpath(full, top)[:-3]
+                if base == "packages/Loom/docs" and inner == "README":
+                    inner = "docs/README"
                 sources.append((path, prefix + inner, kind, prior))
 
     for name, prior in (("AGENTS.md", 1.0), ("INSTALL.md", 0.8), ("CONTRIBUTING.md", 0.75), ("XCODE27.md", 0.8)):
