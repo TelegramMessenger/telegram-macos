@@ -60,7 +60,10 @@ final class ShareBehaviorTests: XCTestCase {
         XCTAssertTrue(!sel.selectTopics && sel.canSelectCommunity && !sel.hasFolders && !sel.hasCaptionView && sel.blockCaptionView && sel.alwaysEnableDone && sel.searchPlaceholderKey == "ChatList.Add.Placeholder" && !sel.possibilityPerformTo(sc) && sel.possibilityPerformTo(u) && canDisplaySharePeer(comm, share: sel))
 
         let link = ShareLinkObject(context, link: "https://t.me/hello%20world", text: " hi ")
-        XCTAssertTrue(link.link == "https://t.me/hello world" && link.hasLink && link.messagesCount == 1 && link.outgoingMessageCount(comment: nil) == 1 && shareAIContent(link) == .text("hi\nhttps://t.me/hello world"))
+        XCTAssertTrue(link.hasLink && link.messagesCount == 1 && link.outgoingMessageCount(comment: nil) == 1 && shareAIContent(link) == .text("hi\nhttps://t.me/hello%20world"))
+        for url in ["https://example.com/a%20b", "https://example.com/?q=a%26b%2Bc&next=1", "https://example.com/100%"] {
+            XCTAssertEqual(ShareLinkObject(context, link: url).link, url)
+        }
 
         let contact = ShareContactObject(context, user: u), media = contact.media as? TelegramMediaContact
         XCTAssertTrue(contact.messagesCount == 1 && media?.firstName == "Alice" && media?.lastName == "Smith" && media?.phoneNumber == "+123")
