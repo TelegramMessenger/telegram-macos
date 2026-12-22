@@ -91,6 +91,12 @@ final class AIFloatingContextDropTests: XCTestCase {
         }
     }
 
+    func testEachAccountKeepsItsOwnConversationForTheSamePlace() {
+        let first = AIAssistantEmbeddedChat.conversationStoreKey("loom-screen:privacy", account: 1)
+        let second = AIAssistantEmbeddedChat.conversationStoreKey("loom-screen:privacy", account: 2)
+        XCTAssertNotEqual(first, second)
+    }
+
     func testAttachmentChipFormattingAndDockedPositionClamping() {
         let attachment = AIAssistantAttachment(
             key: "loom-editor:main",

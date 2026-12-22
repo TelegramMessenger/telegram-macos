@@ -1371,7 +1371,7 @@ public final class AIFloatingAssistant {
         if let peer = target.peer {
             contents = chats.contents(chats.store.chatConversation(peer: peer.id.toInt64(), title: peer.displayTitle).id)
             contents.companion = peer
-        } else if let key = target.conversationKey.map({ "ai_floating_conversation_" + $0 }) {
+        } else if let key = target.conversationKey.map({ AIAssistantEmbeddedChat.conversationStoreKey($0, account: context.account.id.int64) }) {
             let stored = UserDefaults.standard.object(forKey: key) as? Int
             let id = stored.map(Int32.init).flatMap { chats.store.conversation($0)?.id } ?? chats.freshChat(project: nil)
             UserDefaults.standard.set(Int(id), forKey: key)
