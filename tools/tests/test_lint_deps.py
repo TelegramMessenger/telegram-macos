@@ -1,10 +1,13 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -388,7 +391,12 @@ import Other
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
         directory = repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Foundation"))
-        (directory / "Sources/Feature/Linked.swift").symlink_to(repo.root / "submodules/missing/Linked.swift")
+        try:
+            (directory / "Sources/Feature/Linked.swift").symlink_to(repo.root / "submodules/missing/Linked.swift")
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:
+                raise
+            self.skipTest("Windows denied permission to create a native symlink")
         self.assertNotIn(("Feature", "Lib"), found(repo.analyze(), "unused"))
 
     def test_package_cycles(self):
@@ -573,6 +581,63 @@ class NewEdgeTests(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(report["rules"]["unused"]["new"][0]["item"], "Other")
         self.assertEqual(report["rules"]["new_edge"]["new"][0]["source"], "Feature")
+
+
+class GitLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        self.repo.package("Lib", simple("Lib"))
+        self.repo.package("Other", simple("Other"))
+        self.directory = self.repo.package("Feature", simple("Feature", ["Lib", "Other"]))
+        self.git("init", "-q")
+
+    def git(self, *args, data=None):
+        return subprocess.check_output(["git", "-c", "core.symlinks=false", *args], cwd=self.repo.root, input=data)
+
+    def checkout_link(self, destination, name="Linked.swift"):
+        path = f"packages/Feature/Sources/Feature/{name}"
+        blob = self.git("hash-object", "-w", "--stdin", data=destination.encode()).decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", "120000", blob, path)
+        self.git("checkout-index", "--", path)
+        self.assertFalse((self.repo.root / path).is_symlink())
+        return path
+
+    def test_imports_and_line_count_use_the_linked_source(self):
+        self.repo.write("packages/Feature/Sources/Shared/A file.swift", "import Lib\nstruct Item {}\n")
+        path = self.checkout_link("../Shared/A file.swift")
+        result = self.repo.analyze()
+        self.assertEqual(found(result, "unused"), {("Feature", "Other")})
+        self.assertEqual(result["graph"].targets["Feature"].imports["Lib"]["file"], path)
+        size = result["details"][("small_package", "Feature", lint_deps.SMALL_PACKAGE)]
+        self.assertEqual(size["lines"], 3)
+        code, out = self.repo.run("--fix-unused")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.directory / "Package.swift").read_text(), simple("Feature", ["Lib"]))
+
+    def test_external_link_keeps_the_target_partial(self):
+        self.repo.write("submodules/Shared.swift", "import Lib\n")
+        self.checkout_link("../../../../submodules/Shared.swift")
+        result = self.repo.analyze()
+        self.assertFalse(found(result, "unused"))
+        self.assertNotIn("Lib", result["graph"].targets["Feature"].imports)
+
+    def test_link_chains_and_cycles(self):
+        self.repo.write("packages/Feature/Sources/Shared.swift", "import Lib\n")
+        self.checkout_link("../Shared.swift", "Intermediate")
+        lower = self.directory / "Sources/Feature/intermediate"
+        self.checkout_link("intermediate" if lower.is_file() else "Intermediate")
+        self.assertEqual(found(self.repo.analyze(), "unused"), {("Feature", "Other")})
+        with patch("os.path.realpath", os.path.abspath):
+            self.assertEqual(found(self.repo.analyze(), "unused"), {("Feature", "Other")})
+        self.checkout_link("Loop.swift", "Loop.swift")
+        self.assertFalse(found(self.repo.analyze(), "unused"))
+
+    def test_plain_file_containing_a_path_is_not_a_link(self):
+        self.repo.write("packages/Feature/Sources/Shared.swift", "import Lib\n")
+        path = "packages/Feature/Sources/Feature/Plain.swift"
+        self.repo.write(path, "../Shared.swift")
+        self.git("add", "--", path)
+        self.assertIn(("Feature", "Lib"), found(self.repo.analyze(), "unused"))
 
 
 class FixUnusedTests(unittest.TestCase):

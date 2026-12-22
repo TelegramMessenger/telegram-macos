@@ -3,6 +3,7 @@ import difflib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from collections import deque
@@ -203,6 +204,7 @@ class Graph:
                 self._defines(target)
                 self.flags |= target.defines
         self.packages_root = os.path.realpath(packages_dir)
+        self.checkout_links = self._checkout_links()
         core = self.packages.get("SharedCore")
         self.core_external_paths = {ref["path"] for ref in core.ref_elems if ref["path"]} if core else set()
         for package in self.packages.values():
@@ -226,6 +228,48 @@ class Graph:
 
     def linted(self, package):
         return package.dir_name not in NOT_LINTED
+
+    def _checkout_links(self):
+        if not os.path.exists(os.path.join(self.root, ".git")):
+            return {}
+        try:
+            index = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "packages"], cwd=self.root)
+        except (OSError, subprocess.CalledProcessError) as error:
+            self.errors.append(f"cannot identify source links: {error}")
+            return {}
+        links = {}
+        for entry in index.split(b"\0"):
+            if not entry.startswith(b"120000 "):
+                continue
+            path = os.path.normpath(os.path.join(self.root, os.fsdecode(entry.split(b"\t", 1)[1])))
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            links[path] = None
+            relative = _read(path)
+            if not relative or relative.startswith(("/", "\\")) or re.search(r"[:\x00\r\n]", relative):
+                continue
+            source = os.path.realpath(os.path.join(os.path.dirname(path), relative))
+            if source.startswith(self.packages_root + os.sep) and os.path.isfile(source):
+                links[path] = source
+
+        def file_id(path):
+            stat = os.stat(path)
+            return (stat.st_dev, stat.st_ino) if stat.st_ino else os.path.realpath(path)
+
+        by_file = {file_id(path): path for path in links}
+        for path, source in links.items():
+            seen = {path}
+            while source is not None:
+                target = by_file.get(file_id(source))
+                if target is None:
+                    break
+                if target in seen:
+                    source = None
+                    break
+                seen.add(target)
+                source = links[target]
+            links[path] = source
+        return links
 
     def _defines(self, target):
         for setting in _elems_values(target.call.arg("swiftSettings")):
@@ -262,16 +306,17 @@ class Graph:
         swift_files = []
         for top in roots:
             for path in _walk(top, excluded):
-                if os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep):
+                source = self.checkout_links.get(path, path)
+                if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
                     target.partial = True
                 elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
-                    swift_files.append(path)
+                    swift_files.append((path, source))
                 elif path.endswith("module.modulemap"):
-                    target.extra_modules |= self._modulemap_names(path)
+                    target.extra_modules |= self._modulemap_names(source)
         target.swift = bool(swift_files)
         flags = self.flags - target.maybe_defines
-        for path in swift_files:
-            text = _read(path)
+        for path, source in swift_files:
+            text = _read(source)
             if text is not None and "import" in text:
                 self._scan_swift(target, path, text, flags)
 
@@ -761,7 +806,7 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
     for package in graph.packages.values():
         if not graph.linted(package) or not package.rel.startswith("packages/"):
             continue
-        size = package_lines(package)
+        size = package_lines(package, graph.checkout_links)
         if 0 < size < SMALL_PACKAGE_LINES:
             add("small_package", package.dir_name, SMALL_PACKAGE, {"package": package.rel, "lines": size})
     for cycle in package_cycles(graph):
@@ -782,7 +827,7 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
             "details": details, "hub_dependents": hub_dependents, "seconds": time.time() - started}
 
 
-def package_lines(package):
+def package_lines(package, checkout_links):
     total = 0
     for target in package.targets.values():
         if target.is_test or not target.directory or not os.path.isdir(target.directory):
@@ -790,9 +835,12 @@ def package_lines(package):
         for directory, dirs, files in os.walk(target.directory):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in files:
+                if not (name.endswith(".swift") and not name.startswith("Strings+") or name.endswith(".loom")):
+                    continue
                 path = os.path.join(directory, name)
-                if ((name.endswith(".swift") and not name.startswith("Strings+")) or name.endswith(".loom")) and os.path.isfile(path):
-                    with open(path, encoding="utf-8", errors="replace") as fh:
+                source = checkout_links.get(path, path)
+                if source and os.path.isfile(source):
+                    with open(source, encoding="utf-8", errors="replace") as fh:
                         total += sum(1 for _ in fh)
     return total
 
