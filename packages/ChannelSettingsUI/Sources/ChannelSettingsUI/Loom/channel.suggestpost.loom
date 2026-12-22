@@ -73,10 +73,11 @@ func usd(amount) {
     let digits = endsWith(fraction, "0") ? substring(fraction, 0, 1) : fraction
     return point < 0 ? decimal : substring(decimal, 0, point) + (digits == "0" || digits == "" ? "" : "." + digits)
 }
+func shareCents(commission) = round(stars() * (withdrawRate ?? 1300) / 1000 * (commission / 100))
 func info() {
     let commission = (commissionRate ?? 850) / 10
     let share = "\(commission)%"
-    let cents = round(stars() * (withdrawRate ?? 1300) / 1000)
+    let cents = shareCents(commission)
     return groupedCharges ? (stars() == 0 ? nil : l10n("ChannelMessages.ChannelShare", share, usd(cents / 100)))
         : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, usd(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
 }

@@ -36,6 +36,13 @@ test "commission amounts truncate after two decimals and omit trailing zeros" {
     expect(usd(5.525) == "5.52" && usd(2.309) == "2.3" && usd(5) == "5")
 }
 
+test "grouped charge revenue estimate applies commission share" {
+    set(data: ["directMessages": true, "monoforumId": "43"], commissionRate: 850, withdrawRate: 1300)
+    set(monoforum: ["paidMessageStars": 500])
+    expect(shareCents(85) == 553)
+    expect(usd(shareCents(85) / 100) == "5.53")
+}
+
 test "the dollar estimate truncates to cents as the legacy formatter did" {
     expect(usd(500 * 0.013 * (85 / 100)) == "5.52")
     expect(usd(1 * 0.013 * (85 / 100)) == "0.01")
