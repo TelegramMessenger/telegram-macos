@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 18 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 19 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
-| 20 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
-| 21 | [@tazhate](https://github.com/tazhate) | 102 | Contributor | 34 | 0 | – |
+| 20 | [@tazhate](https://github.com/tazhate) | 105 | Contributor | 35 | 0 | – |
+| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 103 | Contributor | 32 | 0 | – |
 | 22 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 23 | [@starsinc1708](https://github.com/starsinc1708) | 94 | Contributor | 29 | 0 | – |
 | 24 | [@oviron](https://github.com/oviron) | 91 | Contributor | 10 | 0 | – |
@@ -64,9 +64,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 69 | Contributor | 5 | 0 | 25 |
 | 29 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 30 | [@MrMeddox](https://github.com/MrMeddox) | 55 | Contributor | 4 | 0 | – |
-| 31 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
-| 32 | [@TheStalin1](https://github.com/TheStalin1) | 54 | Contributor | 18 | 0 | – |
+| 30 | [@TheStalin1](https://github.com/TheStalin1) | 57 | Contributor | 19 | 0 | – |
+| 31 | [@MrMeddox](https://github.com/MrMeddox) | 55 | Contributor | 4 | 0 | – |
+| 32 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
 | 33 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 34 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 35 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
