@@ -186,8 +186,11 @@ def snapshot(root, paths, revision):
             with open(os.path.join(root, path), encoding="utf-8-sig") as handle:
                 yield path, handle.read()
     elif paths:
-        request = "".join(f"{revision}:{path}\n" for path in paths).encode()
-        stream = io.BytesIO(git_bytes(root, "cat-file", "--batch", data=request))
+        multiline = any("\n" in path for path in paths)
+        separator = "\0" if multiline else "\n"
+        request = "".join(f"{revision}:{path}{separator}" for path in paths).encode()
+        options = ["-z"] if multiline else []
+        stream = io.BytesIO(git_bytes(root, "cat-file", "--batch", *options, data=request))
         for path in paths:
             header = stream.readline().split()
             if len(header) != 3 or header[1] != b"blob":
@@ -376,10 +379,10 @@ def grep(root):
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
-    for record in result.stdout.decode("utf-8", "replace").split("\n"):
-        parts = record.split("\0", 2)
-        if len(parts) == 3 and in_roots(parts[0]):
-            yield parts[0], int(parts[1]), parts[2]
+    for match in re.finditer(r"([^\0]+)\0([0-9]+)\0([^\n]*)\n", result.stdout.decode("utf-8", "replace")):
+        path, number, line = match.groups()
+        if in_roots(path):
+            yield path, int(number), line
 
 
 class Hierarchy:
