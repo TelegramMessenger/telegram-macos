@@ -18,6 +18,7 @@ and the TGUIKit package and product in tool Package.swift files. Run it after me
   tools/tguikit-imports           rewrite the tracked and untracked files
   tools/tguikit-imports --check   list the files that still name TGUIKit; exit 1 if any"""
 
+CONDITIONAL = re.compile(r"^\s*#(if|elseif|else|endif)\b")
 IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit\s*$")
 SCOPED = re.compile(r"^(\s*import\s+(?:class|struct|enum|protocol|func|var|let|typealias)\s+)TGUIKit\.")
 LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*$")
@@ -59,25 +60,37 @@ def code_segments(line):
     return parts
 
 
+def import_scopes(lines):
+    stack = [set()]
+    for line in lines:
+        directive = CONDITIONAL.match(line)
+        if directive:
+            branch = directive.group(1)
+            if branch == "if":
+                stack.append(set())
+            elif len(stack) > 1:
+                if branch == "endif":
+                    stack.pop()
+                else:
+                    stack[-1] = set()
+        native = LOOM_NATIVE.match(line)
+        if native:
+            stack[-1].add("testable" if native.group(1) else "plain")
+        yield stack[-1]
+
+
 def rewrite_swift(text):
     lines = text.split("\n")
-    has_plain = any(LOOM_NATIVE.match(line) and "@testable" not in line for line in lines)
-    has_testable = any(LOOM_NATIVE.match(line) and "@testable" in line for line in lines)
+    scopes = list(import_scopes(lines))
     result = []
-    for line in lines:
+    for line, imports in zip(lines, scopes):
         match = IMPORT.match(line)
         if match:
-            testable = bool(match.group(2))
-            if testable:
-                if has_testable:
-                    continue
-                has_testable = True
-                result.append(f"{match.group(1)}@testable import LoomNative")
-            else:
-                if has_plain or has_testable:
-                    continue
-                has_plain = True
-                result.append(f"{match.group(1)}import LoomNative")
+            kind = "testable" if match.group(2) else "plain"
+            if kind in imports or "testable" in imports:
+                continue
+            imports.add(kind)
+            result.append(f"{match.group(1)}{match.group(2) or ''}import LoomNative")
             continue
         line = SCOPED.sub(r"\1LoomNative.", line)
         if "TGUIKit." in line:
