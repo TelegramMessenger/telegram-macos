@@ -68,4 +68,23 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertFalse(GPreviewValue.image(nil, nil).hasValue)
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
     }
+
+    func testPortraitAndLandscapeVideosOfferTheirQualitiesForDownload() {
+        func file(_ id: Int64, _ mimeType: String, _ attributes: [TelegramMediaFileAttribute], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1024, attributes: attributes, alternativeRepresentations: alternatives)
+        }
+        func downloads(_ sizes: [PixelDimensions]) -> [[Int64]] {
+            let alternatives = sizes.enumerated().flatMap { index, size -> [TelegramMediaFile] in
+                let id = Int64(index + 10)
+                return [
+                    file(id, "video/mp4", [.Video(duration: 60, size: size, flags: [], preloadSize: nil, coverTime: nil, videoCodec: "h264")]),
+                    file(id + 10, "application/x-mpegurl", [.FileName(fileName: "mtproto:\(id)")]),
+                ]
+            }
+            let video = file(1, "video/mp4", [], alternatives: alternatives)
+            return galleryQualityDownloads(.standalone(media: video), available: [720, 480]).map { [Int64($0.quality), $0.file.fileId.id] }
+        }
+        XCTAssertEqual(downloads([PixelDimensions(width: 1280, height: 720), PixelDimensions(width: 854, height: 480)]), [[720, 10], [480, 11]])
+        XCTAssertEqual(downloads([PixelDimensions(width: 720, height: 1280), PixelDimensions(width: 480, height: 854)]), [[720, 10], [480, 11]])
+    }
 }
