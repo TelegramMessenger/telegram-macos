@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 10
+INDEX_VERSION = 11
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -49,7 +49,7 @@ CACHE_DIR = os.path.join(ROOT, ".build", "tgdocs")
 
 
 def rel(path):
-    return os.path.relpath(path, ROOT)
+    return os.path.relpath(path, ROOT).replace(os.sep, "/")
 
 
 def read_text(path):
@@ -326,7 +326,7 @@ def doc_sources():
                 path = rel(full)
                 if path in exclude:
                     continue
-                inner = os.path.relpath(full, top)[:-3]
+                inner = os.path.relpath(full, top)[:-3].replace(os.sep, "/")
                 sources.append((path, prefix + inner, kind, prior))
 
     for name, prior in (("AGENTS.md", 1.0), ("INSTALL.md", 0.8), ("CONTRIBUTING.md", 0.75), ("XCODE27.md", 0.8)):

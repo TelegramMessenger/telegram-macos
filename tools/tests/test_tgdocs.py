@@ -334,6 +334,12 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertIn(key, value["hits"][0])
         self.assertLessEqual(len(value["top"]["text"].encode()), tgdocs_core.DEFAULT_BUDGET + 200)
 
+    def test_doc_source_paths_are_posix_style(self):
+        sources = tgdocs_core.doc_sources()
+        self.assertTrue(any(path == tgdocs_core.HOW_DOC for path, _, _, _ in sources))
+        self.assertTrue(all("\\" not in path for path, _, _, _ in sources))
+        self.assertTrue(all("\\" not in doc_id for _, doc_id, _, _ in sources))
+
     def test_show_pages(self):
         value = self.run_json("show", "STATE_MACHINES")
         self.assertLessEqual(len(value["text"].encode()), tgdocs_core.PAGE_BYTES + 200)
