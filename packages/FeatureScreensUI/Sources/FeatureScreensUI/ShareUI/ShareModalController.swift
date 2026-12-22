@@ -86,6 +86,7 @@ private final class ShareHost: LoomShareHost {
     fileprivate weak var screen: LoomScreenController?
     private let completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, recipientAction = SharePickerAction()
     private var analyticsShareJourney: AnalyticsShareJourney?, analyticsForwardJourney: AnalyticsForwardPickerJourney?, commentAssistant: (any ShareCommentAssistant)?
+    private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?, topicIcons: [String: TopicIcon] = [:]
     private weak var mentionAnchor: LoomPresentationHost?
     private var emojiCallback: ((String, String?) -> Void)?, mentionCallback: ((String, Value) -> Void)?
@@ -182,7 +183,7 @@ private final class ShareHost: LoomShareHost {
         send(context, targetId, content, comment); return true
     }
     func sharePickScheduleDate(_ done: @escaping (Int) -> Void) {
-        AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { date, _ in done(Int(date.timeIntervalSince1970)) }, nil, nil))
+        AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { [weak self] date, period in self?.scheduleRepeatPeriod = period; done(Int(date.timeIntervalSince1970)) }, nil, nil))
     }
     func shareShowEmoji(elementId: String, call: LoomCall, picked: @escaping (String, String?) -> Void) {
         guard let view = call.origin as? LoomView, let element = view.element(id: elementId), let emoji = commentAssistant?.emojiController else { return }
@@ -214,7 +215,7 @@ private final class ShareHost: LoomShareHost {
 
     func shareSelectRecipient(peerId: Int64, threadId: Int64?, comment: String, entities: Value, activation: String, paidStars: [Int64: Int64], balance: Int64?, reply: @escaping (String) -> Void) {
         guard !pickerClosed else { reply("cancelled"); return }
-        share.withoutSound = false; share.scheduleDate = nil
+        share.withoutSound = false; share.scheduleDate = nil; share.scheduleRepeatPeriod = nil
         let pid = PeerId(peerId), state = LoomInputRichText.state(comment, entities), act = Self.activations[activation]
         let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [pid])
@@ -238,6 +239,7 @@ private final class ShareHost: LoomShareHost {
         for (k, v) in threadIds { share.threadIds[PeerId(k)] = v }
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
+        share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
         let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
         for pid in restrictionPeerIds { submitOrigin = submitOrigin.restricting(peerId: PeerId(pid)) }

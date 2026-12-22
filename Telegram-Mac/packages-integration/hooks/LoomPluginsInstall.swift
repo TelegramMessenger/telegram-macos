@@ -1554,7 +1554,7 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
         let context = self.context
         let threadIds = self.threadIds
         let silent = withoutSound
-        let atDate = scheduleDate
+        let atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
         let caption = comment ?? ChatTextInputState()
         let media: Signal<Media?, NoError>
         let isQR = qrPath != nil
@@ -1582,10 +1582,10 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
                     return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> mapToSignal { peer -> Signal<[MessageId?], NoError> in
                         let replyId = makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer?._asPeer().isMonoForum ?? false)
                         func sendText() -> Signal<[MessageId?], NoError> {
-                            Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, sendPaidMessageStars: stars)
+                            Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
                         }
                         guard let media else { return sendText() }
-                        let send = Sender.enqueue(media: [media], caption: isQR ? ChatTextInputState() : caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, sendPaidMessageStars: stars)
+                        let send = Sender.enqueue(media: [media], caption: isQR ? ChatTextInputState() : caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
                         return isQR && !caption.inputText.isEmpty ? (sendText() |> then(send)) : send
                     }
                 }
