@@ -4950,6 +4950,15 @@ test "keys open and close the composer before they reach the spotlight" {
     expectCall("ui.publish", args: [["shareScreencast", false]])
 }
 
+test "the screen shortcut explains why a muted member cannot share" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["mutePermission": false, "canManageCall": false]))
+    handle("change", args: ["call"])
+    handle("toggleScreen")
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 0)
+    expectCall("ui.info", args: ["You can't share your screen right now. Please ask to speak first."])
+}
+
 test "the volume slider mutes at zero and shows the dragged volume until it is stored" {
     fixture("live-facts")
     handle("peerVolume", args: ["101", 0.42, false])
