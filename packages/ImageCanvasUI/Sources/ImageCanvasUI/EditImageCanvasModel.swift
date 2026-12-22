@@ -1,6 +1,7 @@
 import CanvasMetrics
 import Cocoa
 import TelegramCore
+import TelegramTheme
 
 public struct EditImageCanvasColor: Hashable, Codable {
     public var red: CGFloat
@@ -278,19 +279,9 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     public static func cameraInset(_ photo: CGImage, frame: CGRect, referenceSize: CGSize) -> EditImageCanvasEntity? {
         let side = min(1080, photo.width, photo.height)
         guard side > 0, frame.width > 0, frame.height > 0, referenceSize.width > 0, referenceSize.height > 0 else { return nil }
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        context.clear(bounds)
-        context.addEllipse(in: bounds)
-        context.clip()
-        context.interpolationQuality = .high
-        let scale = CGFloat(side) / CGFloat(min(photo.width, photo.height))
-        let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
-        context.draw(photo, in: CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
-                                       width: size.width, height: size.height))
-        guard let image = context.makeImage() else { return nil }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let image = TelegramThemeInk.cameraInset.renderIfPossible(state: ["side": .int(side)], theme: .light, images: ["source": photo],
+                  size: CGSize(width: side, height: side), { $0.renderedImage(scale: 1, colorSpace: space) }) else { return nil }
         let sticker = Sticker(image: image, baseSize: frame.size, fileId: nil, isCameraInset: true)
         return EditImageCanvasEntity(content: .sticker(sticker), position: CGPoint(x: frame.midX, y: frame.midY),
                                      referenceSize: referenceSize)

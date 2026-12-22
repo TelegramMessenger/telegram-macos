@@ -1,0 +1,5 @@
+meta artwork = "CanvasCameraInset"
+
+state side = 0
+
+CanvasCameraInset(image: "source", side: side)
