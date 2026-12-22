@@ -58,6 +58,15 @@ class ReportTests(unittest.TestCase):
             report.write_text('<testsuites><testsuite><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite></testsuites>')
             self.assertEqual(tool.executed(report), 1)
 
+    def test_counts_swift_testing_with_or_without_xctest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder, "WidgetEngineCoreTests.xml")
+            swift = Path(folder, "WidgetEngineCoreTests-swift-testing.xml")
+            swift.write_text('<testsuite><testcase name="first()"/><testcase name="second()"><skipped/></testcase></testsuite>')
+            self.assertEqual(tool.executed(report), 1)
+            report.write_text('<testsuite><testcase name="testThird"/></testsuite>')
+            self.assertEqual(tool.executed(report), 2)
+
 
 class SuiteTests(unittest.TestCase):
     def test_listed_suites_and_submodules_exist(self):
