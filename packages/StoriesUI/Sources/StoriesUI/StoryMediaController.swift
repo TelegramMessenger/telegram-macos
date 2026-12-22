@@ -294,7 +294,7 @@ public final class StoryMediaSession<Context: AccountContextProtocol> {
                 .record(["id": .int(Int($0.id)), "title": .string($0.title), "contains": .bool($0.contains), "image": .string(images[$0.id] ?? "")])
             }),
             "inProfile": .bool(story.storyItem.isPinned),
-            "pinned": .bool((state.state?.pinnedIds ?? []).contains(story.storyItem.id)),
+            "pinned": .bool((state.mainState?.pinnedIds ?? []).contains(story.storyItem.id)),
         ])
     }
 
