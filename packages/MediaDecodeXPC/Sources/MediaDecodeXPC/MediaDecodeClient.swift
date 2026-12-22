@@ -528,22 +528,22 @@ public final class MediaDecodeClient {
         inputQueue.async {
             let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             var info = stat()
-            guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, MediaDecodeInput.accepts(size: info.st_size) else {
+            guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, MediaDecodeInput.accepts(size: Int64(info.st_size)) else {
                 if descriptor >= 0 { close(descriptor) }
                 self.releaseAdmission(audio: audio); self.queue.async { completion(nil, .rejected) }; return
             }
             let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            guard let fingerprint = MediaDecodeInput.fingerprint(file: descriptor, size: info.st_size) else {
+            guard let fingerprint = MediaDecodeInput.fingerprint(file: descriptor, size: Int64(info.st_size)) else {
                 self.releaseAdmission(audio: audio); self.queue.async { completion(nil, .rejected) }; return
             }
             let key = MediaDecodeInput.identity(info: info, fingerprint: fingerprint)
             self.queue.async {
                 guard !self.policy.contains(key) else { self.releaseAdmission(audio: audio); completion(nil, .poisoned); return }
                 guard !self.fingerprintsBeingAttributed.contains(fingerprint) else { self.releaseAdmission(audio: audio); completion(nil, .busy); return }
-                let input = Input.file(file, fingerprint: fingerprint, size: info.st_size)
+                let input = Input.file(file, fingerprint: fingerprint, size: Int64(info.st_size))
                 if self.policy.contains(fingerprint: fingerprint) {
                     self.hashQueue.async {
-                        let digest = MediaDecodeInput.contentKey(file: descriptor, size: info.st_size)
+                        let digest = MediaDecodeInput.contentKey(file: descriptor, size: Int64(info.st_size))
                         self.queue.async {
                             guard let digest else { self.releaseAdmission(audio: audio); completion(nil, .rejected); return }
                             guard !self.policy.contains(fingerprint: fingerprint, digest: digest) else { self.releaseAdmission(audio: audio); completion(nil, .poisoned); return }
