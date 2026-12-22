@@ -1,3 +1,14 @@
+test "Traditional Chinese variants select the right menu item and preserve the stored key" {
+    set(data: [...data, "baseLanguage": "zh-hant-raw", "ignoredCodes": [], "translationLanguages": [
+        ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"]],
+        ["language": "Chinese (Traditional)", "codes": ["zh-TW"]]
+    ]])
+    expect(first(ignoreMenu()).id == "zh-TW")
+    set(data: [...data, "ignoredCodes": ["zh-Hant-TW"]])
+    handle("ignore", args: ["zh-TW"])
+    expectCall("language.doNotTranslate", args: ["zh-Hant-TW"], count: 1)
+}
+
 test "the selected pack does not start another download" {
     handle("apply", args: ["en"])
     expectCall("language.apply", count: 0)
