@@ -170,8 +170,8 @@ final class ConfirmationParticleRenderer {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
             if drawsAsh, !frame.sprites.isEmpty {
-                let sprites = frame.sprites.flatMap { [SIMD4<Float>($0.x, $0.y, $0.radius, $0.alpha), SIMD4<Float>($0.shade, 0, 0, 0)] }
-                if let buffer = device.makeBuffer(bytes: sprites, length: sprites.count * MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared) {
+                let sprites = frame.spriteBuffer
+                if let buffer = device.makeBuffer(bytes: sprites, length: sprites.count * MemoryLayout<Float>.stride, options: .storageModeShared) {
                     encoder.setRenderPipelineState(pipeline)
                     encoder.setVertexBuffer(buffer, offset: 0, index: 2)
                     encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: min(frame.sprites.count, ConfirmationParticles.instanceCount))

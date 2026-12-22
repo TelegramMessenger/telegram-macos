@@ -43,6 +43,7 @@ struct ConfirmationParticleInput {
 struct ConfirmationParticleFrame: Equatable {
     var values: [ConfirmationParticleValue]
     var sprites: [ConfirmationParticleSprite]
+    var spriteBuffer: [Float]
     var width: Float
     var height: Float
 
@@ -93,7 +94,18 @@ final class ConfirmationParticles {
         cursor = cursor % 120 + 1
         let width = Float(size.width)
         let height = Float(size.height)
-        return ConfirmationParticleFrame(values: births, sprites: Self.sprites(births: births, width: width, height: height), width: width, height: height)
+        let sprites = Self.sprites(births: births, width: width, height: height)
+        var spriteBuffer = [Float](repeating: 0, count: sprites.count * 8)
+        for index in sprites.indices {
+            let sprite = sprites[index]
+            let offset = index * 8
+            spriteBuffer[offset] = sprite.x
+            spriteBuffer[offset + 1] = sprite.y
+            spriteBuffer[offset + 2] = sprite.radius
+            spriteBuffer[offset + 3] = sprite.alpha
+            spriteBuffer[offset + 4] = sprite.shade
+        }
+        return ConfirmationParticleFrame(values: births, sprites: sprites, spriteBuffer: spriteBuffer, width: width, height: height)
     }
 
     private static func hash(_ n: Float) -> Float {
@@ -146,7 +158,7 @@ final class ConfirmationParticles {
             }
             let radius = (0.22 + r * 0.48) * (0.85 + 0.15 * sin(age * 19 + seed))
             let flicker = sin(age * 23 + seed)
-            let alpha = restoreFade * birth.w * (1 - reduced) * step(Float(iid % 64), 23 + birth.z * 40) * (1 - smoothstep(0.15, life, age)) * (0.55 + 0.45 * flicker * flicker)
+            let alpha = min(max(restoreFade * birth.w * (1 - reduced) * step(Float(iid % 64), 23 + birth.z * 40) * (1 - smoothstep(0.15, life, age)) * (0.55 + 0.45 * flicker * flicker), 0), 1)
             sprites.append(ConfirmationParticleSprite(x: originX + motionX, y: originY + motionY, radius: radius, alpha: alpha, shade: 0.55 + r * 0.35))
         }
         return sprites

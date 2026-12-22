@@ -8,6 +8,7 @@ final class ConfirmationParticlesTests: XCTestCase {
         let frames = (inputs + Array(repeating: (CGSize(width: 300, height: 40), 0.5, 1), count: 500)).map { particles.advance(size: $0.0, progress: $0.1, steps: $0.2) }
         XCTAssertTrue(frames.allSatisfy { $0.count == 242 && $0[121] == ConfirmationParticleValue(0, -100, 0, 0) })
         XCTAssertTrue(frames.allSatisfy { $0.sprites.count == ConfirmationParticles.instanceCount })
+        XCTAssertTrue(frames.allSatisfy { $0.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 } })
         XCTAssertEqual(frames.prefix(4).map { $0[0].z }, inputs.map { Float($0.1) })
         XCTAssertTrue(frames[503][1...120].allSatisfy { $0.w == 1 })
         XCTAssertEqual(ConfirmationParticles.instanceCount, 11_520)
@@ -29,6 +30,12 @@ final class ConfirmationParticlesTests: XCTestCase {
             XCTAssertEqual((122..<242).filter { frame[$0] == ConfirmationParticleValue(time, 1, 0, 0) }, Array(step.restored))
             XCTAssertEqual(frame.sprites.count, 11_520)
             XCTAssertTrue(frame.sprites.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.radius.isFinite && $0.alpha.isFinite && $0.shade.isFinite })
+            XCTAssertTrue(frame.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
+            XCTAssertEqual(frame.spriteBuffer.count, frame.sprites.count * 8)
+            for index in frame.sprites.indices {
+                XCTAssertEqual(frame.spriteBuffer[index * 8 + 3], frame.sprites[index].alpha)
+                XCTAssertEqual(frame.spriteBuffer[index * 8 + 4], frame.sprites[index].shade)
+            }
         }
 
         let forward = frames[0].sprites

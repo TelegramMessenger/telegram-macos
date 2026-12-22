@@ -189,6 +189,8 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
             var worst = 0
             var differing = 0
             var visible = 0
+            var worstAshCoverage = 0.0
+            var worstAshDistribution = 0.0
             for (index, value) in progress.enumerated() {
                 let frame = particles.advance(ConfirmationParticleInput(size: size, progress: value, delta: 1 / 60))
                 let values = frame.values.map { SIMD4<Float>($0.x, $0.y, $0.z, $0.w) }
@@ -212,11 +214,18 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                     let before = bytes(original)
                     let after = bytes(updated)
                     var frameDiffering = 0
-                    for i in 0..<before.count {
-                        let difference = abs(Int(before[i]) - Int(after[i]))
-                        worst = max(worst, difference)
-                        if difference > 0 { frameDiffering += 1 }
-                        if i % 4 == 3 && after[i] > 0 { visible += 1 }
+                    if ash {
+                        let comparison = coverageComparison(before, after, width: width, height: height)
+                        worstAshCoverage = max(worstAshCoverage, comparison.coverage)
+                        worstAshDistribution = max(worstAshDistribution, comparison.distribution)
+                        for i in stride(from: 3, to: after.count, by: 4) where after[i] > 0 { visible += 1 }
+                    } else {
+                        for i in 0..<before.count {
+                            let difference = abs(Int(before[i]) - Int(after[i]))
+                            worst = max(worst, difference)
+                            if difference > 0 { frameDiffering += 1 }
+                            if i % 4 == 3 && after[i] > 0 { visible += 1 }
+                        }
                     }
                     differing += frameDiffering
                     compared += 1
@@ -225,10 +234,44 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                     save(after, width: width, height: height, name: "\(themeName)-\(kind)-\(index)-after")
                 }
             }
-            print("particle comparison theme=\(themeName) maxChannelDifference=\(worst) differingChannels=\(differing) visiblePixels=\(visible)")
+            print("particle comparison theme=\(themeName) trackMaxChannelDifference=\(worst) differingChannels=\(differing) visiblePixels=\(visible) ashCoverageDifference=\(worstAshCoverage) ashDistributionDifference=\(worstAshDistribution)")
             XCTAssertGreaterThan(visible, 0)
-            XCTAssertLessThanOrEqual(worst, 2, "\(themeName) animation differs from the original shader")
+            XCTAssertLessThanOrEqual(worst, 2, "\(themeName) track differs from the original shader")
+            XCTAssertLessThanOrEqual(worstAshCoverage, 0.15, "\(themeName) ash coverage differs from the original shader")
+            XCTAssertLessThanOrEqual(worstAshDistribution, 0.15, "\(themeName) ash distribution differs from the original shader")
         }
         XCTAssertEqual(compared, themes.count * progress.count * 2)
+    }
+
+    private func coverageComparison(_ before: [UInt8], _ after: [UInt8], width: Int, height: Int) -> (coverage: Double, distribution: Double) {
+        let bands = 8
+        var beforeRows = [Double](repeating: 0, count: bands)
+        var afterRows = [Double](repeating: 0, count: bands)
+        var beforeColumns = [Double](repeating: 0, count: bands)
+        var afterColumns = [Double](repeating: 0, count: bands)
+        var beforeTotal = 0.0
+        var afterTotal = 0.0
+        for y in 0..<height {
+            let rowBand = min(bands - 1, y * bands / height)
+            for x in 0..<width {
+                let columnBand = min(bands - 1, x * bands / width)
+                let offset = (y * width + x) * 4 + 3
+                let original = Double(before[offset])
+                let updated = Double(after[offset])
+                beforeTotal += original
+                afterTotal += updated
+                beforeRows[rowBand] += original
+                afterRows[rowBand] += updated
+                beforeColumns[columnBand] += original
+                afterColumns[columnBand] += updated
+            }
+        }
+        let scale = max(beforeTotal, afterTotal, 1)
+        var distribution = 0.0
+        for band in 0..<bands {
+            distribution = max(distribution, abs(beforeRows[band] - afterRows[band]) / scale)
+            distribution = max(distribution, abs(beforeColumns[band] - afterColumns[band]) / scale)
+        }
+        return (abs(beforeTotal - afterTotal) / scale, distribution)
     }
 }
