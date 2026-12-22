@@ -110,7 +110,7 @@ public final class LoomDeveloperTools {
             return update()
         }
         stopBridge()
-        if let workspace = sharedWorkspace as? LoomDeveloperWorkspace, windowOpen { LoomDeveloperWindow.discardAndClose(workspace) }
+        if let sharedWorkspace, windowOpen, !sharedWorkspace.dirty { sharedWorkspace.closeWindow() }
         sharedWorkspace = nil
         windowOpen = false
         self.host = host

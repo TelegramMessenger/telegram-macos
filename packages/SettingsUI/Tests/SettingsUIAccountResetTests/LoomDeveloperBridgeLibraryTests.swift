@@ -36,6 +36,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         var path = "plugin.json"
         var editingScreen: String?
         var selection: ((URL?) -> Void)?
+        var closes = 0
 
         init(root: URL) throws {
             host = try Host(root: root.appendingPathComponent("installed"))
@@ -46,6 +47,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
 
         func publish() {}
         func load() {}
+        func closeWindow() { closes += 1 }
         func open(_ key: String, check: Bool) { self.key = key }
         func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void {
             selection = completion
@@ -618,6 +620,18 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertNil(tools.workspace(create: false))
         XCTAssertNil(tools.workspace(for: first.account))
         XCTAssertTrue(tools.workspace(for: second.account) === second.workspace)
+    }
+
+    func testAccountChangeClosesTheWindowOnlyWithoutUnsavedChanges() throws {
+        let tools = makeTools()
+        for dirty in [true, false] {
+            tools.activate(AccountHost(workspace))
+            tools.windowOpened(try XCTUnwrap(tools.workspace(create: true)))
+            workspace.dirty = dirty
+            tools.activate(AccountHost(workspace))
+            XCTAssertEqual(workspace.closes, dirty ? 0 : 1)
+            XCTAssertFalse(tools.windowOpen)
+        }
     }
 }
 

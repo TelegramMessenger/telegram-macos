@@ -19,6 +19,7 @@ protocol LoomDeveloperBridgeWorkspace: AnyObject {
     func open(_ key: String, check: Bool)
     func load()
     func publish()
+    func closeWindow()
     func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void
 }
 
@@ -27,6 +28,8 @@ extension LoomDeveloperWorkspace: LoomDeveloperBridgeWorkspace {
         guard kind == .screen, let key else { return nil }
         return LoomDeveloperKind.id(key)
     }
+
+    func closeWindow() { LoomDeveloperWindow.discardAndClose(self) }
 
     func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void {
         let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: false, directoryURL: url,
