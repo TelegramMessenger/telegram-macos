@@ -1,6 +1,10 @@
 import XCTest
 import Foundation
+#if os(macOS)
 import zlib
+#else
+import Zlib
+#endif
 import BoundedInflate
 import BoundedInflateNative
 
@@ -17,6 +21,7 @@ final class BoundedInflateTests: XCTestCase {
     }
 
     func compress(_ bytes: Data, window: Int32 = 31, level: Int32 = 6, strategy: Int32 = Z_DEFAULT_STRATEGY) throws -> Data {
+        #if os(macOS)
         var stream = z_stream()
         XCTAssertEqual(deflateInit2_(&stream, level, Z_DEFLATED, window, 8, strategy, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)
         defer { deflateEnd(&stream) }
@@ -31,9 +36,17 @@ final class BoundedInflateTests: XCTestCase {
         XCTAssertEqual(status, Z_STREAM_END)
         CFDataSetLength(output, Int(stream.total_out))
         return output as Data
+        #else
+        let input = [UInt8](bytes)
+        var output = [UInt8](repeating: 0, count: bytes.count * 2 + 1024)
+        var written = 0
+        XCTAssertEqual(telegram_zlib_deflate(input, input.count, &output, output.count, window, level, strategy, &written), 1)
+        return Data(output.prefix(written))
+        #endif
     }
 
     func reference(_ input: Data, window: Int32 = 47, limit: Int = 1024 * 1024) -> Data? {
+        #if os(macOS)
         var stream = z_stream()
         guard inflateInit2_(&stream, window, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
         defer { inflateEnd(&stream) }
@@ -48,6 +61,13 @@ final class BoundedInflateTests: XCTestCase {
         guard status == Z_STREAM_END, stream.avail_in == 0, stream.total_out <= limit else { return nil }
         CFDataSetLength(output, Int(stream.total_out))
         return output as Data
+        #else
+        let bytes = [UInt8](input)
+        var output = [UInt8](repeating: 0, count: limit + 1)
+        var written = 0
+        guard telegram_zlib_inflate(bytes, bytes.count, &output, output.count, window, &written) == 1, written <= limit else { return nil }
+        return Data(output.prefix(written))
+        #endif
     }
 
     func testZlibEquivalenceAcrossBlocksWrappersAndStrategies() throws {
@@ -170,21 +190,21 @@ final class BoundedInflateTests: XCTestCase {
             let source = Data((0 ..< count).map { UInt8(truncatingIfNeeded: ($0 * 13) ^ ($0 / 51)) })
             let compressed = try compress(source)
             let iterations = 20
-            let swiftStart = CFAbsoluteTimeGetCurrent()
+            let swiftStart = Date().timeIntervalSince1970
             for _ in 0 ..< iterations {
                 XCTAssertEqual(BoundedInflate.decompress(compressed, format: .gzip, maximumOutputSize: count), source)
             }
-            let swiftTime = (CFAbsoluteTimeGetCurrent() - swiftStart) * 1000 / Double(iterations)
-            let nativeStart = CFAbsoluteTimeGetCurrent()
+            let swiftTime = (Date().timeIntervalSince1970 - swiftStart) * 1000 / Double(iterations)
+            let nativeStart = Date().timeIntervalSince1970
             for _ in 0 ..< iterations {
                 XCTAssertEqual(NativeBoundedInflate.decompress(compressed, format: .gzip, maximumOutputSize: count), source)
             }
-            let nativeTime = (CFAbsoluteTimeGetCurrent() - nativeStart) * 1000 / Double(iterations)
-            let zlibStart = CFAbsoluteTimeGetCurrent()
+            let nativeTime = (Date().timeIntervalSince1970 - nativeStart) * 1000 / Double(iterations)
+            let zlibStart = Date().timeIntervalSince1970
             for _ in 0 ..< iterations {
                 XCTAssertEqual(reference(compressed, limit: count), source)
             }
-            let zlibTime = (CFAbsoluteTimeGetCurrent() - zlibStart) * 1000 / Double(iterations)
+            let zlibTime = (Date().timeIntervalSince1970 - zlibStart) * 1000 / Double(iterations)
             print("inflate benchmark output=\(count) compressed=\(compressed.count) swift_ms=\(swiftTime) sandbox_native_ms=\(nativeTime) zlib_ms=\(zlibTime)")
         }
     }
