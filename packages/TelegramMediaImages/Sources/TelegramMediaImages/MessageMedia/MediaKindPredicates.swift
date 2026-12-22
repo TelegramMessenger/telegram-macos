@@ -11,11 +11,8 @@ public extension Media {
     var isMusicFile: Bool {
         if let media = self as? TelegramMediaFile {
             for attr in media.attributes {
-                switch attr {
-                case let .Audio(isVoice, _, _, _, _):
+                if case let .Audio(isVoice, _, _, _, _) = attr {
                     return !isVoice
-                default:
-                    return false
                 }
             }
         }
