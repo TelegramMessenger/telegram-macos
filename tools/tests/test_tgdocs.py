@@ -377,7 +377,7 @@ class TgdocsCommandTests(unittest.TestCase):
         cases = [
             ("utf8.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-8"), "second"),
             ("le.txt", "first\r\nsecond\r\nthird\r\n".encode("utf-16"), "second"),
-            ("be.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), "second"),
+            ("be.txt", b"\xfe\xff" + "first\r\nsecond\r\n".encode("utf-16-be"), "second"),
             ("blank.txt", "first\nsecond\n".encode("utf-16-le"), ""),
             ("blankbe.txt", b"\xfe\xff" + "first\nsecond\n".encode("utf-16-be"), ""),
         ]
@@ -395,7 +395,8 @@ class TgdocsCommandTests(unittest.TestCase):
                 path.write_bytes(data)
                 result = tgdocs_where.path_result(root, {"modules": {}}, "%s:2" % name)
                 lines = result[0]["lines"]
-                self.assertTrue(any(("2> " + text) in line for line in lines), lines)
+                self.assertEqual(lines[2], "    2> " + text)
+                self.assertNotIn("\r", "\n".join(lines))
                 self.assertNotIn("\x00", "\n".join(lines))
                 if "utf8" not in name:
                     self.assertTrue(any("first" in line for line in lines), lines)
@@ -469,9 +470,35 @@ class TgdocsCommandTests(unittest.TestCase):
 
 
 class TgdocsShowPathTests(unittest.TestCase):
-    def show(self, target):
-        return subprocess.run([sys.executable, "-X", "utf8", "-B", str(TGDOCS), "show", target, "--json"],
+    def show(self, target: str, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-X", "utf8", "-X", "int_max_str_digits=4300", "-B",
+                               str(TGDOCS), "show", target, *args, "--json"],
                               cwd=ROOT / "docs", capture_output=True, encoding="utf-8")
+
+    def test_show_rejects_invalid_page_numbers(self) -> None:
+        for label, page in (("word", "banana"), ("zero", "0"), ("negative", "-1"),
+                            ("superscript", "²"), ("too many digits", "9" * 5000)):
+            with self.subTest(page=label):
+                result = self.show("docs/START_HERE.md", page)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, "tgdocs show: page requires a positive decimal integer\n")
+
+    def test_show_keeps_default_and_explicit_pages(self) -> None:
+        target = "loom/engine/performance"
+        for suffix, args in (("", ()), ("", ("1",)), ("~2", ("02",)), ("~2", ("٢",))):
+            with self.subTest(args=args):
+                result = self.show(target, *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["id"], target + suffix)
+        direct = self.show(target + "~2")
+        self.assertEqual(direct.returncode, 0, direct.stderr)
+        self.assertEqual(json.loads(direct.stdout)["id"], target + "~2")
+
+    def test_show_reports_missing_page(self) -> None:
+        result = self.show("docs/START_HERE.md", "999")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.stderr, "START_HERE has no page 999\n")
 
     def test_show_editor_paths(self):
         path = Path("docs/START_HERE.md")
