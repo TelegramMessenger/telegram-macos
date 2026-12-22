@@ -510,7 +510,7 @@ on primary() {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
                 if starFunds.balance < needed {
-                    navigate.buyStars(unit)
+                    navigate.buyStars(needed)
                 } else {
                     sending = true
                     canClose = false
