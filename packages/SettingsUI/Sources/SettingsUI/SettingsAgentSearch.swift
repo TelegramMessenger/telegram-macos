@@ -13,8 +13,8 @@ public struct SettingsAgentItem: Equatable {
 }
 
 public enum SettingsAgentSearch {
-    public static func catalog<Context: AccountContextProtocol>(context: Context, privacy: Signal<AccountPrivacySettings?, NoError>, recent: Bool) -> Signal<(Value, (LoomCall) -> Void), NoError> {
-        let entries = settingsSearchableItems(context: context, privacySettings: privacy)
+    public static func catalog<Context: AccountContextProtocol>(context: Context, recent: Bool) -> Signal<(Value, (LoomCall) -> Void), NoError> {
+        let entries = settingsSearchableItems(context: context)
         let menu = recent ? Signal<[SettingsSearchableItem<Context>]?, NoError>.single(nil) |> then(entries |> map(Optional.some)) : entries |> map(Optional.some)
         let faq: Signal<[SettingsSearchableItem<Context>], NoError> = recent ? (LoomSkinHost.token("accountInfoLayout", screen: "settings.root") == 1 ? .single([]) |> then(faqSearchableItems(context: context)) : .single([])) : faqSearchableItems(context: context)
         let history: Signal<[SettingsSearchableItemId]?, NoError> = recent ? context.engine.settingsSearchRecentItems() |> map(Optional.some) : .single(nil)
@@ -40,7 +40,7 @@ public enum SettingsAgentSearch {
     }
 
     public static func search<Context: AccountContextProtocol>(context: Context, query: String, limit: Int = 15) -> Signal<[SettingsAgentItem], NoError> {
-        return settingsSearchableItems(context: context, privacySettings: .single(nil))
+        return settingsSearchableItems(context: context)
             |> take(1)
             |> map { items in
                 let found = Array(searchSettingsItems(items: items, query: query).filter { opensScreen($0.id) }.prefix(limit))
@@ -60,7 +60,7 @@ public enum SettingsAgentSearch {
     }
 
     public static func open<Context: AccountContextProtocol>(context: Context, id: Int64) -> Signal<Bool, NoError> {
-        return settingsSearchableItems(context: context, privacySettings: .single(nil))
+        return settingsSearchableItems(context: context)
             |> take(1)
             |> deliverOnMainQueue
             |> map { items in

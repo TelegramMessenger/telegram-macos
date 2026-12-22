@@ -137,11 +137,7 @@ extension LinkResolver {
             } else {
                 LoomAppUI.toast(L.logs.enabled, for: window)
             }
-        case .phone_privacy:
-            _ = (context.privacy |> take(1) |> deliverOnMainQueue).startStandalone(next: { info in
-                guard let info else { return }
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(birthday: info.birthday, context: context)], presentation: .push, navigation: navigation)
-            })
+        case .phone_privacy: return settings(.privacy(.phone), afterComplete: afterComplete)
         case .send_gift(nil): multigift(context: context)
         case .send_gift(.self_): present(LoomScreens.modal("stars.gifting", context: context, native: ["peerId": context.peerId]))
         case .ask_question:

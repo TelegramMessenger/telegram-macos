@@ -96,7 +96,7 @@ private func settingsSearchLoad<Context: AccountContextProtocol>(_ route: LoomRe
     }
 }
 
-private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRecord, privacySettings: AccountPrivacySettings?) -> SettingsSearchOpen<Context>? {
+private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRecord) -> SettingsSearchOpen<Context>? {
     let screen = route["screen"]?.asString ?? ""
     let focus = route["focus"]?.asString
     switch route["kind"]?.asString {
@@ -122,8 +122,7 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
     case "selective":
         guard let kind = route["rule"]?.asString.flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { return nil }
         return { context, _, present in
-            let signal = privacySettings.map(Signal<AccountPrivacySettings, NoError>.single) ?? context.engine.privacy.requestAccountPrivacySettings()
-            _ = (signal |> deliverOnMainQueue).start(next: { info in
+            _ = (context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { info in
                 (LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)]) as? LoomScreenHost).map(present)
             })
         }
@@ -148,7 +147,7 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
     }
 }
 
-func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, privacySettings: Signal<AccountPrivacySettings?, NoError>) -> Signal<[SettingsSearchableItem<Context>], NoError> {
+func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsSearchableItem<Context>], NoError> {
     let canAddAccount = otherActiveAccountCount(context: context) |> take(1) |> map { $0 + 1 < maximumNumberOfAccounts }
     let proxyServers = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> map { ($0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings).servers }
@@ -158,13 +157,13 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
             let active = sharedData.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self)?.primaryComponent.languageCode
             return settingsSearchLocalizations(saved: list.availableSavedLocalizations, official: list.availableOfficialLocalizations, activeLanguageCode: active)
         }
-    return combineLatest(canAddAccount, localizations, proxyServers, privacySettings |> take(1))
-        |> map { canAddAccount, localizations, proxyServers, privacySettings in
+    return combineLatest(canAddAccount, localizations, proxyServers)
+        |> map { canAddAccount, localizations, proxyServers in
             let facts = Value.record([
                 "canAddAccount": .bool(canAddAccount),
                 "proxyKinds": .list(proxyServers.map { .string($0.loomKind) }),
                 "languages": .list(localizations.map { .record(["code": .string($0.languageCode), "title": .string($0.title), "localized": .string($0.localizedTitle)]) }),
             ])
-            return settingsSearchItems("catalog", facts) { settingsSearchOpen($0, privacySettings: privacySettings) }
+            return settingsSearchItems("catalog", facts) { settingsSearchOpen($0) }
         }
 }

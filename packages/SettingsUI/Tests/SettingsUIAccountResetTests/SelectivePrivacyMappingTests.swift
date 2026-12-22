@@ -85,4 +85,29 @@ final class SelectivePrivacyMappingTests: XCTestCase {
             XCTAssertEqual(SelectivePrivacySettingsKind(rawValue: name)?.path, path, name)
         }
     }
+
+    func testShortcutInputCarriesTheSavedCallDiscoveryAndGlobalSettings() {
+        let everyone = SelectivePrivacySettings.enableEveryone(disableFor: [:])
+        let nobody = SelectivePrivacySettings.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
+        let global = GlobalPrivacySettings(automaticallyArchiveAndMuteNonContacts: true, keepArchivedUnmuted: false, keepArchivedFolders: false, hideReadTime: true,
+                                           nonContactChatsPrivacy: .requirePremium, disallowedGifts: [.limited, .channel], displayGiftButton: true)
+        for discovery in [false, true] {
+            let settings = AccountPrivacySettings(presence: everyone, groupInvitations: everyone, voiceCalls: everyone, voiceCallsP2P: nobody, profilePhoto: everyone, forwards: everyone,
+                                                  phoneNumber: nobody, phoneDiscoveryEnabled: discovery, voiceMessages: everyone, bio: everyone, birthday: everyone, giftsAutoSave: nobody,
+                                                  noPaidMessages: everyone, savedMusic: everyone, globalSettings: global, accountRemovalTimeout: 0, messageAutoremoveTimeout: nil)
+            let rows: [(SelectivePrivacySettingsKind, SelectivePrivacySettings, SelectivePrivacySettings?, Bool?, GlobalPrivacySettings?)] = [
+                (.gifts, nobody, nil, nil, global),
+                (.phoneNumber, nobody, nil, discovery, nil),
+                (.presence, everyone, nil, nil, global),
+                (.voiceCalls, everyone, nobody, nil, global),
+            ]
+            for (kind, current, calls, discovery, global) in rows {
+                let input = PrivacyRuleInput(shortcut: kind, settings: settings)
+                XCTAssertEqual(input.current, current, kind.rawValue)
+                XCTAssertEqual(input.calls, calls, kind.rawValue)
+                XCTAssertEqual(input.discovery, discovery, kind.rawValue)
+                XCTAssertEqual(input.global, global, kind.rawValue)
+            }
+        }
+    }
 }
