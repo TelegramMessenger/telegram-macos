@@ -38,6 +38,7 @@ let package = Package(
             dependencies: ["Colors"],
             path: "Sources/ColorEquality"),
         .target(name: "ColorLiterals"),
+        .testTarget(name: "StringsTests", dependencies: ["Strings"]),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", .target(name: "Colors", condition: .when(platforms: [.macOS]))]),
     ]
 )

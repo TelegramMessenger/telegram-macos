@@ -13,35 +13,18 @@ public extension Double {
 }
 
 public extension Int64 {
-    func prettyFormatter(_ n: Int64, iteration: Int, rounded: Bool = false) -> String {
-        let keys = ["K", "M", "B", "T"]
-        var d = Double((n / 100)) / 10.0
-        if rounded {
-            d = floor(d)
+    var prettyNumber: String {
+        guard self >= 1000 else { return "\(self)" }
+        let units = ["K", "M", "B", "T"]
+        var unit = 0
+        var tenths = self / 100
+        while tenths >= 10_000, unit < units.count - 1 {
+            tenths /= 1000
+            unit += 1
         }
-        let isRound:Bool = (Int(d) * 10) % 10 == 0
-        if d < 1000 {
-            if d == 1 {
-                return "\(Int(d))\(keys[iteration])"
-            } else {
-                var result = "\((d > 99.9 || isRound || (!isRound && d > 9.99)) ? d * 10 / 10 : d)"
-                if result.hasSuffix(".0") {
-                    result = result.prefix(result.count - 2)
-                }
-                return result + "\(keys[iteration])"
-            }
-        }
-        else {
-            return self.prettyFormatter(Int64(d), iteration: iteration + 1, rounded: rounded)
-        }
-    }
-
-    var prettyNumber:String {
-        if self < 1000 {
-            return "\(self)"
-        }
-
-        return self.prettyFormatter(self, iteration: 0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+        let (whole, tenth) = tenths.quotientAndRemainder(dividingBy: 10)
+        let fraction = tenth == 0 ? "" : "\(Locale.current.decimalSeparator ?? ".")\(tenth)"
+        return "\(whole)\(fraction)\(units[unit])"
     }
     var separatedNumber: String {
         if self < 1000 {
