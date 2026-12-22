@@ -392,6 +392,96 @@ import Other
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
 
 
+class LottieIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        self.xpc = self.repo.package("TelegramXPC", '''
+let package = Package(name: "TelegramXPC", products: [
+    .library(name: "TLottie", targets: ["TLottie"]),
+    .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
+    .library(name: "LottieRenderServer", targets: ["LottieRenderServer"])
+], targets: [
+    .target(name: "TLottie", linkerSettings: [.linkedLibrary("tlottie")]),
+    .target(name: "LottieRenderCore"),
+    .target(name: "LottieRenderXPC", dependencies: ["LottieRenderCore"]),
+    .target(name: "LottieRenderServer", dependencies: ["LottieRenderXPC", "TLottie"]),
+    .testTarget(name: "LottieRenderXPCTests", dependencies: ["TLottie"])
+])
+''')
+
+    def project(self, app="LottieRenderXPC", share="LottieRenderXPC"):
+        blocks = []
+        for index, (target, product) in enumerate([
+            ("Telegram", app), ("TelegramShare", share), ("LottieRenderService", "LottieRenderServer")
+        ]):
+            ref = f"A{index:023X}"
+            blocks.append(f"""
+\t\t{ref} /* {product} */ = {{
+\t\t\tisa = XCSwiftPackageProductDependency;
+\t\t\tproductName = {product};
+\t\t}};
+\t\tB{index:023X} /* {target} */ = {{
+\t\t\tisa = PBXNativeTarget;
+\t\t\tname = {target};
+\t\t\tpackageProductDependencies = ({ref} /* {product} */,);
+\t\t}};
+""")
+        self.repo.write("Telegram.xcodeproj/project.pbxproj", "".join(blocks))
+
+    def test_clients_and_embedded_service_are_separate_roots(self):
+        self.project()
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 0, output)
+
+    def test_direct_engine_link_fails_for_each_host(self):
+        for slot, host in [("app", "Telegram"), ("share", "TelegramShare")]:
+            with self.subTest(host=host):
+                self.project(**{slot: "TLottie"})
+                code, output = self.repo.run("--ci")
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"{host} -> TLottie", output)
+                self.assertNotIn("LottieRenderService ->", output)
+
+    def test_product_alias_and_transitive_server_link_report_the_chain(self):
+        self.repo.package("Feature", '''
+let package = Package(name: "Feature",
+    products: [.library(name: "FeatureKit", targets: ["Feature"])],
+    dependencies: [.package(path: "../TelegramXPC")],
+    targets: [.target(name: "Feature", dependencies: [
+        .product(name: "LottieRenderServer", package: "TelegramXPC")
+    ])])
+''', self.repo.swift("Feature", "LottieRenderServer"))
+        self.project(share="FeatureKit")
+        self.repo.write(lint_deps.BASELINE, {"edges": {"Feature": ["LottieRenderServer"]}})
+        code, output = self.repo.run("--ci", "--json")
+        self.assertEqual(code, 1, output)
+        rules = json.loads(output)["rules"]
+        self.assertEqual([name for name, rule in rules.items() if rule["new"]], ["lottie_isolation"])
+        self.assertIn("TelegramShare -> FeatureKit -> Feature -> LottieRenderServer -> TLottie",
+                      rules["lottie_isolation"]["new"][0]["message"])
+
+    def test_client_cannot_pull_in_the_engine_even_if_baselined(self):
+        self.project()
+        manifest = self.xpc / "Package.swift"
+        manifest.write_text(manifest.read_text().replace('dependencies: ["LottieRenderCore"]',
+                                                         'dependencies: ["LottieRenderCore", "TLottie"]'))
+        self.repo.write(lint_deps.BASELINE, {"lottie_isolation": {"Telegram": ["TLottie"], "TelegramShare": ["TLottie"]}})
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Telegram -> LottieRenderXPC -> TLottie", output)
+        self.assertIn("TelegramShare -> LottieRenderXPC -> TLottie", output)
+
+    def test_native_library_link_in_client_fails(self):
+        self.repo.package("Client", '''
+let package = Package(name: "Client", products: [.library(name: "Client", targets: ["Client"])],
+    targets: [.target(name: "Client", linkerSettings: [.linkedLibrary("tlottie")])])
+''')
+        self.project(app="Client")
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Telegram -> Client -> libtlottie", output)
+
+
 class NewEdgeTests(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(self)
