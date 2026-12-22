@@ -13,8 +13,8 @@ func birthdayParabola(from, to) {
     let y2 = from.y + elevation
     let x3 = to.x
     let y3 = to.y
-    let straight = abs(y1 - y3) < 5 && abs(x1 - x3) < 5
     let d = (x1 - x2) * (x1 - x3) * (x2 - x3)
+    let straight = d == 0 || (abs(y1 - y3) < 5 && abs(x1 - x3) < 5)
     let a = straight ? 0 : (x3 * (y2 - y1) + x2 * (y1 - y3) + x1 * (y3 - y2)) / d
     let b = straight ? 0 : (x1 * x1 * (y2 - y3) + x3 * x3 * (y1 - y2) + x2 * x2 * (y3 - y1)) / d
     let c = straight ? 0 : (x2 * x2 * (x3 * y1 - x1 * y3) + x2 * (x1 * x1 * y3 - x3 * x3 * y1) + x1 * x3 * (x3 - x1) * y2) / d
