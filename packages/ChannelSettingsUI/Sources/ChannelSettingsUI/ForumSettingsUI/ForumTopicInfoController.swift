@@ -1,4 +1,5 @@
-import QuartzCore
+import Foundation
+import LoomGeometry
 import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
@@ -34,7 +35,7 @@ public extension AppAction where Input == CGColor, Output == TelegramMediaFile {
     static var forumMakeGeneralIconFile: Self { .init("forum.makeGeneralIconFile") }
 }
 
-public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void), Output == ForumTopicEmojiPicker? {
+public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void), Output == ForumTopicEmojiPicker? {
     static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
 }
 
@@ -192,7 +193,7 @@ private enum ForumTopicIconSpec: Equatable {
 }
 
 private final class ForumTopicSticker: LoomHostedLayer {
-    let layer = CALayer()
+    let layer = LoomLayerHostSlot(plane: .content, name: "forumTopic").layer
     private let session: ForumTopicSession
     private let spec: ForumTopicIconSpec
     private var sticker: InlineStickerItemLayer?
@@ -216,18 +217,15 @@ private final class ForumTopicSticker: LoomHostedLayer {
         let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
         guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
         let context = session.context
-        let file: TelegramMediaFile?
-        let fileId: Int64
+        let emoji: (id: Int64, file: TelegramMediaFile?)
         if case let .emoji(id) = spec {
-            fileId = id
-            file = session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil }
+            emoji = (id, session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil })
         } else {
             guard let icon = spec.file(context: context, tint: tint) else { return }
-            file = icon
-            fileId = icon.fileId.id
+            emoji = (icon.fileId.id, icon)
         }
         let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
+                                             emoji: .init(fileId: emoji.id, file: emoji.file, emoji: ""), size: size, getColors: { file in
             guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
             return [.init(keyPath: "", cgColor: tint)]
         })

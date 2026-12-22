@@ -29,6 +29,7 @@ let package = Package(
             name: "ChannelSettingsUI",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
