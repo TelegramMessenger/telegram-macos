@@ -455,7 +455,8 @@ final class ChatExportHtmlWriter {
     static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
         var runs: [[String: Any]] = []
         for (piece, active) in entitySegments(text: text, entities: entities) {
-            guard let entity = active.last else {
+            let link = active.last(where: { if case .TextUrl = $0.type { return true }; if case .TextMention = $0.type { return true }; return false })
+            guard let entity = link ?? active.last else {
                 runs.append(["type": "plain", "text": piece])
                 continue
             }
