@@ -219,7 +219,7 @@ on queryChanged(text) {
     if searchFocused != active {
         searchFocused = active
         searchFieldFocused = false
-        setSearchWindowFocused(active)
+        if active { setSearchWindowFocused(true) }
         ui.focus("searchField")
     }
     let request = glyphs.searchQuery(text)
