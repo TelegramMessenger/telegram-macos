@@ -34,7 +34,7 @@ state draft = [
         "textHeight": 18,
         "scale": 1,
         "length": 0,
-        "limit": 255,
+        "limit": 200,
         "emojiWidth": 24,
         "emojiHeight": 24
     ],
@@ -101,7 +101,7 @@ on edit(textValue, entities) {
 on appear() {
     if gift != nil {
         draft = [...draft, ...gift, "senderName": sender(), "avatar": me == nil ? "" : me.avatar,
-                 "input": [...draft.input, "scale": gift.scale, "limit": limit ?? 255]]
+                 "input": [...draft.input, "scale": gift.scale, "limit": limit ?? 200]]
         emit("edit", gift.messageText, gift.messageEntities)
     }
     ui.focusVisible("input")
@@ -112,7 +112,7 @@ on change(name) {
         draft = [...draft, "senderName": sender(), "avatar": me.avatar]
     }
     if name == "limit" {
-        draft = [...draft, "input": [...draft.input, "limit": limit ?? 255]]
+        draft = [...draft, "input": [...draft.input, "limit": limit ?? 200]]
     }
 }
 
