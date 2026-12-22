@@ -7,23 +7,30 @@
 //
 
 import Foundation
-import CoreText
+
+protocol MTMathTableFont: AnyObject {
+    var fontSize: CGFloat { get }
+    var unitsPerEm: CGFloat { get }
+    func get(nameForGlyph glyph: UInt16) -> String
+    func get(glyphWithName name: String) -> UInt16
+    func horizontalAdvance(for glyph: UInt16) -> CGFloat
+}
 
 struct GlyphPart {
     /// The glyph that represents this part
-    var glyph: CGGlyph!
+    let glyph: UInt16
 
     /// Full advance width/height for this part, in the direction of the extension in points.
-    var fullAdvance: CGFloat = 0
+    let fullAdvance: CGFloat
 
     /// Advance width/ height of the straight bar connector material at the beginning of the glyph in points.
-    var startConnectorLength: CGFloat = 0
+    let startConnectorLength: CGFloat
 
     /// Advance width/ height of the straight bar connector material at the end of the glyph in points.
-    var endConnectorLength: CGFloat = 0
+    let endConnectorLength: CGFloat
 
     /// If this part is an extender. If set, the part can be skipped or repeated.
-    var isExtender: Bool = false
+    let isExtender: Bool
 }
 
 /** This class represents the Math table of an open type font.
@@ -40,50 +47,32 @@ struct GlyphPart {
  
  Remark: This class is not meant to be used outside of this library.
  */
-class MTFontMathTable {
-    
-    // The font for this math table.
-    private(set) weak var font:MTFont?
-    
-    var _unitsPerEm: UInt
-    var _fontSize: CGFloat
-    var _mathTable: NSDictionary!
-    
-    let kConstants = "constants"
-    
-    /** MU unit in points */
-    var muUnit:CGFloat { _fontSize/18 }
-    
-    func fontUnitsToPt(_ fontUnits:Int) -> CGFloat {
-        CGFloat(fontUnits) * _fontSize / CGFloat(_unitsPerEm)
-    }
-    
-    init(withFont font: MTFont?, mathTable:NSDictionary) {
-        assert(font != nil, "font has nil value")
-        assert(font!.ctFont != nil, "font.ctFont has nil value")
+final class MTFontMathTable {
+    private weak var font: MTMathTableFont?
+    private let unitsPerEm: CGFloat
+    private let fontSize: CGFloat
+    private let mathTable: NSDictionary
+
+    init(withFont font: MTMathTableFont, mathTable: NSDictionary) {
         self.font = font
-        // do domething with font
-        _unitsPerEm = UInt(CTFontGetUnitsPerEm(font!.ctFont))
-        _fontSize = font!.fontSize;
-        _mathTable = mathTable
-        let version = _mathTable["version"] as! String
-        if version != "1.3" {
-            NSException(name: NSExceptionName.internalInconsistencyException, reason: "Invalid version of math table plist: \(version)").raise()
-        }
+        self.unitsPerEm = font.unitsPerEm
+        self.fontSize = font.fontSize
+        self.mathTable = mathTable
     }
-    
-    func constantFromTable(_ constName:String) -> CGFloat {
-        let consts = _mathTable[kConstants] as! NSDictionary?
-        let val = consts![constName] as! NSNumber?
-        return fontUnitsToPt(val!.intValue)
+
+    var muUnit: CGFloat { fontSize / 18 }
+
+    func fontUnitsToPt(_ fontUnits: Int) -> CGFloat {
+        CGFloat(fontUnits) * fontSize / unitsPerEm
     }
-    
-    func percentFromTable(_ percentName:String) -> CGFloat {
-        let consts = _mathTable[kConstants] as! NSDictionary?
-        let val = consts![percentName] as! NSNumber?
-        return CGFloat(val!.floatValue) / 100
+
+    private func metric(_ name: String) -> NSNumber {
+        (mathTable["constants"] as! NSDictionary)[name] as! NSNumber
     }
-    
+
+    func constantFromTable(_ name: String) -> CGFloat { fontUnitsToPt(metric(name).intValue) }
+    func percentFromTable(_ name: String) -> CGFloat { CGFloat(metric(name).floatValue) / 100 }
+
     /// Math Font Metrics from the opentype specification
     // MARK: - Fractions
     var fractionNumeratorDisplayStyleShiftUp:CGFloat { constantFromTable("FractionNumeratorDisplayStyleShiftUp") }          // \sigma_8 in TeX
@@ -107,10 +96,10 @@ class MTFontMathTable {
     /// The XeTeX implementation sets \sigma21 = fontSize and \sigma20 = DelimitedSubFormulaMinHeight which
     /// will produce smaller delimiters.
     /// Of all the approaches we've implemented LuaTeX's approach since it mimics LaTeX most accurately.
-    var fractionDelimiterSize: CGFloat { 1.01 * _fontSize }
+    var fractionDelimiterSize: CGFloat { 1.01 * fontSize }
 
     /// Modified constant from 2.4 to 2.39 for better visual appearance.
-    var fractionDelimiterDisplayStyleSize: CGFloat { 2.39 * _fontSize }
+    var fractionDelimiterDisplayStyleSize: CGFloat { 2.39 * fontSize }
 
     // MARK: - Stacks
     var stackTopDisplayStyleShiftUp:CGFloat { constantFromTable("StackTopDisplayStyleShiftUp")  }                   // \sigma_8 in TeX
@@ -171,174 +160,74 @@ class MTFontMathTable {
     
     // MARK: - Variants
     
-    let kVertVariants = "v_variants"
-    let kHorizVariants = "h_variants"
-
-    /** Returns an Array of all the vertical variants of the glyph if any. If
-     there are no variants for the glyph, the array contains the given glyph. */
-    func getVerticalVariantsForGlyph( _ glyph:CGGlyph) -> [NSNumber?] {
-        let variants = _mathTable[kVertVariants] as! NSDictionary?
-        return self.getVariantsForGlyph(glyph, inDictionary: variants!)
+    func getVerticalVariantsForGlyph(_ glyph: UInt16) -> [NSNumber?] {
+        variants(for: glyph, in: "v_variants")
     }
 
-    /** Returns an Array of all the horizontal variants of the glyph if any. If
-     there are no variants for the glyph, the array contains the given glyph. */
-    func getHorizontalVariantsForGlyph( _ glyph:CGGlyph) -> [NSNumber?] {
-        let variants = _mathTable[kHorizVariants] as! NSDictionary
-        return self.getVariantsForGlyph(glyph, inDictionary:variants)
-    }
-    
-    func getVariantsForGlyph(_ glyph: CGGlyph, inDictionary variants:NSDictionary) -> [NSNumber?] {
-        let glyphName = self.font!.get(nameForGlyph: glyph)
-        let variantGlyphs = variants[glyphName] as! NSArray?
-        var glyphArray = [NSNumber]()
-        if variantGlyphs == nil || variantGlyphs?.count == 0 {
-            // There are no extra variants, so just add the current glyph to it.
-            let glyph = self.font!.get(glyphWithName: glyphName)
-            glyphArray.append(NSNumber(value:glyph))
-            return glyphArray
-        }
-        for gvn in variantGlyphs! {
-            let glyphVariantName = gvn as! String?
-            let variantGlyph = self.font?.get(glyphWithName: glyphVariantName!)
-            glyphArray.append(NSNumber(value:variantGlyph!))
-        }
-        return glyphArray
+    func getHorizontalVariantsForGlyph(_ glyph: UInt16) -> [NSNumber?] {
+        variants(for: glyph, in: "h_variants")
     }
 
-    /** Returns a larger vertical variant of the given glyph if any.
-     If there is no larger version, this returns the current glyph.
-
-     - Parameter glyph: The glyph to find a larger variant for
-     - Parameter forDisplayStyle: If true, selects the largest appropriate variant for display style.
-                                  If false, selects the next larger variant (incremental sizing).
-     - Returns: A larger glyph variant, or the original glyph if no variants exist
-     */
-    func getLargerGlyph(_ glyph:CGGlyph, forDisplayStyle: Bool = false) -> CGGlyph {
-        let variants = _mathTable[kVertVariants] as! NSDictionary?
-        let glyphName = self.font?.get(nameForGlyph: glyph)
-        let variantGlyphs = variants![glyphName!] as! NSArray?
-        if variantGlyphs == nil || variantGlyphs?.count == 0 {
-            // There are no extra variants, so just returnt the current glyph.
-            return glyph
+    private func variants(for glyph: UInt16, in key: String) -> [NSNumber?] {
+        guard let font else { return [NSNumber(value: glyph)] }
+        let name = font.get(nameForGlyph: glyph)
+        guard let variants = mathTable[key] as? NSDictionary,
+              let names = variants[name] as? [String], !names.isEmpty else {
+            return [NSNumber(value: font.get(glyphWithName: name))]
         }
-
-        if forDisplayStyle {
-            // For display style, select a large variant suitable for mathematical display mode
-            // Display integrals should be significantly larger (~2.2em) for visual prominence
-            let count = variantGlyphs!.count
-
-            // Strategy: Use the largest variant, but avoid extreme sizes for fonts with many variants
-            let targetIndex: Int
-            if count <= 2 {
-                // Small variant list: use the last one (e.g., integral.size1 at ~2.2em)
-                targetIndex = count - 1
-            } else if count <= 4 {
-                // Medium variant list: use second-to-last to avoid extremes
-                targetIndex = count - 2
-            } else {
-                // Large variant list (like texgyretermes with 6 variants):
-                // Use variant at ~60% position to get appropriate display size (~2.0em)
-                // For 7 variants (0-6), this gives index 4
-                targetIndex = min(count - 2, Int(Double(count) * 0.6))
-            }
-
-            if let glyphVariantName = variantGlyphs![targetIndex] as? String {
-                let variantGlyph = self.font?.get(glyphWithName: glyphVariantName)
-                return variantGlyph!
-            }
-        } else {
-            // Text/inline style: use incremental sizing for moderate enlargement
-            // Find the first variant with a different name
-            for gvn in variantGlyphs! {
-                let glyphVariantName = gvn as! String?
-                if glyphVariantName != glyphName {
-                    let variantGlyph = self.font?.get(glyphWithName: glyphVariantName!)
-                    return variantGlyph!
-                }
-            }
-        }
-
-        // We did not find any variants of this glyph so return it.
-        return glyph;
+        return names.map { NSNumber(value: font.get(glyphWithName: $0)) }
     }
 
-    // MARK: - Italic Correction
-    
-    let kItalic = "italic"
+    func getLargerGlyph(_ glyph: UInt16, forDisplayStyle: Bool = false) -> UInt16 {
+        guard let font else { return glyph }
+        let name = font.get(nameForGlyph: glyph)
+        guard let variants = mathTable["v_variants"] as? NSDictionary,
+              let names = variants[name] as? [String], !names.isEmpty else { return glyph }
 
-    /** Returns the italic correction for the given glyph if any. If there
-     isn't any this returns 0. */
-    func getItalicCorrection(_ glyph: CGGlyph) -> CGFloat {
-        let italics = _mathTable[kItalic] as! NSDictionary?
-        let glyphName = self.font?.get(nameForGlyph: glyph)
-        let val = italics![glyphName!] as! NSNumber?
-        // if val is nil, this returns 0.
-        return self.fontUnitsToPt(val?.intValue ?? 0)
+        if !forDisplayStyle {
+            guard let next = names.first(where: { $0 != name }) else { return glyph }
+            return font.get(glyphWithName: next)
+        }
+
+        let count = names.count
+        let targetIndex = count <= 2 ? count - 1 : min(count - 2, Int(Double(count) * 0.6))
+        return font.get(glyphWithName: names[targetIndex])
     }
 
-    // MARK: - Accents
-    
-    let kAccents = "accents"
-
-    /** Returns the adjustment to the top accent for the given glyph if any.
-     If there isn't any this returns -1. */
-    func getTopAccentAdjustment(_ glyph: CGGlyph) -> CGFloat {
-        var glyph = glyph
-        let accents = _mathTable[kAccents] as! NSDictionary?
-        let glyphName = self.font?.get(nameForGlyph: glyph)
-        let val = accents![glyphName!] as! NSNumber?
-        if let val = val {
-            return self.fontUnitsToPt(val.intValue)
-        } else {
-            // If no top accent is defined then it is the center of the advance width.
-            var advances = CGSize.zero
-            CTFontGetAdvancesForGlyphs(self.font!.ctFont, .horizontal, &glyph, &advances, 1)
-            return advances.width/2
-        }
+    func getItalicCorrection(_ glyph: UInt16) -> CGFloat {
+        guard let font, let italics = mathTable["italic"] as? NSDictionary,
+              let value = italics[font.get(nameForGlyph: glyph)] as? NSNumber else { return 0 }
+        return fontUnitsToPt(value.intValue)
     }
 
-    // MARK: - Glyph Construction
-
-    /** Minimum overlap of connecting glyphs during glyph construction */
-    var minConnectorOverlap:CGFloat { constantFromTable("MinConnectorOverlap") }
-    
-    let kVertAssembly = "v_assembly"
-    let kAssemblyParts = "parts"
-
-    /** Returns an array of the glyph parts to be used for constructing vertical variants
-     of this glyph. If there is no glyph assembly defined, returns an empty array. */
-    func getVerticalGlyphAssembly(forGlyph glyph:CGGlyph) -> [GlyphPart] {
-        let assemblyTable = _mathTable[kVertAssembly] as! NSDictionary?
-        let glyphName = self.font?.get(nameForGlyph: glyph)
-        let assemblyInfo = assemblyTable![glyphName!] as! NSDictionary?
-        if assemblyInfo == nil {
-            // No vertical assembly defined for glyph
-            return []
+    func getTopAccentAdjustment(_ glyph: UInt16) -> CGFloat {
+        guard let font else { return 0 }
+        if let accents = mathTable["accents"] as? NSDictionary,
+           let value = accents[font.get(nameForGlyph: glyph)] as? NSNumber {
+            return fontUnitsToPt(value.intValue)
         }
-        let parts = assemblyInfo![kAssemblyParts] as! NSArray?
-        if parts == nil {
-            // parts should always have been defined, but if it isn't return nil
-            return []
-        }
-        var rv = [GlyphPart]()
-        for part in parts! {
-            let partInfo = part as! NSDictionary?
-            var part = GlyphPart()
-            let adv = partInfo!["advance"] as! NSNumber?
-            part.fullAdvance = self.fontUnitsToPt(adv!.intValue)
-            let end = partInfo!["endConnector"] as! NSNumber?
-            part.endConnectorLength = self.fontUnitsToPt(end!.intValue)
-            let start = partInfo!["startConnector"] as! NSNumber?
-            part.startConnectorLength = self.fontUnitsToPt(start!.intValue)
-            let ext = partInfo!["extender"] as! NSNumber?
-            part.isExtender = ext!.boolValue
-            let glyphName = partInfo!["glyph"] as! String?
-            part.glyph = self.font?.get(glyphWithName: glyphName!)
-            rv.append(part)
-        }
-        return rv
+        return font.horizontalAdvance(for: glyph) / 2
     }
 
-    
+    var minConnectorOverlap: CGFloat { constantFromTable("MinConnectorOverlap") }
+
+    func getVerticalGlyphAssembly(forGlyph glyph: UInt16) -> [GlyphPart] {
+        guard let font, let assemblies = mathTable["v_assembly"] as? NSDictionary,
+              let assembly = assemblies[font.get(nameForGlyph: glyph)] as? NSDictionary,
+              let parts = assembly["parts"] as? [NSDictionary] else { return [] }
+        var result: [GlyphPart] = []
+        for part in parts {
+            guard let name = part["glyph"] as? String, let advance = part["advance"] as? NSNumber,
+                  let start = part["startConnector"] as? NSNumber, let end = part["endConnector"] as? NSNumber,
+                  let extender = part["extender"] as? NSNumber else { return [] }
+            result.append(GlyphPart(
+                glyph: font.get(glyphWithName: name),
+                fullAdvance: fontUnitsToPt(advance.intValue),
+                startConnectorLength: fontUnitsToPt(start.intValue),
+                endConnectorLength: fontUnitsToPt(end.intValue),
+                isExtender: extender.boolValue
+            ))
+        }
+        return result
+    }
 }

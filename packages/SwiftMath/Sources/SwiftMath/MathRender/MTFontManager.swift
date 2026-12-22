@@ -23,20 +23,23 @@ public class MTFontManager {
 
     public init() { }
 
-    @RWLocked
-    var nameToFontMap = [String: MTFont]()
+    private let lock = NSLock()
+    private var nameToFontMap = [String: MTFont]()
 
-    public func font(withName name:String, size:CGFloat) -> MTFont? {
-        var f = self.nameToFontMap[name]
-        if f == nil {
-            f = MTFont(fontWithName: name, size: size)
-            self.nameToFontMap[name] = f
-        }
-        
-        if f!.fontSize == size { return f }
-        else { return f!.copy(withSize: size) }
+    private func cachedFont(named name: String, size: CGFloat) -> MTFont {
+        lock.lock()
+        defer { lock.unlock() }
+        if let font = nameToFontMap[name] { return font }
+        let font = MTFont(fontWithName: name, size: size)
+        nameToFontMap[name] = font
+        return font
     }
-    
+
+    public func font(withName name: String, size: CGFloat) -> MTFont? {
+        let font = cachedFont(named: name, size: size)
+        return font.fontSize == size ? font : font.copy(withSize: size)
+    }
+
     public func latinModernFont(withSize size:CGFloat) -> MTFont? {
         MTFontManager.fontManager.font(withName: "latinmodern-math", size: size)
     }

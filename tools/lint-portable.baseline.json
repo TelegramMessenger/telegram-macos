@@ -380,7 +380,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 778,
+  "drawing_total": 775,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -582,7 +582,6 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerImages.swift": {"types": 4},
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift": {"types": 2},
     "packages/SwiftMath/Sources/SwiftMath/MathRender/MTFont.swift": {"CoreText": 1, "types": 5},
-    "packages/SwiftMath/Sources/SwiftMath/MathRender/MTFontMathTable.swift": {"CoreText": 1, "types": 2},
     "packages/SwiftMath/Sources/SwiftMath/MathRender/MTMathListDisplay.swift": {"CoreText": 1, "types": 20},
     "packages/SwiftMath/Sources/SwiftMath/MathRender/MTTypesetter.swift": {"CoreText": 1, "types": 11},
     "packages/SwiftMath/Sources/SwiftMath/MathRender/Tokenization/MTElementWidthCalculator.swift": {"CoreGraphics": 1, "CoreText": 1, "types": 1},
