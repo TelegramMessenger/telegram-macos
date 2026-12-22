@@ -1,0 +1,276 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class DesktopNotificationCenterTests: XCTestCase {
+    private let daemon = FakeDaemon()
+    private let delegate = Delegate()
+    private var results: [String] = []
+    private lazy var center: DesktopNotificationCenter = {
+        let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() })
+        center.delegate = delegate
+        return center
+    }()
+
+    func testPostReplaceAndRemove() {
+        post("m1", title: "one")
+        post("m1", title: "two")
+        post("m2")
+        XCTAssertEqual(daemon.shown, [1: "two", 2: "m2"])
+        XCTAssertEqual(delivered(), ["m1/1", "m2/1"])
+        center.removeDelivered(identifiers: ["m1", "missing"])
+        XCTAssertEqual(daemon.shown, [2: "m2"])
+        XCTAssertEqual(delivered(), ["m2/1"])
+        XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m1/1", "delivered m2/1"])
+        XCTAssertEqual(results, ["m1 ok", "m1 ok", "m2 ok"])
+    }
+
+    func testTheSameIdentifierInTwoAccountsStaysSeparate() {
+        post("m1", account: 1)
+        post("m1", account: 2)
+        XCTAssertEqual(daemon.shown.count, 2)
+        daemon.emit(.invoked(2, action: "default"))
+        XCTAssertEqual(delegate.log.last, "opened m1/2")
+        XCTAssertEqual(delivered(), ["m1/1"])
+        XCTAssertEqual(daemon.shown.count, 1)
+    }
+
+    func testPostsWaitForTheServerAndCanBeRemovedMeanwhile() {
+        daemon.holdsCapabilities = true
+        post("m1")
+        post("m2")
+        XCTAssertEqual(pending(), ["m1/1", "m2/1"])
+        center.removePending(identifiers: ["m1"])
+        XCTAssertEqual(results, ["m1 cancelled"])
+        daemon.answerCapabilities()
+        XCTAssertEqual(daemon.shown, [1: "m2"])
+        XCTAssertEqual(pending(), [])
+        XCTAssertEqual(results, ["m1 cancelled", "m2 ok"])
+    }
+
+    func testRemovalBeforeTheAcknowledgementClosesTheAlert() {
+        daemon.holdsReplies = true
+        post("m1")
+        XCTAssertEqual(pending(), ["m1/1"])
+        center.removePending(identifiers: ["m1"])
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [:])
+        XCTAssertEqual(delivered() + pending(), [])
+        XCTAssertEqual(delegate.log, [])
+    }
+
+    func testAcknowledgementsOutOfOrderLeaveOneAlert() {
+        daemon.holdsReplies = true
+        post("m1", title: "one")
+        post("m1", title: "two")
+        daemon.answer(1)
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [2: "two"])
+        XCTAssertEqual(delivered(), ["m1/1"])
+        XCTAssertEqual(delegate.log, ["delivered m1/1"])
+    }
+
+    func testRestartForgetsOldAlertsAndPostsUnansweredOnesForTheNewServer() {
+        post("old")
+        daemon.holdsReplies = true
+        post("new", body: "1 < 2")
+        XCTAssertEqual(daemon.calls.last?.body, "1 &lt; 2")
+        daemon.holdsReplies = false
+        daemon.names = ["body"]
+        daemon.restart()
+        XCTAssertEqual(daemon.calls.last?.body, "1 < 2")
+        XCTAssertEqual(daemon.calls.last?.actions, [])
+        XCTAssertEqual(daemon.shown, [1: "new"])
+        XCTAssertEqual(delivered(), ["new/1"])
+        XCTAssertEqual(pending(), [])
+        daemon.answer(0)
+        XCTAssertEqual(results, ["old ok", "new ok"])
+        XCTAssertEqual(delivered(), ["new/1"])
+    }
+
+    func testRestartCancelsRemovedPostsAndIgnoresTheOldServersCapabilities() {
+        daemon.holdsReplies = true
+        post("m1")
+        center.removePending(identifiers: ["m1"])
+        daemon.holdsCapabilities = true
+        daemon.restart()
+        XCTAssertEqual(results, ["m1 cancelled"])
+        daemon.restart()
+        daemon.answerCapabilities(["sound"])
+        var sounds: [Bool] = []
+        center.soundsEnabled { sounds.append($0) }
+        XCTAssertEqual(sounds, [])
+        daemon.answerCapabilities(["body"])
+        XCTAssertEqual(sounds, [false])
+    }
+
+    func testNoServerIsReportedAndRecovers() {
+        daemon.names = nil
+        post("m1")
+        XCTAssertEqual(results, ["m1 unavailable"])
+        XCTAssertFalse(center.isSupported)
+        var status: [PlatformNotificationAuthorization] = []
+        center.authorizationStatus { status.append($0) }
+        daemon.names = ["body", "sound"]
+        daemon.restart()
+        center.authorizationStatus { status.append($0) }
+        XCTAssertEqual(status, [.unsupported, .authorized])
+        XCTAssertTrue(center.isSupported)
+        post("m2")
+        XCTAssertEqual(delivered(), ["m2/1"])
+    }
+
+    func testARejectedPostLeavesNoRecord() {
+        daemon.rejects = true
+        post("m1")
+        XCTAssertEqual(results, ["m1 rejected"])
+        XCTAssertEqual(delivered() + pending(), [])
+        XCTAssertEqual(delegate.log, [])
+    }
+
+    func testCategoryDecidesWhetherReplyIsOffered() {
+        let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Reply", buttonTitle: "Send", placeholder: "Message")
+        center.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
+        post("m1", category: "reply")
+        post("m2")
+        XCTAssertEqual(daemon.calls.map { $0.offers(.reply) }, [true, false])
+        daemon.emit(.replied(2, text: "no"))
+        daemon.emit(.replied(1, text: "yes"))
+        daemon.emit(.replied(1, text: "again"))
+        XCTAssertEqual(delegate.log.suffix(1), ["replied yes m1/1"])
+        XCTAssertEqual(delivered(), ["m2/1"])
+        daemon.names = ["actions"]
+        daemon.restart()
+        post("m3", category: "reply")
+        XCTAssertEqual(daemon.calls.last?.offers(.reply), false)
+    }
+
+    func testAnAlertClosedByTheUserLeavesNoRecord() {
+        post("m1")
+        daemon.emit(.closed(1))
+        XCTAssertEqual(delivered(), [])
+        XCTAssertEqual(delegate.log, ["delivered m1/1"])
+    }
+
+    func testReleasingTheCenterStopsObserving() {
+        var owner: DesktopNotificationCenter? = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() })
+        XCTAssertNotNil(owner)
+        XCTAssertEqual(daemon.observers, 1)
+        owner = nil
+        XCTAssertEqual(daemon.observers, 0)
+    }
+
+    func testConcurrentPostsEachCompleteOnce() {
+        let center = DesktopNotificationCenter(bus: daemon)
+        let completed = expectation(description: "completed")
+        completed.expectedFulfillmentCount = 200
+        completed.assertForOverFulfill = true
+        DispatchQueue.concurrentPerform(iterations: 200) { index in
+            center.post(PlatformNotificationRequest(identifier: "m\(index % 20)", title: "", body: "", userInfo: ["accountId": Int64(1)])) { error in
+                XCTAssertNil(error)
+                completed.fulfill()
+            }
+        }
+        wait(for: [completed], timeout: 10)
+        let listed = expectation(description: "listed")
+        center.delivered { delivered in
+            XCTAssertEqual(Set(delivered.map(\.identifier)).count, 20)
+            XCTAssertEqual(delivered.count, 20)
+            listed.fulfill()
+        }
+        wait(for: [listed], timeout: 10)
+        XCTAssertEqual(daemon.shown.count, 20)
+    }
+
+    private func post(_ identifier: String, account: Int64 = 1, title: String? = nil, body: String = "", category: String? = nil) {
+        let request = PlatformNotificationRequest(identifier: identifier, title: title ?? identifier, body: body, categoryIdentifier: category,
+                                                  userInfo: ["accountId": account])
+        center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
+    }
+
+    private func delivered() -> [String] {
+        var names: [String] = []
+        center.delivered { names = $0.map(label) }
+        return names
+    }
+
+    private func pending() -> [String] {
+        var names: [String] = []
+        center.pending { names = $0.map(label) }
+        return names
+    }
+}
+
+private func label(_ notification: PlatformDeliveredNotification) -> String {
+    "\(notification.identifier)/\(notification.userInfo["accountId"] as? Int64 ?? 0)"
+}
+
+private final class Delegate: PlatformNotificationsDelegate {
+    private(set) var log: [String] = []
+
+    func platformNotificationDelivered(_ notification: PlatformDeliveredNotification) { log.append("delivered " + label(notification)) }
+
+    func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse) {
+        switch response {
+        case .opened: log.append("opened " + label(notification))
+        case let .replied(text): log.append("replied \(text) " + label(notification))
+        case .dismissedWithButton: log.append("dismissed " + label(notification))
+        }
+    }
+}
+
+private final class FakeDaemon: DesktopNotificationBus {
+    var names: [String]? = ["actions", "body", "body-markup", "inline-reply", "sound"]
+    var holdsCapabilities = false
+    var holdsReplies = false
+    var rejects = false
+    private(set) var calls: [DesktopNotificationCall] = []
+    private(set) var shown: [UInt32: String] = [:]
+    private var lastID: UInt32 = 0
+    private var handlers: [UUID: (DesktopNotificationSignal) -> Void] = [:]
+    private var questions: [([String]?) -> Void] = []
+    private var answers: [Int: () -> Void] = [:]
+    private var heldAnswers = 0
+
+    var observers: Int { handlers.count }
+
+    func observe(_ handler: @escaping (DesktopNotificationSignal) -> Void) -> PlatformObservation {
+        let id = UUID()
+        handlers[id] = handler
+        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
+    }
+
+    func capabilities(_ reply: @escaping ([String]?) -> Void) {
+        if holdsCapabilities { questions.append(reply) } else { reply(names) }
+    }
+
+    func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void) {
+        calls.append(call)
+        guard !rejects else { return reply(nil) }
+        var id = replaces
+        if shown[replaces] == nil {
+            lastID += 1
+            id = lastID
+        }
+        shown[id] = call.summary
+        guard holdsReplies else { return reply(id) }
+        answers[heldAnswers] = { reply(id) }
+        heldAnswers += 1
+    }
+
+    func close(id: UInt32) {
+        if shown.removeValue(forKey: id) != nil { emit(.closed(id)) }
+    }
+
+    func emit(_ signal: DesktopNotificationSignal) { Array(handlers.values).forEach { $0(signal) } }
+    func answer(_ index: Int) { answers.removeValue(forKey: index)?() }
+    func answerCapabilities() { answerCapabilities(names) }
+    func answerCapabilities(_ names: [String]?) { questions.removeFirst()(names) }
+
+    func restart() {
+        shown = [:]
+        lastID = 0
+        emit(.serverChanged)
+    }
+}

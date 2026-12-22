@@ -101,14 +101,15 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.delivered + log.pending, [])
     }
 
-    func testRestartDropsDeliveredAlertsAndSendsPendingOnesAgain() {
+    func testLosingTheServerDropsEveryRecordAndReturnsUnsentPosts() {
         var log = Log(capabilities: full)
         log.post("old")
         log.acknowledge(1, id: 5)
         log.post("new")
-        log.restart()
+        XCTAssertEqual(log.store.serverLost(), [2])
+        XCTAssertEqual(log.delivered + log.pending, [])
+        log.post("new")
         XCTAssertEqual(log.commands.last, "notify 3 replaces 0")
-        XCTAssertEqual(log.delivered, [])
         log.acknowledge(2, id: 5)
         XCTAssertEqual(log.delivered, [])
         log.acknowledge(3, id: 5)
@@ -206,7 +207,6 @@ private struct Log {
     mutating func invoke(_ id: UInt32, _ action: String) { record(store.invoked(id: id, action: action)) }
     mutating func reply(_ id: UInt32, _ text: String) { record(store.replied(id: id, text: text)) }
     mutating func removeDelivered(_ identifier: String) { record(store.removeDelivered(identifiers: [identifier])) }
-    mutating func restart() { record(store.serverRestarted()) }
 
     private mutating func record(_ update: DesktopNotificationStore.Update) {
         commands += update.commands.map { command in

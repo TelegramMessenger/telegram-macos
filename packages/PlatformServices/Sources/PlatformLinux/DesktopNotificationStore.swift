@@ -56,7 +56,10 @@ public struct DesktopNotificationStore {
         let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.replaces ?? 0
-        return Update(commands: [send(key, replaces: replaces, call: call, notification: notification)])
+        lastTicket += 1
+        tickets[lastTicket] = key
+        pendingRecords[key] = Pending(ticket: lastTicket, replaces: replaces, call: call, notification: notification)
+        return Update(commands: [.notify(ticket: lastTicket, replaces: replaces, call: call)])
     }
 
     public mutating func acknowledge(ticket: UInt64, id: UInt32) -> Update {
@@ -123,20 +126,13 @@ public struct DesktopNotificationStore {
         respond(id, .reply, .replied(text))
     }
 
-    public mutating func serverRestarted() -> Update {
-        let unsent = pendingRecords.sorted { $0.value.ticket < $1.value.ticket }
+    public mutating func serverLost() -> [UInt64] {
+        let unsent = pendingRecords.values.map(\.ticket).sorted()
         pendingRecords = [:]
         deliveredRecords = [:]
         tickets = [:]
         closedEarly = []
-        return Update(commands: unsent.map { send($0.key, replaces: 0, call: $0.value.call, notification: $0.value.notification) })
-    }
-
-    private mutating func send(_ key: Key, replaces: UInt32, call: DesktopNotificationCall, notification: PlatformDeliveredNotification) -> Command {
-        lastTicket += 1
-        tickets[lastTicket] = key
-        pendingRecords[key] = Pending(ticket: lastTicket, replaces: replaces, call: call, notification: notification)
-        return .notify(ticket: lastTicket, replaces: replaces, call: call)
+        return unsent
     }
 
     private mutating func respond(_ id: UInt32, _ action: DesktopNotificationAction, _ response: PlatformNotificationResponse) -> Update {
