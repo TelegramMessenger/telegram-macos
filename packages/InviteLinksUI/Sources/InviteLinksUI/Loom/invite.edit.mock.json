@@ -7,11 +7,11 @@
     "time.now": {"value": 1765800000}
   },
   "scenarios": {
-    "fee": {"state": {"feeOn": true, "fee": "500"}},
+    "fee": {"state": {"feeOn": true, "fee": "500"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "approval": {"state": {"approval": true}},
     "public": {"libraries": {"peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": "friends"}}},
-    "editing": {"state": {"isEditing": true, "feeOn": true, "fee": "100", "expires": 86400, "uses": 10}},
-    "tooMuch": {"state": {"feeOn": true, "fee": "3000"}},
+    "editing": {"state": {"isEditing": true, "feeOn": true, "fee": "100", "expires": 86400, "uses": 10}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
+    "tooMuch": {"state": {"feeOn": true, "fee": "3000"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "saving": {"state": {"saving": true, "button": {"title": "EditInvitation.OK.Create", "loading": true}}}
   }
 }
