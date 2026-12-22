@@ -1,0 +1,47 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOL = Path(__file__).resolve().parents[1] / "lint-modal-progress"
+
+
+class ModalProgressTests(unittest.TestCase):
+    def lint(self, sources):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name, source in sources.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(source, encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", TOOL, "--root", root, "--json"], capture_output=True, encoding="utf-8")
+            self.assertEqual(result.stderr, "")
+            return result.returncode, [(use["path"], use["pattern"], use["line"]) for use in json.loads(result.stdout)["uses"]]
+
+    def test_wrapped_and_single_line_uses_fail(self):
+        path = "packages/Demo/Sources/Demo/Demo.swift"
+        code, uses = self.lint({path: (
+            "func start() {\n"
+            "    ProgressModalExternal\n        .presentProgress(1)\n"
+            "    ProgressModalExternal.\n        presentProgress(2)\n"
+            "    ProgressModalExternal.presentProgress(3)\n"
+            "    showModalProgress(signal)\n"
+            "}\n"
+        )})
+        self.assertEqual(code, 1)
+        self.assertEqual(uses, [(path, "ProgressModalExternal.presentProgress", line) for line in (2, 4, 6)]
+                         + [(path, "showModalProgress", 7)])
+
+    def test_unrelated_calls_and_tests_pass(self):
+        code, uses = self.lint({
+            "packages/Demo/Sources/Demo/Demo.swift": "Toast\n    .presentProgress(1)\nwithProgress { }\n",
+            "packages/Demo/Tests/DemoTests/DemoTests.swift": "ProgressModalExternal\n    .presentProgress(1)\n",
+        })
+        self.assertEqual((code, uses), (0, []))
+
+
+if __name__ == "__main__":
+    unittest.main()
