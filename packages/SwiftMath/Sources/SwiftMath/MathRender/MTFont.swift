@@ -43,10 +43,14 @@ public class MTFont {
         
         self.ctFont = CTFontCreateWithGraphicsFont(self.defaultCGFont, size, nil, nil);
         
-        //print("Loading associated .plist")
-        let mathTablePlist = bundle.url(forResource:name, withExtension:"plist")
-        self.rawMathTable = NSDictionary(contentsOf: mathTablePlist!)
-        self.mathTable = MTFontMathTable(withFont:self, mathTable:rawMathTable!)
+        let url = bundle.url(forResource: name, withExtension: "plist")!
+        let table = NSDictionary(contentsOf: url)!
+        let version = table["version"] as! String
+        if version != "1.3" {
+            NSException(name: NSExceptionName.internalInconsistencyException, reason: "Invalid version of math table plist: \(version)").raise()
+        }
+        rawMathTable = table
+        mathTable = MTFontMathTable(withFont: self, mathTable: table)
     }
     
     static var fontBundle:Bundle {
@@ -84,4 +88,15 @@ public class MTFont {
         self.defaultCGFont = nil
     }
     
+}
+
+extension MTFont: MTMathTableFont {
+    var unitsPerEm: CGFloat { CGFloat(CTFontGetUnitsPerEm(ctFont)) }
+
+    func horizontalAdvance(for glyph: UInt16) -> CGFloat {
+        var glyph = glyph
+        var advance = CGSize.zero
+        CTFontGetAdvancesForGlyphs(ctFont, .horizontal, &glyph, &advance, 1)
+        return advance.width
+    }
 }
