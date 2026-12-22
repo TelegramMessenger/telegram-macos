@@ -57,6 +57,31 @@ class RewriteSwiftTests(unittest.TestCase):
 
 
 class RewriteManifestTests(unittest.TestCase):
+    def test_existing_product_only_deduplicates_its_own_target(self):
+        native = '.product(name: "LoomNative", package: "LoomNative")'
+        for old in ('"TGUIKit"', '.product(name: "TGUIKit", package: "TGUIKit")'):
+            with self.subTest(old=old):
+                source = ('dependencies: [\n    .package(path: "../TGUIKit"),\n    .package(path: "../LoomNative"),\n],\n'
+                          'targets: [\n    .target(name: "App", dependencies: [\n'
+                          f'        {old},\n    ]),\n'
+                          '    .testTarget(name: "Tests", dependencies: [\n'
+                          f'        {native},\n        {old},\n    ]),\n]\n')
+                expected = ('dependencies: [\n    .package(path: "../LoomNative"),\n],\n'
+                            'targets: [\n    .target(name: "App", dependencies: [\n'
+                            f'        {native},\n    ]),\n'
+                            '    .testTarget(name: "Tests", dependencies: [\n'
+                            f'        {native},\n    ]),\n]\n')
+                self.assertEqual(tool.rewrite_manifest(source), expected)
+                self.assertEqual(tool.rewrite_manifest(expected), expected)
+
+    def test_conditional_product_does_not_replace_an_unconditional_dependency(self):
+        source = ('.package(path: "../LoomNative"),\n'
+                  'dependencies: [\n'
+                  '    .product(name: "LoomNative", package: "LoomNative", condition: .when(platforms: [.macOS])),\n'
+                  '    "TGUIKit",\n]\n')
+        expected = source.replace('"TGUIKit"', '.product(name: "LoomNative", package: "LoomNative")')
+        self.assertEqual(tool.rewrite_manifest(source), expected)
+
     def test_package_and_products_move(self):
         source = ('dependencies: [.package(path: "../../packages/TGUIKit")],\n'
                   'targets: [.target(name: "Lab", dependencies: ["TGUIKit"]), .testTarget(name: "T", dependencies: [.product(name: "TGUIKit", package: "TGUIKit")])]\n')

@@ -29,6 +29,8 @@ TARGET_NAME = re.compile(r"(?<=[\[,\s])\"TGUIKit\"(?=\s*[,\]])")
 LOOM_NATIVE_PACKAGE = re.compile(r"path:\s*\"[^\"]*/LoomNative\"")
 PACKAGE_LINE = re.compile(r"\n[ \t]*\.package\((?:name:\s*\"TGUIKit\",\s*)?path:\s*\"[^\"]*/TGUIKit\"\),[ \t]*(?=\n)")
 PRODUCT_LINE = re.compile(r"\n[ \t]*(?:\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"[^)]*\)|\"TGUIKit\"),[ \t]*(?=\n)")
+DEPENDENCIES = re.compile(r'\bdependencies\s*:\s*\[(?:[^\[\]]|\[[.\w,\s]*\])*\]')
+NATIVE_PRODUCT = re.compile(r'(?:\[|,)\s*(?:\.product\(name:\s*"LoomNative",\s*package:\s*"LoomNative"\)|"LoomNative")\s*(?=,|\])')
 
 
 def tracked():
@@ -99,10 +101,17 @@ def rewrite_swift(text):
     return "\n".join(result)
 
 
+def drop_duplicate_products(match):
+    dependencies = match.group()
+    if "#if" in dependencies or not NATIVE_PRODUCT.search(dependencies):
+        return dependencies
+    return PRODUCT_LINE.sub("", dependencies)
+
+
 def rewrite_manifest(text):
     if LOOM_NATIVE_PACKAGE.search(text):
         text = PACKAGE_LINE.sub("", text)
-        text = PRODUCT_LINE.sub("", text)
+        text = DEPENDENCIES.sub(drop_duplicate_products, text)
     text = PACKAGE_DEP.sub(lambda m: f'.package(name: "LoomNative", path: "{m.group(2)}LoomNative")', text)
     text = PRODUCT.sub('.product(name: "LoomNative", package: "LoomNative"', text)
     return TARGET_NAME.sub('.product(name: "LoomNative", package: "LoomNative")', text)
