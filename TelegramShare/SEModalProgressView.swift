@@ -95,6 +95,10 @@ final class ShareUploadProgress {
         view?.handle("updateProgress", [.double(progress)])
     }
 
+    func markFailed() {
+        view?.handle("fail", [])
+    }
+
     func markComplete() {
         animation.complete(bundle: Self.bundle)
     }

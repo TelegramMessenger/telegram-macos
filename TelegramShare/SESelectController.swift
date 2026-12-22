@@ -20,9 +20,11 @@ class ShareObject {
     }
 
     private var progress: ShareUploadProgress?
+    private let failed = Atomic<Bool>(value: false)
 
     func perform(to entries: [PeerId], view: NSView, comment: String) {
 
+        _ = failed.swap(false)
         var signals: [Signal<Float, NoError>] = []
 
         var k: Int = 0
@@ -57,6 +59,10 @@ class ShareObject {
 
                         upload.set(progress: Double(min(progress / Float(total), 1)))
                     }, completed: {
+                        if self.failed.with({ $0 }) {
+                            upload.markFailed()
+                            return
+                        }
                         upload.markComplete()
                         delay(2.0, closure: {
                             self.shareContext.completeRequest(returningItems: nil, completionHandler: nil)
@@ -100,6 +106,7 @@ class ShareObject {
                                     signals.append(self.sendMedia(nil, data, to: peerId, threadId: threadId))
                                     k += 1
                                 case nil:
+                                    _ = self.failed.swap(true)
                                     k += 1
                                 }
                                 requestIfNeeded()
@@ -114,7 +121,7 @@ class ShareObject {
 
     private let queue: Queue = Queue(name: "proccessShareFilesQueue")
 
-    private func prepareMedia(_ path: URL?, _ pasteData: Data? = nil) -> Signal<StandaloneMedia, NoError> {
+    private func prepareMedia(_ path: URL?, _ pasteData: Data? = nil) -> Signal<StandaloneMedia, StandaloneSendMessageError> {
         return Signal { subscriber in
             let data = pasteData ?? (path != nil ? try? Data(contentsOf: path!) : nil)
             if let data = data {
@@ -130,6 +137,9 @@ class ShareObject {
                     Logger.shared.log("ShareImageDecode", "Image preparation unavailable; sending original bytes as a file")
                 }
                 subscriber.putNext(StandaloneMedia.file(data: data, mimeType: mimeType, attributes: [.FileName(fileName: fileName)]))
+            } else {
+                subscriber.putError(.generic)
+                return EmptyDisposable
             }
             subscriber.putCompletion()
             return EmptyDisposable
@@ -137,13 +147,22 @@ class ShareObject {
     }
 
     private func sendMedia(_ path: URL?, _ data: Data? = nil, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
-        return Signal<Float, NoError>.single(0) |> then(prepareMedia(path, data) |> mapToSignal { media -> Signal<Float, NoError> in
-            return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: [], media: media, replyToMessageId: nil, threadId: threadId) |> `catch` { _ in return .complete() }
-        })
+        let sent: Signal<Float, StandaloneSendMessageError> = prepareMedia(path, data) |> mapToSignal { media in
+            return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: [], media: media, replyToMessageId: nil, threadId: threadId)
+        }
+        return tracked(sent)
     }
 
     private func sendText(_ text: String, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
-        return Signal<Float, NoError>.single(0) |> then(standaloneSendMessage(account: context.account, peerId: peerId, text: text, attributes: [], media: nil, replyToMessageId: nil, threadId: threadId) |> `catch` { _ in return .complete() } |> map { _ in return 1 })
+        return tracked(standaloneSendMessage(account: context.account, peerId: peerId, text: text, attributes: [], media: nil, replyToMessageId: nil, threadId: threadId) |> map { _ in return 1 })
+    }
+
+    private func tracked(_ sent: Signal<Float, StandaloneSendMessageError>) -> Signal<Float, NoError> {
+        let failed = self.failed
+        return Signal<Float, NoError>.single(0) |> then(sent |> `catch` { _ -> Signal<Float, NoError> in
+            _ = failed.swap(true)
+            return .complete()
+        })
     }
 
     func cancel() {
