@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import LoomCore
 
@@ -34,3 +35,4 @@ public enum LoomColorComponents {
         return from.blended(withFraction: CGFloat(fraction), of: to) ?? from
     }
 }
+#endif

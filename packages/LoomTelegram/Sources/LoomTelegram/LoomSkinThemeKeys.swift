@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreGraphics
 
 public enum LoomSkinThemeKeys {
@@ -37,3 +38,4 @@ public enum LoomSkinThemeKeys {
         return CGColorSpace(name: CGColorSpace.sRGB).flatMap { CGColor(colorSpace: $0, components: channels) }
     }
 }
+#endif
