@@ -5,7 +5,7 @@ import select
 import subprocess
 import time
 
-from tgdocs_modules import LIBRARIES_PATH
+from tgdocs_modules import LIBRARIES_PATH, bound_classes
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
@@ -233,6 +233,10 @@ def library_result(root, data, query):
         return sections
     lines.append("%s:%d  LoomTelegramLibraries.%s — %s" % (LIBRARIES_PATH, library["line"], library["symbol"], library["summary"][:240]))
     lines.append("functions: " + ", ".join(f[0] for f in library["functions"][:40]))
+    if library.get("binding"):
+        match = bound_classes(data, {library_name: library}, root).get(library_name)
+        if match:
+            lines.append("Bound class: %s (%s)" % (library["binding"], match[1]))
     implementations = sorted({path for module in data["modules"].values() for path in module.get("implemented", {}).get(library_name, [])})
     sections = [{"title": "Loom library %s" % library_name, "lines": lines}]
     if implementations:
