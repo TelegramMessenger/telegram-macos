@@ -392,7 +392,7 @@ final class StoryListView {
             containerBox = placement.container
             transition.updateFrame(view: container, frame: placement.container.offsetBy(dx: frame.minX, dy: frame.minY))
             if let surface = stageSurface?.view { transition.updateFrame(view: surface, frame: surfaceFrame) }
-            if let inputView, inputView.window != nil, placement.input.height > 0 {
+            if let inputView, inputView.view.window != nil, placement.input.height > 0 {
                 transition.updateFrame(view: inputView.view, frame: placement.input)
             }
             if let current, interactiveMedias.superview == container {

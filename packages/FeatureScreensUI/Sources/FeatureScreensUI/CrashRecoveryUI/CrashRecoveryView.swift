@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import PlatformServices; import PlatformLoom; import Colors; import TelegramTheme
 import LoomUI
@@ -89,7 +89,7 @@ final class CrashRecoveryView {
         let loom = LoomView(document: document, context: context, initialState: [
             "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light"),
             "symbols": .record(Dictionary(uniqueKeysWithValues: availableSymbols))
-        ], frame: NSMakeRect(0, 0, CrashRecoveryView.width, 400), trust: .app, startsSources: false, rendersInitially: false)
+        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, startsSources: false, rendersInitially: false)
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
         loom.autoresizingMask = [.width, .height]

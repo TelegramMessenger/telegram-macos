@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import LoomAppKit
 import Postbox
@@ -39,14 +39,13 @@ final class StoryInputBar {
     }
 
     var view: LoomView { screen.view }
-    var window: NSWindow? { screen.view.window }
     var bounds: CGRect { screen.view.bounds }
     var frame: CGRect {
         get { screen.view.frame }
         set { screen.view.frame = newValue }
     }
 
-    init?(kind: StoryInputKind, frame frameRect: NSRect) {
+    init?(kind: StoryInputKind, frame frameRect: CGRect) {
         self.kind = kind
         guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else {
             return nil
@@ -360,7 +359,7 @@ final class StoryInputBar {
         composer?.field.textView
     }
 
-    var input: NSResponder? {
+    var input: PlatformResponder? {
         composer?.field.textView.responder
     }
 

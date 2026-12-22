@@ -97,7 +97,7 @@ final class StoryRecorderOverlayWindowController: NSObject {
                 self?.publish(duration: .double(duration), held: .bool(hold))
             }
         }))
-        setAttached(bar.window is Window)
+        setAttached(bar.view.window is Window)
         resize(bar.activeRect ?? bar.bounds)
     }
 

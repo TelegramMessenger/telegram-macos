@@ -1,6 +1,7 @@
 import PlatformMac; import PlatformServices
-import Cocoa
+import Foundation
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -27,10 +28,10 @@ public final class DatabaseUpgradeOverlay {
         return shown.first { $0.screen.view.window === window }
     }
 
-    public init?(size: NSSize) {
+    public init?(size: CGSize) {
         let source = LoomScreenSource.bundled(id: "passcode.database-upgrade", bundle: .module)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: NSRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
+              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
             return nil
         }
         self.screen = screen
@@ -38,7 +39,7 @@ public final class DatabaseUpgradeOverlay {
         screen.onEvent = { [weak self] name, _ in if name == "dismissed" { self?.remove() } }
     }
     deinit { if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) } }
-    public func show(in window: NSWindow, behindContent: Bool = false) {
+    public func show(in window: Window, behindContent: Bool = false) {
         guard let content = window.contentView else { return }
         content.addSubview(screen.view, positioned: behindContent ? .below : .above, relativeTo: behindContent ? content.subviews.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }

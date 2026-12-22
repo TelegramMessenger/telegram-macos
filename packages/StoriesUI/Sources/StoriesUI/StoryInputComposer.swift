@@ -85,7 +85,7 @@ final class StoryInputComposer {
     }
 
     var isFirstResponder: Bool {
-        bar.window?.firstResponder == field.textView.responder
+        bar.view.window?.firstResponder == field.textView.responder
     }
 
     func install(_ f: ((StoryInputState) -> Void)?) {
@@ -93,14 +93,14 @@ final class StoryInputComposer {
     }
 
     func resetInputView() {
-        bar.window?.makeFirstResponder(nil)
+        bar.view.window?.makeFirstResponder(nil)
     }
 
     func clickedBackground() {
         if isLive, field.textView.isEditable != true {
             return
         }
-        bar.window?.makeFirstResponder(field.textView.responder)
+        bar.view.window?.makeFirstResponder(field.textView.responder)
     }
 
     func updateInputText(_ state: ChatTextInputState, prevState: ChatTextInputState) {
@@ -139,7 +139,7 @@ final class StoryInputComposer {
     }
 
     private func processPaste(_ pasteboard: PlatformPasteboard) -> Bool {
-        guard let window = (bar.window as? Window), let arguments else {
+        guard let window = (bar.view.window as? Window), let arguments else {
             return false
         }
         let chatSession = arguments.chatSession
@@ -184,7 +184,7 @@ final class StoryInputComposer {
             return
         }
         if isLive {
-            guard bar.window is Window else {
+            guard bar.view.window is Window else {
                 return
             }
             let (limit, maxEmoji) = arguments.interaction.presentation.inputLimits
@@ -211,7 +211,7 @@ final class StoryInputComposer {
     }
 
     func updateInputState(animated: Bool) {
-        guard let arguments, let size = bar.window?.contentView?.frame.size else { return }
+        guard let arguments, let size = bar.view.window?.contentView?.frame.size else { return }
         let state = arguments.interaction.presentation
         let messages = state.mediaCall?.messages
         let sendAs = sendAsHost?.view.frame.size
