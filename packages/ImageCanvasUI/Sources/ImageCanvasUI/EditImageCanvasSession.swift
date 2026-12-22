@@ -1226,7 +1226,7 @@ final class EditImageCanvasSession {
             }
             |> deliverOnMainQueue
         cutoutDisposable.set(signal.start(next: { [weak self] image in
-            guard let self else { return }
+            guard let self, self.state.entity(id)?.sticker?.image === sticker.image else { return }
             guard let image else {
                 self.notify("subjectNotFound")
                 return
