@@ -7,9 +7,12 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformServices", targets: ["PlatformServices"]),
+        .library(name: "PlatformLinux", targets: ["PlatformLinux"]),
     ],
     targets: [
         .target(name: "PlatformServices"),
+        .target(name: "PlatformLinux", dependencies: ["PlatformServices"]),
         .testTarget(name: "PlatformServicesTests", dependencies: ["PlatformServices"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices"], exclude: ["Fixtures"]),
     ]
 )
