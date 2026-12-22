@@ -44,6 +44,6 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@kremnyi](https://github.com/kremnyi) | 75 | Contributor | 3 | 0 |
 | 11 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 12 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
-| 13 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
-| 14 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
-| 15 | [@ballisarium](https://github.com/ballisarium) | 10 | Newcomer | 1 | 0 |
+| 13 | [@ballisarium](https://github.com/ballisarium) | 20 | Newcomer | 2 | 0 |
+| 14 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
+| 15 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
