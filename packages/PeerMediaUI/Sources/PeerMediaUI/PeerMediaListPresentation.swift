@@ -362,18 +362,11 @@ struct PeerMediaListChromeCache {
         let artworkKeys: [String]
     }
 
-    private struct DateRowKey: Hashable {
-        let id: MessageId
-        let timestamp: Int32
-    }
-
     private(set) var revision = 0
     private var lastTheme: TelegramPresentationTheme?
     private var lastProfile: PeerMediaProfileColors?
     private var lastScale: CGFloat = 0
     private var snapshot: Snapshot?
-    private var dateRowCache: [DateRowKey: Value] = [:]
-    private var dateCache = PeerMediaDateCache()
 
     mutating func prepare(
         theme: TelegramPresentationTheme,
@@ -395,17 +388,8 @@ struct PeerMediaListChromeCache {
         return (changed, revision, snapshot?.baseRecord ?? [:])
     }
 
-    mutating func dateRow(id: MessageId, timestamp: Int32) -> Value {
-        let key = DateRowKey(id: id, timestamp: timestamp)
-        if let cached = dateRowCache[key] { return cached }
-        if dateRowCache.count >= 512 { dateRowCache.removeAll(keepingCapacity: true) }
-        let row: Value = .record([
-            "id": .string("date_" + LoomMediaImages.key(id)),
-            "kind": .string("date"),
-            "title": .string(dateCache.title(for: timestamp)),
-        ])
-        dateRowCache[key] = row
-        return row
+    func dateRow(id: MessageId, timestamp: Int32) -> Value {
+        .record(["id": .string("date_" + LoomMediaImages.key(id)), "kind": .string("date"), "timestamp": .int(Int(timestamp))])
     }
 
     private func buildSnapshot(

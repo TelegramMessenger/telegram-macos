@@ -115,10 +115,10 @@ test "a song with no performer or size keeps its file name and has no caption" {
 
 test "an unheard voice keeps its date heading, broadcast author and playback target" {
     set(data: ["mode": "history", "section": "secondary", "secondary": "secondary", "timeDifference": -1, "rows": [
-        ["kind": "date", "id": "today", "title": "Today"],
+        ["kind": "date", "id": "today", "timestamp": 1704067200],
         ["kind": "voice", "id": "clip", "postedAt": 1704067199 - dateParts(1704067200).tzOffset, "author": "Radio", "consumed": false, "status": "local", "thumb": ""]
     ]])
-    expect(upper(element("today").text) == "TODAY")
+    expect(element("today").text == upper(formatDate(1704067200, ["pattern": "MMMM yyyy"])))
     expect(endsWith(element("clip").text, formatDate(1704067200, "medium", nil, "UTC") + " Radio"))
     expect(element("unheard_clip").exists)
     expect(element("thumb_clip").frame.width == 40)
@@ -183,7 +183,7 @@ test "profile link directory groups by local day and preserves the displayed lin
     set(data: ["kind": "link", "ready": true, "loading": false, "mode": "history", "selecting": false, "rows": [
         ["kind": "link", "id": "first", "title": "www.example.org", "thumb": "", "postedAt": 1729598400, "message": "Details about the trip\nSee itinerary", "links": [["id": 0, "url": "https://www.example.org/trip", "label": "See itinerary"]]],
         ["kind": "link", "id": "second", "thumb": "", "postedAt": 1729598400, "message": "", "links": []],
-        ["kind": "date", "id": "month", "title": "September"],
+        ["kind": "date", "id": "month", "timestamp": 1727740800],
         ["kind": "link", "id": "third", "thumb": "", "postedAt": 1728907200, "message": "", "links": []]
     ]])
     expect(linkDirectory(data.rows)[0].headline == "Example")
@@ -222,4 +222,24 @@ test "voice pause and instant view icons render from skin components in normal a
     expect(element("instant_article").exists && element("instant_article").frame.width == 8)
     tap("thumb_clip")
     expectCall("media.playOrPause", args: ["clip"], count: 1)
+}
+
+test "month headers format the section timestamp at render time with stable ids" {
+    set(data: ["mode": "history", "locale": "en_US", "zone": "UTC", "rows": [
+        ["kind": "date", "id": "date_first", "timestamp": 1767225600],
+        ["kind": "date", "id": "date_last", "timestamp": 1769903999],
+        ["kind": "date", "id": "date_next", "timestamp": 1769904000],
+        ["kind": "date", "id": "date_earlier", "timestamp": 1736899200]
+    ]])
+    expect(element("date_first").text == "JANUARY 2026")
+    expect(element("date_last").text == "JANUARY 2026")
+    expect(element("date_next").text == "FEBRUARY 2026")
+    expect(element("date_earlier").text == "JANUARY 2025")
+    set(data: [...data, "zone": "Asia/Tokyo"])
+    expect(element("date_last").text == "FEBRUARY 2026")
+    set(data: [...data, "locale": "de_DE", "zone": "UTC"])
+    expect(element("date_first").text == "JANUAR 2026")
+    expect(element("date_next").text == "FEBRUAR 2026")
+    expect(element("date_earlier").text == "JANUAR 2025")
+    expect(element("date_first").frame.y < element("date_next").frame.y)
 }

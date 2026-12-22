@@ -47,6 +47,8 @@ func fileSizeText(size, separator) {
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
+func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale, data.zone)
+
 func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style)
 func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, ["pattern": "MMM d, yyyy"])
 
@@ -346,7 +348,7 @@ ScrollView {
         List(spacing: 0) {
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
-                    MediaMonthHeader(text: row.title, ink: data.section, fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
+                    MediaMonthHeader(text: sectionTitle(row), ink: data.section, fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
                     else { MediaRow(row: formattedRow(row)) }

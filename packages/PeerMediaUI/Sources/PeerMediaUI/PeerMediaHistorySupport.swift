@@ -56,18 +56,6 @@ open class PeerMediaSearchBase: PeerMediaSearchable {
     }
 }
 
-struct PeerMediaDateCache {
-    private var titles: [Int32: String] = [:]
-
-    mutating func title(for timestamp: Int32) -> String {
-        if let cached = titles[timestamp] { return cached }
-        if titles.count >= 512 { titles.removeAll(keepingCapacity: true) }
-        let formatted = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-        titles[timestamp] = formatted
-        return formatted
-    }
-}
-
 enum PeerMediaHistorySupport {
     static var latestLocation: ChatHistoryLocation {
         .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper)
