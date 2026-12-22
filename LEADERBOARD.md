@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@vanulkins](https://github.com/vanulkins) | 424 | Core | 26 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 301 | Core | 16 | 2 | – |
 | 10 | [@fondton](https://github.com/fondton) | 211 | Regular | 10 | 0 | 50 |
-| 11 | [@atvrd](https://github.com/atvrd) | 185 | Regular | 14 | 0 | – |
+| 11 | [@atvrd](https://github.com/atvrd) | 210 | Regular | 15 | 0 | – |
 | 12 | [@vedma1337](https://github.com/vedma1337) | 165 | Regular | 17 | 0 | – |
 | 13 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 14 | [@vitalikgpt](https://github.com/vitalikgpt) | 153 | Regular | 4 | 1 | – |
