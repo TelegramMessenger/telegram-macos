@@ -280,13 +280,13 @@ def publish(output, data):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as stream:
         path = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.flush()
-            path.chmod(0o644)
-            os.replace(path, output)
-        finally:
-            path.unlink(missing_ok=True)
+        stream.write(data)
+        stream.flush()
+    try:
+        path.chmod(0o644)
+        os.replace(path, output)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def refresh(output, data):
