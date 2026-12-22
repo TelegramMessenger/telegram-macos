@@ -97,6 +97,11 @@ public protocol PlatformApplication: AnyObject {
     var effectiveAppearance: PlatformAppearance { get }
     var accentColor: PlatformDeviceRGBA? { get }
     func hasWindow(named name: String) -> Bool
+    var signingCertificateDigest: String? { get }
+}
+
+public extension PlatformApplication {
+    var signingCertificateDigest: String? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {

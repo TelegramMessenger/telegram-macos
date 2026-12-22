@@ -812,8 +812,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
         }
         _ = Configuration.value(for: .source)
+        let application = Platform.current.application
         let appData: Signal<Data?, NoError> = Signal { subscriber in
-            subscriber.putNext(ApiEnvironment.appData)
+            subscriber.putNext(ApiEnvironment.appData(certificateDigest: application.signingCertificateDigest))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.concurrentBackgroundQueue())
