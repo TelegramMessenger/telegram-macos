@@ -303,7 +303,7 @@ def path_result(root, data, query):
         try:
             import tgdocs_core
             text = tgdocs_core.read_text(full)
-            source = (text or "").split("\n")
+            source = (text or "").replace("\r\n", "\n").split("\n")
             number = int(line)
             for index in range(max(1, number - 3), min(len(source), number + 3) + 1):
                 lines.append("%5d%s %s" % (index, ">" if index == number else " ", shorten(source[index - 1])))
