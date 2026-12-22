@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 | – |
 | 14 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
 | 15 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
-| 16 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
-| 17 | [@letmehateu](https://github.com/letmehateu) | 25 | Newcomer | 1 | 0 | – |
+| 16 | [@letmehateu](https://github.com/letmehateu) | 35 | Newcomer | 2 | 0 | – |
+| 17 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
 | 18 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 19 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
