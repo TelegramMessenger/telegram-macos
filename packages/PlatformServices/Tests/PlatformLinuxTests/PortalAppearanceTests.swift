@@ -48,8 +48,8 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertFalse(appearance.reduceMotion)
 
         var notifications = 0
-        _ = appearance.observeAppearance { notifications += 1 }
-        _ = appearance.observeDisplayOptions { notifications += 1 }
+        let appearanceToken = appearance.observeAppearance { notifications += 1 }
+        let displayToken = appearance.observeDisplayOptions { notifications += 1 }
         bus.reply(nil)
         XCTAssertEqual(notifications, 0)
         XCTAssertEqual(appearance.effectiveAppearance, .light)
@@ -68,8 +68,8 @@ final class PortalAppearanceTests: XCTestCase {
         let appearance = make(bus)
         bus.reply(nil)
         var appearanceChanges = 0, displayChanges = 0
-        _ = appearance.observeAppearance { appearanceChanges += 1 }
-        _ = appearance.observeDisplayOptions { displayChanges += 1 }
+        let appearanceToken = appearance.observeAppearance { appearanceChanges += 1 }
+        let displayToken = appearance.observeDisplayOptions { displayChanges += 1 }
 
         change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: accent, enableAnimations: false))
         XCTAssertEqual(appearance.effectiveAppearance, .dark)
@@ -115,7 +115,7 @@ final class PortalAppearanceTests: XCTestCase {
         bus.reply(nil)
         var first = 0, second = 0, display = 0
         let token = appearance.observeAppearance { first += 1 }
-        _ = appearance.observeAppearance { second += 1 }
+        let secondToken = appearance.observeAppearance { second += 1 }
         let displayToken = appearance.observeDisplayOptions { display += 1 }
 
         change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: accent, enableAnimations: false))
@@ -139,7 +139,7 @@ final class PortalAppearanceTests: XCTestCase {
         bus.reply(nil)
         var first = 0, second = 0
         let token = appearance.observeAppearance { first += 1 }
-        _ = appearance.observeAppearance { second += 1 }
+        let secondToken = appearance.observeAppearance { second += 1 }
         change(bus, PortalAppearanceSnapshot(colorScheme: 1))
         XCTAssertEqual(queued.count, 1)
         token.cancel()
@@ -152,7 +152,7 @@ final class PortalAppearanceTests: XCTestCase {
         let appearance = make(bus)
         bus.reply(nil)
         var changes = 0
-        _ = appearance.observeAppearance { changes += 1 }
+        let changesToken = appearance.observeAppearance { changes += 1 }
 
         bus.send(.invalidated)
         bus.send(.changed)
