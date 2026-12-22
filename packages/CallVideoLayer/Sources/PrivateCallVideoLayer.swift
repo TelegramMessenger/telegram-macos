@@ -113,11 +113,7 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         }
     }
     
-    var video: VideoSource.Output? {
-        didSet {
-            self.setNeedsUpdate()
-        }
-    }
+    var video: VideoSource.Output?
     
     var renderSpec: RenderLayerSpec?
     var blurredRenderSpec: RenderLayerSpec?

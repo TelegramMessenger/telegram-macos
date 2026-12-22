@@ -26,7 +26,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
                 playback = CallVideoPlayback()
             }
             if video == nil { clearVideo() }
-            updateSubscription()
+            updateSubscription(redraw: false)
         }
     }
 
@@ -75,19 +75,23 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     private var wantsFrames: Bool { playback.wantsFrames(shown: isShown, playing: isPlaying, optimized: CallVideoTuning.isOptimized) }
 
     private func visibilityChanged() {
-        updateSubscription()
-        renderIfVisible()
+        updateSubscription(redraw: true)
     }
 
-    private func updateSubscription() {
-        guard let video, wantsFrames else {
+    private func updateSubscription(redraw: Bool) {
+        if let video, wantsFrames {
+            if listener == nil {
+                listener = video.addOnUpdated { [weak self] in self?.applyCurrentOutput() }
+                if video.currentOutput != nil {
+                    applyCurrentOutput()
+                    return
+                }
+            }
+        } else {
             listener?.dispose()
             listener = nil
-            return
         }
-        guard listener == nil else { return }
-        listener = video.addOnUpdated { [weak self] in self?.applyCurrentOutput() }
-        if video.currentOutput != nil { applyCurrentOutput() }
+        if redraw { renderIfVisible() }
     }
 
     private func clearVideo() {

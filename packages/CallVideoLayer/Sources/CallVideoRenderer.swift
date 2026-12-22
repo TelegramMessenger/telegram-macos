@@ -5,6 +5,7 @@ extension CallVideoFrame {
     public enum Pixels {
         case bgra([UInt8], stride: Int)
         case nv12(y: [UInt8], strideY: Int, uv: [UInt8], strideUV: Int)
+        case i420(y: [UInt8], strideY: Int, u: [UInt8], strideU: Int, v: [UInt8], strideV: Int)
     }
 
     public func render(_ pixels: Pixels) -> PlatformImage? {
@@ -18,15 +19,28 @@ extension CallVideoFrame {
         case let (.biPlanar(size, chroma), .nv12(y, strideY, uv, strideUV)):
             guard chroma.width == size.width - size.width / 2, chroma.height == size.height - size.height / 2,
                   size.covers(y, strideY, 1), chroma.covers(uv, strideUV, 2) else { return nil }
-            return image(size) { column, row in
-                let i = (row / 2) * strideUV + (column / 2) * 2
-                let luma = Float(y[row * strideY + column])
-                let u = Float(uv[i]) - 127.5, v = Float(uv[i + 1]) - 127.5
-                func byte(_ value: Float) -> UInt8 { UInt8(clamping: Int(value.rounded())) }
-                return (byte(luma + 1.403 * v), byte(luma - 0.344 * u - 0.714 * v), byte(luma + 1.770 * u))
+            return yuv(size, y, strideY) { column, row in
+                let i = row * strideUV + column * 2
+                return (uv[i], uv[i + 1])
+            }
+        case let (.biPlanar(size, chroma), .i420(y, strideY, u, strideU, v, strideV)):
+            guard let layout = I420Layout(width: size.width, height: size.height), layout.chroma == chroma,
+                  layout.acceptsI420(y: (y.count, strideY), u: (u.count, strideU), v: (v.count, strideV)) else { return nil }
+            return yuv(size, y, strideY) { column, row in
+                (u[row * strideU + column], v[row * strideV + column])
             }
         default:
             return nil
+        }
+    }
+
+    private func yuv(_ size: Plane, _ y: [UInt8], _ stride: Int, chroma: (Int, Int) -> (UInt8, UInt8)) -> PlatformImage? {
+        image(size) { column, row in
+            let luma = Float(y[row * stride + column])
+            let sample = chroma(column / 2, row / 2)
+            let u = Float(sample.0) - 127.5, v = Float(sample.1) - 127.5
+            func byte(_ value: Float) -> UInt8 { UInt8(clamping: Int(value.rounded())) }
+            return (byte(luma + 1.403 * v), byte(luma - 0.344 * u - 0.714 * v), byte(luma + 1.770 * u))
         }
     }
 

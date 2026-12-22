@@ -23,7 +23,8 @@ public final class CallWindowSource {
         guard Platform.current.application.isActive else {
             return nil
         }
-        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation), let window = hit.window as? NSWindow, window.isVisible else {
+        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
+              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
             return nil
         }
         return at(hit.point, in: window)
@@ -70,9 +71,10 @@ public final class CallWindowSource {
     }
 
     public var screenRect: NSRect? {
-        guard let view = sourceView, let window = view.window, let rect,
-              window.isVisible, !window.isMiniaturized, window.isOnActiveSpace,
-              !window.styleMask.contains(.fullScreen), window.occlusionState.contains(.visible),
+        guard let view = sourceView, let window = view.window, let rect else { return nil }
+        let state = Platform.current.application.windowState(window)
+        guard state.showsCallVideo, state.isOrderedIn, window.isOnActiveSpace,
+              !window.styleMask.contains(.fullScreen),
               !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(view.convert(rect, to: nil))
     }

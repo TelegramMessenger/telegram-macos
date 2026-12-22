@@ -31,32 +31,53 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertNil(CallVideoFrame(pixelLayout: layout, rotationAngle: .nan)?.render(pixels))
     }
 
+    func testPaddedI420MatchesNV12() throws {
+        let layout = CallVideoFrame.PixelLayout.biPlanar(y: .init(width: 3, height: 3), uv: .init(width: 2, height: 2))
+        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, rotationAngle: .pi / 2, mirrorDirection: .vertical))
+        let y: [UInt8] = [76, 76, 29, 0, 76, 76, 29, 0, 100, 120, 140]
+        let u: [UInt8] = [84, 255, 0, 128, 60]
+        let v: [UInt8] = [255, 107, 0, 0, 128, 30]
+        let reference = try XCTUnwrap(frame.render(.nv12(y: y, strideY: 4, uv: [84, 255, 255, 107, 128, 128, 60, 30], strideUV: 4)))
+        let image = try XCTUnwrap(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 3, v: v, strideV: 4)))
+        XCTAssertEqual(image.pixels, reference.pixels)
+        XCTAssertNil(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 1, v: v, strideV: 4)))
+        XCTAssertNil(frame.render(.i420(y: y, strideY: 4, u: u, strideU: 3, v: Array(v.dropLast()), strideV: 4)))
+    }
+
     func testPresentationLifecycle() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        let window = NSObject()
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout))
         var shown: [PlatformImage?] = []
-        let video = CallVideoWindow { shown.append($0) }
+        let video = CallVideoWindow(window: window) { shown.append($0) }
+        XCTAssertEqual(windows.observationCount(of: window), 1)
         var callbacks = 0
         video.firstFrameRendered = { callbacks += 1 }
         let visible = PlatformWindowState(isVisible: true, isOrderedIn: true)
         video.display(frame, pixels: pixels)
-        video.update(visible)
+        windows.update(window) { $0 = visible }
         video.display(frame, pixels: .bgra([], stride: 0))
         XCTAssertEqual(callbacks, 0)
         video.display(frame, pixels: pixels)
         XCTAssertEqual(video.videoMetrics, frame.metrics)
         XCTAssertEqual(callbacks, 1)
-        video.update(.init(isVisible: true, isMinimized: true))
+        windows.update(window) { $0.isMinimized = true }
         video.display(frame, pixels: pixels)
         XCTAssertEqual(shown.count, 1)
-        video.update(visible)
-        video.update(visible)
+        windows.update(window) { $0 = visible }
+        windows.update(window) { $0.isKey = true }
         video.isPaused = true
         video.display(frame, pixels: pixels)
-        XCTAssertEqual(shown, [shown.first ?? nil, shown.first ?? nil])
-        video.close()
+        let first = try XCTUnwrap(shown.first ?? nil)
+        XCTAssertEqual(shown, [first, first])
+        windows.close(window)
+        XCTAssertEqual(windows.observationCount(of: window), 0)
         video.close()
         video.isPaused = false
-        video.update(visible)
+        windows.update(window) { $0 = visible }
         video.display(frame, pixels: pixels)
         XCTAssertNil(video.videoMetrics)
         XCTAssertEqual(shown.count, 3)

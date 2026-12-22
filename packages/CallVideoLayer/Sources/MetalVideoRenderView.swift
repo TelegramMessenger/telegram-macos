@@ -130,9 +130,8 @@ private final class AdaptedCallVideoSource: VideoSource {
         
         func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) -> CVPixelBuffer? {
             guard let layout = CallVideoFrame.I420Layout(width: buffer.width, height: buffer.height),
-                  layout.luma.covers(count: buffer.y.count, stride: buffer.strideY),
-                  layout.chroma.covers(count: buffer.u.count, stride: buffer.strideU),
-                  layout.chroma.covers(count: buffer.v.count, stride: buffer.strideV) else { return nil }
+                  layout.acceptsI420(y: (buffer.y.count, buffer.strideY), u: (buffer.u.count, buffer.strideU),
+                                     v: (buffer.v.count, buffer.strideV)) else { return nil }
             if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
                 self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
             }

@@ -81,6 +81,10 @@ extension CallVideoFrame {
             chroma = Plane(width: width - width / 2, height: height - height / 2)
         }
 
+        func acceptsI420(y: (Int, Int), u: (Int, Int), v: (Int, Int)) -> Bool {
+            luma.covers(count: y.0, stride: y.1) && chroma.covers(count: u.0, stride: u.1) && chroma.covers(count: v.0, stride: v.1)
+        }
+
         func acceptsNV12(strideY: Int, strideUV: Int) -> Bool {
             strideY >= luma.width && strideUV >= chroma.width * 2 && strideY <= Int32.max && strideUV <= Int32.max
         }
