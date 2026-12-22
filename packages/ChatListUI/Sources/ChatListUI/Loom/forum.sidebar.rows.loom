@@ -2,12 +2,14 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import theme
 import ui
 import rowFields from "./chatlist.row-fields.loom"
 import marks from "./chatlist.row-marks.loom"
 import rowMenus from "./chatlist.row-menu.loom"
 
 state rows = []
+state scale = 2 from theme.scale()
 state tokens = [:]
 state mediaRows = nil
 state directory = false
@@ -178,7 +180,7 @@ component ForumAvatarMarks(chat, active) {
     if chat.timer != "" && !rowFields.online(chat) && !rowFields.call(chat) {
         let timer = rowFields.timer(chat)
         if timer != "" {
-            marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer)).margin(leading: 42, top: 39)
+            marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: scale == 1).margin(leading: 42, top: 39)
         }
     }
     if rowFields.star(chat) {

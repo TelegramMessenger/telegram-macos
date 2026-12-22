@@ -185,7 +185,7 @@ Settings pages, chat list rows, the empty-chat widgets, the video avatar editor 
 | `ChatBadge(variant: .gram, active:muted:)` | The gram badge of a chat row. |
 | `ChatListOnlineDot(active:visible:)` | The online dot on a chat row avatar. |
 | `ChatBadge(variant: .assistant, active:muted:mutedInk:)` | The assistant badge of a chat row. |
-| `ChatListTimerBadge(peer:label:size:)` | The auto-delete timer badge on a chat row avatar. |
+| `ChatListTimerBadge(peer:label:size:smooth:)` | The auto-delete timer badge on a chat row avatar. |
 | `ContentCard(variant: .widget) { }` | The glass card an empty-chat widget sits on. |
 | `WidgetPill(selected:monochrome:bubbled:smooth:) { }` | A pill button or choice in an empty-chat widget. |
 | `SymbolGlyph(symbol:ink:size:)` | A system symbol glyph at the widget glyph size. |

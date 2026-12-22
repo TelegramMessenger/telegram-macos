@@ -71,7 +71,7 @@ extension ChatListLoomRows {
         }
 
         private func handlesLocally(_ name: String) -> Bool {
-            name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(ChatListTimerBadge.imagePrefix) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
+            name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
         }
 
         static func inlineSticker(for id: String, stickers: LoomStickerFiles? = nil) -> (file: TelegramMediaFile, playPolicy: LottiePlayPolicy)? {
@@ -121,15 +121,6 @@ extension ChatListLoomRows {
             if name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) {
                 let original = "emoji:" + name.dropFirst(ShiftedTopicInlineMedia.imagePrefix.count)
                 return fallback?.loadImage(original, size: size, scale: scale, update: update)
-            }
-            if name.hasPrefix(ChatListTimerBadge.imagePrefix) {
-                let parts = name.dropFirst(ChatListTimerBadge.imagePrefix.count).split(separator: ":", maxSplits: 1)
-                guard parts.count == 2, let peerId = Int64(parts[0]), size.width > 0, size.height > 0 else { return nil }
-                update(nil, false)
-                return avatars?.loadImage(LoomPeerAvatars.name(PeerId(peerId)), size: CGSize(width: 50, height: 50), scale: scale) { avatar, _ in
-                    guard let avatar, let image = ChatListTimerBadge.blurredBackground(for: avatar, size: size) else { return }
-                    update(image, false)
-                }
             }
             if name.hasPrefix(bannerIconPrefix) {
                 update(bannerIcons.with { $0[name] }, false)
