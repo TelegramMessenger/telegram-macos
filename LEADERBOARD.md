@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 18 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 19 | [@synt2x](https://github.com/synt2x) | 194 | Regular | 16 | 0 | 3 |
+| 19 | [@synt2x](https://github.com/synt2x) | 197 | Regular | 17 | 0 | 3 |
 | 20 | [@Alkury](https://github.com/Alkury) | 189 | Regular | 12 | 2 | – |
 | 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 184 | Regular | 37 | 0 | – |
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
