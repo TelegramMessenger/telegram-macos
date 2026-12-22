@@ -1,6 +1,6 @@
+import ContentDigest
 import XCTest
 import Cocoa
-import CommonCrypto
 @testable import LottiePlayer
 
 final class LottieFrameBytesTests: XCTestCase {
@@ -20,9 +20,7 @@ final class LottieFrameBytesTests: XCTestCase {
     }
 
     private func sha256(_ bytes: [UInt8]) -> String {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(bytes, CC_LONG(bytes.count), &digest)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(SHA256Digest.hash(bytes))
     }
 
     private func encode(_ frame: [UInt8]) -> Data? {
