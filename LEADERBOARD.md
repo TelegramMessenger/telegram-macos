@@ -67,3 +67,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@null00x](https://github.com/null00x) | 9 | Newcomer | 3 | 0 | – |
 | 31 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 32 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
+| 33 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
