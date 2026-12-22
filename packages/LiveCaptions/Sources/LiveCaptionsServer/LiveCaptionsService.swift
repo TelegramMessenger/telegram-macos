@@ -1,13 +1,13 @@
 import Foundation
-import Security
 import LiveCaptions
 import LiveCaptionsCore
 import LiveCaptionsStreams
+import ServiceSandbox
 
 public final class LiveCaptionsService: NSObject, NSXPCListenerDelegate {
     public static func run() -> Never {
         let service = LiveCaptionsService()
-        _ = LiveCaptionsSandbox.isSandboxed
+        _ = ServiceSandbox.isActive
         let listener = NSXPCListener.service()
         listener.delegate = service
         withExtendedLifetime(service) {
@@ -22,7 +22,7 @@ public final class LiveCaptionsService: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = LiveCaptionsXPCInterface.service()
-        let session = LiveCaptionsServiceSession(sandboxed: !requiresSandbox || LiveCaptionsSandbox.isSandboxed)
+        let session = LiveCaptionsServiceSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive)
         connection.exportedObject = session
         let key = ObjectIdentifier(connection)
         connectionsLock.lock()
@@ -129,33 +129,5 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
             filled += read
         }
         return bytes
-    }
-}
-
-enum LiveCaptionsSandbox {
-    static let isSandboxed: Bool = {
-        return hasSandboxEntitlement && hasContainer && !canListUserHome
-    }()
-
-    static var hasSandboxEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) else {
-            return false
-        }
-        return (value as? Bool) == true
-    }
-
-    static var hasContainer: Bool {
-        return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    }
-
-    static var canListUserHome: Bool {
-        guard let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else {
-            return true
-        }
-        guard let directory = opendir(home) else {
-            return false
-        }
-        closedir(directory)
-        return true
     }
 }

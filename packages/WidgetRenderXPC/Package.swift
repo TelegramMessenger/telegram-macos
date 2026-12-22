@@ -49,6 +49,7 @@ let package = Package(
             name: "WidgetRenderServer",
             dependencies: [
                 .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetServer", package: "Loom"),

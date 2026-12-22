@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import PlatformServices
-import Security
+import ServiceSandbox
 import XPC
 
 public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedHelperXPC {
@@ -21,7 +21,7 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
 
     public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {},
                            work: @escaping IsolatedHelperHost.Work) -> Never {
-        guard isSandboxed else { _exit(EXIT_FAILURE) }
+        guard ServiceSandbox.isActive else { _exit(EXIT_FAILURE) }
         prepare()
         let service = XPCIsolatedHelper(helper, willServe: willServe, exit: { _exit(EXIT_SUCCESS) }) { request, isCancelled in
             xpc_transaction_begin()
@@ -51,16 +51,6 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
         connection.invalidationHandler = exit
         connection.resume()
         return true
-    }
-
-    private static var isSandboxed: Bool {
-        guard let task = SecTaskCreateFromSelf(nil),
-              SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) as? Bool == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
-              let user = getpwuid(getuid()), let home = user.pointee.pw_dir else { return false }
-        guard let directory = opendir(home) else { return true }
-        closedir(directory)
-        return false
     }
 
     func receive(_ frame: Data) { lock.withLock { host }?.receive(frame) }

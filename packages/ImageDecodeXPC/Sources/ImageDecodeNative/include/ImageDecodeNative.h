@@ -12,7 +12,6 @@ CFDataRef _Nullable ImageDecodePDFArrayCopyName(CGPDFArrayRef array, size_t inde
 CFDataRef _Nullable ImageDecodePDFObjectCopyName(CGPDFObjectRef object) CF_RETURNS_RETAINED;
 CFDataRef _Nullable ImageDecodePDFStringCopyBytes(CGPDFStringRef string) CF_RETURNS_RETAINED;
 bool ImageDecodeFlateMeasure(CFDataRef data, size_t offset, size_t limit, size_t *length, size_t *consumed);
-bool ImageDecodeUserHomeIsUnreadable(void);
 void ImageDecodePDFDictionaryApply(CGPDFDictionaryRef dictionary, void (^CF_NOESCAPE body)(CFDataRef key, CGPDFObjectRef object));
 
 NSArray<NSString *> *ImageDecodeLoadedFrameworks(void);

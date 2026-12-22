@@ -1,8 +1,7 @@
 import Foundation
-import Darwin
 import LoomPayloadTransport
-import Security
 import ModelPreviewCore
+import ServiceSandbox
 
 public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, ModelPreviewServiceProtocol {
 
@@ -121,7 +120,7 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
     }
 
     private func perform(_ file: FileHandle, fileExtension: String, limits: ModelPreviewLimits) -> Result<Data, ModelPreviewImportError> {
-        guard ModelPreviewSandbox.isSandboxed else {
+        guard ServiceSandbox.isActive else {
             return .failure(.notSandboxed)
         }
         let ext = fileExtension.lowercased()
@@ -189,33 +188,5 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
                 break
             }
         }
-    }
-}
-
-enum ModelPreviewSandbox {
-    static let isSandboxed: Bool = {
-        return hasSandboxEntitlement && hasContainer && !canListUserHome
-    }()
-
-    static var hasSandboxEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) else {
-            return false
-        }
-        return (value as? Bool) == true
-    }
-
-    static var hasContainer: Bool {
-        return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    }
-
-    static var canListUserHome: Bool {
-        guard let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else {
-            return true
-        }
-        guard let directory = opendir(home) else {
-            return false
-        }
-        closedir(directory)
-        return true
     }
 }

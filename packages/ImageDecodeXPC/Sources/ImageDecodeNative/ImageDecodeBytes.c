@@ -1,9 +1,6 @@
 #include <Accelerate/Accelerate.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
-#include <dirent.h>
-#include <pwd.h>
-#include <unistd.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <string.h>
@@ -102,15 +99,4 @@ bool ImageDecodeFlateMeasure(CFDataRef data, size_t offset, size_t limit, size_t
     *consumed = count - offset - stream.avail_in;
     inflateEnd(&stream);
     return *length > limit || status == Z_STREAM_END || (status == Z_BUF_ERROR && stream.avail_in == 0);
-}
-
-bool ImageDecodeUserHomeIsUnreadable(void) {
-    struct passwd *entry = getpwuid(getuid());
-    if (!entry || !entry->pw_dir) return false;
-    DIR *directory = opendir(entry->pw_dir);
-    if (directory) {
-        closedir(directory);
-        return false;
-    }
-    return true;
 }

@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "ImageDecodeServer", targets: ["ImageDecodeServer"]),
     ],
     dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
@@ -49,6 +50,7 @@ let package = Package(
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
+            .product(name: "ServiceSandbox", package: "PlatformMac"),
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),

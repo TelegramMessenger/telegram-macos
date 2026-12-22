@@ -1,10 +1,10 @@
 import Foundation
 import IOSurface
-import Security
 import Vision
 import Darwin
 import DocumentXPC
 import DocumentImportCore
+import ServiceSandbox
 
 private final class DocumentAdmission {
     private let lock = NSLock()
@@ -74,7 +74,7 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
         exitWorkItem = nil
         connections[key] = connection
         lock.unlock()
-        let session = DocumentSession(sandboxed: !requiresSandbox || DocumentSandbox.isSandboxed, connection: connection)
+        let session = DocumentSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive, connection: connection)
         connection.exportedInterface = DocumentLimits.interface()
         connection.exportedObject = session
         connection.remoteObjectInterface = DocumentLimits.progressInterface()
@@ -475,16 +475,6 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     func recognize(request: Int64, reply: @escaping (Data?) -> Void, body: @escaping () -> Data?) {
         perform(request: request, empty: nil, reply: reply, body: body)
     }
-}
-
-enum DocumentSandbox {
-    static let isSandboxed: Bool = {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
-              let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else { return false }
-        if let directory = opendir(home) { closedir(directory); return false }
-        return true
-    }()
 }
 
 private func cancelVisionRequests(_ requests: [VNRequest]) {

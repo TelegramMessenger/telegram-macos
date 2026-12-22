@@ -185,6 +185,7 @@ let package = Package(
                 "TLottie",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/LottieRenderServer"),
         .testTarget(
@@ -239,6 +240,7 @@ let package = Package(
                 .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
                 .product(name: "LiteHTML", package: "twidget"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/WidgetEngineServer"),
         .testTarget(
@@ -261,6 +263,7 @@ let package = Package(
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/WidgetServiceServer"),
         .testTarget(

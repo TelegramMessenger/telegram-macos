@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
+        .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -19,8 +20,7 @@ let package = Package(
         .target(name: "PlatformMacSystem"),
         .target(
             name: "IsolatedXPC",
-            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
-            linkerSettings: [.linkedFramework("Security")]),
+            dependencies: ["ServiceSandbox", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "PlatformMac",
             dependencies: [
@@ -36,6 +36,8 @@ let package = Package(
                 "PlatformMac",
                 .product(name: "LoomGlassHosting", package: "Loom"),
             ]),
+        .target(name: "ServiceSandbox", linkerSettings: [.linkedFramework("Security")]),
+        .testTarget(name: "ServiceSandboxTests", dependencies: ["ServiceSandbox"]),
         .testTarget(
             name: "IsolatedXPCTests",
             dependencies: [
