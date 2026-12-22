@@ -20,7 +20,7 @@ public struct ChatAlbumGrid {
 
     public struct Cell {
         public let aspectRatio: CGFloat
-        public var layoutFrame: CGRect = .zero
+        public var layoutFrame = CGRect()
         public var corners: Corners = []
 
         public init(size: CGSize, preview: Bool) {
@@ -39,12 +39,13 @@ public struct ChatAlbumGrid {
     public init(sizes: [CGSize], maxSize: CGSize, spacing: CGFloat, minWidth minimumWidth: CGFloat = 0, preview: Bool = false, scale: CGFloat) {
         if sizes.isEmpty {
             cells = []
-            size = .zero
+            size = CGSize()
             return
         }
         var photos = sizes.map { Cell(size: $0, preview: preview) }
         func place(_ index: Int, x: CGFloat = 0, y: CGFloat = 0, width: CGFloat, height: CGFloat, corners: Corners) {
-            photos[index].layoutFrame = CGRect(x: x, y: y, width: width, height: height)
+            let origin = CGPoint(x: x + min(0, width), y: y + min(0, height))
+            photos[index].layoutFrame = CGRect(origin: origin, size: CGSize(width: abs(width), height: abs(height)))
             photos[index].corners = corners
         }
 
@@ -185,20 +186,22 @@ public struct ChatAlbumGrid {
             }
         }
 
-        let naturalWidth = photos.map { $0.layoutFrame.maxX }.max() ?? 0
+        let naturalWidth = photos.map { $0.layoutFrame.origin.x + $0.layoutFrame.size.width }.max() ?? 0
         let width = photos.count > 1 ? max(naturalWidth, minimumWidth) : naturalWidth
         for index in photos.indices where width > naturalWidth {
             let frame = photos[index].layoutFrame, stretch = (width + spacing) / (naturalWidth + spacing)
-            photos[index].layoutFrame = CGRect(x: frame.minX * stretch, y: frame.minY, width: (frame.width + spacing) * stretch - spacing, height: frame.height)
+            photos[index].layoutFrame.origin.x = frame.origin.x * stretch
+            photos[index].layoutFrame.size.width = (frame.size.width + spacing) * stretch - spacing
         }
-        let height = photos.map { $0.layoutFrame.maxY }.max() ?? 0
+        let height = photos.map { $0.layoutFrame.origin.y + $0.layoutFrame.size.height }.max() ?? 0
         let density = scale.isFinite && scale > 0 ? scale : 1
         func pixel(_ value: CGFloat) -> CGFloat { floor(value * density) / density }
         size = CGSize(width: pixel(width), height: pixel(height))
         cells = photos.map { photo in
             var photo = photo
             let frame = photo.layoutFrame
-            photo.layoutFrame = CGRect(x: pixel(frame.minX), y: pixel(frame.minY), width: pixel(frame.width), height: pixel(frame.height))
+            photo.layoutFrame = CGRect(origin: CGPoint(x: pixel(frame.origin.x), y: pixel(frame.origin.y)),
+                                       size: CGSize(width: pixel(frame.size.width), height: pixel(frame.size.height)))
             return photo
         }
     }
