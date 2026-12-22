@@ -218,7 +218,7 @@ public final class AIFloatingAssistant {
     private var pressPoint: NSPoint? {
         didSet { viewportStateChanged() }
     }
-    private var grabOffset = CGVector.zero
+    private var grabOffset = AIFloatingPhysics.Vector.zero
     private var moved = false
     private var dragPoint: NSPoint?
     private var hoverTimer: Foundation.Timer? {
@@ -999,8 +999,9 @@ public final class AIFloatingAssistant {
     private func apply() {
         let size = AIFloatingBubbleView.size
         bubble.frame = NSRect(x: physics.position.x - size.width / 2, y: physics.position.y - size.height / 2, width: size.width, height: size.height)
-        bubble.deform(physics.transform(size:))
-        bubble.setDeforming(physics.deformation.along > 1.012)
+        let shape = physics.deformation
+        bubble.deform(shape)
+        bubble.setDeforming(shape.along > 1.012)
         if let content = bubble.content, let superview = content.superview, superview.subviews.last !== content, panel == nil, closingPanel == nil {
             superview.addSubview(content)
             bubble.attached()
@@ -1103,7 +1104,7 @@ public final class AIFloatingAssistant {
         guard let point = point(event) else { return }
         pressPoint = point
         moved = false
-        grabOffset = CGVector(dx: physics.position.x - point.x, dy: physics.position.y - point.y)
+        grabOffset = .init(dx: physics.position.x - point.x, dy: physics.position.y - point.y)
         lastDrag = CACurrentMediaTime()
         physics.beginDrag()
         startTicking()
@@ -1302,7 +1303,7 @@ public final class AIFloatingAssistant {
         if phase == .armed, bubble.eagerness < 2 {
             highlight?.arm()
             bubble.setEagerness(2)
-            physics.jolt(CGVector(dx: 0, dy: 7))
+            physics.jolt(.init(dx: 0, dy: 7))
             startTicking()
             Platform.current.haptics.perform(.levelChange, performanceTime: .now)
         }

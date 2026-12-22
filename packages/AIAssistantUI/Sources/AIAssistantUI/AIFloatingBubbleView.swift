@@ -92,9 +92,14 @@ final class AIFloatingBubbleView {
         onAttach?()
     }
 
-    func deform(_ transform: (CGSize) -> CGAffineTransform) {
+    func deform(_ shape: (angle: CGFloat, along: CGFloat, across: CGFloat)) {
         let pivot = self.pivot
-        content?.layer?.sublayerTransform = CATransform3DMakeAffineTransform(transform(CGSize(width: pivot.x * 2, height: pivot.y * 2)))
+        let transform = CGAffineTransform(translationX: -pivot.x, y: -pivot.y)
+            .concatenating(CGAffineTransform(rotationAngle: -shape.angle))
+            .concatenating(CGAffineTransform(scaleX: shape.along, y: shape.across))
+            .concatenating(CGAffineTransform(rotationAngle: shape.angle))
+            .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
+        content?.layer?.sublayerTransform = CATransform3DMakeAffineTransform(transform)
     }
 
     func install(context: any AccountContextProtocol) {
