@@ -48,6 +48,19 @@ let visible = L.chat.title
             [(7, "chat.title")],
         )
 
+    def test_swift_closure_parameters_shadow_l_only_inside_the_closure(self):
+        source = """items.map { (L: Model) in L.item.label }
+items.enumerated().map { index, L in L.item.label }
+items.map { (L) in L.item.label }
+items.map { (item: Model) in L.chat.title }
+items.map { (L.chat.title, $0) }
+let visible = L.alert.ok
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(4, "chat.title"), (5, "chat.title"), (6, "alert.ok")],
+        )
+
     def test_metatype_alias_removal_requires_all_uses(self):
         path = Path("Swift.swift")
         start = "func text() -> String {\n    let s = Localization.strings()\n"

@@ -451,6 +451,24 @@ def _line_starts(source: str) -> list[int]:
     return [0, *(match.end() for match in re.finditer("\n", source))]
 
 
+def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
+    if _words(tokens, start, "(") and start in balanced:
+        closing = balanced[start]
+        if not _words(tokens, closing + 1, "in"):
+            return False
+        return any(
+            _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, ":"))
+            for begin, end in _split(tokens, start + 1, closing, balanced)
+        )
+    found = False
+    while start < len(tokens) and tokens[start].kind == "word":
+        found = found or tokens[start].text == "L"
+        if not _words(tokens, start + 1, ","):
+            return found and _words(tokens, start + 1, "in")
+        start += 2
+    return False
+
+
 def _parameter_shadows(tokens: list[Token], balanced: dict[int, int]) -> set[int]:
     bodies = set()
     signature_stops = {"{", "}", "=", "func", "init", "subscript"}
@@ -518,11 +536,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
                     if index in parameter_shadows or (
-                        index + 2 < tokens_len
-                        and tokens[index + 1].text == "L"
-                        and tokens[index + 2].text == "in"
-                        and tokens[index + 1].kind == "word"
-                        and tokens[index + 2].kind == "word"
+                        _words(tokens, index + 1, "L", "in") if loom
+                        else _closure_shadows_l(tokens, index + 1, balanced)
                     ):
                         scopes[-1]["L"] = shadowed_l
                 elif text == "}" and len(scopes) > 1:
