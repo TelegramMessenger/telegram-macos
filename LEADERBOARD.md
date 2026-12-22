@@ -60,8 +60,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 24 | [@synt2x](https://github.com/synt2x) | 35 | Newcomer | 2 | 0 | – |
 | 25 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 26 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 27 | [@yakushevhk](https://github.com/yakushevhk) | 28 | Newcomer | 2 | 0 | – |
+| 26 | [@yakushevhk](https://github.com/yakushevhk) | 31 | Newcomer | 3 | 0 | – |
+| 27 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 28 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 29 | [@polikhronidi](https://github.com/polikhronidi) | 23 | Newcomer | 3 | 0 | – |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 15 | Newcomer | 5 | 0 | – |
@@ -85,10 +85,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 6 | Newcomer | 2 | 0 | – |
 | 49 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
 | 50 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
-| 51 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 52 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 53 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 54 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 3 | Newcomer | 1 | 0 | – |
+| 51 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 6 | Newcomer | 2 | 0 | – |
+| 52 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 53 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 54 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 55 | [@tazhate](https://github.com/tazhate) | 3 | Newcomer | 1 | 0 | – |
 | 56 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 3 | Newcomer | 1 | 0 | – |
 | 57 | [@niikmynick](https://github.com/niikmynick) | 3 | Newcomer | 1 | 0 | – |
