@@ -71,6 +71,8 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
         XCTAssertTrue(HTMLBubbleState.isWidget(html))
         XCTAssertEqual(HTMLBubbleState.plainText(from: html), "First & second")
+        XCTAssertTrue(HTMLBubbleState.isWidget("<!DOCTYPE html><div class='widget'>"))
+        XCTAssertTrue(HTMLBubbleState.isWidget("<!doctype html><style>.x{}</style><div CLASS='open widget'>"))
         XCTAssertFalse(HTMLBubbleState.isWidget("<div class=widget>"))
         XCTAssertFalse(HTMLBubbleState.isWidget("<div title='class=widget'>"))
         XCTAssertFalse(HTMLBubbleState.looksLikeHTML("<!--unfinished"))
