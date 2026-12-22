@@ -90,8 +90,8 @@ func globalTimer() {
     if !groupedSecurity { return duration(seconds, false) }
     if days == 0 { return seconds >= 3600 && seconds < 7200 ? l10n("Timer.Hours_one", 1) : duration(seconds, false) }
     if days < 7 { return dayText(days) }
-    if days < 31 { return weekText(floor(days / 7)) + (days % 7 == 0 ? "" : " " + dayText(days % 7)) }
-    if days <= 341 { return monthText(floor(days / 31)) }
+    if days < 30 { return weekText(floor(days / 7)) + (days % 7 == 0 ? "" : " " + dayText(days % 7)) }
+    if days <= 341 { return monthText(floor(days / 30)) }
     return years == 1 ? lower(l10n("Giveaway.PaymentOptions.Year")) : l10n("Timer.Years_other", years)
 }
 func premiumSuffix(rule) = rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : ""
