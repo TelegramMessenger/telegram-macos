@@ -327,8 +327,7 @@ def scan_all(root):
             continue
         modules[name] = scan_package(root, package_dir)
         watch_files.append(os.path.relpath(os.path.join(package_dir, "Package.swift"), root))
-        if os.path.isfile(os.path.join(package_dir, "README.md")):
-            watch_files.append(os.path.relpath(os.path.join(package_dir, "README.md"), root))
+        watch_files.append(os.path.relpath(os.path.join(package_dir, "README.md"), root))
         for target in modules[name]["targets"]:
             if os.path.isdir(os.path.join(root, target["path"])):
                 watch_dirs.append(target["path"])
