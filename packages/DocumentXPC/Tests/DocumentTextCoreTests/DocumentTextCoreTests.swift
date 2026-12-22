@@ -37,6 +37,33 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data([0xff, 0x00, 0xff]), arriving: false))
     }
 
+    func testInlineLinkKeepsParenthesesInItsDestination() throws {
+        let base = "https://en.wikipedia.org/wiki/"
+        for (written, expected) in [
+            ("Swift_(programming_language)", "Swift_(programming_language)"),
+            ("A_(B_(C))", "A_(B_(C))"),
+            (#"A\(B\)"#, "A(B)"),
+            (#"A\)B"#, "A)B"),
+            ("A%28B%29", "A%28B%29"),
+        ] {
+            let input = "😀 [Swift](\(base)\(written)))."
+            for arriving in [false, true] {
+                let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(input.utf8), arriving: arriving))
+                XCTAssertEqual(value.text, "😀 Swift).")
+                XCTAssertEqual(value.entities.map(\.type), [.TextUrl(url: base + expected)])
+                XCTAssertEqual(value.entities.map(\.range), [3..<8])
+            }
+        }
+        let incomplete = "[Swift](\(base)Swift_(language)"
+        XCTAssertEqual(DocumentInlineMarkdownParser.parse(data: Data(incomplete.utf8), arriving: true)?.text, incomplete)
+        for separator in [" ", "\t", "\u{a0}", "\u{e0001}"] {
+            let adjacent = "\(incomplete)\(separator)[B](\(base)B_(two)) [C](\(base)C)) tail"
+            let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(adjacent.utf8), arriving: false))
+            XCTAssertEqual(value.text, "\(incomplete)\(separator)B C) tail")
+            XCTAssertEqual(value.entities.suffix(2).map(\.type), [.TextUrl(url: base + "B_(two)"), .TextUrl(url: base + "C")])
+        }
+    }
+
     func testRepresentativeSanitizedHTMLKeepsTextAndSafeLinks() throws {
         let html = Data("<p>Hello <b>bold</b> <a href=\"https://example.org\">site</a> 😀 Привет</p>".utf8)
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: html, sanitized: true))
