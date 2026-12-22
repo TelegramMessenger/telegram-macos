@@ -4,6 +4,7 @@ import Security
 import Vision
 import Darwin
 import DocumentXPC
+import DocumentTextCore
 
 private final class DocumentAdmission {
     private let lock = NSLock()
