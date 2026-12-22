@@ -110,6 +110,75 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(session.state.entities.map(\.id), [other.id, bubble.id])
     }
 
+    func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
+        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let session = canvasFixture(image, []).session
+        session.addText()
+        session.updateEditorText("First")
+        session.finishTextEditing(commit: true)
+        let id = try XCTUnwrap(session.state.selectedEntityId)
+        session.deleteSelected()
+        session.restoreHistory(from: \.undo, to: \.redo)
+
+        session.addText()
+        session.updateEditorText("Draft")
+        session.finishTextEditing(commit: false)
+        session.addText()
+        session.finishTextEditing(commit: true)
+        session.beginTextEditing(id)
+        session.finishTextEditing(commit: true)
+        XCTAssertEqual(session.state.entities.map(\.id), [id])
+        XCTAssertTrue(session.state.canRedo)
+        session.restoreHistory(from: \.redo, to: \.undo)
+        XCTAssertTrue(session.state.entities.isEmpty)
+    }
+
+    func testClearingExistingTextIsOneUndoableDeletion() throws {
+        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let session = canvasFixture(image, []).session
+        session.addText()
+        session.updateEditorText("First")
+        session.finishTextEditing(commit: true)
+        let id = try XCTUnwrap(session.state.selectedEntityId)
+        session.beginTextEditing(id)
+        session.updateEditorText("")
+        session.finishTextEditing(commit: true)
+        XCTAssertTrue(session.state.entities.isEmpty)
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertEqual(session.state.entity(id)?.text?.string, "First")
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertTrue(session.state.entities.isEmpty)
+        XCTAssertFalse(session.state.canUndo)
+    }
+
+    func testTextHistoryKeepsIndependentCanvasEdits() throws {
+        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let session = canvasFixture(image, []).session
+        session.addSticker(image)
+        let sticker = try XCTUnwrap(session.state.selectedEntityId)
+        session.addText()
+        session.updateEditorText("First")
+        session.finishTextEditing(commit: true)
+        let text = try XCTUnwrap(session.state.selectedEntityId)
+
+        session.beginTextEditing(text)
+        session.updateEditorText("Draft")
+        session.deleteEntity(sticker)
+        session.finishTextEditing(commit: false)
+        XCTAssertNil(session.state.entity(sticker))
+        XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertNotNil(session.state.entity(sticker))
+        XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
+
+        session.beginTextEditing(text)
+        session.updateEditorText("Second")
+        session.finishTextEditing(commit: true)
+        XCTAssertFalse(session.state.canRedo)
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
+    }
+
     func testCanvasGesturesKeepTheirThresholdsAndUndoSteps() throws {
         let image = try XCTUnwrap(bitmap(800, 600).makeImage())
         let reference = CGSize(width: 800, height: 600)

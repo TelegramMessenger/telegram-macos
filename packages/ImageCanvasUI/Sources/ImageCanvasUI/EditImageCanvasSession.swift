@@ -109,6 +109,7 @@ final class EditImageCanvasSession {
     private let persistToolSettings: Bool
 
     var state: EditImageCanvasState
+    private var originalTextEntity: EditImageCanvasEntity?
     private var isContinuousChange = false
     private var isClosing = false
     private var isExporting = false
@@ -593,8 +594,19 @@ final class EditImageCanvasSession {
         stateUpdater?(stateValue())
     }
 
+    private var historySnapshot: EditImageCanvasSnapshot {
+        guard let id = state.editingEntityId else { return state.snapshot }
+        var committed = state
+        if let originalTextEntity {
+            committed.updateEntity(id) { $0 = originalTextEntity }
+        } else {
+            committed.entities.removeAll { $0.id == id }
+        }
+        return committed.snapshot
+    }
+
     private func pushUndo() {
-        state.undo.append(state.snapshot)
+        state.undo.append(historySnapshot)
         if state.undo.count > 100 {
             state.undo.removeFirst(state.undo.count - 100)
         }
@@ -1015,7 +1027,7 @@ final class EditImageCanvasSession {
         let reference = image.size
         let text = EditImageCanvasEntity.Text(string: "", style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.08, width: floor(reference.width * 0.9))
         let entity = EditImageCanvasEntity(content: .text(text), position: newEntityPosition(verticalOnly: true), scale: 1.0 / canvas.zoom, referenceSize: reference)
-        updateState(true, { state in
+        updateState(false, { state in
             state.entities.append(entity)
             state.selectedEntityId = entity.id
             state.editingEntityId = entity.id
@@ -1023,8 +1035,9 @@ final class EditImageCanvasSession {
     }
 
     func beginTextEditing(_ id: Int64) {
-        guard state.editingEntityId == nil, state.entity(id)?.isText == true else { return }
-        updateState(true, { state in
+        guard state.editingEntityId == nil, let entity = state.entity(id), entity.isText else { return }
+        originalTextEntity = entity
+        updateState(false, { state in
             state.selectedEntityId = id
             state.editingEntityId = id
         })
@@ -1032,15 +1045,18 @@ final class EditImageCanvasSession {
 
     func finishTextEditing(commit: Bool) {
         guard let id = state.editingEntityId else { return }
-        if !commit, let before = state.undo.popLast() {
-            state.entities = before.entities
+        if commit, let entity = state.entity(id) {
+            let empty = entity.text?.string.isEmpty == true
+            if (empty ? nil : entity) != originalTextEntity {
+                pushUndo()
+            }
+            if empty {
+                state.entities.removeAll { $0.id == id }
+            }
+        } else {
+            state.entities = historySnapshot.entities
         }
-        if state.entity(id)?.text?.string.isEmpty == true {
-            state.entities.removeAll(where: { $0.id == id })
-        }
-        if commit, let before = state.undo.last, before.entities == state.entities {
-            state.undo.removeLast()
-        }
+        originalTextEntity = nil
         updateState(false, { state in
             state.editingEntityId = nil
             state.selectedEntityId = state.entity(id) == nil ? nil : id
