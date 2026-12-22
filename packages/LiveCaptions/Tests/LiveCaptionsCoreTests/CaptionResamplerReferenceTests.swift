@@ -31,6 +31,11 @@ func resampledPackets(_ input: Data, rate: Int, size: Int) throws -> [Float] {
 }
 
 final class CaptionResamplerReferenceTests: XCTestCase {
+    func testRMSKeepsPrecisionForLongBuffers() {
+        let signal = [Float](repeating: 0.1, count: 1_000_000)
+        XCTAssertEqual(CaptionResampler.rms(signal), 0.1, accuracy: 0.000001)
+    }
+
     private func reference(_ samples: [Double], rate: Int, count: Int) -> [Double] {
         let half = 8 * Int(ceil(Double(rate) / 16_000))
         let cutoff = 7_200 / Double(rate)

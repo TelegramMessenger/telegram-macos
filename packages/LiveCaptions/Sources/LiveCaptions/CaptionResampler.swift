@@ -126,7 +126,7 @@ public struct CaptionResampler {
         guard !samples.isEmpty else {
             return 0
         }
-        let energy = samples.reduce(Float(0)) { $0 + $1 * $1 }
-        return (energy / Float(samples.count)).squareRoot()
+        let energy = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        return Float((energy / Double(samples.count)).squareRoot())
     }
 }
