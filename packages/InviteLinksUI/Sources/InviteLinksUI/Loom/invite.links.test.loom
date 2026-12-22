@@ -54,3 +54,9 @@ test "exhausted links expire and revoked links only summarize usage" {
     expect(usage(data.revoked[0]) == "no one joined")
     expect(expired(["expires": now]))
 }
+
+test "a channel opened without the flag still gets the channel QR code" {
+    scenario("channelEmpty")
+    handle("linkAction", args: [["url": "https://t.me/+Chan", "action": "qr"]])
+    expectCall("ui.modal", args: ["invite.qr", ["link": "https://t.me/+Chan", "isChannel": true], "qrClosed"], count: 1)
+}
