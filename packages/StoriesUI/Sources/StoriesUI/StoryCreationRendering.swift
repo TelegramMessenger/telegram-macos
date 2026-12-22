@@ -867,7 +867,7 @@ enum StoryCreationRendering {
                 guard let preview = videoPreview(outputAsset, at: selectedCover ?? 0) ?? videoPreview(outputAsset) else { return nil }
                 return StoryCreationMedia(preview: preview, dimensions: PixelDimensions(composition.renderSize),
                     content: .video(result, duration: duration, coverTime: selectedCover),
-                    mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []), caption: adjustments.caption)
+                    mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []))
             }
         } |> runOn(queue)
     }

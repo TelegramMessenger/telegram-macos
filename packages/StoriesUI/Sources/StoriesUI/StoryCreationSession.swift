@@ -797,7 +797,6 @@ private final class StoryCreationSession {
     private var adjustmentSnapshot: (adjustments: StoryCreationDrafts.Adjustments, playback: PreviewPlayback)?
 
     private var storyPeriod = 24
-    private var richCaption: Updated_ChatTextInputState?
     private var embeddedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
     private var animatedPhotoBase: CGImage?
@@ -997,11 +996,8 @@ private final class StoryCreationSession {
             guard let self else { return }
             self.recalculateCaptionHeight()
             self.updateCaptionMentions(state)
-            guard self.isEditingCaption else { return }
-            self.adjustments.caption = state.string
-            if self.clipIndex == 0 {
-                self.richCaption = state
-            }
+            guard !self.busy, self.source != nil else { return }
+            self.adjustments.captionState = state
         }
 
         let beginTimelineEdit: () -> Void = { [weak self] in
@@ -1442,7 +1438,6 @@ private final class StoryCreationSession {
         }
         load(first, imported: true) { [weak self] in
             guard let self else { return }
-            self.richCaption = nil
             self.clips = files.map { Clip(file: $0, needsInitialFraming: true) }
             self.clipIndex = 0
         }
@@ -1615,12 +1610,9 @@ private final class StoryCreationSession {
             self.updateNoteTimeline()
             self.showAdjustment = false
             if !keepOpenedDraft {
-                self.richCaption = nil
                 self.openedDraft = draft
             }
-            let savedCaption = adjustments.caption ?? ""
-            let currentRich = self.clipIndex == 0 && self.richCaption?.string == savedCaption ? self.richCaption : nil
-            self.captionView.set(currentRich?.textInputState() ?? ChatTextInputState(inputText: savedCaption))
+            self.captionView.set(adjustments.captionState.textInputState())
             self.recalculateCaptionHeight()
             self.setupPlayback(source: source)
             self.stageLayer.playerLayer.isHidden = true
@@ -2614,7 +2606,7 @@ private final class StoryCreationSession {
         publishState()
         storeActiveClip()
         let clips = activeClips(for: source)
-        let submission = StoryCreationSubmission(captions: clips.map { $0.adjustments.caption }, render: { [weak self] in
+        let submission = StoryCreationSubmission(captions: clips.map { $0.adjustments.captionState }, render: { [weak self] in
             guard let self else { return .single(nil) }
             return clips.reduce(Signal<[StoryCreationMedia]?, NoError>.single([])) { accumulated, clip in
                 accumulated |> mapToSignal { [weak self] media -> Signal<[StoryCreationMedia]?, NoError> in
@@ -2629,9 +2621,8 @@ private final class StoryCreationSession {
             self.publishState()
             if playback.playingVideo, !self.closing { self.resumePlayback(at: playback.position) }
         }
-        let caption = clips.first?.adjustments.caption
-        let rich = richCaption?.string == caption ? richCaption?.textInputState() : nil
-        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(rich?.inputText ?? caption ?? ""), "entities": LoomRichText.records(rich?.attributes ?? [])]
+        let caption = clips.first?.adjustments.captionState.textInputState()
+        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": LoomRichText.records(caption?.attributes ?? [])]
         let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
         if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }
@@ -2851,12 +2842,11 @@ private final class StoryCreationSession {
                 let still = {
                     let image = canvas?.renderPhoto(base) ?? base
                     return StoryCreationMedia(preview: image, dimensions: PixelDimensions(width: Int32(image.width), height: Int32(image.height)),
-                                              content: .photo, mediaAreas: areas, caption: adjustments.caption)
+                                              content: .photo, mediaAreas: areas)
                 }
                 let photoMetadata: (StoryCreationMedia?) -> StoryCreationMedia? = { result in
                     var result = result
                     result?.mediaAreas = areas
-                    result?.caption = adjustments.caption
                     return result
                 }
                 if var soundtrack = clip.soundtrack {
@@ -3619,7 +3609,6 @@ private final class StoryCreationSession {
         clips = []
         clipIndex = 0
         adjustments = .init()
-        richCaption = nil
         showAdjustment = false
         storyPeriod = 24
         drafts = draftStore?.list() ?? []
