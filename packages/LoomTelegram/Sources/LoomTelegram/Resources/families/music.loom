@@ -142,6 +142,13 @@ component PlayerTimePill(spans, textWidth, smooth) {
     }.frame(width: textWidth + 16, height: 24)
         .background(.background).cornerRadius(12, curve: "continuous").shadow()
 }
+component PlayerRateGlyph(label, active) {
+    ZStack {
+        Icon(name: active ? "theme:playspeed_30:text" : "theme:playspeed_30:darkGrayText").frame(width: 30, height: 30)
+        Text(label).font(size: 11, weight: .semibold).kerning(label == "0.5x" ? -0.8 : -0.5).color(active ? .text : "darkGrayText").lineLimit(1)
+            .smoothFonts(true).offset(x: label == "0.5x" ? 1 : 0, y: 1)
+    }.frame(width: 30, height: 30)
+}
 component PlayerArtistLine(text, color, textWidth) {
     Text(text).fontSize(13).color(color).lineLimit(1).frame(maxWidth: textWidth)
 }

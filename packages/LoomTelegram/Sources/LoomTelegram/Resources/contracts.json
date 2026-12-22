@@ -7770,6 +7770,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: .paid"
     },
+    "PlayerRateGlyph": {
+      "family": "music", "version": 1, "protected": false,
+      "summary": "The 30 by 30 playback speed glyph of the full audio player bar: the speed frame with the rate label inside it, in the text colour when active (any speed but normal) and dark gray otherwise. The caller adds the button behaviour, id and accessibility.",
+      "parameters": ["label", "active"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "label: \"1.5x\", active: true"
+    },
     "PlayerArtistLine": {
       "family": "music", "version": 1, "protected": false,
       "summary": "One-line 13 pt artist text of the audio player bar, in the given colour, limited to a maximum width. The caller places it and owns the margin, opacity, keyframes, id and accessibility.",

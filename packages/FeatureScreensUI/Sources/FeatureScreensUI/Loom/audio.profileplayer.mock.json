@@ -144,24 +144,28 @@
     },
     "audioPlaylist.playback": {
       "value": {
-        "trackId": "t0",
-        "playing": true,
-        "stopped": false,
-        "title": "Midnight City",
-        "artist": "M83",
-        "clock": null,
-        "cover": null,
-        "saveId": "100",
-        "progress": 0.38,
-        "ranges": [],
-        "played": 92,
-        "remaining": -151,
-        "canPause": true,
-        "previous": true,
-        "next": true,
-        "order": "normal",
-        "repeat": "none",
-        "volume": 0.7
+        "track": {
+          "trackId": "t0",
+          "stopped": false,
+          "title": "Midnight City",
+          "artist": "M83",
+          "cover": null,
+          "saveId": "100",
+          "canPause": true,
+          "previous": true,
+          "next": true,
+          "order": "normal",
+          "repeat": "none",
+          "volume": 0.7
+        },
+        "timeline": {
+          "progress": 0.38,
+          "ranges": [],
+          "played": 92,
+          "remaining": -151,
+          "clock": null,
+          "playing": true
+        }
       }
     },
     "audioPlaylist.savedIds": {
@@ -223,24 +227,28 @@
       "libraries": {
         "audioPlaylist.playback": {
           "value": {
-            "trackId": "t0",
-            "playing": true,
-            "stopped": false,
-            "title": "Motion Picture Soundtrack (Live at the Royal Albert Hall, 2019 Remaster)",
-            "artist": "Radiohead, Thom Yorke and the London Contemporary Orchestra",
-            "clock": null,
-            "cover": null,
-            "saveId": "100",
-            "progress": 0.38,
-            "ranges": [],
-            "played": 92,
-            "remaining": -151,
-            "canPause": true,
-            "previous": true,
-            "next": true,
-            "order": "normal",
-            "repeat": "none",
-            "volume": 0.7
+            "track": {
+              "trackId": "t0",
+              "stopped": false,
+              "title": "Motion Picture Soundtrack (Live at the Royal Albert Hall, 2019 Remaster)",
+              "artist": "Radiohead, Thom Yorke and the London Contemporary Orchestra",
+              "cover": null,
+              "saveId": "100",
+              "canPause": true,
+              "previous": true,
+              "next": true,
+              "order": "normal",
+              "repeat": "none",
+              "volume": 0.7
+            },
+            "timeline": {
+              "progress": 0.38,
+              "ranges": [],
+              "played": 92,
+              "remaining": -151,
+              "clock": null,
+              "playing": true
+            }
           }
         }
       },
@@ -310,6 +318,24 @@
           "scroll": 1000
         }
       ]
+    },
+    "empty": {
+      "libraries": {
+        "audioPlaylist.tracks": {
+          "value": {
+            "items": [],
+            "mode": "own",
+            "title": "",
+            "anchor": "",
+            "movable": false,
+            "hasEarlier": false,
+            "hasLater": false
+          }
+        },
+        "audioPlaylist.playback": {
+          "value": null
+        }
+      }
     }
   }
 }

@@ -1,1 +1,205 @@
-{"width": 640, "height": 80}
+{
+  "width": 640,
+  "height": 80,
+  "state": {
+    "geometry": {
+      "width": 616,
+      "height": 54,
+      "lineY": 52,
+      "lineHeight": 2,
+      "thickness": 2,
+      "expansion": 0
+    }
+  },
+  "libraries": {
+    "app.audioPlayback": {
+      "value": {
+        "animated": false,
+        "track": {
+          "trackId": "1",
+          "title": "Midnight City",
+          "artist": "M83",
+          "music": true,
+          "hasList": true,
+          "canOpen": true,
+          "canPause": true,
+          "previous": true,
+          "next": true,
+          "canRepeat": true,
+          "order": "normal",
+          "repeat": "none",
+          "rate": 1,
+          "volume": 0.7
+        },
+        "timeline": {
+          "progress": 0.38,
+          "fetching": false,
+          "playing": true,
+          "duration": 243,
+          "played": 92,
+          "remaining": 151,
+          "ranges": []
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "untitled": {
+      "libraries": {
+        "app.audioPlayback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "",
+              "artist": "M83",
+              "music": true,
+              "hasList": false,
+              "canOpen": true,
+              "canPause": true,
+              "previous": false,
+              "next": true,
+              "canRepeat": true,
+              "order": "normal",
+              "repeat": "one",
+              "rate": 1.5,
+              "volume": 0
+            },
+            "timeline": {
+              "progress": 0.38,
+              "fetching": false,
+              "playing": true,
+              "duration": 243,
+              "played": 92,
+              "remaining": 151,
+              "ranges": []
+            }
+          }
+        }
+      }
+    },
+    "voice": {
+      "libraries": {
+        "app.audioPlayback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "Alice",
+              "artist": "Voice message",
+              "music": false,
+              "hasList": true,
+              "canOpen": true,
+              "canPause": false,
+              "previous": true,
+              "next": false,
+              "canRepeat": false,
+              "order": "normal",
+              "repeat": "none",
+              "rate": 0.5,
+              "volume": 0.7,
+              "voice": true,
+              "sentAt": 0
+            },
+            "timeline": {
+              "progress": 0.38,
+              "fetching": false,
+              "playing": false,
+              "duration": 12,
+              "played": 92,
+              "remaining": 151,
+              "ranges": []
+            }
+          }
+        }
+      }
+    },
+    "buffering": {
+      "libraries": {
+        "app.audioPlayback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "Midnight City",
+              "artist": "M83",
+              "music": true,
+              "hasList": false,
+              "canOpen": true,
+              "canPause": true,
+              "previous": true,
+              "next": true,
+              "canRepeat": true,
+              "order": "normal",
+              "repeat": "circle",
+              "rate": 1,
+              "volume": 0.7
+            },
+            "timeline": {
+              "progress": 0.38,
+              "fetching": false,
+              "playing": true,
+              "duration": 243,
+              "played": 92,
+              "remaining": 151,
+              "ranges": [
+                [
+                  0,
+                  0.45
+                ],
+                [
+                  0.6,
+                  0.8
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "state": {
+        "geometry": {
+          "width": 616,
+          "height": 54,
+          "lineY": 32,
+          "lineHeight": 22,
+          "thickness": 6,
+          "expansion": 1
+        }
+      }
+    },
+    "fetching": {
+      "libraries": {
+        "app.audioPlayback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "Midnight City",
+              "artist": "M83",
+              "music": true,
+              "hasList": true,
+              "canOpen": true,
+              "canPause": false,
+              "previous": true,
+              "next": true,
+              "canRepeat": true,
+              "order": "normal",
+              "repeat": "none",
+              "rate": 1,
+              "volume": 0.7
+            },
+            "timeline": {
+              "progress": 0.3,
+              "fetching": true,
+              "playing": false,
+              "duration": 0,
+              "played": 0,
+              "remaining": 151,
+              "ranges": []
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import LoomCore
+import LoomTelegram
 import RangeSet
 import TelegramMedia
 import XCTest
@@ -6,8 +7,8 @@ import XCTest
 
 final class AudioPlaybackSnapshotTests: XCTestCase {
     private let timing = AudioPlaybackTiming(generationTimestamp: 100, timestamp: 10, baseRate: 1, seekId: 3)
-    private func snap(_ state: APState, songDuration: Double? = nil, controllerPlaying: Bool = true, timing: AudioPlaybackTiming? = nil) -> AudioPlaybackSnapshot {
-        AudioPlaybackSnapshot(state: state, songDuration: songDuration, controllerPlaying: controllerPlaying, timing: timing ?? self.timing)
+    private func snap(_ state: APState, songDuration: Double? = nil, controllerPlaying: Bool = true, timing: AudioPlaybackTiming? = nil) -> AudioTimelineFacts {
+        AudioTimelineFacts(state: state, songDuration: songDuration, controllerPlaying: controllerPlaying, timing: timing ?? self.timing)
     }
 
     func testSnapshotStateClampingTimesAndClock() throws {
@@ -27,7 +28,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
 
         let clock = try XCTUnwrap(snap(.playing(current: 10, duration: 60, progress: 0.2)).clock)
         XCTAssertEqual(clock, AudioPlaybackClock(duration: 60, begin: 100, offset: 10, speed: 1, seek: 3))
-        XCTAssertEqual(clock.value, .record(["duration": .double(60), "begin": .double(100), "offset": .double(10), "speed": .double(1), "seek": .int(3)]))
+        XCTAssertEqual(try LoomValueEncoder.encode(clock), .record(["duration": .double(60), "begin": .double(100), "offset": .double(10), "speed": .double(1), "seek": .int(3)]))
         for nilCase in [
             snap(.paused(current: 10, duration: 60, progress: 0.2)), snap(.playing(current: 10, duration: 60, progress: 0.2), controllerPlaying: false),
             snap(.playing(current: 10, duration: 60, progress: 0.2), timing: .init(generationTimestamp: 0, timestamp: 10, baseRate: 1, seekId: 0)),
@@ -46,45 +47,35 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1, seek: 2).continues(c0))
         XCTAssertFalse(AudioPlaybackClock(duration: 180, begin: 100.1, offset: 10.1, speed: 1.5, seek: 1).continues(c0))
 
-        var bar = AudioPlayerBarPlaybackFilter(), emitted = 0, clockUpdates = 0
+        func facts(_ timeline: AudioTimelineFacts, id: String = "t1") -> AudioPlaybackFacts {
+            AudioPlaybackFacts(track: AudioTrackFacts(trackId: id, title: "Song", artist: "Artist", cover: nil, saveId: nil, profileCover: false, voice: false, roundVideo: false, music: true, hasList: true, canOpen: true, sentAt: 5, stopped: false, canPause: true, previous: true, next: false, canRepeat: true, order: "normal", repeat: "none", rate: 1.5, volume: 1), timeline: timeline, animated: true)
+        }
+        var filter = AudioPlaybackFilter(), clocks: [AudioPlaybackClock?] = []
         for step in 0 ..< 600 {
             let t = Double(step) * 0.1
             let s = snap(.playing(current: t, duration: 180, progress: t / 180), timing: .init(generationTimestamp: 100 + t, timestamp: t, baseRate: 1, seekId: 1))
-            if let u = bar.next(animated: false, snapshot: s) { emitted += 1; if u.clock != nil { clockUpdates += 1 } }
+            if let next = filter.next(facts(s)) { clocks.append(next.timeline.clock) }
         }
-        XCTAssertTrue(clockUpdates == 1 && emitted == 34)
+        XCTAssertTrue(clocks.count == 120 && Set(clocks.map { $0?.begin }) == [100])
         let seek = snap(.playing(current: 90, duration: 180, progress: 0.5), timing: .init(generationTimestamp: 160, timestamp: 90, baseRate: 1, seekId: 2))
-        XCTAssertEqual(try XCTUnwrap(bar.next(animated: false, snapshot: seek)).clock, .some(seek.clock))
-        let paused = snap(.paused(current: 90, duration: 180, progress: 0.5), controllerPlaying: false, timing: .init(generationTimestamp: 160, timestamp: 90, baseRate: 1, seekId: 2))
-        XCTAssertEqual(try XCTUnwrap(bar.next(animated: false, snapshot: paused)).clock, .some(nil))
-        XCTAssertNil(bar.next(animated: false, snapshot: paused))
-
-        var list = AudioPlaylistPlaybackFilter(), listEmitted = 0, firstClock: AudioPlaybackClock?
-        func payload(_ trackId: String = "t1", _ played: Int?, _ remaining: Int?) -> AudioPlaylistPlaybackPayload {
-            AudioPlaylistPlaybackPayload(trackId: trackId, stopped: false, playing: true, canPause: true, title: "Song", artist: "Artist", cover: "c1", profileCover: false, saveId: nil, volume: 1, ranges: [], played: played, remaining: remaining, previous: true, next: true, order: "normal", repeatMode: "none")
-        }
-        for step in 0 ..< 100 {
-            let t = Double(step) * 0.1
-            let s = snap(.playing(current: t, duration: 180, progress: t / 180), timing: .init(generationTimestamp: 200 + t, timestamp: t, baseRate: 1, seekId: 1))
-            if let r = list.next(payload: payload("t1", s.played, s.remaining), snapshot: s) {
-                listEmitted += 1; if firstClock == nil { firstClock = r.clock } else { XCTAssertEqual(r.clock, firstClock) }
-            }
-        }
-        XCTAssertEqual(listEmitted, 20)
-        let sought = snap(.playing(current: 45, duration: 180, progress: 0.25), timing: .init(generationTimestamp: 210, timestamp: 45, baseRate: 1, seekId: 2))
-        XCTAssertEqual(try XCTUnwrap(list.next(payload: payload("t1", sought.played, sought.remaining), snapshot: sought)).clock, sought.clock)
-        let next = snap(.playing(current: 0, duration: 180, progress: 0), timing: .init(generationTimestamp: 210.1, timestamp: 0, baseRate: 1, seekId: 2))
-        XCTAssertEqual(try XCTUnwrap(list.next(payload: payload("t2", 0, 180), snapshot: next)).clock, next.clock)
-        XCTAssertTrue(list.emitNull() && !list.emitNull())
+        XCTAssertEqual(filter.next(facts(seek))?.timeline.clock, seek.clock)
+        let paused = snap(.paused(current: 90, duration: 180, progress: 0.5), controllerPlaying: false)
+        XCTAssertTrue(filter.next(facts(paused)) == facts(paused) && filter.next(facts(paused)) == nil)
+        XCTAssertEqual(filter.next(facts(seek, id: "t2"))?.timeline.clock, seek.clock)
+        filter.reset()
+        XCTAssertNotNil(filter.next(facts(seek, id: "t2")))
+        guard case let .record(record) = facts(seek).loomValue, case let .record(track)? = record["track"], case let .record(timeline)? = record["timeline"] else { return XCTFail() }
+        XCTAssertTrue(track["repeat"] == .string("none") && track["rate"] == .double(1.5) && track["cover"] == nil && track["sentAt"] == .int(5) && timeline["duration"] == .double(180) && timeline["played"] == .int(90) && timeline["ranges"] == .list([]))
+        XCTAssertEqual([snap(.fetching(0.4), songDuration: 90), snap(.paused(current: 0, duration: .nan, progress: 0))].map(\.duration), [0, 0])
 
         XCTAssertTrue(AudioTransportPlayback.sticker(for: .playing) == .playlist_play_pause && AudioTransportPlayback.sticker(for: .paused) == .playlist_pause_play && AudioTransportPlayback.sticker(for: .waiting) == nil && AudioTransportPlayback.sticker(for: .stopped) == nil)
         for (anim, isNew, cur, tot, exp) in [(false, true, 10, 60, Int32.max), (false, false, 0, 20, Int32.max), (true, true, 10, 60, 50), (true, false, 0, 20, 20)] as [(Bool, Bool, Int32, Int32, Int32)] {
             XCTAssertEqual(AudioTransportPlayback.startFrame(animated: anim, isNewSticker: isNew, currentFrame: cur, totalFrames: tot), exp)
         }
         var ranges = RangeSet<Int64>(); ranges.insert(contentsOf: 0 ..< 20); ranges.insert(contentsOf: 60 ..< 80)
-        XCTAssertEqual(audioPlayerBufferingValues(ranges, size: 100), [.list([.double(0), .double(0.2)]), .list([.double(0.6), .double(0.8)])])
-        for (r, size) in [(RangeSet<Int64>(), 100), (RangeSet(0 ..< 40), 0), (RangeSet(0 ..< 40), -1), (RangeSet(0 ..< 100), 100)] { XCTAssertEqual(audioPlayerBufferingValues(r, size: Int64(size)), []) }
-        XCTAssertTrue(audioPlayerBufferingRanges(RangeSet(Int64.min ..< 40), size: 100) == [0 ..< 0.4] && audioPlayerBufferingRanges(RangeSet(60 ..< Int64.max), size: 100) == [0.6 ..< 1] && audioPlayerBufferingRanges(RangeSet(Int64.min ..< Int64.max), size: 100).isEmpty && audioPlayerBufferingRanges(RangeSet(101 ..< Int64.max), size: 100).isEmpty)
+        XCTAssertEqual(audioPlayerBufferingRanges(ranges, size: 100), [[0, 0.2], [0.6, 0.8]])
+        for (r, size) in [(RangeSet<Int64>(), 100), (RangeSet(0 ..< 40), 0), (RangeSet(0 ..< 40), -1), (RangeSet(0 ..< 100), 100)] { XCTAssertEqual(audioPlayerBufferingRanges(r, size: Int64(size)), []) }
+        XCTAssertTrue(audioPlayerBufferingRanges(RangeSet(Int64.min ..< 40), size: 100) == [[0, 0.4]] && audioPlayerBufferingRanges(RangeSet(60 ..< Int64.max), size: 100) == [[0.6, 1]] && audioPlayerBufferingRanges(RangeSet(Int64.min ..< Int64.max), size: 100).isEmpty && audioPlayerBufferingRanges(RangeSet(101 ..< Int64.max), size: 100).isEmpty)
         XCTAssertTrue(isMusicPlaybackControllerType(APChatMusicController.self) && isMusicPlaybackControllerType(APProfileSavedController.self) && !isMusicPlaybackControllerType(APChatController.self))
     }
 }

@@ -4,7 +4,7 @@ import Postbox
 
 public struct APPlaybackState: Equatable {
     public enum Status { case playing, paused, waiting, stopped }
-    public enum RepeatState { case none, circle, one }
+    public enum RepeatState: String { case none, circle, one }
     public enum OrderState: String { case normal, reversed, random }
     public internal(set) var status: Status = .waiting
     public internal(set) var repeatState: RepeatState = .none
