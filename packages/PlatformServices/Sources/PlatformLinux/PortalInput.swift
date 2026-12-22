@@ -146,15 +146,12 @@ public protocol LinuxInputHost: AnyObject {
 }
 
 public final class LinuxInput: PlatformInput {
-    private typealias LocalHandler = (PlatformInputEvent) -> PlatformInputEvent?
-    private typealias GlobalHandler = (PlatformInputEvent) -> Void
+    private typealias Monitors<Handler> = (order: [UInt64], byID: [UInt64: (mask: UInt64, handler: Handler)])
 
     private let host: LinuxInputHost
     private let lock = NSLock()
-    private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
-    private var localOrder: [UInt64] = []
-    private var globalMonitors: [UInt64: (mask: UInt64, handler: GlobalHandler)] = [:]
-    private var globalOrder: [UInt64] = []
+    private var local: Monitors<(PlatformInputEvent) -> PlatformInputEvent?> = ([], [:])
+    private var global: Monitors<(PlatformInputEvent) -> Void> = ([], [:])
     private var nextMonitorID: UInt64 = 1
 
     public init(host: LinuxInputHost) {
@@ -201,74 +198,51 @@ public final class LinuxInput: PlatformInput {
     }
 
     public func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
-        guard mask != 0 else { return nil }
-        lock.lock()
-        let id = claimMonitorID()
-        localMonitors[id] = (mask, handler)
-        localOrder.append(id)
-        lock.unlock()
-        return removeMonitorOnCancel(id: id, storage: \.localMonitors, order: \.localOrder)
+        addMonitor(mask, handler, to: \.local)
     }
 
     public func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
+        addMonitor(mask, handler, to: \.global)
+    }
+
+    private func addMonitor<Handler>(_ mask: UInt64, _ handler: Handler, to monitors: ReferenceWritableKeyPath<LinuxInput, Monitors<Handler>>) -> PlatformObservation? {
         guard mask != 0 else { return nil }
-        lock.lock()
-        let id = claimMonitorID()
-        globalMonitors[id] = (mask, handler)
-        globalOrder.append(id)
-        lock.unlock()
-        return removeMonitorOnCancel(id: id, storage: \.globalMonitors, order: \.globalOrder)
-    }
-
-    private func claimMonitorID() -> UInt64 {
-        let id = nextMonitorID
-        nextMonitorID &+= 1
-        if nextMonitorID == 0 { nextMonitorID = 1 }
-        return id
-    }
-
-    private func removeMonitorOnCancel<Handler>(id: UInt64, storage: ReferenceWritableKeyPath<LinuxInput, [UInt64: (mask: UInt64, handler: Handler)]>, order: ReferenceWritableKeyPath<LinuxInput, [UInt64]>) -> PlatformObservation {
-        PlatformBlockObservation { [weak self] in
+        let id = lock.withLock {
+            let id = nextMonitorID
+            nextMonitorID &+= 1
+            if nextMonitorID == 0 { nextMonitorID = 1 }
+            self[keyPath: monitors].byID[id] = (mask, handler)
+            self[keyPath: monitors].order.append(id)
+            return id
+        }
+        return PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
-            self.lock.lock()
-            self[keyPath: storage][id] = nil
-            self[keyPath: order].removeAll { $0 == id }
-            self.lock.unlock()
+            _ = self.lock.withLock {
+                self[keyPath: monitors].order.removeAll { $0 == id }
+                return self[keyPath: monitors].byID.removeValue(forKey: id)
+            }
         }
     }
 
     public func dispatchLocal(_ event: LinuxInputEvent) -> LinuxInputEvent? {
-        lock.lock()
-        let monitors = localOrder.compactMap { localMonitors[$0] }
-        lock.unlock()
-        var current: LinuxInputEvent? = event
-        for monitor in monitors {
-            guard let event = current, event.typeMask & monitor.mask != 0 else { continue }
-            guard let replacement = monitor.handler(event) else { return nil }
-            current = replacement as? LinuxInputEvent
-            if current == nil { return nil }
+        let ids = lock.withLock { local.order }
+        var current = event
+        for id in ids {
+            guard let monitor = lock.withLock({ local.byID[id] }), current.typeMask & monitor.mask != 0 else { continue }
+            guard let replacement = monitor.handler(current) as? LinuxInputEvent else { return nil }
+            current = replacement
         }
         return current
     }
 
     public func dispatchGlobal(_ event: LinuxInputEvent) {
-        lock.lock()
-        let monitors = globalOrder.compactMap { globalMonitors[$0] }
-        lock.unlock()
-        for monitor in monitors where event.typeMask & monitor.mask != 0 {
+        let ids = lock.withLock { global.order }
+        for id in ids {
+            guard let monitor = lock.withLock({ global.byID[id] }), event.typeMask & monitor.mask != 0 else { continue }
             monitor.handler(event)
         }
     }
 
-    public var localMonitorCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return localMonitors.count
-    }
-
-    public var globalMonitorCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return globalMonitors.count
-    }
+    public var localMonitorCount: Int { lock.withLock { local.byID.count } }
+    public var globalMonitorCount: Int { lock.withLock { global.byID.count } }
 }

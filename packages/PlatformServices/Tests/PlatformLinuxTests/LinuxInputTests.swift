@@ -208,18 +208,13 @@ final class LinuxInputTests: XCTestCase {
 
     func testLocalMonitorCancellationStopsInterception() {
         let input = LinuxInput(host: FakeHost())
-        var count = 0
-        let observation = input.monitorLocal(mask: keyDown) { event -> PlatformInputEvent? in
-            count += 1
-            return event
-        }
+        let observation = input.monitorLocal(mask: keyDown) { _ in nil }
         XCTAssertEqual(input.localMonitorCount, 1)
         observation?.cancel()
         XCTAssertEqual(input.localMonitorCount, 0)
 
         let event = LinuxInputEvent(typeMask: keyDown, location: .zero)
         XCTAssertTrue(input.dispatchLocal(event) === event)
-        XCTAssertEqual(count, 0)
 
         observation?.cancel()
         XCTAssertEqual(input.localMonitorCount, 0)
@@ -245,6 +240,37 @@ final class LinuxInputTests: XCTestCase {
         XCTAssertEqual(keys, 1)
         XCTAssertEqual(input.globalMonitorCount, 1)
         withExtendedLifetime(mouseObservation) {}
+    }
+
+    func testCancellingLaterMonitorsSkipsThemInTheCurrentDispatch() {
+        let input = LinuxInput(host: FakeHost())
+        var local: PlatformObservation?, global: PlatformObservation?
+        let firstLocal = input.monitorLocal(mask: keyDown) { event in
+            local?.cancel()
+            return event
+        }
+        let firstGlobal = input.monitorGlobal(mask: keyDown) { _ in global?.cancel() }
+        local = input.monitorLocal(mask: keyDown) { _ in nil }
+        global = input.monitorGlobal(mask: keyDown) { _ in XCTFail("Cancelled global monitor ran") }
+        let event = LinuxInputEvent(typeMask: keyDown, location: .zero)
+        XCTAssertTrue(input.dispatchLocal(event) === event)
+        input.dispatchGlobal(event)
+        withExtendedLifetime((firstLocal, firstGlobal)) {}
+    }
+
+    func testRemovingAMonitorCanReleaseAnotherMonitor() {
+        let input = LinuxInput(host: FakeHost())
+        let local = input.monitorLocal(mask: keyDown) { [global = input.monitorGlobal(mask: keyDown) { _ in }] event in
+            withExtendedLifetime(global) { event }
+        }
+        XCTAssertEqual(input.globalMonitorCount, 1)
+        let done = expectation(description: "Both monitors removed")
+        DispatchQueue.global().async {
+            local?.cancel()
+            XCTAssertEqual(input.globalMonitorCount, 0)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
     }
 
     func testMonitorIDsDoNotCollideAcrossLocalAndGlobal() {
