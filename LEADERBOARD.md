@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 17 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 116 | Contributor | 6 | 1 | – |
 | 18 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 97 | Contributor | 30 | 0 | – |
+| 19 | [@MAKSIM496](https://github.com/MAKSIM496) | 100 | Contributor | 31 | 0 | – |
 | 20 | [@larrymandes](https://github.com/larrymandes) | 90 | Contributor | 7 | 0 | 20 |
 | 21 | [@oviron](https://github.com/oviron) | 79 | Contributor | 6 | 0 | – |
 | 22 | [@starsinc1708](https://github.com/starsinc1708) | 79 | Contributor | 24 | 0 | – |
