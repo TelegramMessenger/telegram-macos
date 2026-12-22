@@ -90,3 +90,13 @@ test "a refused username activation puts the link back" {
     expectCall("peers.setUsernameActive", count: 1)
     expect(count(where(items, "active", true)) == 2)
 }
+
+test "reselecting public keeps the existing address and saves the forwarding change" {
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    expect(doneEnabled())
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": false, "joinToSend": nil, "approve": nil]], count: 1)
+}
