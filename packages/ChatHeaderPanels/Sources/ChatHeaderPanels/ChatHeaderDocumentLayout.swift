@@ -15,7 +15,7 @@ struct ChatHeaderDocumentSlot: Equatable {
     var entry: Value { .record(["key": .string(key), "kind": .string(kind), "tags": .string(tags)]) }
 }
 extension HeaderStackBounds {
-    init(_ rect: NSRect) { self.init(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.height)) }
+    init(_ rect: NSRect) { self.init(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.size.height)) }
     var rect: NSRect { NSRect(x: x, y: y, width: width, height: height) }
 }
 extension ChatHeaderLoomMotion {
@@ -27,10 +27,10 @@ struct ChatHeaderDocumentStack: Equatable {
     let frame: NSRect?
     let motion: ChatHeaderLoomMotion
     let animated: Bool
-    init(_ slots: [ChatHeaderDocumentSlot] = [], frame: NSRect? = nil, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
+    init(_ slots: [ChatHeaderDocumentSlot] = [], frame: NSRect? = nil, relativeTo origin: NSPoint = .zero, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
         let facts = HeaderStackFacts(slots: slots.map(\.portable), bounds: frame.map(HeaderStackBounds.init), motion: motion.portable, animated: animated)
         self.slots = facts.visibleSlots.map(ChatHeaderDocumentSlot.init)
-        self.frame = facts.visibleBounds?.rect
+        self.frame = facts.visibleBounds?.rect.offsetBy(dx: -origin.x, dy: -origin.y)
         self.motion = ChatHeaderLoomMotion(facts.visibleMotion)
         self.animated = facts.animated
     }
