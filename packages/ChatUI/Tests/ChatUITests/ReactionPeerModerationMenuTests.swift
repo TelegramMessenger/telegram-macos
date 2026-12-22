@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import Postbox
 import TelegramCore
+import TelegramUtils
 @testable import LoomNative
 @testable import ChatUI
 
@@ -113,5 +114,12 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         binding.update(peer: group()); XCTAssertNil(item.documentSubmenu)
         binding.update(peer: channel(rights: [.canDeleteMessages])); let del2 = try XCTUnwrap(item.documentSubmenu?.items[1])
         binding.update(peer: nil); del2.handler?(); XCTAssertNil(item.documentSubmenu); XCTAssertEqual(deletions, 0)
+    }
+
+    func testReadReceiptTimeComesFromTheReadMenuDocument() {
+        let noon = Int32(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!.timeIntervalSince1970)
+        let lastYear = noon - 366 * 86400
+        XCTAssertEqual(readReceiptTime(noon - 3600, relativeTo: noon), "today at " + stringForShortTimestamp(hours: 11, minutes: 0))
+        XCTAssertEqual(readReceiptTime(lastYear, relativeTo: noon), DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(lastYear))))
     }
 }
