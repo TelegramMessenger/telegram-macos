@@ -1,5 +1,5 @@
 {
-  "total": 323,
+  "total": 322,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -29,7 +29,6 @@
     "LockdownMode": 5,
     "LoomApps": 1,
     "LoomPlugins": 8,
-    "LoomWidgets": 1,
     "LottiePlayer": 4,
     "MediaDecodeXPC": 6,
     "ModelPreviewUI": 2,
@@ -212,7 +211,6 @@
     "packages/LoomPlugins/Sources/LoomPlugins/PluginPanels.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginRuntime.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginSurfaces.swift": ["AppKit"],
-    "packages/LoomWidgets/Sources/LoomWidgets/LoomWidgetHostView.swift": ["AppKit"],
     "packages/LottiePlayer/Sources/LottiePlayer/ContentFilterVideoFrames.swift": ["CoreVideo"],
     "packages/LottiePlayer/Sources/LottiePlayer/IsolatedWebmPixels.swift": ["CoreVideo"],
     "packages/LottiePlayer/Sources/LottiePlayer/LottieLayerPlayer.swift": ["QuartzCore"],

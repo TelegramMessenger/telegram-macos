@@ -143,6 +143,16 @@ public enum PlatformEventKind: Hashable {
     case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
 }
 
+public protocol PlatformWidgetSurface: PlatformHost {
+    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool
+    func resignWidgetFocus()
+    func onWidgetWindowChange(_ leave: (() -> Void)?)
+    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool
+    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool
+    func deliverWidgetGesture(_ event: PlatformInputEvent)
+    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool)
+}
+
 public protocol PlatformInputEvent: AnyObject {
     var kind: PlatformEventKind { get }
     var timestamp: TimeInterval { get }

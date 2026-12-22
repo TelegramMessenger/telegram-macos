@@ -7,6 +7,8 @@ import AppKit
 import Strings
 import SwiftSignalKit
 
+extension LoomView: @retroactive MacWidgetSurface {}
+
 public enum LoomNativeSlots {
     private static var factories: [String: Any] = [:]
 
