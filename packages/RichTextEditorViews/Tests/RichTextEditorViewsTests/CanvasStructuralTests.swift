@@ -38,10 +38,8 @@ final class CanvasStructuralTests: XCTestCase {
             ParagraphBlock(id: BlockID("a"), style: .heading1, runs: [TextRun(text: "Alpha")]),
             ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
         ])
-        let um = UndoManager(); um.groupsByEvent = false
-        v.undoManagerOverride = um
         caret(v, v.boxes[1].textStart)
-        um.beginUndoGrouping(); v.performDeleteBackward(); um.endUndoGrouping()
+        let um = withUndo(v) { v.performDeleteBackward() }
         XCTAssertEqual(v.boxes.count, 1)
         um.undo()
         XCTAssertEqual(v.boxes.count, 2)
@@ -79,10 +77,8 @@ final class CanvasStructuralTests: XCTestCase {
 
     func test_enterSplit_undoRestoresSingleBlockWithOriginalID() {
         let v = makeCanvas([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")])])
-        let um = UndoManager(); um.groupsByEvent = false
-        v.undoManagerOverride = um
         caret(v, v.boxes[0].textStart + 2)
-        um.beginUndoGrouping(); v.insertNewline(nil); um.endUndoGrouping()
+        let um = withUndo(v) { v.insertNewline(nil) }
         XCTAssertEqual(v.boxes.count, 2)
         um.undo()
         XCTAssertEqual(v.boxes.count, 1)

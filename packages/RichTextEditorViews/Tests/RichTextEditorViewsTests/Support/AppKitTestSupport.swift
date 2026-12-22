@@ -59,6 +59,20 @@ class AppKitTestCase: XCTestCase {
     }
 }
 
+extension NSBitmapImageRep {
+    func shows(_ color: NSColor, in rect: CGRect, tolerance: CGFloat = 0.12) -> Bool {
+        let scale = CGFloat(pixelsWide) / size.width, area = rect.applying(.init(scaleX: scale, y: scale)).integral
+        guard let wanted = color.usingColorSpace(.sRGB), let picture = converting(to: .sRGB, renderingIntent: .default) else { return false }
+        return stride(from: Int(area.minY), to: min(Int(area.maxY), pixelsHigh), by: 1).contains { y in
+            stride(from: Int(area.minX), to: min(Int(area.maxX), pixelsWide), by: 1).contains { x in
+                guard let pixel = picture.colorAt(x: x, y: y) else { return false }
+                return abs(pixel.redComponent - wanted.redComponent) < tolerance && abs(pixel.greenComponent - wanted.greenComponent) < tolerance
+                    && abs(pixel.blueComponent - wanted.blueComponent) < tolerance && abs(pixel.alphaComponent - wanted.alphaComponent) < tolerance
+            }
+        }
+    }
+}
+
 @available(macOS 12, *)
 extension DocumentCanvasSession {
     func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {

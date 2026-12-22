@@ -1,6 +1,6 @@
 import PlatformMac
 import AppKit
-import LoomCore
+import LoomTelegram
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -282,7 +282,7 @@ extension DocumentCanvasSession {
     func presentButtonRowMenu(for row: ButtonRowBox, event: NSEvent) {
         let rowID = row.id
         let alignments: [ButtonRowAlignment: String] = [.justify: "justify", .left: "left", .center: "center", .right: "right"]
-        let facts: Value = .record(["kind": .string("buttonRow"), "alignment": .string(alignments[row.alignment] ?? "justify")])
+        let facts = ["kind": "buttonRow", "alignment": alignments[row.alignment] ?? "justify"]
         presentMenu(facts, event: event) { [weak self] id in
             guard let self else { return }
             switch id {

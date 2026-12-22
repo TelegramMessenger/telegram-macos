@@ -1,22 +1,18 @@
-import AppKit
+import Foundation
 import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class BlockQuoteBox {
-    static let maxPreviewLines: Int = 3
     static let expandGlyphSize: CGFloat = 16
     static let expandGlyphGap: CGFloat = 6
-    static let leadingInset: CGFloat = 16
-    static let trailingInset: CGFloat = 8
+    static let leadingInset = BlockMetrics.shared["quoteLeading"]
+    static let trailingInset = BlockMetrics.shared["quoteTrailing"]
 
     static func previewAttributes(mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
-        let base = mapper.styleSheet.paragraphStyle(for: .body, attributes: .default)
-        let ps = (base.mutableCopy() as! NSMutableParagraphStyle)
-        ps.lineBreakMode = .byTruncatingTail
-        return [.font: mapper.styleSheet.font(for: .body, attributes: .plain),
-                .foregroundColor: mapper.appearance.defaultForeground,
-                .paragraphStyle: ps]
+        [.font: mapper.styleSheet.font(for: .body, attributes: .plain),
+         .foregroundColor: mapper.appearance.defaultForeground,
+         .paragraphStyle: mapper.styleSheet.paragraphStyle(for: .body, attributes: .default, truncates: true)]
     }
 
     let id: BlockID
@@ -41,8 +37,7 @@ final class BlockQuoteBox {
         let childMapper = mapper.quoteChildrenVariant()
         let stack = BlockStack(boxes: blockQuote.children.compactMap {
             makeBox(for: $0, mapper: childMapper, width: inner)
-        })
-        stack.verticalInsetBase = 0
+        }, nested: true)
         self.children = stack
 
         if blockQuote.collapsed {
@@ -68,27 +63,13 @@ final class BlockQuoteBox {
         CGPoint(x: frame.minX + Self.leadingInset, y: frame.minY + BlockBox.defaultVerticalInset)
     }
 
-    private var lineHeight: CGFloat {
+    var lineHeight: CGFloat {
         let font = mapper.styleSheet.font(for: .body, attributes: .plain)
         return font.ascender - font.descender + font.leading
     }
     private var previewHeight: CGFloat {
         guard let layout = previewLayout else { return 0 }
-        return min(layout.boundingHeight, lineHeight * CGFloat(BlockQuoteBox.maxPreviewLines))
-    }
-
-    var isCollapsible: Bool {
-        children.contentHeight > CGFloat(BlockQuoteBox.maxPreviewLines) * lineHeight
-    }
-
-    func expandGlyphRect() -> CGRect {
-        CGRect(x: frame.maxX - 4 - BlockQuoteBox.expandGlyphSize,
-               y: frame.minY + 4,
-               width: BlockQuoteBox.expandGlyphSize, height: BlockQuoteBox.expandGlyphSize)
-    }
-
-    func collapseGlyphRect() -> CGRect {
-        expandGlyphRect()
+        return min(layout.boundingHeight, lineHeight * BlockMetrics.shared["quoteLines"])
     }
 
     private struct ChildBlockKey: Equatable {
@@ -153,19 +134,6 @@ final class BlockQuoteBox {
         guard !collapsed else { return }
         _ = children.layout(origin: origin, width: Self.innerWidth(layoutWidth))
         recordChildrenCache(origin: origin)
-    }
-
-    private func glyphPaint(rect: CGRect, pointingDown: Bool) -> LoomContextPaint {
-        let width = rect.width
-        let dy: CGFloat = pointingDown ? rect.height * 0.12 : -rect.height * 0.12
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: rect.midX - width * 0.2, y: rect.midY - dy / 2))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.midY + dy / 2 + dy))
-        path.addLine(to: CGPoint(x: rect.midX + width * 0.2, y: rect.midY - dy / 2))
-        return .isolated([
-            .fill(.ellipse(rect), .coreGraphics(NSColor.systemBlue.withAlphaComponent(0.15).cgColor)),
-            .stroke(.path(path), .coreGraphics(NSColor.systemBlue.cgColor), .init(width: 1.5, cap: .round, join: .round))
-        ])
     }
 }
 
@@ -232,11 +200,9 @@ extension BlockQuoteBox: CanvasBlock {
         if let layout = previewLayout {
             let origin = contentOrigin
             let clip = CGRect(origin: origin, size: CGSize(width: Self.previewTextWidth(frame.width), height: previewHeight))
-            return [.clipped(.rect(clip), [layout.textPaint(at: origin)]), glyphPaint(rect: expandGlyphRect(), pointingDown: true)]
+            return [.clipped(.rect(clip), [layout.textPaint(at: origin)])]
         }
-        let content = children.contextualPaint()
-        if isCollapsible { return content + [glyphPaint(rect: collapseGlyphRect(), pointingDown: false)] }
-        return content
+        return children.contextualPaint()
     }
 
     var textLayout: BlockLayout { emptyLayout }

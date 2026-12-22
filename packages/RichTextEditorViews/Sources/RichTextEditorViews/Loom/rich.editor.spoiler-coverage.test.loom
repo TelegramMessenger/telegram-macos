@@ -1,0 +1,15 @@
+test "a caret opens only the run it touches and names the range where nothing changes" {
+    handle("cover", args: [[["start": 3, "end": 6], ["start": 10, "end": 14]], 8, 8, 20])
+    expect(coverage == ["caret": true, "hidden": [true, true], "lower": 7, "upper": 9, "inset": 1])
+    handle("cover", args: [[["start": 3, "end": 6], ["start": 10, "end": 14]], 10, 10, 20])
+    expect(coverage == ["caret": true, "hidden": [true, false], "lower": 10, "upper": 14, "inset": 1])
+    handle("cover", args: [[["start": 3, "end": 6], ["start": 10, "end": 14]], 6, 6, 20])
+    expect(coverage == ["caret": true, "hidden": [false, true], "lower": 3, "upper": 6, "inset": 1])
+}
+
+test "a selection hides every run and an empty document is stable throughout" {
+    handle("cover", args: [[["start": 3, "end": 6]], 2, 5, 20])
+    expect(coverage.hidden == [true] && !coverage.caret)
+    handle("cover", args: [[], 5, 5, 20])
+    expect(coverage.hidden == [] && coverage.lower == 0 && coverage.upper == 20)
+}

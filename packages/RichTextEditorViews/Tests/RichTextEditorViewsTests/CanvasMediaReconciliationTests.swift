@@ -67,12 +67,11 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         var removed: [NSView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view) }
         let original = try XCTUnwrap(canvas.mediaBlockViews["single"])
-        let selectionKey = try XCTUnwrap(original.selectionKey)
         edit(manager) { canvas.replaceMedia(blockID: "single", newMediaID: "b") }
         layout(canvas)
         XCTAssertEqual((canvas.mediaBlockViews["single"]?.view as? Preview)?.mediaIDs, ["b"])
         XCTAssertNil(original.view.superview)
-        XCTAssertEqual(canvas.mediaSelectionSurface?.selectionFrame(selectionKey), canvas.mediaBlockViews["single"]?.view.frame)
+        XCTAssertEqual(canvas.mediaSelectionSurface?.selectionFrame("single:single"), canvas.mediaBlockViews["single"]?.view.frame)
         manager.undo()
         layout(canvas)
         XCTAssertEqual((canvas.mediaBlockViews["single"]?.view as? Preview)?.mediaIDs, ["a"])

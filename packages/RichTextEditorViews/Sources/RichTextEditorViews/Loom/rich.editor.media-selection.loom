@@ -1,27 +1,22 @@
 meta sensitive = true
 meta background = "clear"
-meta pixelSnap = "none"
+meta pixelSnap = false
 
-state regions = []
-state positions = [:]
-state selection = [0, 0]
-state focused = false
-state selectedGroup = nil
-state selectedTile = nil
+state facts = ["regions": [], "positions": [:], "from": 0, "to": 0, "focused": false]
 
-func covered(position, range) = position != nil && range[0] != range[1] && range[0] <= position && position < range[1]
+func covered(position) = position != nil && facts.from <= position && position < facts.to
 
-func highlights(region, position, range, group, tile) =
-    covered(position, range) || (region.tile != nil && group == region.block && tile == region.tile)
+func highlights(region) =
+    covered(facts.positions[region.block]) || (region.tile != nil && facts.group == region.block && facts.tile == region.tile)
 
 on pointerDown(key) {
-    let target = first(regions, region => region.key == key)
+    let target = first(facts.regions, region => region.key == key)
     if target != nil { emit("select", target.block, target.tile) }
 }
 
 ZStack(alignment: .topLeading) {
-    for region in filter(regions, item => highlights(item, positions[item.block], selection, selectedGroup, selectedTile)) key region.key {
-        EditorMediaSelection(focused: focused)
-            .frame(width: region.w, height: region.h).offset(x: region.x, y: region.y).id("ink:" + region.key)
+    for region in slice(filter(facts.regions, item => highlights(item)), 0, 4096) key region.key {
+        EditorMediaSelection(focused: facts.focused)
+            .frame(width: region.ink.width, height: region.ink.height).offset(x: region.ink.x, y: region.ink.y).id("ink:" + region.key).aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight().layoutDirection(.leftToRight)

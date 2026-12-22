@@ -1,5 +1,5 @@
 import AppKit
-import LoomCore
+import LoomTelegram
 import LoomUI
 
 @available(macOS 12, *)
@@ -28,13 +28,9 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         surface.performPresentationUpdate {
             if surface.frame.size != size { surface.setFrameSize(size) }
             if surface.theme.colors["editorSpoiler"] != fillColor { surface.theme.colors["editorSpoiler"] = fillColor }
-            surface.runtime.handle("updateCover", [.list(lineRects.map(Self.geometry)), .list(wordRects.map(Self.geometry))])
+            surface.runtime.handle("updateCover", [lineRects.map(DocumentFrame.init).loomValue, wordRects.map(DocumentFrame.init).loomValue])
             surface.updateNow()
         }
-    }
-
-    private static func geometry(_ rect: CGRect) -> Value {
-        .record(["x": .double(rect.minX), "y": .double(rect.minY), "width": .double(rect.width), "height": .double(rect.height)])
     }
 
     func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void) {

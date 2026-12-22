@@ -26,7 +26,13 @@ public struct StyleSheet {
 
     public func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
                                list: ListMembership? = nil) -> NSParagraphStyle {
+        paragraphStyle(for: style, attributes: attributes, list: list, truncates: false)
+    }
+
+    func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
+                        list: ListMembership? = nil, truncates: Bool) -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
+        if truncates { ps.lineBreakMode = .byTruncatingTail }
         switch attributes.alignment {
         case .left: ps.alignment = .left
         case .center: ps.alignment = .center

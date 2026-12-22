@@ -55,15 +55,10 @@ final class BlockStackTests: AppKitTestCase {
     }
 
     func test_fullBleedMarginsContentHeightAndPlaceholders() throws {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .core(para("a", "Hi")),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
-            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)],
-                rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]),
-                       Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])]))),
-        ], width: 390)
-        v.frame = CGRect(x: 0, y: 0, width: 390, height: 600); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .core(para("a", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
+            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)], rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]), Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])])))
+        ], width: 390, height: 600)
         XCTAssertEqual((v.boxes[0] as! BlockBox).textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
         let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
         XCTAssertTrue(img.mediaBleeds)
@@ -96,14 +91,10 @@ final class BlockStackTests: AppKitTestCase {
         XCTAssertGreaterThan(laidOut, vGap.boxes.reduce(0) { $0 + $1.height })
         XCTAssertEqual(vGap.documentHeight, laidOut, accuracy: 0.5)
 
-        let vPh = DocumentCanvasSession()
-        vPh.setModelBlocks([
-            .media(MediaBlock(id: BlockID("image"), kind: .image, mediaID: "fixture")),
-            .core(para("h", "", style: .heading1)),
-            .core(para("blank", "")),
-            .core(para("tail", "Mock text")),
-        ], width: 390)
-        vPh.frame = CGRect(x: 0, y: 0, width: 390, height: 600); vPh.layoutSubtreeIfNeeded()
+        let vPh = makeCanvas([
+            .media(MediaBlock(id: BlockID("image"), kind: .image, mediaID: "fixture")), .core(para("h", "", style: .heading1)), .core(para("blank", "")),
+            .core(para("tail", "Mock text"))
+        ], width: 390, height: 600)
         vPh.setCaret(global: vPh.boxes[1].textStart)
         XCTAssertEqual(vPh.placeholderDraws().map(\.text), ["Add caption…"])
         vPh.setCaret(global: vPh.boxes[2].textStart)

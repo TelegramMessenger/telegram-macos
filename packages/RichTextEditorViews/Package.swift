@@ -38,6 +38,7 @@ let package = Package(
                 .product(name: "ThemeInk", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
             ],
             exclude: ["Loom"],

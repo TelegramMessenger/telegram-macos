@@ -1,5 +1,4 @@
 import AppKit
-import LoomCore
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -11,7 +10,6 @@ protocol RichTextMediaBlockResizing: AnyObject {
 final class HostedMediaBlock {
     let view: NSView
     var canvasFrame: CGRect
-    var selectionKey: String?
     var mediaID: String?
     var spoiler: Bool?
     var kind: MediaKind?
@@ -58,7 +56,6 @@ extension DocumentCanvasSession {
                 h.spoiler = box.spoiler
                 h.kind = box.kind
                 h.availableWidth = contentWidth
-                h.selectionKey = "single:" + key
                 mediaBlockViews[key] = h
                 ensureMediaSelectionSurface().addNative(h.view)
                 hosted = h
@@ -74,9 +71,6 @@ extension DocumentCanvasSession {
                 hosted.view.frame = frame
             }
             hosted.canvasFrame = frame
-            if let selectionKey = hosted.selectionKey {
-                mediaSelectionSurface?.setSingle(.init(key: selectionKey, block: key, frame: frame), above: hosted.view)
-            }
         }
         discardStaleHostedMedia(\.mediaBlockViews, keeping: present)
         if heightChanged { needsLayout = true }
@@ -86,8 +80,7 @@ extension DocumentCanvasSession {
     func detachHostedMedia(_ hosted: HostedMediaBlock?) {
         guard let hosted else { return }
         mediaBlockViewWillRemove?(hosted)
-        if let key = hosted.selectionKey { mediaSelectionSurface?.removeSelection(key) }
-        mediaSelectionSurface?.removeNative(hosted.view)
+        hosted.view.removeFromSuperview()
     }
 
     func discardStaleHostedMedia(_ pool: ReferenceWritableKeyPath<DocumentCanvasSession, [String: HostedMediaBlock]>, keeping keys: Set<String>) {
@@ -110,13 +103,14 @@ extension DocumentCanvasSession {
 
     func updateMediaSelectionHighlight() {
         guard let surface = mediaSelectionSurface else { return }
-        var positions: [String: Value] = [:]
-        for box in boxes where box is CaptionedMediaBlock {
-            positions[box.id.rawValue] = .int(box.nodeStart)
+        surface.update(focusedColor: editorAppearance.selectionFocused.cgColor, unfocusedColor: editorAppearance.selectionUnfocused.cgColor) {
+            for box in boxes where box is CaptionedMediaBlock { $0.positions[box.id.rawValue] = box.nodeStart }
+            $0.from = selFrom
+            $0.to = selTo
+            $0.focused = window?.firstResponder === view
+            $0.group = selectedCollageTile?.group.rawValue
+            $0.tile = selectedCollageTile?.index
         }
-        surface.update(positions: positions, selection: [.int(selFrom), .int(selTo)], focused: window?.firstResponder === view,
-                       group: selectedCollageTile?.group.rawValue, tile: selectedCollageTile?.index,
-                       focusedColor: editorAppearance.selectionFocused.cgColor, unfocusedColor: editorAppearance.selectionUnfocused.cgColor)
     }
 
     func selectMediaBlock(id: BlockID) {

@@ -1,0 +1,115 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+import text
+
+state facts = ["layer": "quotes", "blocks": [], "hints": [], "dark": false]
+
+let bulletGlyphs = ["•", "◦", "▪"]
+let alphabet = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+                "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"]
+
+func wholeQuotient(number, divisor) = (number - number % divisor) / divisor
+func bulletLabel(level) = bulletGlyphs[max(0, level) % len(bulletGlyphs)]
+
+func appendAlphabeticDigit(state) {
+    let digit = state.ordinal - 1
+    return state.ordinal <= 0 ? state : [
+        "ordinal": wholeQuotient(digit, 26),
+        "label": alphabet[digit % 26] + state.label
+    ]
+}
+
+func alphabeticLabel(ordinal) =
+    reduce(range(14), ["ordinal": ordinal, "label": ""], (state, _) => appendAlphabeticDigit(state)).label
+
+func romanDigit(digit, one, five, ten) =
+    digit == 9 ? one + ten : digit >= 5 ? five + padEnd("", digit - 5, one) :
+    digit == 4 ? one + five : padEnd("", digit, one)
+
+func romanLabel(ordinal) {
+    let value = max(0, ordinal)
+    return padEnd("", wholeQuotient(value, 1000), "m") +
+        romanDigit(wholeQuotient(value % 1000, 100), "c", "d", "m") +
+        romanDigit(wholeQuotient(value % 100, 10), "x", "l", "c") +
+        romanDigit(value % 10, "i", "v", "x")
+}
+
+func orderedLabel(ordinal, level) {
+    let style = max(0, level) % 3
+    return (style == 0 ? str(ordinal) : style == 1 ? alphabeticLabel(ordinal) : romanLabel(ordinal)) + "."
+}
+
+func markerLabel(marker) = marker.kind == "bullet" ? bulletLabel(marker.level) : orderedLabel(marker.ordinal, marker.level)
+func markerLeft(block) = block.frame.x + block.marker.step * block.marker.level
+func markerBaseline(block) {
+    let marker = block.marker
+    return block.frame.y + marker.inset +
+        (marker.baseline ?? marker.ascent + ((marker.multiple > 0 ? marker.multiple : 1) - 1) * (marker.ascent - marker.descent))
+}
+func checklistTop(block) = markerBaseline(block) - block.marker.cap / 2 - block.marker.box / 2
+
+func quoteToggles(block) = block.kind == "quote" && (block.quote.collapsed || block.quote.content > 3 * block.quote.line)
+func toggleArea(frame) = ["x": frame.x + frame.width - 26, "y": frame.y - 2, "width": 28, "height": 28]
+func pullQuoteWidth(block, padding) = min(max(block.pullQuote.content + padding * 2, 160), block.frame.width)
+func hintShows(hint) = hint.length == 0 && hint.ownerLength != 0
+
+component Hint(hint, x, y) {
+    ZStack(alignment: .topLeading) {
+        if hint.font == "captionBlockHeader" {
+            CaptionBlockTitle(text: hint.text, ink: .editorCodePlaceholder)
+        } else {
+            EditorListMarkerText(text: hint.text, font: hint.font)
+        }
+    }.offset(x: x, y: y).pixelSnap(false)
+}
+
+component QuoteToggle(collapsed) {
+    ZStack(alignment: .topLeading) {
+        CanvasInk(path: "M0 8 A8 8 0 1 1 16 8 A8 8 0 1 1 0 8 Z", ink: color(.systemBlue, 0.15), width: 16, height: 16)
+        CanvasInk(path: collapsed ? "M4.8 7.04 L8 10.88 L11.2 7.04" : "M4.8 8.96 L8 5.12 L11.2 8.96", ink: .systemBlue,
+                  width: 16, height: 16, stroke: 1.5)
+    }.frame(width: 16, height: 16)
+}
+
+ZStack(alignment: .topLeading) {
+    let mark = text.size("“", ["size": 14, "weight": "bold"])
+    for block in slice(facts.blocks, 0, 4096) key block.id {
+        let frame = block.frame
+        if block.kind == "pullQuote" {
+            let width = pullQuoteWidth(block, 12)
+            RichEditorPullQuote(width: width, height: frame.height, quoteHeight: block.pullQuote.height, mark: mark)
+                .offset(x: frame.x + frame.width / 2 - width / 2, y: frame.y).id("block-\(block.id)")
+        } else if block.kind == "code" || facts.layer == "quotes" {
+            RichEditorBlockPanel(width: frame.width, height: frame.height, quote: block.kind == "quote", dark: facts.dark)
+                .offset(x: frame.x, y: frame.y).id("block-\(block.id)")
+        } else if quoteToggles(block) {
+            let area = toggleArea(frame)
+            let cut = block.clip ?? area
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    QuoteToggle(collapsed: block.quote.collapsed).offset(x: 6, y: 6)
+                }.frame(width: area.width, height: area.height).offset(x: area.x - cut.x, y: area.y - cut.y).id("hit-\(block.id)")
+            }.frame(width: cut.width, height: cut.height).clip().offset(x: cut.x, y: cut.y)
+        } else if block.kind == "marker" && block.marker.kind == "checklist" {
+            let box = block.marker.box
+            ZStack(alignment: .topLeading) {
+                EditorChecklistBox(checked: block.marker.checked, size: box).offset(x: 4, y: 4)
+            }.frame(width: box + 8, height: box + 8).offset(x: markerLeft(block) - 4, y: checklistTop(block) - 4).id("hit-\(block.id)")
+        } else if block.kind == "marker" {
+            EditorListMarkerText(text: markerLabel(block.marker), font: block.marker.font).id("marker-\(block.id)")
+                .offset(x: markerLeft(block), y: markerBaseline(block) - block.marker.ascent).pixelSnap(false)
+        }
+    }
+    for hint, index in slice(facts.hints, 0, 4096) key index {
+        if hintShows(hint) && hint.clip {
+            ZStack(alignment: .topLeading) {
+                Hint(hint: hint, x: hint.x - hint.clip.x, y: hint.y - hint.clip.y).id("hint-\(index)")
+            }.frame(width: hint.clip.width, height: hint.clip.height).clip().offset(x: hint.clip.x, y: hint.clip.y)
+        } else if hintShows(hint) {
+            Hint(hint: hint, x: hint.x, y: hint.y).id("hint-\(index)")
+        }
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

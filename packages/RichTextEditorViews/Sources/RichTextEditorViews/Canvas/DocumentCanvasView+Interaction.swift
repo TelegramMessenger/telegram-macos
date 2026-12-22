@@ -20,7 +20,7 @@ extension DocumentCanvasSession {
         }
         selectedCollageTile = nil
         let p = canvasPoint(fromWindow: event.locationInWindow)
-        if tableSelection != nil, let end = tableResizeKnob(at: p) {
+        if let end = tableResizeKnob(at: p) {
             draggingTableKnob = end
             return
         }
@@ -28,11 +28,11 @@ extension DocumentCanvasSession {
             selectTable(hit.kind, in: hit.box, extending: event.modifierFlags.contains(.shift))
             return
         }
-        for handle in tableHandles() where handle.rect.contains(p) {
-            if tableSelection?.kind != handle.kind { selectTable(handle.kind) }
+        if let handle = tableHandle(at: p) {
+            if tableSelection?.kind != handle { selectTable(handle) }
             return
         }
-        if event.clickCount == 1, let bq = firstBlockQuoteGlyphHit(at: p) {
+        if event.clickCount == 1, let bq = quoteToggle(at: p) {
             clearTableSelection()
             toggleCollapsed(box: bq)
             return

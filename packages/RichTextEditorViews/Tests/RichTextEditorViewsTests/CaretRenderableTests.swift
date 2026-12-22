@@ -10,20 +10,13 @@ final class CaretRenderableTests: XCTestCase {
         for _ in 0..<abs(offset) { p = offset >= 0 ? v.nextTextPosition(after: p) : v.prevTextPosition(before: p) }
         return p
     }
-    private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks(blocks, width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
-        return v
+    private var table: Block {
+        .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
+                          rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])]))
     }
 
     func test_positionFromOffset_neverYieldsNonRenderable() {
-        let v = canvas([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")]))),
-            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])]))),
-            .core(.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "End")]))),
-        ])
+        let v = makeCanvas([para("a", "Hello"), table, para("b", "End")])
         let size = v.documentSizeValue
         for start in 0...size {
             for delta in [-5, -2, -1, 0, 1, 2, 5, size] {
@@ -35,7 +28,7 @@ final class CaretRenderableTests: XCTestCase {
     }
 
     func test_snapToRenderable_identityOnRenderablePositions() {
-        let v = canvas([.core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])))])
+        let v = makeCanvas([para("a", "Hello")])
         for r in v.allLeafRegions() {
             for off in 0...r.length {
                 let p = r.globalStart + off
@@ -46,7 +39,7 @@ final class CaretRenderableTests: XCTestCase {
     }
 
     func test_endOfDocument_isLastRenderableTextPosition() {
-        let v = canvas([.core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])))])
+        let v = makeCanvas([para("a", "Hello")])
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(end))
         XCTAssertLessThan(end, v.documentSizeValue, "endOfDocument is not the structural documentSize slot")
@@ -55,11 +48,7 @@ final class CaretRenderableTests: XCTestCase {
     }
 
     func test_endOfDocument_trailingTable_landsInLastCell() {
-        let v = canvas([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Top")]))),
-            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])]))),
-        ])
+        let v = makeCanvas([para("a", "Top"), table])
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(end))
         let last = v.allLeafRegions().last!
@@ -68,7 +57,7 @@ final class CaretRenderableTests: XCTestCase {
     }
 
     func test_emptyParagraph_endpointsAreRenderable() {
-        let v = canvas([.core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [])))])
+        let v = makeCanvas([para("a")])
         let begin = v.firstRenderableGlobal()
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(begin))
@@ -77,18 +66,14 @@ final class CaretRenderableTests: XCTestCase {
     }
 
     func test_trailingImage_endpointIsRenderable() {
-        let v = canvas([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Top")]))),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              caption: [TextRun(text: "Capt")])),
-        ])
+        let v = makeCanvas([.core(para("a", "Top")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Capt")]))])
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(end))
         XCTAssertLessThan(end, v.documentSizeValue)
     }
 
     func test_beginningOfDocument_isFirstRenderableTextPosition() {
-        let v = canvas([.core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])))])
+        let v = makeCanvas([para("a", "Hello")])
         let begin = v.firstRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(begin))
         XCTAssertEqual(begin, v.allLeafRegions().first!.globalStart, "beginningOfDocument is the first text region start")

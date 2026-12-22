@@ -16,8 +16,13 @@ private var retainedTestWindows: [NSWindow] = []
 
 @available(macOS 12, *)
 func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
+    makeCanvas(blocks.map { .core($0) }, width: width, height: height, host: host)
+}
+
+@available(macOS 12, *)
+func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
     let v = DocumentCanvasSession()
-    v.setBlocks(blocks, width: width)
+    v.setModelBlocks(blocks, width: width)
     v.frame = CGRect(x: 0, y: 0, width: width, height: height)
     if host {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
@@ -62,11 +67,8 @@ func withUndo(_ v: DocumentCanvasSession, _ body: () -> Void) -> UndoManager {
 
 @available(macOS 12, *)
 func canvasWith(_ text: String) -> (DocumentCanvasSession, Int) {
-    let v = DocumentCanvasSession()
-    v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: text)]))], width: 320)
-    v.frame = CGRect(x: 0, y: 0, width: 320, height: 200); v.layoutSubtreeIfNeeded()
-    let r = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("p")) }!
-    return (v, r.globalStart)
+    let v = makeCanvas([para("p", text)], height: 200)
+    return (v, region(v, .paragraph(BlockID("p")))!.globalStart)
 }
 
 @available(macOS 12, *)
@@ -107,17 +109,13 @@ func hasTable(_ v: DocumentCanvasSession) -> Bool {
 
 @available(macOS 12, *)
 func pressReturn(_ v: DocumentCanvasSession, shift: Bool, in win: NSWindow) {
-    let flags: NSEvent.ModifierFlags = shift ? [.shift] : []
-    let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-        timestamp: 0, windowNumber: win.windowNumber, context: nil,
-        characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
-    v.view.keyDown(with: e)
+    pressReturn(v, shift: shift, window: win.windowNumber)
 }
 
 @available(macOS 12, *)
-func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false) {
+func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false, window: Int = 0) {
     let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [],
-                                 timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
+                                 timestamp: 0, windowNumber: window, context: nil, characters: "\r",
                                  charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: keyCode)!
     canvas.view.keyDown(with: event)
 }

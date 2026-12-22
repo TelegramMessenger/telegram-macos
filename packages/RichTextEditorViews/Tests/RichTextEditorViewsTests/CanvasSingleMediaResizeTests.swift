@@ -64,7 +64,6 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
             let original = try XCTUnwrap(c.mediaBlockViews["media"])
             let view = try XCTUnwrap(original.view as? ResizableMediaView)
             let box = try XCTUnwrap(c.boxes.first as? MediaBlockBox)
-            let key = try XCTUnwrap(original.selectionKey)
             var removed = 0
             c.mediaBlockViewWillRemove = { _ in removed += 1 }
             c.setCaret(global: box.textStart + 1); c.setSelectionHead(global: box.textStart + 5)
@@ -77,7 +76,7 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
                 XCTAssertEqual(view.frame.width, w, accuracy: 0.01)
                 XCTAssertEqual(view.frame.height, w / 4, accuracy: 0.01)
                 XCTAssertEqual(view.frame.minX, 0, accuracy: 0.01)
-                XCTAssertEqual(c.mediaSelectionSurface?.selectionFrame(key), view.frame)
+                XCTAssertEqual(c.mediaSelectionSurface?.selectionFrame("single:media"), view.frame)
                 XCTAssertEqual(hosted.availableWidth, w)
             }
             XCTAssertEqual(providerWidths, [640])
@@ -155,12 +154,12 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
         }
 
         let cl = canvas { _, _, _, w in NSView(frame: CGRect(x: 0, y: 0, width: w, height: 80)) }
-        let orig = try XCTUnwrap(cl.mediaBlockViews["media"]), key = try XCTUnwrap(orig.selectionKey)
+        let orig = try XCTUnwrap(cl.mediaBlockViews["media"])
         var removed: [NSView] = []
         cl.mediaBlockViewWillRemove = { removed.append($0.view) }
         relayout(cl, width: 300)
         XCTAssertEqual(removed.count, 1); XCTAssertTrue(removed.first === orig.view && orig.view.superview == nil)
-        XCTAssertEqual(cl.mediaBlockViews["media"]?.selectionKey, key)
+        XCTAssertNotNil(cl.mediaSelectionSurface?.selectionFrame("single:media"))
         XCTAssertEqual(cl.mediaBlockHost.subviews.count, 1)
 
         var available = true

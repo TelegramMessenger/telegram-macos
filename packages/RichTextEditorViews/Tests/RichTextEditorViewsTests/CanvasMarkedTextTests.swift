@@ -8,10 +8,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     private let unspecifiedRange = NSRange(location: NSNotFound, length: 0)
 
     private func canvas(_ text: String = "") -> DocumentCanvasSession {
-        let view = DocumentCanvasSession()
-        view.setParagraphs([ParagraphBlock(id: BlockID("body"), runs: [TextRun(text: text)])], width: 400)
-        view.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
-        view.layoutSubtreeIfNeeded()
+        let view = makeCanvas([para("body", text)], width: 400, height: 200)
         view.moveCaretToEnd()
         return view
     }
@@ -402,8 +399,8 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     func testCompositionInsideTableCellKeepsOtherCell() {
         let view = canvas()
         view.setBlocks([.table(TableBlock(id: BlockID("table"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: [Row(id: BlockID("row"), cells: [
-            Cell(id: BlockID("left"), blocks: [.paragraph(ParagraphBlock(id: BlockID("left-text"), runs: [TextRun(text: "ab")]))]),
-            Cell(id: BlockID("right"), blocks: [.paragraph(ParagraphBlock(id: BlockID("right-text"), runs: [TextRun(text: "keep")]))])
+            Cell(id: BlockID("left"), blocks: [para("left-text", "ab")]),
+            Cell(id: BlockID("right"), blocks: [para("right-text", "keep")])
         ])]))], width: 400)
         let region = view.allLeafRegions().first { $0.ref == .paragraph(BlockID("left-text")) }!
         view.setCaret(global: region.globalStart + 1)

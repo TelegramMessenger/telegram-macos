@@ -6,10 +6,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasTokenizerTests: XCTestCase {
     private func canvas(_ blocks: [Block]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setBlocks(blocks, width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas(blocks, width: 320, height: 600)
     }
     private func wordFwd(_ v: DocumentCanvasSession, _ pos: Int) -> Int {
         let tok = DocumentTokenizer(canvas: v)
@@ -21,14 +18,14 @@ final class CanvasTokenizerTests: XCTestCase {
     }
 
     func test_wordForward_withinParagraph_landsOnWordEnds() {
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello World")]))])
+        let v = canvas([para("a", "Hello World")])
         let r = v.allLeafRegions().first!
         let gs = r.globalStart
         XCTAssertEqual(wordFwd(v, gs + 0), gs + 5)
         XCTAssertEqual(wordFwd(v, gs + 5), gs + 11)
     }
     func test_wordBackward_withinParagraph_landsOnWordStarts() {
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello World")]))])
+        let v = canvas([para("a", "Hello World")])
         let gs = v.allLeafRegions().first!.globalStart
         XCTAssertEqual(wordBack(v, gs + 8), gs + 6)
         XCTAssertEqual(wordBack(v, gs + 6), gs + 0)
@@ -36,8 +33,8 @@ final class CanvasTokenizerTests: XCTestCase {
 
     func test_wordForward_doesNotSkipAcrossBlocks() {
         let v = canvas([
-            .paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])),
-            .paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "World")])),
+            para("a", "Hello"),
+            para("b", "World"),
         ])
         let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
         let b = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("b")) }!
@@ -49,8 +46,8 @@ final class CanvasTokenizerTests: XCTestCase {
 
     func test_wordBackward_doesNotSkipAcrossBlocks() {
         let v = canvas([
-            .paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])),
-            .paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "World")])),
+            para("a", "Hello"),
+            para("b", "World"),
         ])
         let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
         let b = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("b")) }!
@@ -69,10 +66,10 @@ final class CanvasTokenizerTests: XCTestCase {
 
     func test_wordBoundary_alwaysRenderable() {
         let v = canvas([
-            .paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello")])),
+            para("a", "Hello"),
             .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
                 rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])])),
-            .paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "End word here")])),
+            para("b", "End word here"),
         ])
         for pos in 0...v.documentSizeValue {
             XCTAssertTrue(v.isRenderablePosition(wordFwd(v, pos)), "fwd from \(pos)")
@@ -81,7 +78,7 @@ final class CanvasTokenizerTests: XCTestCase {
     }
 
     func test_rangeEnclosingWord_isWholeWord() {
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hello World")]))])
+        let v = canvas([para("a", "Hello World")])
         let gs = v.allLeafRegions().first!.globalStart
         let tok = DocumentTokenizer(canvas: v)
         let range = tok.wordRange(atGlobal: gs + 8)
