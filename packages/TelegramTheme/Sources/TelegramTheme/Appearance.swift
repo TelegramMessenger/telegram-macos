@@ -187,11 +187,11 @@ private enum IconRecipe {
         warmThemeShapeMasks(.circle(.black, inset: 2), size: TelegramThemeHooks.shared.image(image).size, scale: scale)
     }
 
-    func render(_ palette: ColorPalette, role: PaletteColor?, replacement: NSImage? = nil) -> CGImage {
+    func render(_ palette: ColorPalette, role: PaletteColor?, scale: CGFloat, replacement: NSImage? = nil) -> CGImage {
         let hooks = TelegramThemeHooks.shared
         switch self {
         case let .asset(image, tint, flipV, flipH, zoom):
-            return (replacement ?? hooks.image(image)).precomposed(role.map { palette[$0] } ?? tint.resolve(palette), flipVertical: flipV, flipHorizontal: flipH, zoom: zoom)
+            return (replacement ?? hooks.image(image)).precomposed(role.map { palette[$0] } ?? tint.resolve(palette), flipVertical: flipV, flipHorizontal: flipH, scale: scale, zoom: zoom)
         case let .settings(image):
             if let replacement {
                 return replacement.precomposed(role.map { palette[$0] } ?? palette.text, flipVertical: true)
@@ -583,7 +583,7 @@ public enum ThemeIconRoles {
 #if !SHARE
 public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
-    return TelegramIconsTheme { key in TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) } }
+    return TelegramIconsTheme(scale: System.backingScale) { key, scale in TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], scale: scale) } }
 }
 #endif
 
@@ -591,14 +591,14 @@ public func generateIcons(from palette: ColorPalette, bubbled _: Bool) -> Telegr
     let roles = ThemeIconRoles.current
     #if !SHARE
     if let skin = TelegramVectorIcons.skin {
-        return TelegramIconsTheme { key in
+        return TelegramIconsTheme(scale: System.backingScale) { key, scale in
             TelegramVectorIcons.drawing(with: skin) {
-                themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
+                themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], scale: scale, replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
             }
         }
     }
     #endif
-    return TelegramIconsTheme { themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue]) }
+    return TelegramIconsTheme(scale: System.backingScale) { themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue], scale: $1) }
 }
 
 #if !SHARE

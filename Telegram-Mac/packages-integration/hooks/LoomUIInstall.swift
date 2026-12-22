@@ -1498,7 +1498,8 @@ func telegramBundledIconsLoomTheme(_ presentation: TelegramPresentationTheme) ->
 
 func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme {
     let colors = presentation.colors
-    let icons = presentation.icons
+    let imageScale = System.backingScale
+    let icons = presentation.icons.atScale(imageScale)
     let next = TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.grayText.withAlphaComponent(0.5))
     let check = generateCheckSelected(foregroundColor: colors.accent, backgroundColor: colors.underSelectedColor)
     let peerCheck = TelegramThemeHooks.shared.image(.iconUsernameAvailability).precomposed(colors.accent)
@@ -1578,7 +1579,7 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
     for (name, font) in nativeFonts { loomTheme.nativeFonts[name] = font }
     if presentation.fonts != .system { loomTheme.fontFamily = presentation.fonts }
     loomTheme.setNativeRichTruncationInk(presentation.colors.grayText.cgColor, for: "chatListTopicMain")
-    loomTheme.imageScale = System.backingScale
+    loomTheme.imageScale = imageScale
     let filter = presentation.contentFilter
     if !filter.isIdentity { loomTheme.hostTextContentFilter = .init(id: filter, applyBGRA: filter.applyBGRA) }
     loomTheme.colors["emptyChatBackground"] = presentation.chatBackground.cgColor

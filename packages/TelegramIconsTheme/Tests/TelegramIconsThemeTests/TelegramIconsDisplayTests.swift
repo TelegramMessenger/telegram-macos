@@ -77,6 +77,22 @@ final class TelegramIconsDisplayTests: XCTestCase {
         XCTAssertEqual(pixels(prepared, in: p3), pixels(source, in: p3))
     }
 
+    func testChangingScaleKeepsTheOriginalCacheAndResolver() {
+        var scales: [CGFloat] = []
+        let original = TelegramIconsTheme(scale: 1) { _, scale in
+            scales.append(scale)
+            return self.icon(width: Int(8 * scale), height: Int(14 * scale))
+        }
+        let back = original[.chatNavigationBack]
+        let retina = original.atScale(2)
+        XCTAssertIdentical(original.atScale(1), original)
+        XCTAssertEqual(scales, [1])
+        XCTAssertEqual(retina[.chatNavigationBack].width, 16)
+        XCTAssertEqual(retina[.chatNavigationBack].height, 28)
+        XCTAssertIdentical(original[.chatNavigationBack], back)
+        XCTAssertEqual(scales, [1, 2])
+    }
+
     func testIconsResolveLazilyAndCachePerKey() {
         TelegramIconsDisplay.setColorSpace(p3)
         var calls: [TelegramIconsTheme.Key: Int] = [:]
@@ -84,6 +100,7 @@ final class TelegramIconsDisplayTests: XCTestCase {
             calls[key, default: 0] += 1
             return self.icon(width: 10 + (key.rawValue % 7), height: 12)
         }
+        XCTAssertIdentical(theme.atScale(2), theme)
         XCTAssertTrue(calls.isEmpty)
         let first = theme[.dialogMuteImage]
         XCTAssertTrue(theme[.dialogMuteImage] === first)

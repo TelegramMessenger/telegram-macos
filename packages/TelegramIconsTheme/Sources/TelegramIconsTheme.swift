@@ -112,13 +112,21 @@ public final class TelegramIconsTheme {
         case galleryLivePhotoPlaying, chat_unsupported_papercut
     }
 
-    private let cached: Atomic<IconSlotCache>
+    private let cached = Atomic(value: IconSlotCache(count: Key.allCases.count))
     private let resolve: (Key) -> CGImage
+    private let scaled: (CGFloat) -> TelegramIconsTheme?
 
     public init(resolve: @escaping (Key) -> CGImage) {
-        self.cached = Atomic(value: IconSlotCache(count: Key.allCases.count))
         self.resolve = resolve
+        self.scaled = { _ in nil }
     }
+
+    public init(scale: CGFloat, resolve: @escaping (Key, CGFloat) -> CGImage) {
+        self.resolve = { resolve($0, scale) }
+        self.scaled = { $0 == scale ? nil : TelegramIconsTheme(scale: $0, resolve: resolve) }
+    }
+
+    public func atScale(_ scale: CGFloat) -> TelegramIconsTheme { scaled(scale) ?? self }
 
     public subscript(_ key: Key) -> CGImage {
         let index = key.rawValue
