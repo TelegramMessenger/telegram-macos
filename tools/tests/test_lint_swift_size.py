@@ -62,6 +62,26 @@ class LintSwiftSizeTests(unittest.TestCase):
                 self.assertEqual(measure(tree), {"packages/Demo:sources": 2})
                 self.assertEqual(measure(), {"packages/Demo:sources": 3})
 
+    def test_json_from_subdirectory_of_non_ascii_checkout(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name) / "Проект"
+        nested = root / "sub"
+        nested.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        (root / "Demo.swift").write_bytes(b"let a = 1\nlet b = 2\n")
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "0"
+        env["PYTHONCOERCECLOCALE"] = "0"
+        env["LC_ALL"] = "C"
+        env["LANG"] = "C"
+        result = subprocess.run([sys.executable, "-B", str(TOOL), "--json"],
+                                cwd=nested, capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["total"], 2)
+        self.assertEqual(report["units"], {"Demo.swift": 2})
+
 
 if __name__ == "__main__":
     unittest.main()

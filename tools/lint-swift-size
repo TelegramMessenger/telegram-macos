@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--top", type=int, default=25, help="units to list")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+    root = os.fsdecode(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, check=True).stdout).strip()
     os.chdir(root)
 
     units = measure()
