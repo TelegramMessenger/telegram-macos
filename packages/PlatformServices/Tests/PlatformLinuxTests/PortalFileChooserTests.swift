@@ -93,6 +93,41 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(invalid.options["filters"])
     }
 
+    func testSaveSuggestionsStayWithin255UTF8Bytes() throws {
+        let cats = String(repeating: "\u{732B}", count: 85)
+        let request = save(PlatformSavePanelRequest(nameFieldStringValue: cats, allowedFileExtensions: ["png"]), "t")
+        guard case let .string(name)? = request.options["current_name"] else {
+            return XCTFail("expected a current_name")
+        }
+        XCTAssertLessThanOrEqual(name.utf8.count, 255)
+        XCTAssertTrue(name.hasSuffix(".png"))
+        XCTAssertEqual(String(name.dropLast(4)).last, "\u{732B}")
+        let directory = NSTemporaryDirectory() + "/" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let target = directory + "/" + name
+        FileManager.default.createFile(atPath: target, contents: Data())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target))
+    }
+
+    func testExactBoundaryAndCompoundExtensionPreserved() {
+        let stem = String(repeating: "a", count: 248)
+        let exact = save(PlatformSavePanelRequest(nameFieldStringValue: stem + ".tar.gz", allowedFileExtensions: ["tar.gz", "gz"]), "t")
+        XCTAssertEqual(exact.options["current_name"], .string(stem + ".tar.gz"))
+        let over = save(PlatformSavePanelRequest(nameFieldStringValue: stem + "b.tar.gz", allowedFileExtensions: ["tar.gz", "gz"]), "t")
+        guard case let .string(fitted)? = over.options["current_name"] else {
+            return XCTFail("expected a current_name")
+        }
+        XCTAssertLessThanOrEqual(fitted.utf8.count, 255)
+        XCTAssertTrue(fitted.hasSuffix(".tar.gz"))
+    }
+
+    func testImpossibleSuggestionsAreOmitted() {
+        let longExtension = String(repeating: "x", count: 260)
+        let request = save(PlatformSavePanelRequest(nameFieldStringValue: "a", allowedFileExtensions: [longExtension]), "t")
+        XCTAssertNil(request.options["current_name"])
+    }
+
     func testFiltersPreserveDistinctUnicodeSuffixes() throws {
         let extensions = [".é", "É", "e\u{301}", "é", "é.tar", "é.TAR", "É.tar"]
         let expectedGlobs = ["*.é", "*.É", "*.e\u{301}", "*.é.[tT][aA][rR]", "*.É.[tT][aA][rR]"]

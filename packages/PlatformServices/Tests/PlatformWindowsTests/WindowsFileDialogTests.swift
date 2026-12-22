@@ -127,6 +127,31 @@ final class WindowsFileDialogTests: XCTestCase {
         }
     }
 
+    func testSaveSuggestionsStayWithin255UTF16Units() {
+        let stem = String(repeating: "\u{732B}", count: 253)
+        let exact = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: stem, allowedFileExtensions: ["ab"]), host: .modal)
+        XCTAssertEqual(exact.fileName?.utf16.count, 255)
+        XCTAssertTrue(exact.fileName?.hasSuffix(".ab") == true)
+        let over = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: stem + "\u{732B}", allowedFileExtensions: ["ab"]), host: .modal)
+        XCTAssertNotNil(over.fileName)
+        XCTAssertLessThanOrEqual(over.fileName?.utf16.count ?? 0, 255)
+        XCTAssertTrue(over.fileName?.hasSuffix(".ab") == true)
+    }
+
+    func testTruncationRechecksDeviceNames() {
+        let consolidated = "CON" + String(repeating: "x", count: 300)
+        let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: consolidated, allowedFileExtensions: ["txt"]), host: .modal)
+        XCTAssertNotNil(request.fileName)
+        XCTAssertFalse(request.fileName?.uppercased().hasPrefix("CON.") == true)
+        XCTAssertLessThanOrEqual(request.fileName?.utf16.count ?? 0, 256)
+    }
+
+    func testImpossibleWindowsSuggestionsAreOmitted() {
+        let longExtension = String(repeating: "x", count: 260)
+        let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "a", allowedFileExtensions: [longExtension]), host: .modal)
+        XCTAssertNil(request.fileName)
+    }
+
     func testResponsesNormalizeExtendedLengthUNCAndUnicodePaths() {
         let one = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
         let many = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)

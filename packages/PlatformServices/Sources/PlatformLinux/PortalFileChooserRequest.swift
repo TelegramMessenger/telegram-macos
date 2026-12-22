@@ -133,9 +133,6 @@ public struct PortalFileChooserRequest: Equatable {
     private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
         let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
-        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
-        let lowercasedName = name.lowercased()
-        let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
-        return matches ? name : name + "." + first
+        return PlatformSaveSuggestion.fileName(name, extensions: extensions?.map(\.suffix) ?? [], measure: .utf8Bytes(255))
     }
 }

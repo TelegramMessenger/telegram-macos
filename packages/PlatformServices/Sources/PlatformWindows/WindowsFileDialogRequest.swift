@@ -184,9 +184,14 @@ public struct WindowsFileDialogRequest: Equatable {
         if PlatformFileComponent.reservedDeviceNames.contains(String(stem).uppercased()) {
             cleaned = "_" + cleaned
         }
-        guard let first = extensions.first else { return cleaned }
-        let matches = extensions.contains { cleaned.lowercased().hasSuffix("." + $0.lowercased()) }
-        return matches ? cleaned : cleaned + "." + first
+        let fitted = PlatformSaveSuggestion.fileName(cleaned, extensions: extensions, measure: .utf16Units(255))
+        guard var suggestion = fitted else { return nil }
+        var finalStem = suggestion.unicodeScalars.prefix { $0 != "." }
+        while finalStem.last == " " { finalStem.removeLast() }
+        if PlatformFileComponent.reservedDeviceNames.contains(String(finalStem).uppercased()) {
+            suggestion = "_" + suggestion
+        }
+        return suggestion
     }
 
     private static let illegalExtensionBytes: Set<UInt8> = Set("<>:\"/\\|?*;".utf8)
