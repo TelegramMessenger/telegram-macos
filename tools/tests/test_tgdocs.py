@@ -304,6 +304,15 @@ class TgdocsPageTests(unittest.TestCase):
         line = "x" * tgdocs_core.PAGE_BYTES
         self.assertEqual(tgdocs_core.page_split("before\n" + line + "\nafter"), ["before", line, "after"])
 
+    def test_page_start_lines_remember_consumed_positions(self):
+        prefix = "a" * 80
+        body = "## Demo\n" + prefix + "X" * 4000 + "\n" + prefix + "Y" * 4000
+        sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+        self.assertEqual([(s["id"], s["line"]) for s in sections], [("doc/demo", 1), ("doc/demo~2", 3)])
+        self.assertIn("X" * 10, sections[0]["text"])
+        self.assertNotIn("Y" * 10, sections[0]["text"])
+        self.assertIn("Y" * 10, sections[1]["text"])
+
 
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
