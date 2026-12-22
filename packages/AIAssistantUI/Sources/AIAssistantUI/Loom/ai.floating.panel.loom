@@ -3,7 +3,64 @@ meta analytics = "ai.floating_panel"
 meta acceptsFocus = false
 meta chrome = true
 
+state plan = nil
+
+let inset = 24
+let standard = [380, 660]
+let minimum = [320, 400]
+let thickness = 5
+let corner = 18
+
+func fitted(value, least, limit) = min(max(value, min(least, limit)), limit)
+
+func side(low, high, across) {
+    let reach = across < corner ? corner : thickness
+    return low < reach ? -1 : high < reach ? 1 : 0
+}
+
+func gripName(x, y) {
+    let row = y < 0 ? "top" : y > 0 ? "bottom" : ""
+    if x == 0 { return row }
+    if row == "" { return x < 0 ? "left" : "right" }
+    return row + (x < 0 ? "Left" : "Right")
+}
+
+func moved(start, length, edge, delta, low, space, least) {
+    let end = start + length
+    let smallest = min(least, space)
+    let from = edge < 0 ? min(max(start + delta, low), end - smallest) : start
+    let to = edge > 0 ? max(min(end + delta, low + space), start + smallest) : end
+    return [from, to - from]
+}
+
+on canvas(frame) {
+    plan = ["frame": [frame[0] - inset, frame[1] - inset, frame[2] + inset * 2, frame[3] + inset * 2]]
+}
+
+on fit(stored, bounds, margin) {
+    let size = stored == nil ? standard : stored
+    plan = ["width": fitted(size[0], minimum[0], max(0, bounds[2] - margin * 2)),
+            "height": fitted(size[1], minimum[1], max(0, bounds[3] - margin * 2))]
+}
+
+on grip(x, y, frame, slack, flipped) {
+    let left = x - frame[0]
+    let right = frame[0] + frame[2] - x
+    let low = y - frame[1]
+    let high = frame[1] + frame[3] - y
+    let inside = left >= -slack && right > -slack && low >= -slack && high > -slack
+    let column = inside ? side(left, right, min(low, high)) : 0
+    let row = inside ? side(low, high, min(left, right)) : 0
+    plan = ["x": column, "y": row, "name": gripName(column, flipped ? row : -row)]
+}
+
+on resize(frame, grip, dx, dy, bounds, margin) {
+    let across = moved(frame[0], frame[2], grip.x, dx, bounds[0] + margin, bounds[2] - margin * 2, minimum[0])
+    let down = moved(frame[1], frame[3], grip.y, dy, bounds[1] + margin, bounds[3] - margin * 2, minimum[1])
+    plan = ["frame": [across[0], down[0], across[1], down[1]]]
+}
+
 ZStack(alignment: .center) {
     AssistantFloatingGlass()
     AssistantFloatingChat(source: "panel.chat")
-}.padding(24).fillWidth().fillHeight()
+}.padding(inset).fillWidth().fillHeight()

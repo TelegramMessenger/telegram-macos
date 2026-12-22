@@ -29,7 +29,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
         XCTAssertTrue(panel.sheets.superview === panel.content)
         XCTAssertEqual(panel.sheets.frame, NSRect(x: 24, y: 24, width: panelFrame.width, height: panelFrame.height))
         let layer = try XCTUnwrap(panel.sheets.layer)
-        XCTAssertEqual(layer.cornerRadius, AIFloatingPanelView.cornerRadius)
+        XCTAssertEqual(layer.cornerRadius, 22)
         XCTAssertTrue(layer.masksToBounds)
         if #available(macOS 10.15, *) { XCTAssertEqual(layer.cornerCurve, .continuous) }
     }
@@ -47,6 +47,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
 
     func testHitsOutsideThePanelFrameFallThroughTheGlassMargin() throws {
         let (panel, host) = try makePanel()
+        XCTAssertFalse(host.hitTest(NSPoint(x: 300, y: 300)) === panel.sheets)
         let chat = NSView(frame: panel.sheets.bounds)
         panel.sheets.addSubview(chat)
         XCTAssertTrue(host.hitTest(NSPoint(x: 90, y: 300)) === host)
@@ -55,10 +56,42 @@ final class AIFloatingPanelHostTests: XCTestCase {
         XCTAssertTrue(host.hitTest(NSPoint(x: 101, y: 81)) === chat)
     }
 
+    func testTheResizeCursorFollowsThePanelEdges() throws {
+        let (panel, _) = try makePanel()
+        let cursor = try XCTUnwrap(panel.content.pointerCursor)
+        for size in [panelFrame.size, NSSize(width: 520, height: 700)] {
+            panel.frame.size = size
+            panel.content.layoutSubtreeIfNeeded()
+            let slot = panel.sheets.frame
+            XCTAssertEqual(cursor(CGPoint(x: slot.minX, y: slot.midY)), PlatformCursorShape.frameResize(.left).nativeCursor)
+            XCTAssertEqual(cursor(CGPoint(x: slot.maxX - 1, y: slot.maxY - 1)), PlatformCursorShape.frameResize(.bottomRight).nativeCursor)
+            XCTAssertNil(cursor(CGPoint(x: slot.minX - 1, y: slot.midY)))
+            XCTAssertNil(cursor(CGPoint(x: slot.midX, y: slot.midY)))
+        }
+    }
+
+    func testRepeatedOpenAndCloseReleasesThePanel() throws {
+        weak var released: AIFloatingPanelView?
+        weak var slot: NSView?
+        try autoreleasepool {
+            let (panel, host) = try makePanel()
+            for _ in 0 ..< 3 {
+                panel.content.removeFromSuperview()
+                XCTAssertFalse(panel.isAttached)
+                host.addSubview(panel.content)
+                panel.content.layoutSubtreeIfNeeded()
+                XCTAssertEqual(panel.content.subviews.filter { $0 === panel.sheets }.count, 1)
+            }
+            (released, slot) = (panel, panel.sheets)
+        }
+        XCTAssertNil(released)
+        XCTAssertNil(slot)
+    }
+
     func testTheMorphClipLandsOnTheMorphRectAndTheContentScalesAroundIt() throws {
         let (panel, _) = try makePanel()
         let layer = try XCTUnwrap(panel.content.layer)
-        let final = AIFloatingMorphState(rect: panelFrame, cornerRadius: AIFloatingPanelView.cornerRadius, openness: 1)
+        let final = AIFloatingMorphState(rect: panelFrame, cornerRadius: panel.cornerRadius, openness: 1)
         let collapsed = AIFloatingMorphState(rect: NSRect(x: 400, y: 600, width: 56, height: 56), cornerRadius: 28, openness: 0)
         func point(_ p: CGPoint) -> Value { [.double(Double(p.x)), .double(Double(p.y))] }
         let motion = AIFloatingAssistant.panelMotion("morph",
