@@ -58,7 +58,8 @@ public enum CodeHighlightLimits {
     public static func normalizedLanguage(_ language: String) -> String? {
         guard !language.isEmpty, language.utf8.prefix(65).count <= 64 else { return nil }
         let normalized = language.lowercased()
-        return CodeHighlightLanguages.supported.contains(normalized) ? normalized : nil
+        let grammar = normalized.hasPrefix("diff-") ? String(normalized.dropFirst(5)) : normalized
+        return CodeHighlightLanguages.supported.contains(grammar) ? normalized : nil
     }
 
     public static func validInput(code: String, language: String) -> Bool {
