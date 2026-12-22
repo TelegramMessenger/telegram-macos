@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -22,6 +23,22 @@ class GateTests(unittest.TestCase):
             self.assertEqual(gate.render("loom", file, "builtin"), [{"detail": "Привет"}])
             with self.assertRaisesRegex(ValueError, "Привет"):
                 gate.budget("loom", file)
+
+    def test_moving_a_fixture_checks_both_surviving_screens(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "ROOT", Path(folder)):
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True)
+
+            screens = gate.ROOT / "packages/Example/Loom"
+            screens.mkdir(parents=True)
+            for name in ("before.loom", "before.test.loom", "before.mock.json", "after.loom"):
+                (screens / name).write_text(name)
+            git("init", "-q")
+            git("config", "diff.renames", "true")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--no-gpg-sign", "-qm", "base")
+            git("mv", "packages/Example/Loom/before.mock.json", "packages/Example/Loom/after.mock.json")
+            self.assertEqual(gate.changed_screens("HEAD"), [screens / "after.loom", screens / "before.loom"])
 
     def test_only_existing_counts_are_allowed(self):
         issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
