@@ -43,8 +43,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 9 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
-| 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 454 | Core | 8 | 2 | 278 |
+| 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 479 | Core | 9 | 2 | 278 |
+| 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
 | 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 12 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 13 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
@@ -91,8 +91,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 55 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 56 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 57 | [@citr00n](https://github.com/citr00n) | 62 | Contributor | 8 | 0 | 10 |
-| 58 | [@MrJackcall](https://github.com/MrJackcall) | 62 | Contributor | 16 | 0 | – |
+| 57 | [@MrJackcall](https://github.com/MrJackcall) | 65 | Contributor | 16 | 0 | 3 |
+| 58 | [@citr00n](https://github.com/citr00n) | 62 | Contributor | 8 | 0 | 10 |
 | 59 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 60 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
 | 61 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
