@@ -65,8 +65,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 29 | [@Scvairy](https://github.com/Scvairy) | 10 | Newcomer | 1 | 0 | – |
 | 30 | [@null00x](https://github.com/null00x) | 9 | Newcomer | 3 | 0 | – |
-| 31 | [@Alkury](https://github.com/Alkury) | 9 | Newcomer | 3 | 0 | – |
-| 32 | [@MAKSIM496](https://github.com/MAKSIM496) | 6 | Newcomer | 2 | 0 | – |
+| 31 | [@MAKSIM496](https://github.com/MAKSIM496) | 9 | Newcomer | 3 | 0 | – |
+| 32 | [@Alkury](https://github.com/Alkury) | 9 | Newcomer | 3 | 0 | – |
 | 33 | [@starsinc1708](https://github.com/starsinc1708) | 6 | Newcomer | 2 | 0 | – |
 | 34 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
 | 35 | [@gistrec](https://github.com/gistrec) | 3 | Newcomer | 1 | 0 | – |
@@ -74,3 +74,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
 | 38 | [@xOrb1t](https://github.com/xOrb1t) | 3 | Newcomer | 1 | 0 | – |
 | 39 | [@v0id-core](https://github.com/v0id-core) | 3 | Newcomer | 1 | 0 | – |
+| 40 | [@Devilumen](https://github.com/Devilumen) | 3 | Newcomer | 1 | 0 | – |
