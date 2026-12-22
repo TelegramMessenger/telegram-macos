@@ -439,6 +439,22 @@ class TgdocsCommandTests(unittest.TestCase):
         result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
+    def test_where_resolves_module_from_equivalent_paths(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            data = {"modules": {name: {"path": "packages/" + name} for name in ("One", "Two")}}
+            for name in data["modules"]:
+                Path(root, "packages", name).mkdir(parents=True)
+            relative = "packages/Two/Example.swift"
+            source = Path(root, relative)
+            source.write_text("struct Example {}\n", encoding="utf-8")
+            for path in (relative, "./" + relative, str(source), "packages/One/../Two/Example.swift"):
+                with self.subTest(path=path):
+                    result = tgdocs_where.where(root, path + ":1", data)
+                    lines = result["sections"][0]["lines"]
+                    self.assertEqual(lines[0], path + ":1  (module Two; tgdocs module Two)")
+                    self.assertIn("1> struct Example {}", lines[1])
+
     def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
         import tgdocs_where
         with tempfile.TemporaryDirectory() as root:
