@@ -44,7 +44,7 @@ public struct PortalFileChooserRequest: Equatable {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         options["multiple"] = .flag(request.allowsMultipleSelection)
         options["directory"] = .flag(directory)
-        if !directory, let filter = Self.filter(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers) {
+        if !directory, let filter = Self.filter(extensions: Self.literalExtensions(request.allowedFileExtensions), contentTypes: request.allowedContentTypeIdentifiers) {
             options["filters"] = .filters([filter])
         }
         self.init(method: .open, host: host, title: request.message, options: options)
@@ -52,10 +52,11 @@ public struct PortalFileChooserRequest: Equatable {
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
-        if let name = Self.fileName(request.nameFieldStringValue, extensions: request.allowedFileExtensions) {
+        let extensions = Self.literalExtensions(request.allowedFileExtensions)
+        if let name = Self.fileName(request.nameFieldStringValue, extensions: extensions) {
             options["current_name"] = .string(name)
         }
-        if let filter = Self.filter(extensions: request.allowedFileExtensions, contentTypes: nil) {
+        if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
             options["filters"] = .filters([filter])
         }
         self.init(method: .save, host: host, title: request.message, options: options)
@@ -93,6 +94,17 @@ public struct PortalFileChooserRequest: Equatable {
             options["accept_label"] = .string(prompt.replacingOccurrences(of: "_", with: "__"))
         }
         return options
+    }
+
+    private static func literalExtensions(_ extensions: [String]?) -> [String]? {
+        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\*?[]"))
+        var seen = Set<String>()
+        return extensions?.compactMap { item in
+            let suffix = String(item.drop(while: { $0 == "." }))
+            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil,
+                  seen.insert(suffix.lowercased()).inserted else { return nil }
+            return suffix
+        }
     }
 
     private static func filter(extensions: [String]?, contentTypes: [String]?) -> PortalFileFilter? {

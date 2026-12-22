@@ -78,6 +78,21 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(filter(mixed)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[mM][pP]4")])
     }
 
+    func testExtensionsUseTheSameLiteralSuffixesForOpenAndSave() {
+        let extensions = [".", "a/b", "bad\0ext", "*", ".png", "PNG", ".tar.gz"]
+        let picker = open(PlatformOpenPanelRequest(allowedFileExtensions: extensions), "t")
+        XCTAssertEqual(filter(picker)?.name, "*.png, *.tar.gz")
+        XCTAssertEqual(filter(picker)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[tT][aA][rR].[gG][zZ]")])
+        for (name, expected) in ["photo": "photo.png", "photo.PNG": "photo.PNG", "archive.tar.gz": "archive.tar.gz"] {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: extensions), "t")
+            XCTAssertEqual(request.options["current_name"], .string(expected))
+            XCTAssertEqual(request.options["filters"], picker.options["filters"])
+        }
+        let invalid = save(PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["", "../bad"]), "t")
+        XCTAssertEqual(invalid.options["current_name"], .string("photo"))
+        XCTAssertNil(invalid.options["filters"])
+    }
+
     func testInitialFolderRequiresAnAbsoluteLocalFilePath() throws {
         for value in ["file://server/share", "file:///tmp/a%00b", "file:///tmp/a?b", "file:///tmp/a#b", "file://user@localhost/tmp"] {
             let url = try XCTUnwrap(URL(string: value))
