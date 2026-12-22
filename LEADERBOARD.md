@@ -76,9 +76,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
 | 40 | [@null00x](https://github.com/null00x) | 18 | Newcomer | 6 | 0 | – |
 | 41 | [@zetgame123](https://github.com/zetgame123) | 18 | Newcomer | 6 | 0 | – |
-| 42 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
-| 43 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
-| 44 | [@TheStalin1](https://github.com/TheStalin1) | 15 | Newcomer | 5 | 0 | – |
+| 42 | [@TheStalin1](https://github.com/TheStalin1) | 18 | Newcomer | 6 | 0 | – |
+| 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 16 | Newcomer | 3 | 0 | – |
+| 44 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 15 | Newcomer | 5 | 0 | – |
 | 45 | [@Scvairy](https://github.com/Scvairy) | 13 | Newcomer | 2 | 0 | – |
 | 46 | [@Zhelobov](https://github.com/Zhelobov) | 12 | Newcomer | 4 | 0 | – |
 | 47 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 12 | Newcomer | 4 | 0 | – |
