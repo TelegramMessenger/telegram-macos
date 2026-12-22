@@ -243,3 +243,20 @@ test "month headers format the section timestamp at render time with stable ids"
     expect(element("date_earlier").text == "JANUAR 2025")
     expect(element("date_first").frame.y < element("date_next").frame.y)
 }
+
+test "an Instant View article does not take over other links in the message" {
+    set(data: ["selecting": false, "rows": [
+        ["id": "article", "kind": "link", "thumb": "", "instant": true, "pageURL": "https://example.org/article", "links": [
+            ["id": 0, "url": "https://example.net/other", "webURL": "https://example.net/other"],
+            ["id": 1, "url": "https://example.org/article", "webURL": "https://example.org/article"]
+        ]]
+    ]])
+    tap("link_article_0")
+    expectCall("navigate.link", args: ["https://example.net/other"], count: 1)
+    expectCall("ui.publish", args: [["action": "instant", "id": "article"]], count: 0)
+    tap("link_article_1")
+    expectCall("ui.publish", args: [["action": "instant", "id": "article"]], count: 1)
+    set(data: [...data, "selecting": true])
+    tap("link_article_0")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "article", "choice": "select"]], count: 1)
+}

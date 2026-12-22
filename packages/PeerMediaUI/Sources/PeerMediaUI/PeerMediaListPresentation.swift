@@ -280,9 +280,9 @@ final class PeerMediaListPresentation {
         var subtitle = ""
         var initial = "H"
         var thumb: String?
-        var previewLinks = false
+        var pageURL: String?
         if let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-            previewLinks = true
+            pageURL = content.url
             let host = URL(string: content.url)?.host ?? ""
             title = content.title ?? content.websiteName ?? host
             subtitle = content.text ?? ""
@@ -311,8 +311,8 @@ final class PeerMediaListPresentation {
             return .record(["id": .int(index), "url": .string(entry.url), "label": .string(entry.label), "webURL": webURL.map(Value.string) ?? .null])
         }
 
-        let entities = previewLinks && !subtitle.isEmpty ? PeerMediaUIHooks.shared.previewLinks(subtitle, context, interface.openInfo).map(\.entity) : []
-        return ["kind": .string("link"), "message": .string(message.text), "hasPage": .bool(previewLinks), "title": .string(title), "subtitle": .string(subtitle), "entities": LoomInputRichText.displayRecords(entities),
+        let entities = pageURL != nil && !subtitle.isEmpty ? PeerMediaUIHooks.shared.previewLinks(subtitle, context, interface.openInfo).map(\.entity) : []
+        return ["kind": .string("link"), "message": .string(message.text), "hasPage": .bool(pageURL != nil), "pageURL": pageURL.map(Value.string) ?? .null, "title": .string(title), "subtitle": .string(subtitle), "entities": LoomInputRichText.displayRecords(entities),
                 "initial": .string(initial), "thumb": .string(thumb ?? ""), "instant": .bool(instant), "links": .list(records)]
     }
 
