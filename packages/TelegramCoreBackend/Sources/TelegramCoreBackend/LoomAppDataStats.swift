@@ -24,7 +24,7 @@ public struct LoomAppDataChartData {
 final class LoomAppDataChartStore {
     enum Kind: String {
         case lines, twoAxis, pie, area, bars, step, twoAxisStep, hourlyStep, twoAxisHourlyStep, twoAxis5MinStep, currency
-        var zoomable: Bool { self == .step || self == .twoAxisStep || self == .currency }
+        var zoomable: Bool { self == .step || self == .twoAxisStep }
     }
     typealias Load = (StatsGraph, Int64) -> Signal<StatsGraph?, NoError>
 
