@@ -116,4 +116,13 @@ final class MacLocationTests: XCTestCase {
         let fix = try XCTUnwrap(PlatformLocationFix(CLLocation(latitude: 1, longitude: 2)))
         XCTAssertEqual([fix.altitude, fix.altitudeAccuracy, fix.course, fix.courseAccuracy, fix.speed, fix.speedAccuracy], [nil, nil, nil, nil, nil, nil])
     }
+
+    func testAltitudeNeedsAFiniteNonnegativeAccuracy() throws {
+        for (accuracy, isKnown) in [(0, true), (4, true), (-1, false), (.infinity, false), (.nan, false)] as [(Double, Bool)] {
+            let location = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 1, longitude: 2), altitude: 120, horizontalAccuracy: 25, verticalAccuracy: accuracy, timestamp: Date())
+            let fix = try XCTUnwrap(PlatformLocationFix(location))
+            XCTAssertEqual(fix.altitude, isKnown ? 120 : nil)
+            XCTAssertEqual(fix.altitudeAccuracy, isKnown ? accuracy : nil)
+        }
+    }
 }

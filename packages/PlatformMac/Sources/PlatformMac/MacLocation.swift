@@ -104,7 +104,7 @@ extension PlatformLocationFix {
         var courseAccuracy: Double?, speedAccuracy: Double?
         if #available(macOS 10.15.4, *) { courseAccuracy = location.courseAccuracy }
         if #available(macOS 10.15, *) { speedAccuracy = location.speedAccuracy }
-        let hasAltitude = location.verticalAccuracy >= 0
+        let hasAltitude = location.verticalAccuracy.isFinite && location.verticalAccuracy >= 0
         self.init(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, accuracy: location.horizontalAccuracy,
                   altitude: hasAltitude ? location.altitude : nil, altitudeAccuracy: hasAltitude ? location.verticalAccuracy : nil,
                   course: location.course, courseAccuracy: courseAccuracy, speed: location.speed, speedAccuracy: speedAccuracy, date: location.timestamp)
