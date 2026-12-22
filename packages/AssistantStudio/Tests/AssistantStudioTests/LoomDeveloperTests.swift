@@ -93,6 +93,14 @@ final class LoomDeveloperTests: StudioTestCase {
         }
     }
 
+    func testDuplicatingTestAndMockFilesKeepsTheirSuffix() throws {
+        let project = try projects.create(kind: "empty", name: "Copies")
+        try projects.write(project.key, path: "tests/main.mock.json", text: "{}")
+        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.test.loom"), "tests/main_copy.test.loom")
+        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.test.loom"), "tests/main_copy2.test.loom")
+        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.mock.json"), "tests/main_copy.mock.json")
+    }
+
     func testRunFolderWatchAndDuplicateSkip() throws {
         let project = try projects.create(kind: "panel", name: "Unread")
         runner.run(project.key)
