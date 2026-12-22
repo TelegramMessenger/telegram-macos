@@ -1,7 +1,7 @@
 title "ChannelMessages.Title"
 meta done = "Navigation.Done"
 meta analytics = "peer_info.direct_messages"
-meta ready = "data"
+meta ready = "ready"
 meta priority = "medium"
 
 import account
@@ -12,6 +12,8 @@ import format
 
 state peerId = nil
 state data = nil from peers.peer(peerId)
+state monoforum = nil from peers.peer(data?.monoforumId ?? "")
+state ready = false
 state maximum = nil from account.config("stars_paid_message_amount_max")
 state commissionRate = nil from account.config("stars_paid_message_commission_permille")
 state defaultPrice = nil from account.config("stars_paid_messages_channel_amount_default")
@@ -22,10 +24,11 @@ state editedStars = nil
 state customPrice = nil
 
 func maximumStars() = max(1, maximum ?? 10000)
+func loaded() = data != nil && (data.directMessages != true || monoforum != nil)
 func enabled() = editedEnabled ?? (data?.directMessages == true)
 let groupedCharges = accountInfoLayout == 1
-func savedPrice() = clamp(customPrice ?? data?.paidMessageStars ?? (data?.directMessages == true ? 0 : defaultPrice ?? 10), 0, maximumStars())
-func stars() = editedStars ?? (groupedCharges ? savedPrice() : data?.paidMessageStars ?? 500)
+func savedPrice() = clamp(customPrice ?? (data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : defaultPrice ?? 10), 0, maximumStars())
+func stars() = editedStars ?? (groupedCharges ? savedPrice() : data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : 500)
 func directAddress() = (data?.username ?? "") == "" ? "" : data.username + "?direct"
 func directLink() = directAddress() == "" ? "" : (prefix == nil || prefix == "" ? "https://t.me/" : str(prefix)) + directAddress()
 func chargeIndex(amount) = amount < 100 ? amount : amount < 1000 ? 100 + (amount - 100) / 10 : 190 + (amount - 1000) / 100
@@ -39,6 +42,7 @@ func sliderIndex(amount, extra) {
     return extra > 0 && position >= extra ? ceil(position) + 1 : ceil(position)
 }
 func sliderPrice(index, extra) = index == extra && extra > 0 ? savedPrice() : min(maximumStars(), chargeStep(extra > 0 && index > extra ? index - 1 : index))
+on change(name) { if loaded() { ready = true } }
 on sliderChange(id, index) {
     if groupedCharges && enabled() && id == "price" { editedStars = sliderPrice(round(index), extraIndex()) }
 }
@@ -84,7 +88,7 @@ on update(id, value) {
 }
 
 on done() {
-    if data != nil {
+    if loaded() {
         chats.setDirectMessages(peerId, enabled(), stars())
         ui.done()
     }
@@ -121,7 +125,7 @@ component DirectLink() {
     }.padding(leading: 24, trailing: 24, bottom: 16).fillWidth()
 }
 
-SettingsPage(ready: data != nil, sections: [
+SettingsPage(ready: loaded(), sections: [
     ["id": "header", "gap": groupedCharges ? 7 : sectionGap],
     ["rows": [["kind": "switch", "id": "toggle", "title": l10n(groupedCharges ? "ChannelMessages.Allow" : "ChannelMessages.Text"), "on": enabled()]]],
     ["header": l10n(groupedCharges ? "ChannelMessages.PriceTitle" : "ChannelMessages.Paid.Header"), "footer": info(), "hidden": !enabled(), "trailing": 0, "rows": [["kind": "price", "id": "price"]]],
