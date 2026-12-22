@@ -13,18 +13,8 @@ import ui
 
 state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "slots": []]
 state premium = false from account.isPremium()
-state peerTitle = ""
-state compactTitle = ""
-state avatar = ""
-state group = false
-state peerId = ""
-state locationPeerId = nil
-state infoOnly = false
-state creator = false
-state onlyFeatures = false
-state target = ["kind": "basic", "amount": 0]
-state boostLink = ""
-state colorLevels = []
+state facts = ["peer": ["id": "", "channelId": "", "title": "", "compactTitle": "", "group": false, "creator": false],
+    "target": ["kind": "basic", "amount": 0], "infoOnly": false, "onlyFeatures": false, "linkPrefix": "", "colorLevels": []]
 state autoTranslationLevel = nil from account.config("channel_autotranslation_level_min")
 state linkIconLevel = nil from account.config("channel_bg_icon_level_min")
 state profileColorLevel = nil from account.config("channel_profile_color_level_min")
@@ -47,79 +37,83 @@ let adminTitles = [
 ]
 let boostGradient = ["premiumGradientStart", "premiumAccent", "premiumGradientEnd"]
 
-func admin() = infoOnly && creator
-func samePeer() = locationPeerId == peerId
-func appliedBoostCount() = count(status.slots, slot => slot.peerId == peerId)
+func group() = facts.peer.group
+func peerId() = facts.peer.id
+func avatar() = "peer:" + peerId() + ":letters:12"
+func boostLink() = facts.linkPrefix + (facts.peer.username ?? "c/" + facts.peer.channelId) + "?boost"
+func admin() = facts.infoOnly && facts.peer.creator
+func samePeer() = facts.location == peerId()
+func appliedBoostCount() = count(status.slots, slot => slot.peerId == peerId())
 func firstFreeSlot() = find(status.slots, slot => slot.peerId == nil).id
-func hasSlotsOnOtherPeers() = any(status.slots, slot => slot.peerId != nil && slot.peerId != peerId)
-func baseTitle() = group ? "ChannelBoost.Title.Group" : "ChannelBoost.Title.Channel"
-func adminTitle() = adminTitles[target.kind] ?? baseTitle()
+func hasSlotsOnOtherPeers() = any(status.slots, slot => slot.peerId != nil && slot.peerId != peerId())
+func baseTitle() = group() ? "ChannelBoost.Title.Group" : "ChannelBoost.Title.Channel"
+func adminTitle() = adminTitles[facts.target.kind] ?? baseTitle()
 func titleForStatus() =
     status.next == nil ? l10n("ChannelBoost.MaxLevelReached") :
-    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
+    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", facts.peer.compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
     admin() ? l10n(adminTitle()) :
     status.level == 0 ? l10n(baseTitle()) :
-    l10n(group ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
+    l10n(group() ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
 
 func remaining() = max(0, status.next - status.count)
 func more() = l10n("ChannelBoost.MoreBoosts_other", remaining())
-func reached() = l10n(group ? "ChannelBoost.BoostedChannelReachedLevel.Group" : "ChannelBoost.BoostedChannelReachedLevel.Channel", str(status.level))
+func reached() = l10n(group() ? "ChannelBoost.BoostedChannelReachedLevel.Group" : "ChannelBoost.BoostedChannelReachedLevel.Channel", str(status.level))
 func featureText() = [
     "nameColor": "ChannelBoost.EnableColorsText",
     "nameIcon": "ChannelBoost.EnableNameIconLevelText",
     "profileColor": "ChannelBoost.EnableProfileColorLevelText",
     "profileIcon": "ChannelBoost.EnableProfileIconLevelText",
-    "emojiStatus": group ? "ChannelBoost.EnableEmojiStatusLevelText.Group" : "ChannelBoost.EnableEmojiStatusLevelText",
-    "wallpaper": group ? "ChannelBoost.EnableWallpapersText.Group" : "ChannelBoost.EnableWallpapersText",
+    "emojiStatus": group() ? "ChannelBoost.EnableEmojiStatusLevelText.Group" : "ChannelBoost.EnableEmojiStatusLevelText",
+    "wallpaper": group() ? "ChannelBoost.EnableWallpapersText.Group" : "ChannelBoost.EnableWallpapersText",
     "autotranslation": "ChannelBoost.EnableAutoTranslationText",
     "noAds": "ChannelBoost.EnableNoAdsLevelText"
-][target.kind]
+][facts.target.kind]
 func infoText() =
-    target.kind == "reactions" ? l10n(group ? "ChannelBoost.EnableReactionsText.Group" : "ChannelBoost.EnableReactionsText", str(status.level + 1), str(status.level)) :
-    featureText() != nil ? l10n(featureText(), str(target.amount)) :
-    status.level == 0 ? l10n(group ? "ChannelBoost.ZeroLevelText.Group" : "ChannelBoost.ZeroLevelText.Channel", more()) :
-    l10n(group ? "ChannelBoost.IncreaseLimitText.Group" : "ChannelBoost.IncreaseLimitText.Channel", more())
+    facts.target.kind == "reactions" ? l10n(group() ? "ChannelBoost.EnableReactionsText.Group" : "ChannelBoost.EnableReactionsText", str(status.level + 1), str(status.level)) :
+    featureText() != nil ? l10n(featureText(), str(facts.target.amount)) :
+    status.level == 0 ? l10n(group() ? "ChannelBoost.ZeroLevelText.Group" : "ChannelBoost.ZeroLevelText.Channel", more()) :
+    l10n(group() ? "ChannelBoost.IncreaseLimitText.Group" : "ChannelBoost.IncreaseLimitText.Channel", more())
 func overviewText() =
-    status.next == nil ? l10n(group ? "ChannelBoost.MaxLevelReachedText.Group" : "ChannelBoost.MaxLevelReachedText.Channel", str(status.level)) :
+    status.next == nil ? l10n(group() ? "ChannelBoost.MaxLevelReachedText.Group" : "ChannelBoost.MaxLevelReachedText.Channel", str(status.level)) :
     status.boosted ? (status.level > 0 ? reached() :
         remaining() == 0 ? l10n("ChannelBoost.EnabledStoriesForChannelText") : l10n("ChannelBoost.EnableStoriesMoreRequired", more())) :
-    infoOnly ? infoText() :
+    facts.infoOnly ? infoText() :
     remaining() == 0 ? reached() : l10n("ChannelBoost.BoostedChannelMoreRequired.New", more())
 func description() {
-    let unblock = target.kind == "unblockText" || target.kind == "unblockSlowmode"
-    let missing = unblock ? target.amount - appliedBoostCount() : 0
+    let unblock = facts.target.kind == "unblockText" || facts.target.kind == "unblockSlowmode"
+    let missing = unblock ? facts.target.amount - appliedBoostCount() : 0
     return missing > 0 ?
-        l10n(target.kind == "unblockText" ? "ChannelBoost.UnblockText.Group.Full_other" : "ChannelBoost.UnblockSlowmode.Group.Full_other", missing) :
+        l10n(facts.target.kind == "unblockText" ? "ChannelBoost.UnblockText.Group.Full_other" : "ChannelBoost.UnblockSlowmode.Group.Full_other", missing) :
         overviewText()
 }
 
 func progress() = status.next == nil ? 1 : min(1, max(0, (status.count - status.floor) / max(1, status.next - status.floor)))
-func levels() = (onlyFeatures ? range(1, 11) : range(status.level + 1, 11)) +
-    (!group && boostLevel(noAdsLevel, 50) > 10 && (onlyFeatures || status.level < boostLevel(noAdsLevel, 50)) ? [boostLevel(noAdsLevel, 50)] : [])
+func levels() = (facts.onlyFeatures ? range(1, 11) : range(status.level + 1, 11)) +
+    (!group() && boostLevel(noAdsLevel, 50) > 10 && (facts.onlyFeatures || status.level < boostLevel(noAdsLevel, 50)) ? [boostLevel(noAdsLevel, 50)] : [])
 func levelLabelWidth(title) = text.measure(title, ["size": 13, "weight": "medium"])[0]
 func boostDigitWidth() = reduce([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0, (widest, digit) => max(widest, text.measure(str(digit), ["size": 20, "weight": "bold", "design": "rounded"])[0]))
 func counterBadgeWidth(digits) = count(digits) * boostDigitWidth() + 50
 func perk(kind, title) = ["kind": kind, "title": title]
-func nameColors(level) = level >= 1 ? count(colorLevels, required => required == 1) : 0
-func linkColors(level) = count(colorLevels, required => required <= level)
+func nameColors(level) = level >= 1 ? count(facts.colorLevels, required => required == 1) : 0
+func linkColors(level) = count(facts.colorLevels, required => required <= level)
 func perks(level) {
-    let names = group ? 0 : nameColors(level)
-    let links = group ? 0 : linkColors(level)
+    let names = group() ? 0 : nameColors(level)
+    let links = group() ? 0 : linkColors(level)
     return filter([
-        !group && level >= boostLevel(autoTranslationLevel, 3) ? perk("autoTranslation", l10n("ChannelBoost.Autotranslation")) : nil,
+        !group() && level >= boostLevel(autoTranslationLevel, 3) ? perk("autoTranslation", l10n("ChannelBoost.Autotranslation")) : nil,
         perk("story", l10n("ChannelBoost.Table.StoriesPerDay_other", level)),
-        !group ? perk("reaction", l10n("ChannelBoost.Table.CustomReactions_other", level)) : nil,
+        !group() ? perk("reaction", l10n("ChannelBoost.Table.CustomReactions_other", level)) : nil,
         names > 0 ? perk("nameColor", l10n("ChannelBoost.Table.NameColor_other", names)) : nil,
-        group && level >= boostLevel(audioTranscriptionLevel, 9) ? perk("audioTranscription", l10n("ChannelBoost.Table.AudioTranscription")) : nil,
-        level >= boostLevel(profileColorLevel, 5) ? perk("profileColor", l10n(group ? "ChannelBoost.Table.ProfileColor.Group_other" : "ChannelBoost.Table.ProfileColor_other", 8 * min(level - boostLevel(profileColorLevel, 5) + 1, 2))) : nil,
-        level >= boostLevel(profileIconLevel, 7) ? perk("profileIcon", l10n(group ? "ChannelBoost.Table.ProfileLogo.Group" : "ChannelBoost.Table.ProfileLogo")) : nil,
-        group && level >= boostLevel(emojiPackLevel, 9) ? perk("emojiPack", l10n("ChannelBoost.Table.EmojiPack")) : nil,
+        group() && level >= boostLevel(audioTranscriptionLevel, 9) ? perk("audioTranscription", l10n("ChannelBoost.Table.AudioTranscription")) : nil,
+        level >= boostLevel(profileColorLevel, 5) ? perk("profileColor", l10n(group() ? "ChannelBoost.Table.ProfileColor.Group_other" : "ChannelBoost.Table.ProfileColor_other", 8 * min(level - boostLevel(profileColorLevel, 5) + 1, 2))) : nil,
+        level >= boostLevel(profileIconLevel, 7) ? perk("profileIcon", l10n(group() ? "ChannelBoost.Table.ProfileLogo.Group" : "ChannelBoost.Table.ProfileLogo")) : nil,
+        group() && level >= boostLevel(emojiPackLevel, 9) ? perk("emojiPack", l10n("ChannelBoost.Table.EmojiPack")) : nil,
         links > 0 ? perk("linkColor", l10n("ChannelBoost.Table.StyleForHeaders_other", links)) : nil,
-        !group && level >= boostLevel(linkIconLevel, 4) ? perk("linkIcon", l10n("ChannelBoost.Table.HeadersLogo")) : nil,
+        !group() && level >= boostLevel(linkIconLevel, 4) ? perk("linkIcon", l10n("ChannelBoost.Table.HeadersLogo")) : nil,
         level >= boostLevel(emojiStatusLevel, 8) ? perk("emojiStatus", l10n("ChannelBoost.Table.EmojiStatus")) : nil,
-        level >= boostLevel(wallpaperLevel, 9) ? perk("wallpaper", l10n(group ? "ChannelBoost.Table.Wallpaper.Group_other" : "ChannelBoost.Table.Wallpaper_other", 8)) : nil,
-        level >= boostLevel(customWallpaperLevel, 10) ? perk("customWallpaper", l10n(group ? "ChannelBoost.Table.CustomWallpaper.Group" : "ChannelBoost.Table.CustomWallpaper")) : nil,
-        !group && level >= boostLevel(noAdsLevel, 50) ? perk("noAds", l10n("ChannelBoost.Table.NoAds")) : nil
+        level >= boostLevel(wallpaperLevel, 9) ? perk("wallpaper", l10n(group() ? "ChannelBoost.Table.Wallpaper.Group_other" : "ChannelBoost.Table.Wallpaper_other", 8)) : nil,
+        level >= boostLevel(customWallpaperLevel, 10) ? perk("customWallpaper", l10n(group() ? "ChannelBoost.Table.CustomWallpaper.Group" : "ChannelBoost.Table.CustomWallpaper")) : nil,
+        !group() && level >= boostLevel(noAdsLevel, 50) ? perk("noAds", l10n("ChannelBoost.Table.NoAds")) : nil
     ], entry => entry != nil)
 }
 
@@ -133,7 +127,7 @@ on accept() {
             ui.done()
         } else if slot != nil {
             applying = true
-            let updated = await boosts.boost(peerId, slot)
+            let updated = await boosts.boost(peerId(), slot)
             applying = false
             if updated != nil {
                 status = [
@@ -149,12 +143,12 @@ on accept() {
                 ui.info(l10n("UnknownError"))
             }
         } else if hasSlotsOnOtherPeers() {
-            navigate.boost(peerId, "reassign")
+            navigate.boost(peerId(), "reassign")
             ui.done()
         } else if premium {
-            ui.info(l10n("Boost.GiftToGetMore.Title") + "\n\n" + l10n("Boost.GiftToGetMore.Info", peerTitle))
+            ui.info(l10n("Boost.GiftToGetMore.Title") + "\n\n" + l10n("Boost.GiftToGetMore.Info", facts.peer.title))
         } else {
-            navigate.premium("channelBoost:\(peerId)")
+            navigate.premium("channelBoost:\(peerId())")
         }
     }
 }
@@ -173,15 +167,15 @@ component PerkLevel(level) {
     BoostLevelDivider(title: title, pillWidth: levelLabelWidth(title) + 24).id("level-\(level)")
 }
 
-FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
-    if onlyFeatures {
+FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
+    if facts.onlyFeatures {
         StickerHeaderContent(source: "lottie:menu_lighting", size: 60, bottom: 10) {
             BoostFeaturesIntro()
         }
     } else {
         VStack(spacing: 0) {
             if !samePeer() {
-                BoostPeerChip(avatar: avatar, peerTitle: peerTitle)
+                BoostPeerChip(avatar: avatar(), peerTitle: facts.peer.title)
                 SectionGap().frame(height: 20)
             }
             BoostMeter(width: 340, fraction: progress())
@@ -191,17 +185,17 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
             SectionGap()
             Card(trailing: 0) {
                 ZStack(alignment: .trailing) {
-                    Label(text: boostLink, role: .text).selectable().padding(leading: 14, trailing: 59, v: 12).fillWidth()
+                    Label(text: boostLink(), role: .text).selectable().padding(leading: 14, trailing: 59, v: 12).fillWidth()
                     ImageButton(image: "icon.fastCopyLink", scale: 1.03).padding(trailing: 10)
                         .accessibility(l10n("VoiceOver.Common.Copy")).id("copy")
-                        .onTap { ui.copy(boostLink, l10n("Share.Link.Copied")) }
+                        .onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }
                 }.pixelCenter("round")
             }
             SectionGap().frame(height: 10)
             Label(text: l10n("Boost.GetBoosts"), role: .text).accessibility(role: "").markdown("medium").textAlign(.center)
-                .padding(h: 27, top: 6, bottom: 5).fillWidth().id("giveaway").onLink { navigate.giveaway(peerId, nil, group) }
+                .padding(h: 27, top: 6, bottom: 5).fillWidth().id("giveaway").onLink { navigate.giveaway(peerId(), nil, group()) }
         } else {
-            BoostAcceptButton(status: status, group: group, boostGradient: boostGradient, applying: applying)
+            BoostAcceptButton(status: status, group: group(), boostGradient: boostGradient, applying: applying)
         }
     }
     List(spacing: 0) {
@@ -220,4 +214,4 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
     }
 }
 
-on boostsOverviewPeerTap() { ui.done(); navigate.chat(peerId) }
+on boostsOverviewPeerTap() { ui.done(); navigate.chat(peerId()) }

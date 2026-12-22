@@ -3,6 +3,7 @@ import SceneKit
 import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import LoomAppKit; import Colors; import FoundationUtils
@@ -22,36 +23,20 @@ public enum BoostLoomScreens {
         LoomScreenRegistry.registerScreen("boosts.overview", bundle: .module, requiresAccount: true) { environment, args in
             guard let context = args.context, let peer = args.native("peer", as: Peer.self),
                   let boosts = args.native("boosts", as: ChannelBoostStatus.self) else { return nil }
-            let myStatus: MyBoostStatus? = args.native("myStatus")
-            let infoOnly: Bool = args.native("infoOnly") ?? false, onlyFeatures: Bool = args.native("onlyFeatures") ?? false
+            let myStatus: MyBoostStatus? = args.native("myStatus"), onlyFeatures: Bool = args.native("onlyFeatures") ?? false
             let source: BoostChannelSource = args.native("source") ?? .basic, presentation: TelegramPresentationTheme = args.native("theme") ?? theme
-            let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(12) })
-            avatars.update([peer])
-            let locationPeerId: Value = if case let .peer(id)? = context.globalLocationId { .string(String(id.toInt64())) } else { .null }
-            let link = context.meUrlPrefix + (peer.addressName ?? "c/\(peer.id.id._internalGetInt64Value())") + "?boost"
-            let nameColors: [Value] = context.peerNameColors.displayOrder.map { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0].map { .int(Int($0)) } ?? .null }
-            let status: Value = .record([
-                "level": .int(boosts.level), "count": .int(boosts.boosts), "floor": .int(boosts.currentLevelBoosts),
-                "next": boosts.nextLevelBoosts.map(Value.int) ?? .null, "boosted": .bool(boosts.boostedByMe),
-                "slots": .list((myStatus?.boosts ?? []).map { .record(["id": .int(Int($0.slot)), "peerId": $0.peer.map { .string(String($0.id.toInt64())) } ?? .null]) }),
-            ])
-            let state: [String: Value] = [
-                "status": status, "peerTitle": .string(peer.displayTitle), "compactTitle": .string(peer.compactDisplayTitle),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)), "group": .bool(peer.isGroup || peer.isSupergroup),
-                "peerId": .string(String(peer.id.toInt64())), "locationPeerId": locationPeerId, "infoOnly": .bool(infoOnly),
-                "creator": .bool(peer.groupAccess.isCreator), "onlyFeatures": .bool(onlyFeatures), "target": source.loomValue,
-                "boostLink": .string(link), "colorLevels": .list(nameColors),
-            ]
-            return LoomScreenConfiguration(environment: InputDataUIHooks.shared.loomEnvironment(presentation) ?? environment, state: state, images: avatars,
+            let location: String? = if case let .peer(id)? = context.globalLocationId { String(id.toInt64()) } else { nil }
+            let status = BoostStatusFacts(level: boosts.level, count: boosts.boosts, floor: boosts.currentLevelBoosts, next: boosts.nextLevelBoosts, boosted: boosts.boostedByMe,
+                                          slots: (myStatus?.boosts ?? []).map { .init(id: $0.slot, peerId: $0.peer.map { String($0.id.toInt64()) }) })
+            let facts = BoostOverviewFacts(
+                peer: .init(id: String(peer.id.toInt64()), channelId: String(peer.id.id._internalGetInt64Value()), username: peer.addressName, title: peer.displayTitle,
+                            compactTitle: peer.compactDisplayTitle, group: peer.isGroup || peer.isSupergroup, creator: peer.groupAccess.isCreator),
+                target: source.facts, location: location, infoOnly: args.native("infoOnly") ?? false, onlyFeatures: onlyFeatures, linkPrefix: context.meUrlPrefix,
+                colorLevels: context.peerNameColors.displayOrder.map { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0] })
+            return LoomScreenConfiguration(environment: InputDataUIHooks.shared.loomEnvironment(presentation) ?? environment, state: ["status": status.loomValue, "facts": facts.loomValue],
                                            meta: ["analytics": .string(onlyFeatures ? "boosts.features" : "boosts.overview")])
         }
-        LoomScreenRegistry.registerScreen("boost.reassign", bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context else { return nil }
-            let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) {
-                $0.width == 60 ? .avatar(15) : .avatar(.text)
-            }
-            return LoomScreenConfiguration(images: avatars)
-        }
+        LoomScreenRegistry.registerScreen("boost.reassign", bundle: .module, requiresAccount: true) { _, _ in LoomScreenConfiguration() }
         LoomScreenRegistry.registerScreen("boost.giftlink", bundle: .module, requiresAccount: true) { _, _ in
             LoomScreenConfiguration(media: BoostPremiumScene.giftLink)
         }
@@ -66,7 +51,6 @@ public enum BoostLoomScreens {
 
     public static func giveawayHost(_ context: any AccountContextProtocol) -> (
         initData: (LoomCall) -> (peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool)?,
-        prepaidStyle: (Int32) -> (top: String, bottom: String, glyphWidth: Double, glyphHeight: Double),
         storeProducts: () -> Signal<[(id: String, currency: String, amount: Int64, multiplied: (Int) -> String)], NoError>,
         pickRecipients: (PeerId, Set<PeerId>, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
         pickChannel: (Bool, [PeerId], LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
@@ -77,11 +61,6 @@ public enum BoostLoomScreens {
     ) {
         (
             initData: { ($0.ownerScreen?.hostObject("giveawayInit") as GiveawayInitBox?).map { ($0.peerId, $0.prepaid, $0.isGroup) } },
-            prepaidStyle: { months in
-                let colors = theme.colors.peerColors(Int(months % 7))
-                let glyph = months > 0 ? (TelegramVectorIcons.named("Icon_Giveaway_Random")?.size ?? .zero) : .zero
-                return (String(format: "#%06x", colors.top.rgb), String(format: "#%06x", colors.bottom.rgb), Double(glyph.width), Double(glyph.height))
-            },
             storeProducts: {
                 #if APP_STORE || DEBUG
                 context.inAppPurchaseManager.availableProducts |> map { list in
@@ -173,8 +152,19 @@ enum BoostPremiumScene {
     }
 }
 
+private struct BoostStatusFacts: LoomEncodableRecord {
+    struct Slot: Encodable { let id: Int32, peerId: String? }
+    let level, count, floor: Int, next: Int?, boosted: Bool, slots: [Slot]
+}
+
+private struct BoostOverviewFacts: LoomEncodableRecord {
+    struct Peer: Encodable { let id, channelId: String, username: String?, title, compactTitle: String, group, creator: Bool }
+    struct Target: Encodable { let kind: String, amount: Int32 }
+    let peer: Peer, target: Target, location: String?, infoOnly, onlyFeatures: Bool, linkPrefix: String, colorLevels: [Int32?]
+}
+
 private extension BoostChannelSource {
-    var loomValue: Value {
+    var facts: BoostOverviewFacts.Target {
         let (kind, amount): (String, Int32) = switch self {
         case let .nameColor(v): ("nameColor", v) case let .nameIcon(v): ("nameIcon", v) case let .profileColor(v): ("profileColor", v)
         case let .profileIcon(v): ("profileIcon", v) case let .emojiStatus(v): ("emojiStatus", v) case let .emojiPack(v): ("emojiPack", v)
@@ -182,6 +172,6 @@ private extension BoostChannelSource {
         case let .unblockText(v): ("unblockText", v) case let .unblockSlowmode(v): ("unblockSlowmode", v)
         case .reactions: ("reactions", 0) case .basic: ("basic", 0) case .story: ("story", 0) case .wearStatus: ("wearStatus", 0)
         }
-        return .record(["kind": .string(kind), "amount": .int(Int(amount))])
+        return .init(kind: kind, amount: amount)
     }
 }

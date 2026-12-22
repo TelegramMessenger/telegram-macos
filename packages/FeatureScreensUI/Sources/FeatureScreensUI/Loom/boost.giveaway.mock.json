@@ -17,5 +17,16 @@
         { "months": 3, "users": 10, "amount": 1500, "currency": "USD", "storeTotals": {} }
       ]
     }
+  },
+  "scenarios": {
+    "prepaid": {"state": {
+      "setup": {
+        "ready": true, "group": false, "appStore": false, "boostsPerGift": 4, "peerLimit": 10,
+        "date": 1768478400, "maximumDate": 1776254400,
+        "peer": { "id": "1", "title": "Design Club", "avatar": "" },
+        "prepaid": { "kind": "premium", "months": 6, "stars": 0, "quantity": 7, "boosts": 0 }
+      },
+      "mode": "prepaid", "quantity": 7, "months": 6
+    }}
   }
 }

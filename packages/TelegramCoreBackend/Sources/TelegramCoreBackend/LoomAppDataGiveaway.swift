@@ -9,7 +9,6 @@ extension LoomAppDataAccountHooks {
     public typealias GiveawayStoreItem = (id: String, currency: String, amount: Int64, multiplied: (Int) -> String)
     public typealias GiveawayHost = (
         initData: (LoomCall) -> (peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool)?,
-        prepaidStyle: (Int32) -> (top: String, bottom: String, glyphWidth: Double, glyphHeight: Double),
         storeProducts: () -> Signal<[GiveawayStoreItem], NoError>,
         pickRecipients: (PeerId, Set<PeerId>, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
         pickChannel: (Bool, [PeerId], LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
@@ -103,12 +102,9 @@ extension LoomAppDataAccountBackend {
                 case let .premium(value): ("premium", value, 0, 0)
                 case let .stars(count, value): ("stars", 0, count, value)
                 }
-                let style = host.prepaidStyle(months)
                 return .record([
                     "kind": .string(kind), "months": .int(Int(months)), "stars": .int(Int(stars)),
                     "quantity": .int(Int(prepaid.quantity)), "boosts": .int(Int(boosts)),
-                    "glyphWidth": .double(style.glyphWidth), "glyphHeight": .double(style.glyphHeight),
-                    "top": .string(style.top), "bottom": .string(style.bottom),
                 ])
             } ?? .null
             #if APP_STORE

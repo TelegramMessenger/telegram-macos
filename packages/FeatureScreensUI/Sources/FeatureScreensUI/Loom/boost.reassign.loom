@@ -49,7 +49,7 @@ func refreshSelection() {
 
 on change(slot) {
     if (slot == "mine" || slot == "target" || slot == "boostsPerGift") && mine != nil && target != nil {
-        data = ["ready": true, "title": target.title, "avatar": target.avatar, "boostsPerGift": boostsPerGift ?? 3, "slots": filter(mine.slots, s => s.peerId != nil && s.peerId != peer)]
+        data = ["ready": true, "title": target.title, "avatar": target.avatar + ":letters:15", "boostsPerGift": boostsPerGift ?? 3, "slots": filter(mine.slots, s => s.peerId != nil && s.peerId != peer)]
         refreshSelection()
     }
 }
