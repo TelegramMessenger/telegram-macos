@@ -11311,6 +11311,55 @@
       "parameters": ["auto", "symbolWidth", "symbolHeight"],
       "events": {}, "ids": ["chats", "automatic"], "roles": [], "sizes": {},
       "sample": "auto: true, symbolWidth: 24, symbolHeight: 18"
+    },
+    "AssistantSoapFilm": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The pale blue fill of the assistant's soap bubble: a radial gradient over width by height, cut to the membrane path.",
+      "parameters": ["path", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 8 L48 8 L48 48 L8 48 Z\", width: 56, height: 56"
+    },
+    "AssistantSoapSheen": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The rainbow edge of the assistant's soap bubble: a conic gradient cut to a stroke of the membrane path. thinning from 0 to 1 narrows the stroke; turn rotates the colours in radians.",
+      "parameters": ["path", "width", "height", "thinning = 0", "turn = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 8 L48 8 L48 48 L8 48 Z\", width: 56, height: 56, thinning: 0, turn: 0.4"
+    },
+    "AssistantSoapRim": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The white hairline of the assistant's soap bubble with its soft blue glow, stroked along the membrane path. thinning from 0 to 1 narrows it.",
+      "parameters": ["path", "width", "height", "thinning = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 8 L48 8 L48 48 L8 48 Z\", width: 56, height: 56, thinning: 0"
+    },
+    "AssistantSoapGlint": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "A round white highlight on the assistant's soap bubble.",
+      "parameters": ["width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 10, height: 6"
+    },
+    "AssistantSoapDrop": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "One droplet the assistant's soap bubble bursts into; index picks its size and colour.",
+      "parameters": ["index = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "index: 0"
+    },
+    "AssistantSoapMember": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "A 26-point chat member inside the assistant's soap bubble: the picture named image, or the number of hidden members when more is above zero, on tint.",
+      "parameters": ["image", "more = 0", "tint = \"#5c85c7\""],
+      "events": {}, "ids": ["more"], "roles": [], "sizes": {},
+      "sample": "image: \"\", more: 9, tint: \"#5c85c7\""
+    },
+    "AssistantPanelEmblem": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The 40-point chat picture that fades while the floating assistant panel grows out of its bubble; sparkles when image is empty.",
+      "parameters": ["image = \"\""],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"\""
     }
   }
 }

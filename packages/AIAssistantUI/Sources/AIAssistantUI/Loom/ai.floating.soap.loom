@@ -1,0 +1,95 @@
+func hundredth(v) = round(v * 100) / 100
+
+func bend(p, n, i, x, y) {
+    let b = (i + 2) % n
+    let c = (i + 4) % n
+    let bx = p[b] - x
+    let by = p[b + 1] - y
+    return "\(hundredth(bx - (p[c] - p[i]) / 6)) \(hundredth(by - (p[c + 1] - p[i + 1]) / 6)) \(hundredth(bx)) \(hundredth(by))"
+}
+
+func membrane(p) {
+    let n = count(p)
+    let steps = range(n / 2)
+    let across = map(steps, i => p[i * 2])
+    let down = map(steps, i => p[i * 2 + 1])
+    let x = min(across) - 8
+    let y = min(down) - 8
+    let start = "\(p[0] - x) \(p[1] - y)"
+    let lead = "\(p[0] - x + (p[2] - p[n - 2]) / 6) \(p[1] - y + (p[3] - p[n - 1]) / 6)"
+    return ["x": x, "y": y, "width": max(across) - x + 8, "height": max(down) - y + 8,
+        "path": "M\(start)C\(lead) " + join(map(steps, i => bend(p, n, i * 2, x, y)), "S") + "Z"]
+}
+
+func smooth(a, b, x) {
+    let t = max(0, min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+}
+
+func splash(drops, i, spread) {
+    let edge = drops.edge[i]
+    let dx = edge[0] - drops.x
+    let dy = edge[1] - drops.y
+    let reach = (5 + i % 3 * 3) * spread / max(0.001, sqrt(dx * dx + dy * dy))
+    return [edge[0] + dx * reach, edge[1] + dy * reach + 3 * spread]
+}
+
+func burstTime(p) = 1.74 * p * p * (1 - p) + p * p * p
+func burstFade(p) {
+    let moved = p * p * (3 - 2 * p)
+    return moved < 0.4 ? 1 - moved / 2 : (1 - moved) / 0.75
+}
+
+component SoapDrops(drops) {
+    ZStack(alignment: .topLeading) {
+        for i in range(9) key i {
+            let side = i % 3 == 0 ? 3 : 2
+            if drops.burst {
+                let end = splash(drops, i, 1)
+                let edge = drops.edge[i]
+                ZStack {
+                    AssistantSoapDrop(index: i).opacity(0).keyframes(opacity: map(range(11), step => burstFade(step / 10)), times: map(range(11), step => burstTime(step / 10)), duration: 0.3, curve: "linear")
+                }.offset(x: end[0] - side / 2, y: end[1] - side / 2).pixelSnap(false)
+                    .keyframes(x: [edge[0] - end[0], 0], y: [edge[1] - end[1], 0], scale: [1.2, 0.4], duration: 0.3, curve: "easeOut").id("drop-\(i)")
+            } else {
+                let g = drops.gathered
+                let at = splash(drops, i, 1 - g)
+                AssistantSoapDrop(index: i)
+                    .scale(0.4 + 0.8 * g)
+                    .opacity((g < 0.6 ? g / 0.6 * 0.8 : 0.8 + (g - 0.6) / 0.4 * 0.2) * (1 - smooth(0.82, 1, g)))
+                    .offset(x: at[0] - side / 2, y: at[1] - side / 2).pixelSnap(false).id("drop-\(i)")
+            }
+        }
+    }
+}
+
+component SoapBubble(soap, shape, tint) {
+    let rx = (soap.radius > 0 ? soap.radius * 2 : shape.width - 16) / 2
+    let ry = (soap.radius > 0 ? soap.radius * 2 : shape.height - 16) / 2
+    let shine = soap.opacity * (1 - soap.thinning)
+    ZStack(alignment: .topLeading) {
+        AssistantSoapFilm(path: shape.path, width: shape.width, height: shape.height)
+            .opacity(soap.opacity * soap.opacity * (1 - 0.65 * soap.thinning))
+            .offset(x: shape.x, y: shape.y).pixelSnap(false).id("film")
+        if soap.core[2] > 0.02 {
+            Media("bubble.core").frame(width: 23, height: 23).opacity(min(1, soap.core[2] * 1.2))
+                .offset(x: soap.core[0] - 11.5, y: soap.core[1] - 11.5).pixelSnap(false).id("core")
+        }
+        ZStack(alignment: .topLeading) {
+            for member in slice(soap.members, 0, 16) key member.id {
+                AssistantSoapMember(image: member.image, more: member.more, tint: tint)
+                    .rotation(member.angle * 57.29577951308232).scale(member.scale).opacity(member.opacity)
+                    .offset(x: member.x - 13, y: member.y - 13).pixelSnap(false).id("member-\(member.id)")
+            }
+            AssistantSoapSheen(path: shape.path, width: shape.width, height: shape.height, thinning: soap.thinning, turn: soap.turn)
+                .opacity(shine).offset(x: shape.x, y: shape.y).pixelSnap(false).id("sheen")
+            AssistantSoapRim(path: shape.path, width: shape.width, height: shape.height, thinning: soap.thinning)
+                .opacity(soap.opacity * (1 - 0.5 * soap.thinning)).offset(x: shape.x, y: shape.y).pixelSnap(false).id("rim")
+            AssistantSoapGlint(width: rx * 0.5, height: ry * 0.34).opacity(shine)
+                .offset(x: soap.x - rx * 0.62, y: soap.y - ry * 0.52).pixelSnap(false).id("glint")
+            AssistantSoapGlint(width: rx * 0.18, height: ry * 0.12).opacity(shine)
+                .offset(x: soap.x + rx * 0.34, y: soap.y + ry * 0.5).pixelSnap(false).id("glintSmall")
+            if soap.drops != nil { SoapDrops(drops: soap.drops) }
+        }.fillWidth().fillHeight().opacity(soap.light).id("light")
+    }.fillWidth().fillHeight()
+}

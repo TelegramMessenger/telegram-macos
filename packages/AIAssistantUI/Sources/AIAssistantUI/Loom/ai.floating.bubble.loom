@@ -3,6 +3,8 @@ meta analytics = "ai.floating_bubble"
 meta acceptsFocus = false
 meta chrome = true
 
+import "./ai.floating.soap.loom"
+
 enum Face { duck, sparkles, avatar, reply, busy }
 
 state bubble = [
@@ -14,8 +16,16 @@ state bubble = [
 state lastNonDuckFace: Face = .sparkles
 state snap = false
 state chatSurface = false
+state soap = nil
+state soapShape = nil
+state soapTint = "#5c85c7"
 state chatRun = 0
 state chatFade = ["opacity": [], "duration": 0, "delay": 0]
+
+on drawSoap(frame) {
+    soapShape = membrane(frame.nodes)
+    soap = frame
+}
 
 on showChat(from) {
     chatRun += 1
@@ -52,9 +62,12 @@ on change(name) {
 
 if chatSurface {
     if chatFade != nil {
-        HostedPane(source: "bubble.chat")
-            .keyframes(opacity: chatFade.opacity, duration: chatFade.duration, delay: chatFade.delay, restart: chatRun)
-            .id("chat")
+        ZStack(alignment: .topLeading) {
+            Spacer().frame(width: 1, height: 1)
+                .keyframes(opacity: chatFade.opacity, duration: chatFade.duration, delay: chatFade.delay, restart: chatRun)
+                .id("chatFade")
+            if soap != nil { SoapBubble(soap: soap, shape: soapShape, tint: soapTint) }
+        }.fillWidth().fillHeight().accessibility(role: "none").id("chat")
     }
 } else { ZStack(alignment: .center) {
     let face = faceFor(bubble.faceInputs)

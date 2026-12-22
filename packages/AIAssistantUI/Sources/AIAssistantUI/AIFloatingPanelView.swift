@@ -7,10 +7,10 @@ import LoomUI
 
 final class AIFloatingPanelView {
     let sheets = View(frame: .zero)
-    let icon = CALayer()
     let clip = CALayer()
     private var screen: LoomEmbeddedScreen!
-    private var symbol: CGImage?
+    private let avatar = Avatar()
+    private var filled = NSSize.zero
 
     var content: LoomView { screen.view }
     var cornerRadius: CGFloat { sheets.layer?.cornerRadius ?? 0 }
@@ -18,6 +18,7 @@ final class AIFloatingPanelView {
     var frame: NSRect {
         didSet {
             guard frame != oldValue else { return }
+            settled()
             content.frame = AIFloatingPanelResize.canvas(frame)
             layoutChat()
         }
@@ -54,6 +55,7 @@ final class AIFloatingPanelView {
             environment: environment,
             account: account,
             frame: AIFloatingPanelResize.canvas(frame),
+            images: AIDuckImages(prefix: Avatar.prefix, image: { [avatar] in $0.hasSuffix(":\(avatar.revision)") ? avatar.image : nil }),
             media: { [weak self] element, _ in
                 guard let self, element.style.image == "panel.chat" else { return nil }
                 return LoomViewSlot(self.sheets)
@@ -74,7 +76,7 @@ final class AIFloatingPanelView {
         }
         view.pointerCursor = { [weak self] point in
             guard let frame = self?.sheets.frame, frame.contains(point) else { return nil }
-            return AIFloatingPanelResize.grip(at: point, in: frame, slack: 0, flipped: true)?.cursor.nativeCursor
+            return AIFloatingPanelResize.cursor(at: point, in: frame, flipped: true)?.nativeCursor
         }
         view.onHostLayout = { [weak self] in
             self?.layoutChat()
@@ -83,36 +85,62 @@ final class AIFloatingPanelView {
         if #available(macOS 10.15, *) {
             clip.cornerCurve = .continuous
         }
-        icon.zPosition = 10
-        icon.opacity = 0
-        icon.contentsScale = Platform.current.screens.main?.backingScaleFactor ?? 2
-        view.layer?.addSublayer(icon)
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            self.symbol = symbol.precomposed(theme.colors.text, flipVertical: false)
-        }
     }
 
     func setAvatar(_ image: CGImage?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let image {
-            let side = AIFloatingBubbleView.avatarSize
-            icon.contents = image
-            icon.contentsGravity = .resizeAspectFill
-            icon.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            icon.cornerRadius = side / 2
-            icon.masksToBounds = true
-        } else if let symbol {
-            icon.contents = symbol
-            icon.contentsGravity = .center
-            icon.bounds = CGRect(origin: .zero, size: CGSize(width: CGFloat(symbol.width) / icon.contentsScale, height: CGFloat(symbol.height) / icon.contentsScale))
-            icon.cornerRadius = 0
-            icon.masksToBounds = false
+        guard image !== avatar.image else { return }
+        avatar.image = image
+        avatar.revision += 1
+        content.runtime.set("avatar", .string(image == nil ? "" : "\(Avatar.prefix)\(avatar.revision)"))
+        content.updateNow()
+    }
+
+    func grab(at point: NSPoint, slack: CGFloat, flipped: Bool) -> PlatformCursorShape? {
+        settled()
+        content.handle("grab", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(frame), .double(slack), .bool(flipped)])
+        return AIFloatingPanelResize.cursor(plan?["name"])
+    }
+
+    func drag(to point: NSPoint, bounds: NSRect, margin: CGFloat) -> NSRect? {
+        content.handle("drag", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(bounds), .double(margin)])
+        return plan?.frame("frame")
+    }
+
+    func interruptResize() {
+        settled()
+        content.handle("interrupt")
+    }
+
+    func settle(in frame: NSRect) {
+        guard frame != self.frame, let layer = content.layer else { return }
+        func rect() -> Value { AIFloatingPanelResize.rect(CGRect(origin: layer.position, size: layer.bounds.size)) }
+        let from = rect()
+        self.frame = frame
+        if let track = AIFloatingAssistant.panelMotion("settle", from, rect())["settle"] {
+            LoomHostedKeyframes.run(track, on: layer, key: "settle")
         }
-        CATransaction.commit()
+    }
+
+    private func settled() {
+        for key in ["settle.position", "settle.bounds"] { content.layer?.removeAnimation(forKey: key) }
+    }
+
+    private var plan: LoomRecord? {
+        guard case let .record(plan)? = content.runtime.value(of: "plan") else { return nil }
+        return plan
     }
 
     private func layoutChat() {
-        sheets.subviews.first?.frame = sheets.bounds
+        let size = sheets.bounds.size
+        for child in sheets.subviews where child === sheets.subviews.first || child.frame.size == filled {
+            child.frame = sheets.bounds
+        }
+        filled = size
+    }
+
+    private final class Avatar {
+        static let prefix = "panel-avatar:"
+        var image: CGImage?
+        var revision = 0
     }
 }

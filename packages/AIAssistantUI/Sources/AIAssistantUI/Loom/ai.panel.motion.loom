@@ -32,7 +32,7 @@ on morph(states, times, duration, since, base, size, anchor, position, pivot, du
               "clip": [...clock, "x": map(frames, f => size[0] / 2), "y": map(frames, f => size[1] / 2), "width": map(frames, f => f.w / f.scale),
                        "height": map(frames, f => f.h / f.scale), "cornerRadius": map(frames, f => f.radius / f.scale)],
               "host": [...clock, "opacity": map(frames, f => phase(0.35, 0.9, f.open))],
-              "icon": [...clock, "x": map(frames, f => size[0] / 2), "y": map(frames, f => size[1] / 2), "scale": map(frames, f => 1 / f.scale), "opacity": map(frames, f => duck ? 0 : 1 - phase(0.04, 0.4, f.open))],
+              "icon": [...clock, "scale": map(frames, f => 1 / f.scale), "opacity": map(frames, f => duck ? 0 : 1 - phase(0.04, 0.4, f.open))],
               "duck": duck ? [...clock, "opacity": map(frames, f => 1 - phase(0.02, 0.3, f.open)), "matrix": map(frames, f => duckTransform(f.open, pivot))] : nil,
               "hide": reveal ? [...tail, "opacity": [1, 1, 0]] : nil, "show": reveal ? [...tail, "opacity": [0, 0, 1]] : nil]
 }

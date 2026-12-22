@@ -8,6 +8,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import NeuralActivityViews
 
 final class AIFloatingBubbleView {
     static let size = NSSize(width: 56, height: 56)
@@ -121,7 +122,7 @@ final class AIFloatingBubbleView {
             account: account,
             frame: frame,
             state: ["bubble": source.encoded],
-            images: AIDuckFrostImages(frost: frost, fallback: images),
+            images: AIDuckImages(prefix: AIDuckFrost.imagePrefix, image: { [weak frost] in frost?.image(named: $0) }, fallback: images),
             layers: { [weak self] element in
                 self?.hostedLayer(named: element.style.image)
             },
@@ -559,5 +560,21 @@ final class AIFloatingBubbleSource {
         guard next != snapshot else { return }
         snapshot = next
         onChange?(encoded)
+    }
+}
+
+final class AIDuckBubbleCore: LoomHostedLayer {
+    private static let color = NSColor(srgbRed: 0.62, green: 0.8, blue: 1, alpha: 1)
+    private let surface = ChatNeuralActivitySurface()
+    private weak var view: NSView?
+    var layer: CALayer { surface.layer }
+
+    func hosted(in view: NSView?) {
+        self.view = view
+        surface.setPlaying(view?.window != nil, in: view?.window)
+    }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        surface.update(size: size, scale: scale, color: Self.color, space: view?.window?.colorSpace?.cgColorSpace ?? space)
     }
 }

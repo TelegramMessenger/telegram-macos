@@ -120,3 +120,25 @@ test "each busy indicator gets its own slot and none shows without one" {
     ])
     expect(element("busy-3").exists && !element("busy-2").exists)
 }
+
+test "a soap sample draws the membrane, keeps member ids and names the hidden count" {
+    scenario("overlay")
+    handle("drawSoap", args: [["nodes": [100, 80, 120, 100, 100, 120, 80, 100], "x": 100, "y": 100, "radius": 20, "opacity": 1, "thinning": 0, "turn": 0, "light": 1, "core": [100, 100, 0],
+        "members": [["id": "7", "image": "", "x": 90, "y": 100, "scale": 0.5, "angle": 0, "opacity": 1, "more": 0], ["id": "8", "image": "", "x": 110, "y": 100, "scale": 0.5, "angle": 0, "opacity": 1, "more": 9]], "drops": nil]])
+    expect(element("film").frame.width == 56 && element("film").frame.height == 56)
+    expect(element("rim").frame.width == 56 && element("sheen").frame.width == 56)
+    expect(element("member-7").exists && element("member-8").exists && element("more").text == "+9")
+    expect(!element("core").exists && !element("drop-0").exists)
+    expect(membrane([0, 0, 6, 0, 6, 6, 0, 6]).path == "M8 8C9 7 13 7 14 8S15 13 14 14S9 15 8 14S7 9 8 8Z")
+    handle("drawSoap", args: [["nodes": [100, 80, 120, 100, 100, 120, 80, 100], "x": 100, "y": 100, "radius": 0, "opacity": 0, "thinning": 1, "turn": 0, "light": 1, "core": [100, 100, 1],
+        "members": [["id": "8", "image": "", "x": 110, "y": 100, "scale": 0.5, "angle": 0, "opacity": 1, "more": 10]],
+        "drops": ["edge": [[120, 100], [115, 115], [100, 120], [85, 115], [80, 100], [80, 95], [90, 85], [100, 80], [115, 85]], "x": 100, "y": 100, "gathered": 0, "burst": true]]])
+    expect(!element("member-7").exists && element("more").text == "+10")
+    expect(element("core").exists && element("drop-0").exists && element("drop-8").exists)
+}
+
+test "droplets fly out of the membrane edge and gather back to it" {
+    expect(round(splash(["edge": [[120, 100], [100, 80]], "x": 100, "y": 100], 0, 1)[0] * 100) == 12500 && round(splash(["edge": [[120, 100], [100, 80]], "x": 100, "y": 100], 0, 1)[1] * 100) == 10300)
+    expect(round(splash(["edge": [[120, 100], [100, 80]], "x": 100, "y": 100], 1, 1)[1] * 100) == 7500 && round(splash(["edge": [[120, 100], [100, 80]], "x": 100, "y": 100], 1, 0)[1] * 100) == 8000)
+    expect(burstTime(0) == 0 && burstTime(1) == 1 && burstFade(0) == 1 && burstFade(1) == 0)
+}

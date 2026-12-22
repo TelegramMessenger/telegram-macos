@@ -90,3 +90,47 @@ component AssistantChatsIcon(auto, symbolWidth, symbolHeight) {
         }
     }.frame(width: width, height: height).id("chats")
 }
+component AssistantSoapFilm(path, width, height) {
+    Rect().frame(width: width, height: height)
+        .gradient(type: "radial", colors: ["#ffffff@0.02", "#c7e0ff@0.1", "#9eccff@0.34"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
+        .mask(["path": path])
+}
+component AssistantSoapSheen(path, width, height, thinning = 0, turn = 0) {
+    Rect().frame(width: width, height: height)
+        .gradient(type: "conic", colors: ["#ff8cd9@0.55", "#fff28c@0.5", "#73ffd9@0.45", "#8cbfff@0.5", "#ff8cd9@0.55"], center: [0.5, 0.5], startAngle: -turn)
+        .mask(["path": path, "stroke": 3.5 * (1 - 0.7 * thinning)])
+}
+component AssistantSoapRim(path, width, height, thinning = 0) {
+    Path(path).contentMode("original").border("#ffffff@0.62", 1 - 0.7 * thinning)
+        .shadow(color: "#598ce6", radius: 3, x: 0, y: 0, opacity: 0.35, path: false)
+        .frame(width: width, height: height)
+}
+component AssistantSoapGlint(width, height) {
+    Rect().frame(width: width, height: height)
+        .gradient(type: "radial", colors: ["#ffffff@0.9", "#ffffff@0"], start: [0.5, 0.5], end: [1, 1])
+}
+component AssistantSoapDrop(index = 0) {
+    let side = index % 3 == 0 ? 3 : 2
+    Circle().frame(width: side, height: side).color(index % 2 == 0 ? "#c7e6ff@0.9" : "#ffccf2@0.85")
+}
+component AssistantSoapMember(image, more = 0, tint = "#5c85c7") {
+    ZStack(alignment: .center) {
+        Circle().frame(width: 26, height: 26).color("#9ec7ff@0.35")
+        if more > 0 {
+            Circle().frame(width: 26, height: 26).color(tint)
+            Text("+\(more)").font(size: (more > 9 ? 26 : 30) * 0.40625, weight: "bold").color("#ffffff").lineLimit(1).pixelSnap(false).id("more")
+        } else if image != "" {
+            Image(image).contentMode("fill").frame(width: 26, height: 26).cornerRadius(13).id("picture")
+        }
+        Circle().frame(width: 26, height: 26).border("#ffffff@0.55", 1)
+    }.frame(width: 26, height: 26)
+}
+component AssistantPanelEmblem(image = "") {
+    ZStack(alignment: .center) {
+        if image != "" {
+            Image(image).contentMode("fill").frame(width: 40, height: 40).cornerRadius(20).clip()
+        } else {
+            SymbolIcon(name: "sparkles", ink: "text", size: 22, weight: "semibold")
+        }
+    }.frame(width: 40, height: 40)
+}

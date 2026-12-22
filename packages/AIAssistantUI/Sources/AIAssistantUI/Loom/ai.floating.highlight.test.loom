@@ -52,3 +52,17 @@ test "a bubble record replaces the rounded outline" {
     handle("appear")
     expect(element("fill").frame.width == 200 && element("fill").frame.height == 60)
 }
+
+test "following the target keeps the highlight armed and resizes it without a tween" {
+    set(width: 200, height: 62, radius: 18)
+    handle("appear")
+    handle("arm")
+    handle("follow", args: [["width": 200, "height": 62, "radius": 18], nil])
+    expect(!state("placed") && state("armed") && state("shown"))
+    handle("follow", args: [["width": 240, "height": 90, "radius": 12], nil])
+    expect(state("placed") && state("armed") && !state("hidden"))
+    expect(element("zoom").frame.width == 276 && element("zoom").frame.height == 126)
+    expect(element("fill").frame.width == 240 && element("fill").frame.height == 90)
+    handle("hide")
+    expect(state("hidden") && !state("placed"))
+}
