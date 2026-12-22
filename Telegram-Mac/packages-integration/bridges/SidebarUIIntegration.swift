@@ -28,7 +28,7 @@ extension LeftSidebar {
 
 extension AccountContext: SidebarUIEnvironment {
     func showComposeMenu() {
-        bindings.mainViewController.chatList.pane.showComposeMenu()
+        bindings.mainViewController?.chatList.pane.showComposeMenu()
     }
 
     var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> {
@@ -40,7 +40,7 @@ extension AccountContext: SidebarUIEnvironment {
     func navigateToFilter(_ id: Int32) { selectChatFilter(id) }
 
     func selectChatFilter(_ id: Int32?) {
-        let main = bindings.mainViewController
+        guard let main = bindings.mainViewController else { return }
         main.chatList.updateFilter { $0.withUpdatedFilterId(id) }
         let rootNavigation = bindings.rootNavigation()
         main.showChatList()

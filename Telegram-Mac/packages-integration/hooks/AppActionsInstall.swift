@@ -434,10 +434,10 @@ private func installChatListAppActions() {
     AppActions.register(.chatListMakeChatAdditionControllerWithMode) { ChatController.makePage(context: $0.concrete, chatLocation: $1.0, mode: $1.1, additional: true) }
     AppActions.register(.chatListOpenPrivacySettings) { context, _ in execute(inapp: .settings(link: "tg://settings/privacy", context: context.concrete, section: .privacy(nil))) }
     AppActions.register(.chatListUpdateGlobalPeer) { context, _ in context.concrete.updateGlobalPeer() }
-    AppActions.register(.chatListCollapseOrExpandArchive) { context, _ in context.concrete.bindings.mainViewController.chatList.collapseOrExpandArchive() }
-    AppActions.register(.chatListToggleHideArchive) { context, _ in context.concrete.bindings.mainViewController.chatList.toggleHideArchive() }
-    AppActions.register(.chatListSetAnimateGroupNextTransition) { $0.concrete.bindings.mainViewController.chatList.setAnimateGroupNextTransition($1) }
-    AppActions.register(.chatListHidePromoItem) { $0.concrete.bindings.mainViewController.chatList.hidePromoItem($1) }
+    AppActions.register(.chatListCollapseOrExpandArchive) { context, _ in context.concrete.bindings.mainViewController?.chatList.collapseOrExpandArchive() }
+    AppActions.register(.chatListToggleHideArchive) { context, _ in context.concrete.bindings.mainViewController?.chatList.toggleHideArchive() }
+    AppActions.register(.chatListSetAnimateGroupNextTransition) { $0.concrete.bindings.mainViewController?.chatList.setAnimateGroupNextTransition($1) }
+    AppActions.register(.chatListHidePromoItem) { $0.concrete.bindings.mainViewController?.chatList.hidePromoItem($1) }
     AppActions.register(.chatListOpenPeerInNewWindow) { context, peerId in
         let context = context.concrete
         confirmLockdownChat(context: context, peerId: peerId) { appDelegate?.supportAccountContextValue?.openChat(peerId: peerId, parent: context) }
@@ -452,7 +452,7 @@ private func installChatListAppActions() {
             if let page = chat.page { callback(page) }
         }, analyticsContext: analyticsContext)
     }
-    AppActions.register(.chatListMainEffectiveNavigation) { context, _ in context.concrete.bindings.mainViewController.navigation }
+    AppActions.register(.chatListMainEffectiveNavigation) { context, _ in context.concrete.bindings.mainViewController?.navigation ?? context.concrete.bindings.rootNavigation() }
     AppActions.register(.chatListMakeCreateForumTopicController) { ForumTopicInfoController(context: $0.concrete, purpose: .create, peerId: $1) }
     AppActions.register(.chatListMakeEditForumTopicController) { ForumTopicInfoController(context: $0.concrete, purpose: .edit($1.1, $1.2), peerId: $1.0) }
     AppActions.register(.chatListCrashReportCard) { context, _ in makeChatListCrashReportCard(context) }
@@ -732,7 +732,7 @@ private func installGalleryAppActions() {
         LoomScreens.present("media.preview_sender", context: context, state: ["openEditor": true], native: ["urls": [URL(fileURLWithPath: path)], "interaction": controller.chatInteraction])
     }
     registerForAccount(.galleryOpenSharedMedia) { pushController(PeerMediaLoomPage(context: $0, peerId: $1, isBot: false), on: $0) }
-    registerForAccount(.galleryOpenDownloadSearch) { context, _ in context.bindings.mainViewController.makeDownloadSearch() }
+    registerForAccount(.galleryOpenDownloadSearch) { context, _ in context.bindings.mainViewController?.makeDownloadSearch() }
     registerForAccount(.galleryOpenRecognizedLink) { execute(inapp: inApp(for: $1.0.nsstring, context: $0, peerId: nil, openInfo: $1.1, confirm: true), afterComplete: $1.2) }
     registerForAccount(.galleryStickerSender, whenUnavailable: nil) { context, message in
         guard let controller = ChatController.binding(context.bindings.rootNavigation().controller), controller.chatInteraction.peerId == message.id.peerId else { return nil }
@@ -882,13 +882,13 @@ private func newsPresentation(fontSize: CGFloat) -> TelegramPresentationTheme {
 
 private func installNewsAppActions() {
     registerForAccount(.newsOpenMessage) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         var focusTarget = ChatFocusTarget(messageId: input.0, string: nil)
         focusTarget.cachedAnchor = true
         navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(input.0.peerId), focusTarget: focusTarget, additional: canPresent != nil, newsRecommendationVisit: NewsRecommendationVisit(attribution: input.1, translation: input.2), canPresent: canPresent)
     }
     registerForAccount(.newsOpenPeer) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(input.0), additional: canPresent != nil, newsRecommendationVisit: NewsRecommendationVisit(attribution: input.1, translation: input.2), canPresent: canPresent)
     }
     AppActions.register(.newsMakePostContent) { context, input in
@@ -948,7 +948,7 @@ private func installNewsAppActions() {
         })
     }
     registerForAccount(.newsOpenComments) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         let resolved = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(input), preload: false)
             |> take(1)
             |> deliverOnMainQueue

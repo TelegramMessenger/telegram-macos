@@ -20,8 +20,8 @@ import TelegramMedia
 import TelegramUtils
 
 extension AccountContextBindings {
-    var mainViewController: MainShellSession {
-        return MainShellSession.binding(mainController())!
+    var mainViewController: MainShellSession? {
+        return MainShellSession.binding(mainController())
     }
     var entertainmentViewController: LoomScreenHost {
         return entertainment() as! LoomScreenHost
@@ -30,15 +30,15 @@ extension AccountContextBindings {
 
 extension AccountContext {
     var privacy: Signal<AccountPrivacySettings?, NoError> {
-        return bindings.mainViewController.settingsRoot?.privacySettings ?? .single(nil)
+        return bindings.mainViewController?.settingsRoot?.privacySettings ?? .single(nil)
     }
 
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {
-        bindings.mainViewController.settingsRoot?.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
+        bindings.mainViewController?.settingsRoot?.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
     }
 
     func updatePrivacy(_ updated: SelectivePrivacySettings, kind: SelectivePrivacySettingsKind) {
-        bindings.mainViewController.settingsRoot?.updatePrivacy(updated, kind: kind)
+        bindings.mainViewController?.settingsRoot?.updatePrivacy(updated, kind: kind)
     }
 
     func freezeAlert() {
@@ -176,7 +176,7 @@ func navigateToChat(navigation: LoomNavigationHost?, context: AccountContext, ch
         if peer.isCommunity {
             if let controller = CommunityListLoomController(context, communityId: peer.id) {
                 let child = chatNavigationChild(analyticsContext: analyticsContext) { controller }
-                context.bindings.mainViewController.chatList.navigationController?.push(child, !instantSelection)
+                context.bindings.mainViewController?.chatList.navigationController?.push(child, !instantSelection)
             }
             return
         }
