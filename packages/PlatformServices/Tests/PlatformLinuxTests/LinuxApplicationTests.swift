@@ -68,7 +68,7 @@ final class LinuxApplicationTests: XCTestCase {
 
     private final class Window: PlatformNamedWindow { let name = "chat" }
 
-    private final class Host: LinuxApplicationHost {
+    final class Host: LinuxApplicationHost {
         var loop: ((Host, LinuxApplication) -> Void)?
         var events: [() -> Void] = []
         var windows: [AnyObject] = [Window()]
@@ -114,7 +114,6 @@ final class LinuxApplicationTests: XCTestCase {
         func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
         func relaunchAfterExit() throws { quits += 1 }
         let deviceModelName = "Linux"
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
         func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
             PlatformColor(red: appearance == .dark ? 0 : 1, green: 0, blue: 0)
         }
