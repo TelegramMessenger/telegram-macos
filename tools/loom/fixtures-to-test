@@ -197,6 +197,10 @@ def check(screen, prefix, lines, loom):
         raise FixtureError(f"{' '.join(command)} printed no test report")
     tests = report["tests"]
     failed = [test for test in tests if test.get("error")]
+    if process.returncode and not failed:
+        raise FixtureError(process.stderr.strip() or f"loom test exited with status {process.returncode}")
+    if not tests:
+        raise FixtureError(f'no tests matched "{prefix} fixtures" in {screen}')
     cases = sum(len(names) for names in lines.values())
     print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
     sources = {}
