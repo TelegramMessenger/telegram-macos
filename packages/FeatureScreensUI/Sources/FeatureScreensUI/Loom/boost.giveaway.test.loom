@@ -110,3 +110,30 @@ test "a prepaid Premium prize draws its icon on a tone the document picks, a Sta
     expect(element("prepaid").exists)
     expect(!element("prepaid.icon").exists)
 }
+
+test "additional prizes footer describes the Stars and winners of a Stars giveaway" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "appStore": false,
+        "prepaid": nil
+    ])
+    handle("change", args: ["setup"])
+    set(stars: [["id": "500", "stars": 500, "amount": 999, "currency": "USD", "boosts": 5, "default": true, "extended": false, "winners": [["users": 5, "perUser": 100, "default": true]]]])
+    handle("change", args: ["stars"])
+    set(mode: "stars")
+    expect(contains(element("").text, "your own prizes in addition to Stars."))
+    set(additionalPrizes: true, prize: " ")
+    expect(contains(element("").text, "All prizes: **500** Stars."))
+    set(prize: "Tesla")
+    expect(contains(element("").text, "All prizes: **500** Stars and **5** Tesla."))
+    expect(!contains(element("").text, "Telegram Premium subscriptions"))
+    set(stars: [])
+    expect(contains(element("").text, "All prizes: **0** Stars and **0** Tesla."))
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "appStore": false,
+        "prepaid": ["kind": "stars", "months": 0, "quantity": 3, "stars": 1000, "boosts": 20]
+    ])
+    handle("change", args: ["setup"])
+    expect(contains(element("").text, "All prizes: **1000** Stars and **3** Tesla."))
+}
