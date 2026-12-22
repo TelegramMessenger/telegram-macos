@@ -9,6 +9,7 @@ public protocol PlatformServicing: AnyObject {
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
     var notifications: PlatformNotifications { get }
+    var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
     var sharing: PlatformSharing { get }
     var application: PlatformApplication { get }

@@ -139,6 +139,7 @@
   "LottieRenderXPC -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",
   "MediaDecodeTransport -> BoundedMemory": "The native crash markers resolve board words through the shared bounds-checked word address; the C half comes only with BoundedMemory, so a process links one copy of its crash-marker state",
   "WidgetRenderXPC -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",
+  "TelegramMediaResources -> PlatformServices": "Use the platform map snapshot service for cached JPEGs without linking MapKit.",
   "PlatformMac -> PlatformServices": "The AppKit implementation of the platform service protocols",
   "PlatformMac -> small package": "The AppKit implementation of PlatformServices and the only package that may call the platform APIs (tools/lint-platform); a port to another platform replaces it with its own package",
   "PlatformServices -> small package": "AppKit-free platform protocols and the Platform.current registry (owner 2026-12-18: cross-platform); merging them into an AppKit package would tie every caller to AppKit again",
