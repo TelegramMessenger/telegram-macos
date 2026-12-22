@@ -24,7 +24,8 @@ on appear() {
     if focus != "" { ui.reveal(focus) }
 }
 on reappear() { account.refreshTwoStep() }
-on changeEmail() { ui.modal("passkeys.setup_email", ["hasPattern": data.emailPattern != nil], "", ["source": "loginEmail"]) }
+on loginEmailSet(done) { account.refreshTwoStep() }
+on changeEmail() { ui.modal("passkeys.setup_email", ["hasPattern": data.emailPattern != nil], "loginEmailSet", ["source": "loginEmail"]) }
 on suggestionsOff() { account.setSuggestions(false) }
 on disabled(id) { }
 on clearDraftsConfirmed() {
@@ -163,7 +164,7 @@ on open(id) {
         if hasEmail() {
             ui.confirm("changeEmail", data.emailPattern, l10n("PrivacySettings.LoginEmailAlertText"), l10n("PrivacySettings.LoginEmailAlertChange"))
         } else {
-            ui.modal("passkeys.setup_email", ["hasPattern": data.emailPattern != nil], "", ["source": "loginEmail"])
+            ui.modal("passkeys.setup_email", ["hasPattern": data.emailPattern != nil], "loginEmailSet", ["source": "loginEmail"])
         }
     }
     if id == "advanced" { advanced = true }
