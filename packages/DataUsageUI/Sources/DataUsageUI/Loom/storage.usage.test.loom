@@ -35,3 +35,11 @@ test "usage headers measure the visible runs without formatting delimiters" {
         ["text": "Telegram uses ", "weight": "regular"], ["text": "5.00%", "weight": "medium"], ["text": " of storage.", "weight": "regular"]])
     expect(captionWidth("Telegram uses **5.00%** of storage.", 120) <= 120)
 }
+
+test "keep media shows the stories default of two days" {
+    expect(keepText(172800) == "2 days")
+    expect(keepText(86400) == "1 days")
+    expect(keepText(604800) == "1 weeks")
+    expect(keepText(2678400) == "1 months")
+    expect(keepText(2147483647) == "Never")
+}

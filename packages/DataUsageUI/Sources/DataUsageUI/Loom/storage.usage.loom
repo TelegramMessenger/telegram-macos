@@ -58,7 +58,7 @@ func rowBytes(k, o) = k == "other" ? otherBytes(o) : bytes(k)
 func percentText(size, total) = size / total * 100 < 0.1 ? "<0.1%" : fixed(size / total * 100, 1) + "%"
 func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
 
-func keepText(t) = t <= 86400 ? l10n("Timer.Days_other", 1) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
+func keepText(t) = t < 604800 ? l10n("Timer.Days_other", max(1, floor(t / 86400))) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
 func keepMenu(category, exceptions) = [["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"], ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"]] + (category == "stories" ? [] : [["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"]]) + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"]] + (category == "stories" ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
 func exceptionCount(id) = count(where(data.exceptions, id == "channels" ? "channel" : id == "groups" ? "group" : "user", true))
 func exceptionsTitle(category) = category == "channels" ? "StorageExceptions.Title.Channel" : category == "groups" ? "StorageExceptions.Title.Group" : category == "stories" ? "StorageExceptions.Title.Stories" : "StorageExceptions.Title.Private"
