@@ -431,7 +431,8 @@ final class EditVideoEditorSession {
         presentationActive = true
         windowAttachment.attach(window, modal: { [weak self] in self?.modal },
             onResize: { [weak self] in self?.updateThumbnailsIfNeeded() })
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self, weak window] _ -> KeyHandlerResult in
+            if window?.hasEditableTextResponder == true { return .invokeNext }
             self?.togglePlay()
             return .invoked
         }, with: windowAttachment.keyOwner, for: .Space, priority: .modal)
