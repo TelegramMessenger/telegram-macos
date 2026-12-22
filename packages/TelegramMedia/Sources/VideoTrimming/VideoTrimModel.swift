@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public struct VideoTrimModel: Equatable {
     public static let height: CGFloat = 48
