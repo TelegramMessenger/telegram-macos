@@ -45,8 +45,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@vanulkins](https://github.com/vanulkins) | 448 | Core | 34 | 0 | – |
 | 9 | [@letmehateu](https://github.com/letmehateu) | 301 | Core | 16 | 2 | – |
 | 10 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
-| 11 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 12 | [@v0id-core](https://github.com/v0id-core) | 200 | Regular | 13 | 0 | – |
+| 11 | [@v0id-core](https://github.com/v0id-core) | 225 | Regular | 14 | 0 | – |
+| 12 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 13 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
 | 14 | [@synt2x](https://github.com/synt2x) | 171 | Regular | 14 | 0 | – |
 | 15 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
@@ -62,10 +62,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 26 | [@yakushevhk](https://github.com/yakushevhk) | 68 | Contributor | 8 | 0 | – |
 | 27 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
-| 28 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 29 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 30 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 31 | [@viteax](https://github.com/viteax) | 44 | Newcomer | 5 | 0 | – |
+| 28 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
+| 29 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 30 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
+| 31 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 32 | [@TheStalin1](https://github.com/TheStalin1) | 39 | Newcomer | 13 | 0 | – |
 | 33 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
 | 34 | [@tazhate](https://github.com/tazhate) | 33 | Newcomer | 11 | 0 | – |
