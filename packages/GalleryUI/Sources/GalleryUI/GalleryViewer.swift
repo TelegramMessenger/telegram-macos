@@ -1164,7 +1164,10 @@ public class GalleryViewer: NSResponder {
         NotificationCenter.default.removeObserver(self)
         window.ignoresMouseEvents = true
         pager.prepareForClose()
-        (pager.selectedItem as? MGalleryVideoItem)?.deactivateMediaControls()
+        if let item = pager.selectedItem as? MGalleryVideoItem {
+            endFullScreenPlayback(isFullscreen: item.isFullscreen, exit: item.toggleFullScreen, pause: item.pause)
+            item.deactivateMediaControls()
+        }
         if animated && !direct && window.isVisible && !pager.lockedTransition {
             let presentationGeneration = self.presentationGeneration
             ContainedViewLayoutTransition.animated(duration: chrome.fade, curve: .easeOut).updateAlpha(layer: backdrop, alpha: 0)
@@ -1224,6 +1227,12 @@ public class GalleryViewer: NSResponder {
         captureExclusionRemover?()
         captureExclusionRemover = nil
     }
+}
+
+func endFullScreenPlayback(isFullscreen: Bool, exit: () -> Void, pause: () -> Void) {
+    guard isFullscreen else { return }
+    exit()
+    pause()
 }
 
 public func closeGalleryViewer(_ animated: Bool) {
