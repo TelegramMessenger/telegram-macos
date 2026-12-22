@@ -104,10 +104,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 68 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
 | 69 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 70 | [@morodima465-droid](https://github.com/morodima465-droid) | 22 | Newcomer | 5 | 0 | – |
-| 71 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
-| 72 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
-| 73 | [@robotandrey](https://github.com/robotandrey) | 20 | Newcomer | 2 | 0 | – |
+| 70 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
+| 71 | [@morodima465-droid](https://github.com/morodima465-droid) | 22 | Newcomer | 5 | 0 | – |
+| 72 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
+| 73 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
 | 74 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 16 | Newcomer | 3 | 0 | – |
 | 75 | [@apolovenckov](https://github.com/apolovenckov) | 15 | Newcomer | 5 | 0 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
