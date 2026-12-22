@@ -428,8 +428,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     }
     func peerInfo(_ peerId: PeerId) -> AppValueSignal { engine.loomReadPeerView(peerId) |> map { view in projectPeerInfo(view) } }
     func commonChats(peerId: PeerId, count: Int) -> AppValueSignal {
-        let context = GroupsInCommonContext(account: engine.account, peerId: peerId)
-        return context.state |> map { state in
+        return loomContextState(GroupsInCommonContext(account: engine.account, peerId: peerId), \.state) |> map { state in
             let isLoading: Bool, canLoadMore: Bool
             switch state.dataState {
             case .loading: (isLoading, canLoadMore) = (true, false)
@@ -497,14 +496,13 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     }
     func peerStoryList(peerId: PeerId, isArchived: Bool) -> AppValueSignal {
         let context = PeerStoryListContext(account: engine.account, peerId: peerId, isArchived: isArchived, folderId: nil)
-        return context.state |> map { state in
+        return loomContextState(context, \.state) |> map { state in
             ["items": projectList(state.items.map(\.storyItem), project), "totalCount": project(state.totalCount),
                 "isLoading": .bool(state.isLoading), "hasMore": .bool(state.loadMoreToken != nil)]
         }
     }
     func starsBalance() -> AppValueSignal {
-        let context = engine.payments.peerStarsContext()
-        return context.state |> map { state in
+        return loomContextState(engine.payments.peerStarsContext(), \.state) |> map { state in
             guard let state else { return TelegramReadRecords.starsBalance(amount: "0", nanos: 0, isPending: false, isLoading: true) }
             return TelegramReadRecords.starsBalance(amount: String(state.balance.value), nanos: Int(state.balance.nanos),
                 isPending: state.flags.contains(.isPendingBalance), isLoading: state.isLoading)
@@ -532,7 +530,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     func peerProfileGifts(peerId: PeerId, filter: String, sort: String, count: Int32) -> AppValueSignal {
         let filters = profileGiftFilter(filter), sorting: ProfileGiftsContext.Sorting = sort == "value" ? .value : .date
         let context = ProfileGiftsContext(account: engine.account, peerId: peerId, collectionId: nil, sorting: sorting, filter: filters, limit: count)
-        return context.state |> map { state in
+        return loomContextState(context, \.state) |> map { state in
             let isLoading: Bool, hasMore: Bool
             switch state.dataState {
             case .loading: (isLoading, hasMore) = (true, false)
@@ -582,13 +580,13 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         } |> distinctUntilChanged |> mapToSignal { [engine] in $0 ? load(engine) : .single(.null) }
     }
     func channelStats(_ peerId: PeerId) -> AppValueSignal {
-        stats(peerId, broadcast: true) { $0.loomReadChannelStatsContext(peerId).state |> map { projectOptional($0.stats, projectChannelStats) } }
+        stats(peerId, broadcast: true) { loomContextState($0.loomReadChannelStatsContext(peerId), \.state) |> map { projectOptional($0.stats, projectChannelStats) } }
     }
     func groupStats(_ peerId: PeerId) -> AppValueSignal {
-        stats(peerId, broadcast: false) { $0.loomReadGroupStatsContext(peerId).state |> map { projectOptional($0.stats, projectGroupStats) } }
+        stats(peerId, broadcast: false) { loomContextState($0.loomReadGroupStatsContext(peerId), \.state) |> map { projectOptional($0.stats, projectGroupStats) } }
     }
     func messageStats(_ messageId: MessageId) -> AppValueSignal {
-        stats(messageId.peerId) { MessageStatsContext(account: $0.account, messageId: messageId).state |> map { projectOptional($0.stats, projectMessageStats) } }
+        stats(messageId.peerId) { loomContextState(MessageStatsContext(account: $0.account, messageId: messageId), \.state) |> map { projectOptional($0.stats, projectMessageStats) } }
     }
 }
 
@@ -649,6 +647,9 @@ private final class SearchCursorStore {
 }
 public func peerID(_ id: TelegramReadPeerID) -> PeerId { PeerId(namespace: ._internalFromInt32Value(id.namespace), id: ._internalFromInt64Value(id.id)) }
 public func messageID(_ id: TelegramReadMessageID) -> MessageId { MessageId(peerId: peerID(id.peer), namespace: id.namespace, id: id.id) }
+func loomContextState<Context, T, E>(_ context: Context, _ state: KeyPath<Context, Signal<T, E>>) -> Signal<T, E> {
+    context[keyPath: state] |> afterDisposed { withExtendedLifetime(context) {} }
+}
 func mediaID(_ id: TelegramReadMediaID) -> MediaId { MediaId(namespace: id.namespace, id: id.id) }
 func messageIndex(_ cursor: TelegramReadMessageCursor) -> MessageIndex { MessageIndex(id: messageID(cursor.messageId), timestamp: cursor.timestamp) }
 func chatListIndex(_ cursor: TelegramReadChatCursor) -> ChatListIndex {
@@ -1310,7 +1311,7 @@ extension LoomTelegramEngineReadBackend {
                 return .single(TelegramPowerQueryRecords.reactorsPage(messageId: project(messageId).text, reaction: reaction, totalCount: 0, items: [], hasMore: false))
             }
             let context = engine.messages.messageReactionList(message: message, readStats: nil, reaction: parsedReaction)
-            return context.state |> take(1) |> map { state in
+            return loomContextState(context, \.state) |> take(1) |> map { state in
                 let items: [Value] = state.items.prefix(count).compactMap { item in
                     let peerVal = project(item.peer)
                     guard peerVal != .null else { return nil }

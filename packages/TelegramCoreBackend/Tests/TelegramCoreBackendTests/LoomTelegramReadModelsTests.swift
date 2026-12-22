@@ -61,6 +61,24 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertNil(loomMessageCounterStartId(after: .max))
     }
 
+    func testOneOffReadContextLivesUntilItsSubscriptionIsDisposed() {
+        final class Context {
+            let updates = ValuePipe<Int>()
+            var state: Signal<Int, NoError> { updates.signal() }
+        }
+        weak var held: Context?
+        var values: [Int] = []
+        let disposable: Disposable = {
+            let context = Context()
+            held = context
+            return loomContextState(context, \.state).start(next: { values.append($0) })
+        }()
+        held?.updates.putNext(1)
+        XCTAssertEqual(values, [1])
+        disposable.dispose()
+        XCTAssertNil(held)
+    }
+
     func testMissingUnreadFolderClearsThePageAndCancelsItsHistoryRead() {
         let filters = ValuePipe<[ChatListFilter]>()
         let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [.groups], excludeMuted: false,
