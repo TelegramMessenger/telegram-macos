@@ -111,14 +111,14 @@ public final class CallCaptionsEngine {
             return
         }
         speaker.preroll.append(contentsOf: floats)
+        if voiced, self.makeRoom(at: time) {
+            self.open(key: key, speaker: speaker)
+            return
+        }
         let prerollLimit = Int(self.configuration.prerollSeconds * Double(CaptionResampler.outputRate))
         if speaker.preroll.count > prerollLimit {
             speaker.preroll.removeFirst(speaker.preroll.count - prerollLimit)
         }
-        guard voiced, self.makeRoom(at: time) else {
-            return
-        }
-        self.open(key: key, speaker: speaker)
     }
 
     public func tick() {
