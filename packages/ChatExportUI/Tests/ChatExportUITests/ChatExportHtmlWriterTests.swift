@@ -171,6 +171,19 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(ChatExportHtmlWriter.safeHref("relative/path.html"), "relative/path.html")
     }
 
+    func testFormattedQuoteStaysInOneBlockquote() {
+        let entities: [MessageTextEntity] = [
+            MessageTextEntity(range: 0 ..< 13, type: .BlockQuote(isCollapsed: false)),
+            MessageTextEntity(range: 4 ..< 8, type: .Bold),
+            MessageTextEntity(range: 9 ..< 13, type: .TextUrl(url: "https://t.me/a")),
+            MessageTextEntity(range: 13 ..< 17, type: .BlockQuote(isCollapsed: false)),
+        ]
+        XCTAssertEqual(
+            ChatExportHtmlWriter.renderEntities(text: "see this pagenext end", entities: entities),
+            "<blockquote>see <strong>this</strong> <a href=\"https://t.me/a\">page</a></blockquote><blockquote>next</blockquote> end"
+        )
+    }
+
     func testInstantPageBlocksAndRichTextHtml() {
         let page = InstantPage(
             blocks: [

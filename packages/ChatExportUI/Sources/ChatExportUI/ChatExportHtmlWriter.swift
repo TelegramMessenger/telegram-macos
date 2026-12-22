@@ -675,7 +675,30 @@ final class ChatExportHtmlWriter {
     }
 
     static func renderEntities(text: String, entities: [MessageTextEntity]) -> String {
-        return entitySegments(text: text, entities: entities).map { wrapSegment($0.0, entities: $0.1) }.joined()
+        var html = ""
+        var openQuote: Range<Int>?
+        for (piece, active) in entitySegments(text: text, entities: entities) {
+            let quote = active.first(where: { entity in
+                if case .BlockQuote = entity.type {
+                    return true
+                }
+                return false
+            })?.range
+            if quote != openQuote {
+                if openQuote != nil {
+                    html += "</blockquote>"
+                }
+                if quote != nil {
+                    html += "<blockquote>"
+                }
+                openQuote = quote
+            }
+            html += wrapSegment(piece, entities: active)
+        }
+        if openQuote != nil {
+            html += "</blockquote>"
+        }
+        return html
     }
 
     private static func wrapSegment(_ raw: String, entities: [MessageTextEntity]) -> String {
@@ -716,8 +739,6 @@ final class ChatExportHtmlWriter {
                 wrap("<s>", "</s>")
             case .Spoiler:
                 wrap("<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span>", "</span></span>")
-            case .BlockQuote:
-                wrap("<blockquote>", "</blockquote>")
             case let .TextUrl(url):
                 if let href = safeHref(url) {
                     wrap("<a href=\"\(escapeAttribute(href))\">", "</a>")
