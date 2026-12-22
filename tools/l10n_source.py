@@ -583,26 +583,37 @@ def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int
     return index
 
 
-def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
+def _closure_l_shadow_start(
+    tokens: list[Token], start: int, balanced: dict[int, int], in_loop_sequence: bool
+) -> int | None:
     shadow_start = start - 1
-    while _words(tokens, start, "@") and start + 1 < len(tokens) and tokens[start + 1].kind == "word":
-        start += 2
+    if in_loop_sequence:
+        while _words(tokens, start, "@") and start + 1 < len(tokens) and tokens[start + 1].kind == "word":
+            start += 2
     found = False
     if _words(tokens, start, "[") and start in balanced:
-        for begin, end in _split(tokens, start + 1, balanced[start], balanced):
-            if _words(tokens, begin, "weak") or _words(tokens, begin, "unowned"):
-                begin += 1
-            if _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, "=")):
-                found = True
-                break
-        shadow_start = balanced[start]
-        start = shadow_start + 1
+        if in_loop_sequence:
+            shadow_start = balanced[start]
+            for begin, end in _split(tokens, start + 1, shadow_start, balanced):
+                if _words(tokens, begin, "weak") or _words(tokens, begin, "unowned"):
+                    begin += 1
+                if _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, "=")):
+                    found = True
+                    break
+        start = balanced[start] + 1
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
-        found = found or any(
-            _words(tokens, begin, "L") and (end == begin + 1 or _words(tokens, begin + 1, ":"))
-            for begin, end in _split(tokens, start + 1, closing, balanced)
-        )
+        if not in_loop_sequence and not _words(tokens, closing + 1, "in"):
+            return None
+        for begin, end in _split(tokens, start + 1, closing, balanced):
+            if begin == end:
+                continue
+            _, name_end = _split(tokens, begin, end, balanced, ":")[0]
+            if name_end != begin + 1 and (not in_loop_sequence or name_end == end):
+                continue
+            if _words(tokens, name_end - 1, "L"):
+                found = True
+                break
         start = closing + 1
     else:
         while start < len(tokens) and tokens[start].kind == "word" and tokens[start].text != "in":
@@ -612,6 +623,10 @@ def _closure_l_shadow_start(tokens: list[Token], start: int, balanced: dict[int,
                 break
             start += 1
     if not found:
+        return None
+    if _words(tokens, start, "in"):
+        return shadow_start
+    if not in_loop_sequence:
         return None
     if _words(tokens, start, "async"):
         start += 1
@@ -631,21 +646,24 @@ def _loop_header_closure(source: str, tokens: list[Token], opening: int, balance
     if closing is None or closing + 1 >= len(tokens):
         return False
 
-    def line_break_after(index):
-        gap = source[tokens[index].end:tokens[index + 1].start]
+    def statement_ends_after(index):
+        if index + 1 == len(tokens):
+            return True
+        following = tokens[index + 1]
+        if following.kind == "symbol" and (following.text in CLOSE or following.text in (";", ",")):
+            return True
+        gap = source[tokens[index].end:following.start]
         return "\r" in gap or "\n" in gap
 
-    following = tokens[closing + 1]
     if _words(tokens, closing + 1, "where"):
         return True
     if _words(tokens, closing + 1, "{"):
         end = balanced.get(closing + 1)
-        return end is None or not _words(tokens, end + 1, "(") or line_break_after(end)
-    if line_break_after(closing):
+        return end is not None and statement_ends_after(end)
+    if statement_ends_after(closing):
         return False
-    if following.kind == "word":
-        return following.text in ("as", "is")
-    return following.kind == "symbol" and following.text not in CLOSE and following.text not in (";", ",")
+    following = tokens[closing + 1]
+    return following.kind == "symbol" or _words(tokens, closing + 1, "as") or _words(tokens, closing + 1, "is")
 
 
 def _loop_l_scope(
@@ -720,12 +738,13 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 token.end if end is None else end, argument_begins, alias_declaration, required
             ))
 
-    def visit(tokens, inherited_aliases):
+    def visit(tokens, inherited_aliases, in_loop_sequence=False):
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
         conditional_starts = {}
         loop_pattern_end = -1
+        sequence_end = len(tokens) if in_loop_sequence else 0
         loop_starts = set()
         loop_bodies = set()
         brace_depth = 0
@@ -778,7 +797,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                         if _words(tokens, index + 1, "L", "in"):
                             scopes[-1]["L"] = shadowed_l
                     else:
-                        shadow_start = _closure_l_shadow_start(tokens, index + 1, balanced)
+                        shadow_start = _closure_l_shadow_start(tokens, index + 1, balanced, index < sequence_end)
                         if shadow_start is not None:
                             parameter_shadows.add(shadow_start)
                 elif text == "}" and len(scopes) > 1:
@@ -792,7 +811,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if kind != "word":
                 if token.interpolation:
                     for interpolation in token.interpolation:
-                        visit(interpolation, scopes[-1])
+                        visit(interpolation, scopes[-1], index < sequence_end)
                 continue
             text = token.text
             if loom:
@@ -824,6 +843,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             scope = scopes[-1]
             if text == "for" and (loop := _loop_l_scope(source, tokens, index, balanced)):
                 loop_pattern_end, start, body = loop
+                sequence_end = max(sequence_end, start)
                 loop_starts.add(start)
                 loop_bodies.add(body)
                 continue

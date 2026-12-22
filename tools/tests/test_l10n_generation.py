@@ -208,19 +208,21 @@ class LocalizationGeneratorTests(unittest.TestCase):
     def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
         self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
         source = self.target("Fixture")
-        (source / "Fixture.swift").write_text(
-            "struct Model { let label: String }\n"
-            "func render(_ models: [Model]) {\n"
-            "    for L in models where L.label.count > 0 { print(L.label.count) }\n"
-            "    { print(L.common.cancel) }()\n"
-            "    if true { print(L.common.ok) }\n"
-            "}\n"
-        )
-        self.run_tool("gen")
-        self.run_tool("gen", "--check")
-        output = (source / "Strings+Fixture.swift").read_text()
-        self.assertIn('translate(key: "Common.Cancel"', output)
-        self.assertIn('translate(key: "Common.OK"', output)
+        for call in ("()", ".self()"):
+            with self.subTest(call=call):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models where L.label.count > 0 { print(L.label.count) }\n"
+                    "    { print(L.common.cancel) }" + call + "\n"
+                    "    if true { print(L.common.ok) }\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
 
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(

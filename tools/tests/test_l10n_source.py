@@ -210,25 +210,29 @@ for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
     def test_swift_for_loop_closures_shadow_l_only_in_their_body(self):
         source = """for L in models.map({ (L: Model) -> Int in L.label.count }) { print(L) }
 for L in models.map({ L -> Int in L.label.count }) { print(L) }
+for L in models.map({ (_ L: Model) in L.label.count }) { print(L) }
 for L in models.map({ [L = Model(label: L.common.cancel)] _ in L.label.count }) { print(L) }
 for L in try models.map({ (L: Model) throws -> Int in L.label.utf8.count }) { print(L) }
 for L in try models.map({ (L: Model) throws(Problem) in L.label.utf8.count }) { print(L) }
 for L in try await mapped({ @Sendable (L: Model) async throws -> Int in L.label.utf8.count }) { print(L) }
 for L in try models.map({ (item: Model) throws -> String in L.common.ok }) { print(L) }
+for L in models.map({ [s = L.common.cancel] (L: Model) in s + L.label.text }) { print(L) }
+for L in items.map({ (_ item: L) -> L in L(title: L.chat.title) }) { print(L) }
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok", "common.cancel", "chat.title"],
+        )
+
+    def test_swift_closure_outside_for_keeps_outer_references(self):
+        source = """func render(_ models: [Model]) {
+    let title = { [labels = models.map { (L: Model) -> String in L.common.cancel }] in labels }
+    print(title(), L.common.ok)
+}
 """
         self.assertEqual(
             [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
             ["common.cancel", "common.ok"],
-        )
-
-    def test_swift_closure_capture_values_use_the_outer_l(self):
-        source = """models.map { [s = L.common.cancel] (L: Model) in s + L.label.text }
-models.map { [item = models[0]] _ in L.common.ok }
-models.map { item -> L in L(title: L.chat.title) }
-"""
-        self.assertEqual(
-            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
-            ["common.cancel", "common.ok", "chat.title"],
         )
 
     def test_swift_for_loop_preserves_an_outer_local_l(self):
