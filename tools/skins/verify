@@ -435,8 +435,11 @@ def compare(skin, update, out, problems, report, shots, only=None):
         GOLDENS.mkdir(parents=True, exist_ok=True)
         recorded = shots
         if only is not None and path.exists():
-            kept = json.loads(path.read_text()).get("shots", {})
+            previous = json.loads(path.read_text())
+            kept = previous.get("shots", {})
             recorded = {key: value for key, value in kept.items() if key.split("/", 1)[0] not in only}
+            if recorded and previous.get("macOS") != system:
+                return problems + [f"{skin}: cannot keep shots from macOS {previous.get('macOS')} on {system}; run a full --update"]
             recorded.update(shots)
         path.write_text(json.dumps({"macOS": system, "chain": report.get("chain", []), "shots": recorded}, indent=2, sort_keys=True) + "\n")
         print(f"{skin}: recorded {len(shots)} golden shots in {path.relative_to(ROOT)}")
