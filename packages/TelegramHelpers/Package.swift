@@ -14,20 +14,16 @@ let package = Package(
         .package(name: "Zip", path: "../../submodules/Zip"),
     ],
     targets: [
+        .target(name: "EmojiEd25519"),
         .target(
             name: "TelegramHelpers",
             dependencies: [
+                "EmojiEd25519",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "Zip", package: "Zip", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
-            path: "Sources/TelegramHelpers",
-            swiftSettings: [
-                .unsafeFlags(["-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "CryptoKit"]),
-            ],
-            linkerSettings: [
-                .unsafeFlags(["-weak_framework", "CryptoKit"]),
-            ]),
+            path: "Sources/TelegramHelpers"),
         .testTarget(
             name: "TelegramHelpersTests",
             dependencies: [

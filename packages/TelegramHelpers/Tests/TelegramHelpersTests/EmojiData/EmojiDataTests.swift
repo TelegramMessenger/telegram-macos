@@ -1,5 +1,4 @@
 import XCTest
-import CryptoKit
 @testable import TelegramHelpers
 
 final class EmojiDataTests: XCTestCase {
@@ -214,19 +213,29 @@ final class EmojiDataTests: XCTestCase {
         XCTAssertNoThrow(try EmojiOrdering.bundled.validate())
     }
 
-    private func payload(version: Int, categories: [String]? = nil, excluded: String = "") -> Data {
+    private let seed = Data(base64Encoded: "nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A=")!
+    private let publicKey = Data(base64Encoded: "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=")!
+
+    func testRFC8032Signatures() {
+        func check(_ message: Data, _ seed: Data, _ key: Data, _ expected: String) {
+            let signature = Data(base64Encoded: expected)!
+            XCTAssertEqual(EmojiOrdering.sign(message, privateKey: seed), signature)
+            XCTAssertTrue(EmojiOrdering.verify(data: message, signature: signature, publicKey: key))
+        }
+        check(Data(), seed, publicKey, "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==")
+        check(Data([0x72]), Data(base64Encoded: "TM0Imyj/ltqdtsNG7BFOD1uKMZ81q6Yk2oz27U+4pvs=")!, Data(base64Encoded: "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=")!, "kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA==")
+        check(Data([0xaf, 0x82]), Data(base64Encoded: "xaqN9D+fg3vtt0QvMdy3sWbThTUHbwlLhc46LgtEWPc=")!, Data(base64Encoded: "/FHNjmIYoaONpH7QAjDwWAgW7RO6MwOsXeuRFUiQgCU=")!, "YpHWV97sJAJIJ+acOr4BowzlSKKEdDpEXjaA19taw6wY/5tTjRbykK5n92CYTcZZSnwV6XFu0o3AJ77O6h7ECg==")
+    }
+
+    private func payload(version: Int, categories: [String]? = nil) -> Data {
         let categories = categories ?? EmojiOrdering.bundled.categories.map { $0.joined(separator: " ") }
-        let object: [String: Any] = ["version": version, "categories": categories, "excluded": excluded]
-        return try! JSONSerialization.data(withJSONObject: object)
+        return try! JSONSerialization.data(withJSONObject: ["version": version, "categories": categories, "excluded": ""])
     }
 
     func testRemoteOrderingSignature() throws {
-        let key = Curve25519.Signing.PrivateKey()
-        let publicKey = key.publicKey.rawRepresentation
         let data = payload(version: 2)
-        let signature = try key.signature(for: data)
-        let ordering = try EmojiOrdering.remote(data: data, signature: signature, publicKey: publicKey, newerThan: 1)
-        XCTAssertEqual(ordering.version, 2)
+        let signature = try XCTUnwrap(EmojiOrdering.sign(data, privateKey: seed))
+        XCTAssertEqual(try EmojiOrdering.remote(data: data, signature: signature, publicKey: publicKey, newerThan: 1).version, 2)
 
         var tampered = data
         tampered[tampered.count / 2] ^= 0x01
@@ -235,29 +244,24 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testRemoteOrderingRefusesRollback() throws {
-        let key = Curve25519.Signing.PrivateKey()
         let data = payload(version: 1)
-        XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try key.signature(for: data), publicKey: key.publicKey.rawRepresentation, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, .notNewer) }
+        XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try XCTUnwrap(EmojiOrdering.sign(data, privateKey: seed)), publicKey: publicKey, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, .notNewer) }
     }
 
     func testRemoteOrderingRejectsNonEmoji() throws {
-        let key = Curve25519.Signing.PrivateKey()
         func check(_ data: Data, _ expected: EmojiOrderingError) throws {
-            XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try key.signature(for: data), publicKey: key.publicKey.rawRepresentation, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, expected) }
+            XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try XCTUnwrap(EmojiOrdering.sign(data, privateKey: seed)), publicKey: publicKey, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, expected) }
         }
         var categories = EmojiOrdering.bundled.categories.map { $0.joined(separator: " ") }
-        categories[0] = "😀 hello"
-        try check(payload(version: 2, categories: categories), .invalidEmoji("hello"))
-        categories[0] = "😀 \u{202E}😀"
-        try check(payload(version: 2, categories: categories), .invalidEmoji("\u{202E}😀"))
-        categories[0] = "😀 1"
-        try check(payload(version: 2, categories: categories), .invalidEmoji("1"))
+        for invalid in ["hello", "\u{202E}😀", "1"] {
+            categories[0] = "😀 " + invalid
+            try check(payload(version: 2, categories: categories), .invalidEmoji(invalid))
+        }
         categories[0] = "😀 😀"
         try check(payload(version: 2, categories: categories), .duplicate("😀"))
         try check(payload(version: 2, categories: Array(categories.prefix(7))), .categoryCount)
         try check(payload(version: 2, categories: [String](repeating: "😀", count: 8).enumerated().map { _, _ in String(repeating: "😀 ", count: 2001) }), .tooManyEmoji)
-        let big = Data(repeating: 0x20, count: EmojiOrdering.maximumSize + 1)
-        try check(big, .tooLarge)
+        try check(Data(repeating: 0x20, count: EmojiOrdering.maximumSize + 1), .tooLarge)
         try check(Data("{\"version\":2}".utf8), .malformed)
     }
 
@@ -305,8 +309,6 @@ final class EmojiDataTests: XCTestCase {
     func testInstallRemoteOrderingUpdatesCachedOrderingAndInvalidatesPanelAtomically() throws {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("emoji-panel-install-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let key = Curve25519.Signing.PrivateKey()
-        let publicKey = key.publicKey.rawRepresentation
         let store = EmojiPanelStore(directory: directory, osBuild: { "27A100" }, enumerate: { _ in
             EmojiFontInventory(sequences: ["😀": "😀", "😎": "😎"])
         })
@@ -314,11 +316,9 @@ final class EmojiDataTests: XCTestCase {
         let initialPanel = store.panel()
         XCTAssertTrue(initialPanel.categories[0].contains("😀"))
 
-        var customCategories = Array(repeating: "", count: 8)
-        customCategories[0] = "😎 😀"
         let version = EmojiOrdering.bundled.version + 1
-        let data = payload(version: version, categories: customCategories)
-        let signature = try key.signature(for: data)
+        let data = payload(version: version, categories: ["😎 😀"] + Array(repeating: "", count: 7))
+        let signature = try XCTUnwrap(EmojiOrdering.sign(data, privateKey: seed))
         let installed = try store.installRemoteOrdering(data: data, signature: signature, publicKey: publicKey)
         XCTAssertEqual(installed.version, version)
         XCTAssertEqual(store.installedVersion, version)
