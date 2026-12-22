@@ -366,6 +366,15 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertNil(chatExportReplyPeerId(nil, in: chat))
     }
 
+    func testSameMessageNumberBeforeAndAfterTheGroupUpgradeStaysDistinct() {
+        let supergroup = PeerId(1)
+        let group = PeerId(2)
+        let current = MessageId(peerId: supergroup, namespace: Namespaces.Message.Cloud, id: 20)
+        let migrated = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: 20)
+        XCTAssertEqual(chatExportMessageId(current, in: supergroup), 20)
+        XCTAssertEqual(chatExportMessageId(migrated, in: supergroup), -20)
+    }
+
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()
