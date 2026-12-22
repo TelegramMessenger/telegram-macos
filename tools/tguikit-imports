@@ -19,9 +19,9 @@ and the TGUIKit package and product in tool Package.swift files. Run it after me
   tools/tguikit-imports --check   list the files that still name TGUIKit; exit 1 if any"""
 
 CONDITIONAL = re.compile(r"^\s*#(if|elseif|else|endif)\b")
-IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit\s*$")
+IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit(\s*//.*)?\s*$")
 SCOPED = re.compile(r"^(\s*import\s+(?:class|struct|enum|protocol|func|var|let|typealias)\s+)TGUIKit\.")
-LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*$")
+LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*(?://.*)?$")
 QUALIFIED = re.compile(r"(?<![\w.\"])TGUIKit\.(?=[A-Za-z_])")
 PACKAGE_DEP = re.compile(r"\.package\((name:\s*\"TGUIKit\",\s*)?path:\s*\"([^\"]*/)TGUIKit\"\)")
 PRODUCT = re.compile(r"\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"")
@@ -87,10 +87,13 @@ def rewrite_swift(text):
         match = IMPORT.match(line)
         if match:
             kind = "testable" if match.group(2) else "plain"
+            comment = match.group(3) or ""
             if kind in imports or "testable" in imports:
+                if comment:
+                    result.append(match.group(1) + comment.lstrip())
                 continue
             imports.add(kind)
-            result.append(f"{match.group(1)}{match.group(2) or ''}import LoomNative")
+            result.append(f"{match.group(1)}{match.group(2) or ''}import LoomNative{comment}")
             continue
         line = SCOPED.sub(r"\1LoomNative.", line)
         if "TGUIKit." in line:
