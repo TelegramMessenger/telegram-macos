@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 35 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 25 | Newcomer | 1 | 0 | – |
-| 37 | [@TheStalin1](https://github.com/TheStalin1) | 21 | Newcomer | 7 | 0 | – |
+| 37 | [@TheStalin1](https://github.com/TheStalin1) | 24 | Newcomer | 8 | 0 | – |
 | 38 | [@ixorium1337](https://github.com/ixorium1337) | 19 | Newcomer | 4 | 0 | – |
 | 39 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 19 | Newcomer | 4 | 0 | – |
 | 40 | [@Alkury](https://github.com/Alkury) | 18 | Newcomer | 6 | 0 | – |
