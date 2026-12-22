@@ -26,7 +26,7 @@ func percent() = floor((10 + commission() / 1000 * 890) / 10)
 func permille() = floor(10 + commission() * 890 / 1000)
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
 func termText(months) = months < 12 ? l10nPlural("Timer.Months", months) : months == lifetime() ? l10n("AffiliateProgram.DurationLifetime") : l10nPlural("Timer.Years", floor(months / 12))
-func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? 3,
+func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? lifetime(),
     "minDuration": p == nil ? 0 : p.months ?? lifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
 
 on change(name) {
