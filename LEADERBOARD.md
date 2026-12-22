@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 12 | [@Devilumen](https://github.com/Devilumen) | 321 | Core | 11 | 3 | – |
 | 13 | [@oviron](https://github.com/oviron) | 309 | Core | 19 | 3 | – |
-| 14 | [@TheStalin1](https://github.com/TheStalin1) | 287 | Regular | 37 | 1 | – |
+| 14 | [@TheStalin1](https://github.com/TheStalin1) | 290 | Regular | 38 | 1 | – |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 262 | Regular | 32 | 0 | – |
 | 16 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 17 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
@@ -58,9 +58,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 184 | Regular | 37 | 0 | – |
 | 22 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 23 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 167 | Regular | 23 | 1 | – |
+| 24 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 170 | Regular | 24 | 1 | – |
 | 25 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 26 | [@tazhate](https://github.com/tazhate) | 162 | Regular | 52 | 0 | 6 |
+| 26 | [@tazhate](https://github.com/tazhate) | 165 | Regular | 53 | 0 | 6 |
 | 27 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 160 | Regular | 6 | 1 | – |
 | 28 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
 | 29 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
@@ -124,7 +124,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 87 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
 | 88 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
 | 89 | [@githuber632](https://github.com/githuber632) | 9 | Newcomer | 3 | 0 | – |
-| 90 | [@gistrec](https://github.com/gistrec) | 6 | Newcomer | 2 | 0 | – |
+| 90 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
 | 91 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
 | 92 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
 | 93 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
