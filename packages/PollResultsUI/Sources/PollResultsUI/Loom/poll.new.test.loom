@@ -278,3 +278,28 @@ test "offscreen quiz options have no hint anchor" {
     advance(210)
     expectCall("ui.tooltip", count: 0)
 }
+
+test "ordinary polls omit hidden quiz details and do not wait for their upload" {
+    scenario("channelQuiz")
+    handle("fieldInput", args: ["explanation", "Because A", [["type": "bold", "offset": 0, "length": 7]]])
+    set(attachments: ["solution": ["type": "file", "uploading": true]])
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    tap("quiz")
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+    expect(pollDraft().explanation == "" && count(pollDraft().explanationEntities) == 0)
+    tap("quiz")
+    expect(pollDraft().explanation == "Because A" && count(pollDraft().explanationEntities) == 1)
+}
+
+test "multiple choice polls still wait for option uploads" {
+    scenario("channelQuiz")
+    set(attachments: ["solution": ["uploading": true], "opt_1": ["uploading": true]])
+    tap("multipleChoice")
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    set(attachments: ["solution": ["uploading": true]])
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+}

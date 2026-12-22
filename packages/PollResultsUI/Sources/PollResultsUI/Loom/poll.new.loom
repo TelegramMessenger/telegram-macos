@@ -56,7 +56,7 @@ func moved(list, from, to) = from < to
     : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 
 func isAddOption() = existingOptions != nil
-func isUploading() = any(attachments, entry => entry.value.uploading == true)
+func isUploading() = any(attachments, entry => (entry.key != "solution" || mode == "quiz") && entry.value.uploading == true)
 func hasSelectedQuizOption() = any(options, o => o.selected == true)
 func selectedQuizOptionEmpty() = any(options, o => o.selected == true && trim(o.text) == "")
 func hasDraft() = question != "" || description != "" || any(options, o => o.text != "")
@@ -93,8 +93,8 @@ func pollDraft() = [
     "options": options,
     "mode": mode,
     "isAnonymous": isAnonymous,
-    "explanation": explanation,
-    "explanationEntities": explanationEntities,
+    "explanation": mode == "quiz" ? explanation : "",
+    "explanationEntities": mode == "quiz" ? explanationEntities : [],
     "allowAddingOptions": allowAddingOptions,
     "allowRevoting": allowRevoting,
     "shuffleOptions": shuffleOptions,
