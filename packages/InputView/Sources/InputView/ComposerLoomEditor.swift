@@ -68,6 +68,11 @@ final class ComposerLoomEditor: NSObject, ComposerEditor {
         editor.pasteboardHandler = { [weak self] pasteboard in
             self?.host?.readEditorSelection(from: pasteboard.platformPasteboard) ?? false
         }
+        editor.commandValidator = { [weak self] action in
+            guard action == #selector(NSText.paste(_:)), let self, host?.delegate != nil,
+                  editor.isEditable, editor.pasteboard.platformPasteboard.canReadImage else { return nil }
+            return true
+        }
         editor.firstMouseHandler = { [weak self] event, _ in
             self?.host?.editorAcceptsFirstMouse(event) ?? false
         }

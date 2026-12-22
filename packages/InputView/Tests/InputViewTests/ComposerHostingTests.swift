@@ -53,6 +53,25 @@ final class ComposerHostingTests: XCTestCase {
         XCTAssertNil(releasedEditor)
     }
 
+    func testPasteIsOfferedForAClipboardThatHoldsOnlyAnImage() {
+        _ = NSApplication.shared
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        let input = ChatInputTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 80))
+        let host = StateEchoingInputHost()
+        input.delegate = host
+        input.loomEditor.editor.pasteboard = pasteboard
+        let paste = NSMenuItem(title: "", action: #selector(NSText.paste(_:)), keyEquivalent: "")
+
+        withExtendedLifetime(host) {
+            XCTAssertTrue(input.loomEditor.view.validateUserInterfaceItem(paste))
+            input.loomEditor.isEditable = false
+            XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))
+        }
+    }
+
     func testSendSnapshotDrawsTheDraftWithoutItsCaret() throws {
         _ = NSApplication.shared
         let frame = NSRect(x: 0, y: 0, width: 180, height: 46)
