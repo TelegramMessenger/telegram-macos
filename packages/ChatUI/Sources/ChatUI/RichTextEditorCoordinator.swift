@@ -1,7 +1,6 @@
 import AppAnalytics
 import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
-import UniformTypeIdentifiers
 import TelegramCore
 import Postbox
 import RichTextEditorViews
@@ -68,11 +67,21 @@ final class RichTextEditorCoordinator {
         }))
     }
 
+    private static let videoExtensions: Set<String> = [
+        "mp4", "mov", "m4v", "avi", "mkv", "webm", "qt", "moov",
+        "mpeg", "mpg", "mpe", "m1v", "m2v", "3gp", "3g2", "ts",
+        "mts", "m2ts", "asf", "dv", "dif", "ogv", "flv", "wmv", "vob"
+    ]
+
+    private static func isVideoURL(_ url: URL) -> Bool {
+        videoExtensions.contains(url.pathExtension.lowercased()) || MIMEType(url.path).hasPrefix("video/")
+    }
+
     private static func presentOpenPanel(for window: AnyObject, context: any AccountContextProtocol, origin: AnalyticsContext,
-                                         contentTypes: [UTType]? = [.image, .movie], allowsMultipleSelection: Bool,
+                                         contentTypes: [String]? = ["public.image", "public.movie"], allowsMultipleSelection: Bool,
                                          completion: @escaping ([URL], AnalyticsContext) -> Void) {
         let request = PlatformOpenPanelRequest(canChooseDirectories: false, allowsMultipleSelection: allowsMultipleSelection,
-                                               allowedContentTypeIdentifiers: contentTypes?.map { $0.identifier })
+                                               allowedContentTypeIdentifiers: contentTypes)
         var shown: PlatformPanel?
         var sheetPresentation: AnalyticsPresentation?
         Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: { panel in
@@ -100,7 +109,7 @@ final class RichTextEditorCoordinator {
             guard !urls.isEmpty else { return }
             if urls.count == 1 {
                 let url = urls[0]
-                let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) ?? false
+                let isVideo = isVideoURL(url)
                 let media: Signal<(Media, String), NoError>
                 if isVideo {
                     media = generateMedia(path: url.path, context: context)
@@ -170,15 +179,15 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func mediaContentSize(media: Media, width: CGFloat) -> NSSize {
+    private static func mediaContentSize(media: Media, width: CGFloat) -> CGSize {
         if let file = media as? TelegramMediaFile, file.isVideo,
            let dimensions = file.dimensions?.size, dimensions.width > 0, dimensions.height > 0 {
-            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
         } else if media is TelegramMediaMap {
-            return NSMakeSize(width, floor(width * (120.0 / 320.0)))
+            return CGSize(width: width, height: floor(width * (120.0 / 320.0)))
         } else if let image = media as? TelegramMediaImage,
                   let dimensions = image.representations.last?.dimensions.size, dimensions.width > 0, dimensions.height > 0 {
-            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
         } else {
             return ChatLayoutUtils.contentSize(for: media, with: width)
         }
@@ -238,7 +247,7 @@ final class RichTextEditorCoordinator {
             }
             guard messages.count == ids.count, !messages.isEmpty else { return [] }
             let grouped = GroupedLayout(messages, type: .photoOrVideo)
-            grouped.measure(NSMakeSize(width, min(width, 320)), spacing: 2)
+            grouped.measure(CGSize(width: width, height: min(width, 320)), spacing: 2)
             return (0 ..< grouped.count).map { grouped.frame(at: $0) }
         }
         editor.registerMediaGroupTileProvider { [weak context] id, spoiler, size in
@@ -263,7 +272,7 @@ final class RichTextEditorCoordinator {
         }
         guard !medias.isEmpty else { return nil }
         if height <= 0 { height = 240 }
-        let size = NSMakeSize(width, height)
+        let size = CGSize(width: width, height: height)
         let reused = ArticleSlides.of(existingView) == nil ? nil : existingView
         guard let view = reused ?? ArticleSlides.make(frame: CGRect(origin: .zero, size: size)), let slides = ArticleSlides.of(view) else { return nil }
         let previousIndex = slides.currentMedia?.index
