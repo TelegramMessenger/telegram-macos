@@ -1,4 +1,52 @@
+test "the chat surface fills its own slot and leaves only when the fade finishes" {
+    scenario("overlay")
+    expect(state("chatSurface") && element("chat").exists)
+    expect(!element("bubbleAX").exists && !element("unreadText").exists)
+    expect(element("chat").frame.width == 1512 && element("chat").frame.height == 945)
+    handle("showChat", args: [0])
+    expect(state("chatFade").opacity[0] == 0 && state("chatFade").opacity[1] == 1)
+    expect(state("chatFade").duration == 0.25 && state("chatFade").delay == 0)
+    handle("chatFaded", args: [1])
+    expect(element("chat").exists)
+    handle("hideChat", args: [0.6, false])
+    expect(state("chatFade").opacity[0] == 0.6 && state("chatFade").opacity[1] == 0)
+    expect(state("chatFade").duration == 0.2 && state("chatFade").delay == 0)
+    advance(500)
+    expect(element("chat").exists)
+    handle("chatFaded", args: [2])
+    expect(!element("chat").exists && !element("bubbleAX").exists && !element("unreadText").exists)
+}
+
+test "a new chat reverses a hide and ignores its completion even during a second hide" {
+    scenario("overlay")
+    handle("showChat", args: [0])
+    handle("hideChat", args: [1, false])
+    handle("showChat", args: [0.4])
+    handle("chatFaded", args: [2])
+    expect(element("chat").exists && state("chatFade").opacity[0] == 0.4 && state("chatFade").opacity[1] == 1)
+    handle("hideChat", args: [1, false])
+    handle("chatFaded", args: [2])
+    expect(element("chat").exists)
+    handle("chatFaded", args: [4])
+    handle("chatFaded", args: [4])
+    expect(!element("chat").exists)
+}
+
+test "the panel flight starts without a fade and holds the popped membrane for the droplets" {
+    scenario("overlay")
+    expect(element("chat").exists && count(state("chatFade").opacity) == 0)
+    handle("hideChat", args: [0.7, true])
+    expect(state("chatFade").opacity[0] == 1 && state("chatFade").opacity[1] == 0)
+    expect(state("chatFade").delay == 0.12 && state("chatFade").duration == 0.2)
+    expect(element("chat").exists)
+    handle("chatFaded", args: [1])
+    expect(!element("chat").exists)
+}
+
 test "the assistant bubble updates its indicators from the record" {
+    scenario("default")
+    expect(!state("chatSurface") && !element("chat").exists)
+    expect(element("bubbleAX").exists && element("unreadText").text == "3")
     set(bubble: [
         "busyHold": false, "deform": false, "duck": false, "eagerness": 0,
         "faceInputs": ["animated": true, "busy": false, "duck": false, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": false],

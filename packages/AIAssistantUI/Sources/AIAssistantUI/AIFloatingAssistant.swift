@@ -282,7 +282,8 @@ public final class AIFloatingAssistant {
     private var swapTimeline: LoomEmbeddedScreen?
     private var refreshScheduled = false
     private var avatarCache: [Int64: CGImage] = [:]
-    private var duckBubble: AIDuckChatBubbleView?
+    private var duckSlot: (content: LoomView, surface: AIDuckChatBubbleView)?
+    private var duckBubble: AIDuckChatBubbleView? { duckSlot?.surface }
     private var duckBubbleTimer: Foundation.Timer?
     private var duckBubbleTick: CFTimeInterval = 0
     private var duckBubblePacer = AIDuckBubblePacer()
@@ -466,7 +467,7 @@ public final class AIFloatingAssistant {
         hoverTimer?.invalidate()
         duckBubbleTimer?.invalidate()
         duckBubbleDisposable.dispose()
-        duckBubble?.removeFromSuperview()
+        duckSlot?.content.removeFromSuperview()
         activationObservers.forEach { NotificationCenter.default.removeObserver($0) }
         removeMonitor()
         Self.removeEventMonitor(&shortcutMonitor)
@@ -592,8 +593,7 @@ public final class AIFloatingAssistant {
             updateSelectionTimer()
         } else {
             close(animated: false, reason: "assistant hidden")
-            duckBubbleKey = nil
-            hideDuckBubble()
+            releaseDuckBubble()
             bubble.setDuckPaused(true)
             bubble.content?.removeFromSuperview()
             passThroughTimer?.invalidate()
@@ -797,13 +797,24 @@ public final class AIFloatingAssistant {
         bubble.setUnread(state.unread)
     }
 
-    private func makeDuckBubbleView() -> AIDuckChatBubbleView {
+    private func makeDuckBubbleView() -> (content: LoomView, surface: AIDuckChatBubbleView)? {
+        guard let host, let content = bubble.content else { return nil }
         let view = AIDuckChatBubbleView(frame: fullSpace)
         view.onPress = { [weak self] event in self?.press(event) }
         view.onDrag = { [weak self] event in self?.drag(event) }
         view.onRelease = { [weak self] event in self?.release(event) }
-        view.passesThrough = { [weak self] in self?.panel != nil }
-        return view
+        view.passesThrough = { [weak self] in self?.panel != nil || self?.duckBubbleKey == nil }
+        let slot = LoomView(document: content.runtime.document, theme: content.theme,
+                            initialState: ["chatSurface": .bool(true)], frame: fullSpace,
+                            media: { element, _ in element.style.image == "bubble.chat" ? LoomViewSlot(view) : nil },
+                            trust: content.trust, startsSources: false)
+        guard view.superview === slot else { return nil }
+        slot.backgroundToken = "clear"
+        slot.acceptsFocus = false
+        slot.passesThroughUnpainted = true
+        host.addSubview(slot, positioned: .below, relativeTo: content)
+        duckSlot = (slot, view)
+        return duckSlot
     }
 
     @discardableResult
@@ -833,27 +844,20 @@ public final class AIFloatingAssistant {
         duckBubble?.renderer.setBusy(busy)
         updateDuckBubblePace()
         guard key != duckBubbleKey else { return }
-        duckBubbleKey = key
         guard let key else {
+            duckBubbleKey = nil
             hideDuckBubble()
             return
         }
-        let view: AIDuckChatBubbleView
-        let fresh: Bool
-        if let current = duckBubble {
-            view = current
-            fresh = (current.layer?.opacity ?? 0) == 0
-        } else {
-            view = makeDuckBubbleView()
-            duckBubble = view
-            fresh = true
-        }
-        if view.superview !== host { host.addSubview(view, positioned: .below, relativeTo: bubble.content) }
-        if view.frame != fullSpace { view.frame = fullSpace }
-        view.layer?.removeAnimation(forKey: "duck.hide")
+        let fresh = duckBubbleKey == nil
+        let from = duckBubble?.layer?.presentation()?.opacity ?? 0
+        guard let (slot, view) = duckSlot ?? makeDuckBubbleView() else { return }
+        duckBubbleKey = key
+        if slot.frame != fullSpace { slot.frame = fullSpace }
         configureDuckBubble(view, host: host, key: key, busy: busy)
-        if fresh {
-            view.appear()
+        if fresh, slot.handle("showChat", [.double(Double(from))]) {
+            slot.mirrorKeyframes(of: "chat", onto: view)
+            slot.forgetKeyframeMirrors()
         }
         loadDuckBubbleAvatars(key, agents: agents)
         startDuckBubble()
@@ -921,7 +925,7 @@ public final class AIFloatingAssistant {
         let now = CACurrentMediaTime()
         let elapsed = now - duckBubbleTick
         duckBubbleTick = now
-        guard let view = duckBubble else { return }
+        guard let (slot, view) = duckSlot else { return }
         let visible = duckVisible
         if view.isPaused == visible { view.isPaused = !visible }
         guard visible else { return }
@@ -933,29 +937,40 @@ public final class AIFloatingAssistant {
             view.renderer.advanceFlights(now)
             return
         }
-        if host != nil, view.frame != fullSpace { view.frame = fullSpace }
+        if host != nil, slot.frame != fullSpace { slot.frame = fullSpace }
         view.renderer.move(duckCenter: duckBubbleCenter(in: view), bounds: view.bounds)
         view.advance(elapsed)
         let z: CGFloat = closingPanel != nil ? 2 : (view.front ? 1 : -1)
-        if view.layer?.zPosition != z { view.layer?.zPosition = z }
+        if slot.layer?.zPosition != z { slot.layer?.zPosition = z }
         updateDuckBubblePace(ticked: true)
     }
 
-    private func hideDuckBubble() {
+    private func releaseDuckBubble() {
         duckBubbleDisposable.set(nil)
-        guard let view = duckBubble, let layer = view.layer, layer.opacity > 0 else {
-            stopDuckBubbleTimer()
-            duckBubble?.removeFromSuperview()
-            duckBubble = nil
-            return
+        stopDuckBubbleTimer()
+        duckBubble?.renderer.clearFlights()
+        duckSlot?.content.removeFromSuperview()
+        duckSlot = nil
+        duckBubbleKey = nil
+        duckHeader = nil
+        if duckFlights.flying { duckFlights.cancel() }
+    }
+
+    private func hideDuckBubble(afterPop: Bool = false) {
+        duckBubbleDisposable.set(nil)
+        guard let (slot, view) = duckSlot else { return }
+        let from = view.layer?.presentation()?.opacity ?? 1
+        guard slot.handle("hideChat", [.double(Double(from)), .bool(afterPop)]), let run = slot.runtime.value(of: "chatRun") else {
+            return releaseDuckBubble()
         }
-        view.disappear()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self, weak view] in
-            guard let self, self.duckBubbleKey == nil, let view, self.duckBubble === view else { return }
-            self.stopDuckBubbleTimer()
-            view.removeFromSuperview()
-            self.duckBubble = nil
+        let finish = { [weak self, weak slot] in
+            guard let self, let slot, self.duckSlot?.content === slot, self.duckBubbleKey == nil else { return }
+            if slot.handle("chatFaded", [run]), slot.element(id: "chat") != nil { return }
+            self.releaseDuckBubble()
+            if afterPop { self.updateDuckBubble() }
         }
+        if !slot.mirrorKeyframes(of: "chat", onto: view, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
+        slot.forgetKeyframeMirrors()
     }
 
     private func updateTaskLock() {
@@ -1583,7 +1598,7 @@ public final class AIFloatingAssistant {
     }
 
     private func flyDuckBubble(into panel: AIFloatingPanelView) {
-        guard let view = duckBubble, duckBubbleKey != nil, (view.layer?.opacity ?? 0) > 0 else { return }
+        guard let (slot, view) = duckSlot, duckBubbleKey != nil else { return }
         if AIFloatingAssistant.reducesMotion {
             duckBubbleKey = nil
             hideDuckBubble()
@@ -1592,11 +1607,12 @@ public final class AIFloatingAssistant {
         let members = view.renderer.members
         let frames = view.renderer.avatarFrames()
         let header = HeaderAvatars(panel: panel, members: members)
+        duckHeader = header
         let fallback = header.primaryFrame(in: view) ?? headerCorner(of: panel, in: view) ?? view.convert(duckMorphRect.insetBy(dx: duckMorphRect.width * 0.3, dy: duckMorphRect.height * 0.3), from: host)
         duckBubbleKey = nil
         let token = duckFlights.begin()
         duckFlightLive = false
-        view.layer?.zPosition = 2
+        slot.layer?.zPosition = 2
         let now = CACurrentMediaTime()
         let flightDuration = 0.42
         view.renderer.morphMembrane(opening: true, capsule: { [weak self, weak header, weak view] in
@@ -1608,21 +1624,9 @@ public final class AIFloatingAssistant {
         let finish: () -> Void = { [weak self, weak view] in
             pending -= 1
             guard pending <= 0 else { return }
-            guard let self, let view else { return }
+            guard let self, let view, self.duckFlights.active == token else { return }
             view.renderer.popMembrane()
-            view.disappear(after: 0.12)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { [weak self, weak view] in
-                guard let self else { return }
-                self.duckFlights.end(token)
-                self.duckHeader = nil
-                view?.renderer.clearFlights()
-                if let view, self.duckBubble === view, self.duckBubbleKey == nil {
-                    view.removeFromSuperview()
-                    self.duckBubble = nil
-                    self.stopDuckBubbleTimer()
-                }
-                self.updateDuckBubble()
-            }
+            self.hideDuckBubble(afterPop: true)
         }
         for (index, id) in members.enumerated() {
             guard let from = frames[id] else { continue }
@@ -1635,29 +1639,21 @@ public final class AIFloatingAssistant {
             pending = 1
             finish()
         }
-        duckHeader = header
     }
 
     private func emergeDuckBubble(from panel: AIFloatingPanelView) {
         guard AIFloatingBubbleView.usesDuck, let host, !AIFloatingAssistant.reducesMotion else { return }
-        if duckFlights.flying {
-            duckFlights.cancel()
-            duckBubble?.renderer.clearFlights()
-            duckHeader = nil
-        }
+        releaseDuckBubble()
         let chats = AIAssistantChats.shared(context: context)
         guard let peerId = bubblePeerId(includingPanel: false) else { return }
         let agents = chats.chatAgentPeers(peerId)
         let key = [peerId] + agents.map { $0.id.toInt64() }
         let busy = chats.store.conversation(peer: peerId).map { chats.isBusy($0.id) } ?? false
-        duckBubble?.removeFromSuperview()
-        let view = makeDuckBubbleView()
-        duckBubble = view
-        host.addSubview(view, positioned: .below, relativeTo: bubble.content)
+        guard let (slot, view) = makeDuckBubbleView() else { return }
         view.layoutSubtreeIfNeeded()
         let members = configureDuckBubble(view, host: host, key: key, busy: busy)
         view.renderer.hideCore()
-        view.layer?.zPosition = 2
+        slot.layer?.zPosition = 2
         duckBubbleKey = key
         let token = duckFlights.begin()
         duckFlightLive = true
@@ -1673,7 +1669,7 @@ public final class AIFloatingAssistant {
         let finish: () -> Void = { [weak self] in
             pending -= 1
             guard pending <= 0 else { return }
-            guard let self else { return }
+            guard let self, self.duckFlights.active == token else { return }
             self.duckFlights.end(token)
             self.duckBubbleTick = CACurrentMediaTime()
             self.startDuckBubble()

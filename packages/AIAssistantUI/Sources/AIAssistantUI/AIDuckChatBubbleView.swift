@@ -33,7 +33,7 @@ final class AIDuckChatBubbleView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard passesThrough?() != true, !isHidden, (layer?.opacity ?? 1) > 0.5, let superview else {
+        guard passesThrough?() != true, !isHidden, let superview else {
             return nil
         }
         let local = convert(point, from: superview)
@@ -67,28 +67,6 @@ final class AIDuckChatBubbleView: NSView {
         renderer.front.frame = bounds
         renderer.setContentsScale(window?.backingScaleFactor ?? 2)
         CATransaction.commit()
-    }
-
-    func appear() {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = layer?.presentation()?.opacity ?? 0
-        fade.toValue = 1
-        fade.duration = 0.25
-        layer?.opacity = 1
-        layer?.add(fade, forKey: "duck.show")
-    }
-
-    func disappear(after delay: Double = 0) {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = delay > 0 ? 1 : (layer?.presentation()?.opacity ?? 1)
-        fade.toValue = 0
-        fade.duration = 0.2
-        if delay > 0 {
-            fade.beginTime = CACurrentMediaTime() + delay
-            fade.fillMode = .backwards
-        }
-        layer?.opacity = 0
-        layer?.add(fade, forKey: "duck.hide")
     }
 
     var front: Bool {

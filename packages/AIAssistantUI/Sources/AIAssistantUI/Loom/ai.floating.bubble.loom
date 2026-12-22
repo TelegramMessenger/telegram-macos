@@ -13,6 +13,23 @@ state bubble = [
 ]
 state lastNonDuckFace: Face = .sparkles
 state snap = false
+state chatSurface = false
+state chatRun = 0
+state chatFade = ["opacity": [], "duration": 0, "delay": 0]
+
+on showChat(from) {
+    chatRun += 1
+    chatFade = ["opacity": [from, 1], "duration": 0.25, "delay": 0]
+}
+
+on hideChat(from, popped) {
+    chatRun += 1
+    chatFade = ["opacity": [popped ? 1 : from, 0], "duration": 0.2, "delay": popped ? 0.12 : 0]
+}
+
+on chatFaded(run) {
+    if run == chatRun && chatFade != nil && chatFade.opacity[1] == 0 { chatFade = nil }
+}
 
 func label(n) { n > 99 ? "99+" : "" + n }
 func faceFor(inputs) -> Face = inputs.duck ? Face.duck
@@ -33,7 +50,13 @@ on change(name) {
     }
 }
 
-ZStack(alignment: .center) {
+if chatSurface {
+    if chatFade != nil {
+        HostedPane(source: "bubble.chat")
+            .keyframes(opacity: chatFade.opacity, duration: chatFade.duration, delay: chatFade.delay, restart: chatRun)
+            .id("chat")
+    }
+} else { ZStack(alignment: .center) {
     let face = faceFor(bubble.faceInputs)
     let stiffness = snap ? 1000000 : 320
     let damping = snap ? 2000 : 22
@@ -139,4 +162,4 @@ ZStack(alignment: .center) {
             }
         }.frame(width: 80, height: 80)
     }.frame(width: 122, height: 122).accessibility(role: "none").aboveNatives()
-}.frame(width: 122, height: 122)
+}.frame(width: 122, height: 122) }
