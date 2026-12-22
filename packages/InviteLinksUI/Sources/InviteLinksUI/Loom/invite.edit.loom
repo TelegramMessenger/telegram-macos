@@ -49,7 +49,7 @@ func isPublic() = chat != nil && chat.username != ""
 func approved() = approval && !feeOn && !isPublic()
 func expiresAt() = expires == never() ? nil : expires == tempDate ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
-func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt
+func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt + (invite.joined ?? 0)
 func edits(appr, cnt) = [
     "title": name == (initial.title ?? "") ? nil : name,
     "expireDate": expiresAt() == initial.date ? nil : (expiresAt() ?? 0),
