@@ -7,7 +7,7 @@ public enum ExportMediaRender {
     case video(thumb: String?, src: String?, duration: String?, width: Int?, height: Int?)
     case gif(thumb: String?, src: String?)
     case roundVideo(thumb: String?, src: String?, duration: String?)
-    case sticker(src: String?, width: Int?, height: Int?, emoji: String?)
+    case sticker(src: String?, thumb: String?, width: Int?, height: Int?, emoji: String?)
     case voice(src: String?, status: String)
     case audio(src: String?, title: String, status: String)
     case file(src: String?, thumb: String?, title: String, status: String)
@@ -297,7 +297,7 @@ final class ChatExportHtmlWriter {
         case let .photo(src, width, height):
             if let src = src {
                 let style = sizeStyle(width, height)
-                return try ExportHTMLTemplate.imageAttachment.render(["kind": "photo", "source": esc(src), "size": style])
+                return try imageAttachment(kind: "photo", href: src, source: src, size: style)
             }
             return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: "Not included, change data exporting settings to download.")
         case let .video(thumb, src, duration, width, height):
@@ -316,12 +316,16 @@ final class ChatExportHtmlWriter {
                 return try videoAttachment(href: src ?? thumb, thumb: thumb, size: " style=\"border-radius: 50%\"", duration: duration, round: true)
             }
             return try mediaBlock(type: "video", href: src, thumb: nil, title: "Video message", description: nil, status: duration)
-        case let .sticker(src, width, height, emoji):
+        case let .sticker(src, thumb, width, height, emoji):
             if let src = src {
-                let style = sizeStyle(width ?? 128, height ?? 128)
-                return try ExportHTMLTemplate.imageAttachment.render(["kind": "sticker", "source": esc(src), "size": style])
+                let animated = src.hasSuffix(".tgs") || src.hasSuffix(".webm")
+                if let source = animated ? thumb : src {
+                    let style = sizeStyle(width ?? 128, height ?? 128)
+                    let wrap = src.hasSuffix(".tgs") ? "sticker_file_wrap" : "sticker_wrap"
+                    return try imageAttachment(kind: "sticker", wrap: wrap, href: src, source: source, size: style)
+                }
             }
-            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Sticker\(emoji.map { " \($0)" } ?? "")", description: nil, status: nil)
+            return try mediaBlock(type: "photo", href: src, thumb: nil, title: "Sticker\(emoji.map { " \($0)" } ?? "")", description: nil, status: nil)
         case let .voice(src, status):
             return try mediaBlock(type: "voice_message", href: src, thumb: nil, title: "Voice message", description: nil, status: status)
         case let .audio(src, title, status):
@@ -372,6 +376,16 @@ final class ChatExportHtmlWriter {
         case let .unsupported(title, status):
             return try mediaBlock(type: "file", href: nil, thumb: nil, title: title, description: nil, status: status)
         }
+    }
+
+    private func imageAttachment(kind: String, wrap: String? = nil, href: String, source: String, size: String) throws -> String {
+        try ExportHTMLTemplate.imageAttachment.render([
+            "wrap": wrap ?? "\(kind)_wrap",
+            "kind": kind,
+            "href": esc(href),
+            "source": esc(source),
+            "size": size,
+        ])
     }
 
     private func videoAttachment(href: String, thumb: String, size: String, duration: String? = nil, gif: Bool = false, round: Bool = false) throws -> String {

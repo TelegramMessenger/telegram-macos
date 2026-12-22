@@ -51,6 +51,29 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(second.contains("Next messages"))
     }
 
+    func testAnimatedStickersShowTheirPreviewImage() throws {
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        try writer.begin()
+        try writer.appendMessage(ExportMessageModel(
+            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
+            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
+            media: [
+                .sticker(src: "stickers/a.tgs", thumb: "thumbs/a.jpg", width: 512, height: 512, emoji: nil),
+                .sticker(src: "stickers/b.webm", thumb: "thumbs/b.jpg", width: 512, height: 512, emoji: nil),
+                .sticker(src: "stickers/c.webp", thumb: "thumbs/c.jpg", width: 512, height: 512, emoji: nil),
+                .sticker(src: "stickers/d.tgs", thumb: nil, width: 512, height: 512, emoji: nil),
+            ],
+            reactions: [], signature: nil
+        ))
+        let page = try String(contentsOf: writer.finish(), encoding: .utf8)
+
+        XCTAssertTrue(page.contains("<a class=\"sticker_file_wrap clearfix pull_left\" href=\"stickers/a.tgs\"><img class=\"sticker\" src=\"thumbs/a.jpg\""))
+        XCTAssertTrue(page.contains("<a class=\"sticker_wrap clearfix pull_left\" href=\"stickers/b.webm\"><img class=\"sticker\" src=\"thumbs/b.jpg\""))
+        XCTAssertTrue(page.contains("<a class=\"sticker_wrap clearfix pull_left\" href=\"stickers/c.webp\"><img class=\"sticker\" src=\"stickers/c.webp\""))
+        XCTAssertTrue(page.contains("href=\"stickers/d.tgs\""))
+        XCTAssertFalse(page.contains("src=\"stickers/d.tgs\""))
+    }
+
     func testLargeMultibyteMessageKeepsItsExactBytes() throws {
         let marker = "0123456789"
         let text = String(repeating: "Ж字🌍é", count: 200_000)
