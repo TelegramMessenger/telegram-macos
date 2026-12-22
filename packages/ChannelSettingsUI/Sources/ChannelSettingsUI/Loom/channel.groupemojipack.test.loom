@@ -1,0 +1,10 @@
+test "a pasted emoji pack link becomes the pack short name" {
+    set(meUrlPrefix: "https://t.me/")
+    type("packLink", "https://t.me/addemoji/Animals")
+    expect(state("shortName") == "Animals")
+    expect(state("input") == "Animals")
+    expect(urlPrefix() == "https://t.me/addemoji/")
+    expect(utf16("https://t.me/addemoji/Animated_Cats_by_stickers_bot") <= linkLimit())
+    type("packLink", "https://t.me/addemoji/Animated_Cats_by_stickers_bot")
+    expect(state("shortName") == "Animated_Cats_by_stickers_bot")
+}
