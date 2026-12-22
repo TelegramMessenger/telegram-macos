@@ -141,18 +141,18 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertEqual(model.code, "+4")
     }
 
-    func testPickingACountryFillsItsCode() {
-        let model = model()
-        XCTAssertTrue(model.selectCountry(id: "GB"))
-        XCTAssertEqual(model.code, "+44")
-        XCTAssertEqual(model.selected, uk)
-        XCTAssertFalse(model.selectCountry(id: "ZZ"))
-    }
-
-    func testTheNumberPatternComesFromTheSelectedCountryCode() {
+    func testManualCountryChoiceKeepsItsCodeAndPatternWhenEntryIsReplayed() {
         let model = model()
         XCTAssertNil(model.numberPattern)
+        XCTAssertFalse(model.selectCountry(id: "ZZ"))
+        model.setEntry(countryCode: 44, number: "")
+        XCTAssertEqual(model.code, "+44")
         XCTAssertTrue(model.selectCountry(id: "US"))
+        model.setCountries([uk, us])
+        model.setEntry(countryCode: 44, number: "")
+        XCTAssertEqual(model.readyValue, "+1")
+        XCTAssertNil(model.setExternal("+447700900123"))
+        XCTAssertEqual(model.selected, us)
         XCTAssertEqual(model.numberPattern, "XXX XXX XXXX")
         _ = model.numberEdited("55", caret: 2)
         XCTAssertEqual(model.numberPattern, "XXX XXX XXXX")
