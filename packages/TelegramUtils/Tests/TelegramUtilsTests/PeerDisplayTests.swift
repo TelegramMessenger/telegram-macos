@@ -58,8 +58,17 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(uniquePeers(from: [first, second, first]).map(\.id), [first.id, second.id])
     }
 
-    private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil, phone: String? = nil) -> TelegramUser {
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)),
+    func testCompactDisplayTitlesSkipMissingPeersWithoutLeavingASeparator() {
+        let ada = user(firstName: "Ada", lastName: nil, id: 1)
+        let bob = user(firstName: "Bob", lastName: nil, id: 2)
+        let missing = user(firstName: "Cy", lastName: nil, id: 3)
+        let dict = SimpleDictionary<PeerId, Peer>([ada.id: ada, bob.id: bob])
+        XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, missing.id], dict), "Ada, Bob")
+        XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, ada.id], dict), "Ada, Bob, Ada")
+    }
+
+    private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil, phone: String? = nil, id: Int64 = 1) -> TelegramUser {
+        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
                             accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: phone,
                             photo: [], botInfo: botInfo, restrictionInfo: nil, flags: [], emojiStatus: nil,
                             usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
