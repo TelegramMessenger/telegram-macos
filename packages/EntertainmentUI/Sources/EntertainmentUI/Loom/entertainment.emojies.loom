@@ -615,14 +615,7 @@ component UnicodeCell(item, isRecent, cellW) {
 func giftTint(item) = item.giftColors != nil && count(item.giftColors) > 0 ? item.giftColors[0] : nil
 func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "text" : data.customTint ?? "text")
 
-component AnimatedCell(sectionId, packId, isBig, isRecent, isCollectibles, item, order) {
-    let cellId = "a." + sectionId + "." + item.id
-    let carried = carriedReactions[cellId] ?? false
-    let cellW = animatedCellWidth(isBig)
-    let sel = animatedSelection(item, isCollectibles, selection)
-    let popupReaction = popupMaterial != "" && sectionId == "reactions_popular"
-    EmojiCell(sectionId: sectionId, packId: packId, isBig: isBig, isRecent: isRecent, item: [...item, "label": itemRules.itemLabel(item)], order: order, carried: carried, cellW: cellW, sel: sel, popupReaction: popupReaction, animatedTint: animatedTint(item, isCollectibles), reactionIsLocked: reactionIsLocked(sectionId, item), appearScale: appearScale(), appearDelay: appearDelay(order), appearAt: appearAt)
-}
+func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => [...item, "label": itemRules.itemLabel(item)])
 
 component AnimatedSectionHeader(section, title) {
     let action = packAction(section)
@@ -664,6 +657,7 @@ component AnimatedSectionBlock(section, order) {
     let rowCount = ceil((visibleCount + (more > 0 ? 1 : 0)) / cols)
     let cellW = animatedCellWidth(section.isBig)
     let cellH = section.isBig ? 60 : 34
+    let popupReaction = popupMaterial != "" && section.id == "reactions_popular"
     VStack(spacing: 0, alignment: .leading) {
         if title != "" {
             AnimatedSectionHeader(section: section, title: title)
@@ -671,8 +665,16 @@ component AnimatedSectionBlock(section, order) {
         LazyGrid(columns: 1, spacing: 0, cellHeight: cellH) {
             for row in range(rowCount) key row {
                 HStack(spacing: 0) {
-                    for item in packs.cells(section, row * cols, min((row + 1) * cols, visibleCount)) key item.id {
-                        AnimatedCell(sectionId: section.id, packId: visiblePackId(section), isBig: section.isBig, isRecent: section.isRecent, isCollectibles: section.isCollectibles, item: item, order: order)
+                    let items = animatedCells(section, row * cols, min((row + 1) * cols, visibleCount))
+                    let selections = map(items, item => animatedSelection(item, section.isCollectibles, selection))
+                    let carried = map(items, item => carriedReactions["a." + section.id + "." + item.id] ?? false)
+                    for item, index in items key item.id {
+                        EmojiCell(
+                            sectionId: section.id, packId: visiblePackId(section), isBig: section.isBig, isRecent: section.isRecent,
+                            item: item, order: order, carried: carried[index], cellW: cellW, sel: selections[index],
+                            popupReaction: popupReaction, animatedTint: animatedTint(item, section.isCollectibles),
+                            reactionIsLocked: reactionIsLocked(section.id, item), appearScale: appearScale(), appearDelay: appearDelay(order), appearAt: appearAt
+                        )
                     }
                     if more > 0 && row == rowCount - 1 {
                         let moreTitle = "+" + str(more)
@@ -712,7 +714,6 @@ component SearchStatusOverlay() {
 }
 
 component PickerBody(footer) {
-    let sections = pickerSections()
     VStack(spacing: 0) {
         if !footer && !hideTabs() {
             TabsBar(footer: false)
@@ -720,6 +721,7 @@ component PickerBody(footer) {
         if inSearch() {
             SearchBar()
         }
+        let sections = pickerSections()
         ZStack {
             ScrollView {
                 if !inSearch() {
