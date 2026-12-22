@@ -287,9 +287,15 @@ on toggleUsernameConfirmed() {
     pendingName = nil
     let item = find(items, u => u.username == change.name)
     if item != nil && !item.editable && item.active != change.active {
-        items = map(items, u => u.username == change.name ? ["username": u.username, "active": change.active, "editable": u.editable] : u)
+        let previous = items
+        let attempted = map(items, u => u.username == change.name ? ["username": u.username, "active": change.active, "editable": u.editable] : u)
+        items = attempted
         try { await ui.request(["step", "toggle_extra_username"]) } catch _ {}
-        try { await peers.setUsernameActive(peerId, change.name, change.active) } catch _ {}
+        try {
+            await peers.setUsernameActive(peerId, change.name, change.active)
+        } catch _ {
+            if items == attempted { items = previous }
+        }
     }
 }
 
