@@ -9,6 +9,8 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("ftp.gnu.org/pub", "http://ftp.gnu.org/pub"),
             ("https://example.org/path", "https://example.org/path"),
             ("ftp://example.org/file", "ftp://example.org/file"),
+            ("https:/example.org/path", "https:/example.org/path"),
+            ("https:example.org/path", "https:example.org/path"),
             ("chat://example.org/path", "chat://example.org/path"),
             ("elevenchars://example.org/path", "http://elevenchars://example.org/path"),
             ("alice@example.org", "mailto:alice@example.org"),
