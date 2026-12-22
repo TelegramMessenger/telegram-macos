@@ -205,6 +205,23 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
         return state
     }
 
+    struct CodeCountdown {
+        private var request: UnauthorizedAccountStateContents?
+        private var startedAt: TimeInterval = 0
+
+        mutating func start(for state: UnauthorizedAccountStateContents, now: TimeInterval) -> TimeInterval {
+            guard case let .confirmationCodeEntry(_, _, _, timeout, _, _, _, _) = state, timeout != nil else {
+                request = nil
+                return 0
+            }
+            if request != state {
+                request = state
+                startedAt = now
+            }
+            return startedAt
+        }
+    }
+
     private struct PhoneEntry: Equatable {
         let code: Int32
         let number: String
@@ -274,6 +291,7 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
     private var codeReady = false
     private var codeLength = 0
     private var codeLocked = false
+    private var codeCountdown = CodeCountdown()
     private var pendingExternalCode = ""
     private var currentCodeType: SentAuthorizationCodeType?
     private var wordStartsWith: String?
@@ -842,6 +860,7 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
         tokenEventsDisposable.set(nil)
 
         let currentState: UnauthorizedAccountStateContents = state.state ?? .empty
+        let countdownStart = codeCountdown.start(for: currentState, now: Date().timeIntervalSince1970)
         if state.lockAfterLogin { return }
 
         if state.tokenAvailable, state.qrEnabled {
@@ -969,7 +988,7 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
                         "emailPattern": emailPattern.map(Value.string) ?? .null,
                         "fragmentUrl": fragmentUrl.map(Value.string) ?? .null,
                         "nextType": nextType.map { .string(Self.nextTypeName($0)) } ?? .null,
-                        "countdownStart": .double(timeout == nil ? 0 : Date().timeIntervalSince1970),
+                        "countdownStart": .double(countdownStart),
                         "timeout": timeout.map { .int(Int($0)) } ?? .null,
                     ]))
                 }
