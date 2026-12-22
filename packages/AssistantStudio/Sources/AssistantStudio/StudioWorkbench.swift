@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCompiler
 import LoomCore
 import LoomPlugins
@@ -305,15 +305,7 @@ public final class StudioWorkbench {
         return items
     }
 
-    @discardableResult
-    public static func present(studio: AssistantStudio, model: @escaping () -> StudioModel, configure: ((StudioWorkbench) -> Void)? = nil,
-                               extraItems: [LoomEditorBrowserItem] = [], selecting projectID: String? = nil) -> NSWindow {
-        let items = browserItems(studio: studio) { id in
-            let workbench = StudioWorkbench(studio: studio, model: model(), projectID: id)
-            configure?(workbench)
-            return workbench
-        }
-        let selected = projectID.flatMap { id in items.firstIndex { $0.subtitle == id } } ?? 0
-        return LoomEditorBrowserWindow.present(title: "Developer", items: items + extraItems, selected: selected, autosaveName: "LoomAssistantWorkbench", warmCapacity: 2)
+    public static func selectedItem(in items: [LoomEditorBrowserItem], projectID: String?) -> Int {
+        projectID.flatMap { id in items.firstIndex { $0.subtitle == id } } ?? 0
     }
 }
