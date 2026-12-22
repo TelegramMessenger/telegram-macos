@@ -452,7 +452,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         didStart = true
         _ = makeWebViewIfNeeded()
         MiniAppAgentBridge.register(self)
-        if let peerId = bot?.id { FastSettings.markWebAppAsConfirmed(peerId) }
+        if let peerId = bot?.id { FastSettings.markWebAppAsConfirmed(peerId, accountId: context.peerId) }
 
         if let requestData {
             switch requestData {
@@ -640,7 +640,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let result = OneShot(decisionHandler)
         guard let peer = requestData?.bot else { result.finish(.deny); return }
-        if FastSettings.botAccessTo(type.rawValue, peerId: peer.id) { result.finish(.grant); return }
+        let accountId = context.peerId
+        if FastSettings.botAccessTo(type.rawValue, peerId: peer.id, accountId: accountId) { result.finish(.grant); return }
         let runConfirm: () -> Void = { [weak self] in
             let info = webAppAlertInformation { values in
                 switch type {
@@ -654,7 +655,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             LoomAppUI.ask(plain: info, ok: L.webApp.accessAllow, for: window) { answer in
                 guard answer.ok else { result.finish(.deny); return }
                 result.finish(.grant)
-                FastSettings.allowBotAccessTo(type.rawValue, peerId: peer.id)
+                FastSettings.allowBotAccessTo(type.rawValue, peerId: peer.id, accountId: accountId)
             }
         }
         let permission: Signal<Bool, NoError>
