@@ -153,7 +153,7 @@ public final class WebappBrowserController {
 }
 
 final class WebappBrowserSession {
-    private struct Snapshot: Equatable {
+    struct Snapshot: Equatable {
         var tabs: [BrowserTabData] = []
         var fullscreen: Bool = false
         var shakeId: String = ""
@@ -197,11 +197,11 @@ final class WebappBrowserSession {
 
         mutating func close(_ unique: BrowserTabData.Unique, id: String) {
             if let index = tabs.firstIndex(where: { $0.unique == unique }) {
-                tabs.remove(at: index)
+                let wasSelected = tabs.remove(at: index).selected
                 let selectedIndex = index == tabs.count ? tabs.count - 1 : index
                 for i in tabs.indices {
                     tabs[i].index = i
-                    tabs[i].selected = selectedIndex == i
+                    if wasSelected { tabs[i].selected = selectedIndex == i }
                 }
             }
             pageReadyIds.remove(id)
