@@ -209,7 +209,21 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
     }
 
     func userNotificationCenter(_ center: NSUserNotificationCenter, didActivate notification: NSUserNotification) {
+        if let response = MacNotifications.response(notification.activationType, notification.response?.string) {
+            delegate?.platformNotification(MacNotifications.described(notification.identifier, notification.userInfo), didReceive: response)
+        }
         center.removeDeliveredNotification(notification)
+    }
+
+    static func response(_ activation: NSUserNotification.ActivationType, _ reply: String?) -> PlatformNotificationResponse? {
+        switch activation {
+        case .contentsClicked, .actionButtonClicked:
+            return .opened
+        case .replied:
+            return reply.map(PlatformNotificationResponse.replied)
+        default:
+            return nil
+        }
     }
 }
 

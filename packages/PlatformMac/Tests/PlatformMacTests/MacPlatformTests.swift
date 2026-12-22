@@ -140,6 +140,11 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(MacWorkspace().iconImage(forFileExtension: "txt", pixelSize: CGSize(width: 60, height: 60)).flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))?.size, NSSize(width: 50, height: 50))
     }
 
+    func testLegacyNotificationActivationBecomesAResponse() {
+        let activations: [NSUserNotification.ActivationType] = [.contentsClicked, .actionButtonClicked, .replied, .none]
+        XCTAssertEqual(activations.map { MacNotifications.response($0, "hi").map { String(describing: $0) } }, ["opened", "opened", "replied(\"hi\")", nil])
+    }
+
     private final class FakeWindow: NSWindow {
         var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
         override var isKeyWindow: Bool { state.isKey }
