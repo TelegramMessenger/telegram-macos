@@ -1,8 +1,4 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#else
 import Foundation
-#endif
 
 package enum LinkProgressHit: Equatable {
     case block(CGRect), button(CGRect)
