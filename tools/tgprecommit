@@ -43,9 +43,11 @@ STRING_LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
 
 
 def git(*arguments, check=False):
-    result = subprocess.run(["git", "-C", ROOT] + list(arguments), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run(["git", "-C", ROOT, "--literal-pathspecs", *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if check and result.returncode != 0:
         raise RuntimeError(result.stderr.decode())
+    if "-z" in arguments:
+        return os.fsdecode(result.stdout)
     return result.stdout.decode("utf-8", "replace")
 
 
@@ -71,21 +73,21 @@ class Change:
     def collect(self):
         if self.mode == "paths":
             return [{"status": "M", "path": p, "new_mode": "", "old_mode": ""} for p in self.explicit]
-        command = ["git", "-C", ROOT, "-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-M", "--ignore-submodules=dirty"]
-        raw = subprocess.run(command + self.diff_arguments(), stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+        raw = git("-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-z", "-M", "--ignore-submodules=dirty",
+                  *self.diff_arguments())
+        fields = iter(raw.split("\0"))
         entries = []
-        for line in raw.split("\n"):
-            if not line.startswith(":"):
-                continue
-            meta, names = line.split("\t", 1)
-            parts = meta[1:].split()
-            names = names.split("\t")
-            entry = {"old_mode": parts[0], "new_mode": parts[1], "status": parts[4][0], "path": names[-1]}
-            if len(names) > 1:
-                entry["old_path"] = names[0]
+        for meta in fields:
+            if not meta:
+                break
+            old_mode, new_mode, _, _, status = meta[1:].split()
+            entry = {"old_mode": old_mode, "new_mode": new_mode, "status": status[0], "path": next(fields)}
+            if status[0] in ("R", "C"):
+                entry["old_path"] = entry["path"]
+                entry["path"] = next(fields)
             entries.append(entry)
         if self.mode != "staged":
-            for path in git("ls-files", "--others", "--exclude-standard").split("\n"):
+            for path in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
                 if path:
                     mode = "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
                     entries.append({"old_mode": "000000", "new_mode": mode, "status": "A", "path": path})

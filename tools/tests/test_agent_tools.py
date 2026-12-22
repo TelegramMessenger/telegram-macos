@@ -45,6 +45,40 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_git_paths_survive_renames_and_untracked_files(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
+            def git(*args):
+                subprocess.run(["git", "-C", root, *args], check=True)
+
+            old, new, other = "До.swift", "Экран [1].swift", "Экран 1.swift"
+            screen = "Меню.loom" if os.name == "nt" else "Меню\tнастройки\n.loom"
+            compiled = "Экран.loomb"
+            git("init", "-q")
+            source = b"let first = 1\nlet second = 2\n"
+            Path(root, old).write_bytes(source)
+            Path(root, other).write_bytes(b"let value = 0\n")
+            git("add", "--", old, other)
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base", "--no-gpg-sign")
+            git("mv", old, new)
+            Path(root, new).write_bytes(source + b"// added\n")
+            Path(root, other).write_bytes(b"let value = 1\n")
+            Path(root, compiled).write_bytes(b"fixture")
+            git("add", "-f", "--", new, other, compiled)
+            Path(root, screen).write_bytes(b"Text(\"test\")\n")
+            for quoting in ("true", "false"):
+                git("config", "core.quotePath", quoting)
+                for mode in ("staged", "worktree", "base"):
+                    with self.subTest(quotePath=quoting, mode=mode):
+                        change = tgprecommit.Change(mode, "HEAD", [])
+                        self.assertCountEqual(change.paths(), [new, other, compiled] + ([] if mode == "staged" else [screen]))
+                        rename = next(e for e in change.entries if e["path"] == new)
+                        self.assertEqual((rename["status"], rename["old_path"]), ("R", old))
+                        self.assertEqual(change.added_lines(new), [(3, "// added")])
+                        report = SilentReport()
+                        tgprecommit.check_forbidden(change, report)
+                        self.assertTrue(report.failed)
+                        self.assertIn(compiled, report.rows[0][2][0])
+
     def test_comment_detection_ignores_strings_and_markers(self):
         problem = tgprecommit.comment_problem
         self.assertEqual(problem("    let x = 1 // why", ".swift"), "comment")
