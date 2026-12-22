@@ -1,13 +1,13 @@
 import Foundation
-import QuartzCore
 import LottiePlayer
 import LoomCore
 import LoomUI
 
-final class QrStudioNoGiftsLayer: LoomHostedLayer {
+final class QrStudioNoGiftsLayer: LoomLayerProvider {
     private static let animation: Data? = Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
 
-    let layer = CALayer()
+    private let contentLayer = SimpleLayer()
+    var nativeContent: LoomHostLayer { contentLayer }
     let playsMedia = true
     private var context: AnimationPlayerContext?
     private var size = CGSize.zero
@@ -15,7 +15,7 @@ final class QrStudioNoGiftsLayer: LoomHostedLayer {
     private var playable = false
     private var revision = 0
 
-    init() { self.layer.actions = ["contents": NSNull()] }
+    init() { self.contentLayer.actions = ["contents": NSNull()] }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         guard self.size != size || self.scale != scale else { return }
@@ -41,7 +41,7 @@ final class QrStudioNoGiftsLayer: LoomHostedLayer {
         self.context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             DispatchQueue.main.async { [weak self] in
-                if let self, self.revision == revision { self.layer.contents = image }
+                if let self, self.revision == revision { self.contentLayer.contents = image }
             }
         }, release: {}, updateState: { _ in })
     }
