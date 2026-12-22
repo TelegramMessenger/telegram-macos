@@ -1018,16 +1018,21 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
     return YES;
 }
 
+- (NSAttributedString *)textWithinLimit:(NSAttributedString *)text {
+    NSUInteger limit = self.delegate == nil ? INT32_MAX : [self.delegate maxCharactersLimit:self];
+    if (text.length <= limit) {
+        return text;
+    }
+    NSUInteger end = [text.string rangeOfComposedCharacterSequenceAtIndex:limit].location;
+    return [text attributedSubstringFromRange:NSMakeRange(0, end)];
+}
+
 - (void)textDidChange:(NSNotification *)notification {
-    int limit = self.delegate == nil ? INT32_MAX : [self.delegate maxCharactersLimit: self];
-    
-    if (self.string != nil && self.string.length > 0 && self.string.length > limit) {
-        
-        NSAttributedString *string = [self.attributedString attributedSubstringFromRange:NSMakeRange(0, MIN(limit, self.attributedString.string.length))];
-        
-        NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithAttributedString: string];
+    NSTextStorage *storage = _textView.textStorage;
+    NSAttributedString *string = [self textWithinLimit:storage];
+    if (string.length < storage.length) {
         NSRange selectedRange = _textView.selectedRange;
-        [_textView.textStorage setAttributedString:attr];
+        [storage setAttributedString:string];
         [self discardUndoAfterProgrammaticChange];
         [self update:notification != nil];
         [self setSelectedRange:NSMakeRange(MIN(selectedRange.location, string.length), 0)];
@@ -1519,12 +1524,9 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
 }
     
 -(void)setAttributedString:(NSAttributedString *)attributedString animated:(BOOL)animated {
-    int limit = self.delegate == nil ? INT32_MAX : [self.delegate maxCharactersLimit: self];
-    
-    NSAttributedString *string = [attributedString attributedSubstringFromRange:NSMakeRange(0, MIN(limit, attributedString.string.length))];
-    
-    NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithAttributedString: string];
-        
+    NSAttributedString *string = [self textWithinLimit:attributedString];
+    NSMutableAttributedString *attr = [string mutableCopy];
+
     [string enumerateAttribute:NSFontAttributeName inRange:NSMakeRange(0, string.length) options:0 usingBlock:^(NSFont *value, NSRange range, BOOL * _Nonnull stop) {
         [attr addAttribute:NSFontAttributeName value:[[NSFontManager sharedFontManager] convertFont:value toSize:_textFont.pointSize] range:range];
     }];
