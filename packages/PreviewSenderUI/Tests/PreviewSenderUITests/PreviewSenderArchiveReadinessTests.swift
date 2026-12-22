@@ -11,6 +11,19 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         super.tearDown()
     }
 
+    func testArchiveHoldsOnlyTheFilesLeftInThePreview() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = ["kept.txt", "removed.txt"].map(folder.appendingPathComponent)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        let id = arc4random()
+        let both = previewArchive(id: id, files: files), one = previewArchive(id: id, files: [files[0]])
+        defer { for path in [folder.path, both.path, one.path] { try? FileManager.default.removeItem(atPath: path) } }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: both.path).sorted(), ["kept.txt", "removed.txt"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: one.path), ["kept.txt"])
+        XCTAssertNotEqual(both, one)
+    }
+
     func testSendChecksArchiveReadinessWhileTheArchiverReportsProgressOnItsOwnQueue() {
         let archiverQueue = Queue(name: "ArchiverContext")
         let finishedArchives = Atomic(value: 0)
