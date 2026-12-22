@@ -123,3 +123,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@sashcheka](https://github.com/sashcheka) | 3 | Newcomer | 1 | 0 | – |
 | 87 | [@akamevsworld](https://github.com/akamevsworld) | 3 | Newcomer | 1 | 0 | – |
 | 88 | [@Sspozi](https://github.com/Sspozi) | 3 | Newcomer | 1 | 0 | – |
+| 89 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
