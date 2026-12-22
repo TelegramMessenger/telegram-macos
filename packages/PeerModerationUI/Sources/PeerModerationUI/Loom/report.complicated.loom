@@ -1,32 +1,51 @@
 requires account
+meta host = "PeerModerationUI.ComplicatedReportSession"
+meta presentation = "modal"
+meta closeButton = true
+meta keepsHeaderEdgeVisible = true
+meta titleState = "title"
+meta navigationTitleState = "title"
 meta analytics = "report.reason"
 meta returnKey = "primary"
 meta priority = "medium"
 
+import app
 import navigate
 import ui
 
-state options = nil
-state commentOptional = false
+state page = nil
+state title = ""
+state nested = false
 state heading = ""
 state info = nil
 state choice = nil
 state comment = ""
 state finished = false
 
-on choose(index) {
+on appear() {
+    if page.kind == "comment" { app.analyticsScreen("report.details") }
+    else if nested { app.analyticsScreen("report.option") }
+}
+
+on finish(result) {
+    if !finished {
+        finished = true
+        if nested { ui.publish(result) } else { ui.done(result) }
+    }
+}
+
+on choose(option) {
     if choice == nil && !finished {
-        choice = index
+        choice = option
         var response = nil
-        try { response = await ui.request(["choose", index]) } catch _ {}
+        try { response = await ui.request(["choose", option]) } catch _ {}
         choice = nil
-        if response != nil && response.received {
-            if response.kind == nil {
-                finished = true
-                ui.done()
-            } else if response.kind == "list" || response.kind == "comment" {
-                let analytics = response.kind == "comment" ? "report.details" : "report.option"
-                try { await ui.request(["openPage", analytics]) } catch _ {}
+        if !finished && response != nil && response.received {
+            let nextPage = response.page
+            if nextPage == nil {
+                emit("finish", nil)
+            } else if nextPage.kind == "list" || nextPage.kind == "comment" {
+                ui.push("report.complicated", ["nested": true, "title": nextPage.title, "heading": nextPage.title, "info": info, "page": nextPage], "finish")
             }
         }
     }
@@ -35,12 +54,11 @@ on choose(index) {
 on link(url) { navigate.link(url) }
 
 on primary() {
-    if options == nil && !finished {
-        if utf16(comment) > 128 || (!commentOptional && isEmpty(comment)) {
+    if page.kind == "comment" && !finished {
+        if utf16(comment) > 128 || (!page.optional && isEmpty(comment)) {
             ui.shake("comment")
         } else {
-            finished = true
-            ui.done(comment)
+            emit("finish", ["id": page.id, "text": comment])
         }
     }
 }
@@ -54,20 +72,20 @@ component PlainHeader(text) {
 on button(id) { emit("primary") }
 
 InfoColumn(bottom: 20, blocks: [
-    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": options != nil],
-    ["kind": "section", "gap": sectionGap, "hidden": options != nil, "section": ["rows": [
+    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
+    ["kind": "section", "gap": sectionGap, "hidden": page.kind != "comment", "section": ["rows": [
         ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true]]]],
-    ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": options != nil],
-    ["kind": "section", "gap": 10, "hidden": options == nil, "section": ["id": "options"]]
+    ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": page.kind != "comment"],
+    ["kind": "section", "gap": 10, "hidden": page.kind == "comment", "section": ["id": "options"]]
 ]) {
     slot section(s) {
         PlainHeader(text: upper(heading))
-        if count(options) > 0 {
+        if count(page.options) > 0 {
             Card {
-                for option, i in options key i {
-                    Row(id: "option.\(i)") { RowTitle(text: option).lineLimit(1); Spacer(); RowNext() }
-                        .onTap { emit("choose", i) }
-                    if i + 1 < count(options) { RowSeparator() }
+                for option, i in page.options key i {
+                    Row(id: "option.\(i)") { RowTitle(text: option.text).lineLimit(1); Spacer(); RowNext() }
+                        .onTap { emit("choose", option) }
+                    if i + 1 < count(page.options) { RowSeparator() }
                 }
             }
         }
