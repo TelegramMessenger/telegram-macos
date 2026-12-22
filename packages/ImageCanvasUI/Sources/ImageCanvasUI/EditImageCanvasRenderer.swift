@@ -552,29 +552,26 @@ func editImageCanvasPaintBuffer(_ touches: [EditImageDrawTouch], size: CGSize, s
 func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanvasTextLayoutCache, frame: CGImage?, size: CGSize, scale: CGFloat, zoom: CGFloat) -> CGImage? {
     if case let .sticker(sticker) = entity.content { return frame ?? sticker.image }
     if let reaction = entity.storyReaction { return reaction.icon.image }
-    return editImageCanvasGenerateImage(CGSize(width: size.width * scale, height: size.height * scale), colorSpace: deviceColorSpace, flipped: true) { pixels, context in
+    let pixels = CGSize(width: size.width * scale, height: size.height * scale), reference = entity.referenceSize
+    func badge(_ plan: EditImageCanvasBadgePlan, _ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?) -> CGImage? {
+        plan.image(appearance, icon: icon, size: pixels, scale: scale * zoom, colorSpace: deviceColorSpace)
+    }
+    switch entity.content {
+    case let .link(link):
+        return badge(link.layout(referenceSize: reference), link, icon: link.icon)
+    case let .location(location):
+        return badge(location.layout(referenceSize: reference), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?._cgImage : nil)
+    case let .weather(weather):
+        return badge(weather.layout(referenceSize: reference), weather, icon: frame ?? weather.artwork?.image)
+    case .text, .sticker, .reaction, .shape, .bubble, .vector:
+        break
+    }
+    return editImageCanvasGenerateImage(pixels, colorSpace: deviceColorSpace, flipped: true) { pixels, context in
+        guard case let .text(text) = entity.content else { return }
         context.translateBy(x: pixels.width / 2, y: pixels.height / 2)
         context.scaleBy(x: scale * zoom, y: scale * zoom)
-        let referenceSize = entity.referenceSize
-        func drawBadge(_ plan: EditImageCanvasBadgePlan, _ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?) {
-            let ink = plan.ink(appearance, icon: icon)
-            context.scaleBy(x: plan.unit, y: plan.unit)
-            context.translateBy(x: -ink.size.width / 2, y: -ink.size.height / 2)
-            ink.draw(in: context, dirtyRect: CGRect(origin: .zero, size: ink.size), flipped: true)
-        }
-        switch entity.content {
-        case let .text(text):
-            let layout = cache.layout(for: entity.id, text: text, referenceSize: referenceSize)
-            layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2, y: -layout.boxSize.height / 2))
-        case let .link(link):
-            link.draw(in: context, referenceSize: referenceSize)
-        case let .location(location):
-            drawBadge(location.layout(referenceSize: referenceSize), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?._cgImage : nil)
-        case let .weather(weather):
-            drawBadge(weather.layout(referenceSize: referenceSize), weather, icon: frame ?? weather.artwork?.image)
-        case .sticker, .reaction, .shape, .bubble, .vector:
-            break
-        }
+        let layout = cache.layout(for: entity.id, text: text, referenceSize: reference)
+        layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2, y: -layout.boxSize.height / 2))
     }
 }
 

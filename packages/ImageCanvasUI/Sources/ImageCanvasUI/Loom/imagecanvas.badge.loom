@@ -8,7 +8,9 @@ state lightness = 1
 state image = ""
 
 func badgeFill() = style == "white" ? "#ffffff" : style == "black" ? "#000000" : style == "transparent" ? "#000000@0.2" : ink + "@" + str(alpha)
-func badgeInk() = style == "white" || (style == "custom" && lightness > 0.705) ? "#000000" : "#ffffff"
+func linkTint() = style == "white" ? "#0a84ff" : style == "black" ? "#64d2ff" : "#ffffff"
+func badgeInk() = plan.link == true && (style == "white" || style == "black") ? linkTint() : style == "white" || (style == "custom" && lightness > 0.705) ? "#000000" : "#ffffff"
+func iconTints() = plan.link == true ? [linkTint(), linkTint()] : pinTints()
 func pinTints() = style == "white" ? ["#1ebd5e", "#1c92ff"] : style == "black" ? ["#3ef588", "#4faaff"] : ["#ffffff", "#ffffff"]
 
 func label(value, font, x, h, room) {
@@ -68,9 +70,49 @@ func locationPlan(name, length, flag, reference) {
         ["x": inset, "y": (h - side) / 2, "side": side], flag == nil ? nil : flagStamp(flag, side))
 }
 
+func readsRightToLeft(value) = (first(text.clusters(value + ".") ?? []).index ?? 0) > 0
+
+func steer(value, rtl) = readsRightToLeft(value) == rtl ? value : fromCodepoints([rtl ? 8207 : 8206]) + value
+
+func wrapped(value, lines) = count(lines) < 2 ? [value] : [lines[0].text, steer(join(map(slice(lines, 1, count(lines)), line => line.text), ""), readsRightToLeft(value))]
+
+func flattened(value) = join(splitWhitespace(replace(value, fromCodepoints([8203]), " ")), " ")
+
+func cardLines(source, size, weight, accent, width, limit) {
+    let value = flattened(source)
+    let font = ["size": size, "weight": weight]
+    let rise = first(text.lines("x", font)).baseline
+    let lines = value == "" ? [] : limit == 1 ? [value] : wrapped(value, text.lines(value, font, width) ?? [])
+    return map(lines, line => ["text": line, "size": size, "weight": weight, "accent": accent, "rise": rise])
+}
+
+func cardPlan(label, page, picture, reference) {
+    let k = badgeUnit(max(reference[0], reference[1]))
+    let u = max(0.2, reference[0] / 1080) / k
+    let small = picture != nil && !page.large
+    let content = 548 * u
+    let room = content - (small ? 122 * u : 0)
+    let lines = cardLines(page.site, 25 * u, "semibold", true, room, 1) + cardLines(page.headline, 29 * u, "semibold", false, room, 2) + cardLines(page.summary, 25 * u, "regular", false, room, 2)
+    let copy = 32 * u + max(max(1, count(lines)) * 34 * u, small ? 106 * u : 0)
+    let tall = picture == nil || small ? 0 : min(315 * u, max(140 * u, content * picture[1] / picture[0]))
+    let body = copy + (tall > 0 ? tall + 16 * u : 0)
+    let top = page.below ? 76 * u : 20 * u
+    let h = body + 96 * u
+    let base = (page.below ? 53 * u : top + body + 41 * u)
+    return ["width": 620 * u * k, "height": h * k, "unit": k, "w": 620 * u, "h": h, "r": 32 * u, "u": u,
+        "body": ["x": 20 * u, "y": top, "w": 580 * u, "h": body],
+        "picture": picture == nil ? nil : small ? ["x": 478 * u, "y": top + 16 * u, "w": 106 * u, "h": 106 * u] : ["x": 36 * u, "y": top + copy, "w": content, "h": tall],
+        "lines": map(range(count(lines)), i => [...lines[i], "x": 36 * u, "y": top + 41 * u + i * 34 * u - lines[i].rise, "room": room])
+            + map(cardLines(label, 32 * u, "medium", true, 580 * u, 1), line => [...line, "x": 20 * u, "y": base - line.rise, "room": 580 * u])]
+}
+
 on weather(temperature, emoji, colored, reference) { plan = weatherPlan(temperature, emoji, colored, reference) }
 on location(name, length, flag, reference) { plan = locationPlan(name, length, flag, reference) }
+on link(name, length, reference) { plan = [...locationPlan(name, length, nil, reference), "link": true] }
+on card(label, page, picture, reference) { plan = cardPlan(label, page, picture, reference) }
 
-if plan != nil {
-    CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? pinTints() : []).id("badge")
+if plan != nil && plan.lines != nil {
+    CanvasLinkCard(plan: plan, fill: style == "black" ? "#1c2630" : "#ffffff", accent: style == "black" ? "#63d1ff" : "#0a85ff", ink: style == "black" ? "#ffffff" : "#222222", image: image).id("card")
+} else if plan != nil {
+    CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? iconTints() : []).id("badge")
 }

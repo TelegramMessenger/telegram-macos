@@ -811,6 +811,22 @@ component CanvasBadge(plan, fill, ink, image = "", tints = []) {
             .frame(maxWidth: plan.title.room).pixelSnap(false).offset(x: plan.title.x, y: plan.title.y)
     }.frame(width: plan.w, height: plan.h).accessibility(role: "none")
 }
+component CanvasLinkCard(plan, fill, accent, ink, image = "") {
+    let u = plan.u
+    ZStack(alignment: .topLeading) {
+        Rect().fill(fill).frame(width: plan.w, height: plan.h).cornerRadius(plan.r)
+        Rect().fill(color(accent, opacity: 0.1)).frame(width: plan.body.w, height: plan.body.h).cornerRadius(12 * u).offset(x: plan.body.x, y: plan.body.y)
+        Rect().fill(accent).frame(width: 4 * u, height: plan.body.h - 8 * u).cornerRadius(2 * u).offset(x: plan.body.x, y: plan.body.y + 4 * u)
+        if plan.picture != nil && image != "" {
+            Image(image).contentMode(.fill).frame(width: plan.picture.w, height: plan.picture.h).cornerRadius(10 * u).clip().offset(x: plan.picture.x, y: plan.picture.y)
+        }
+        for i in range(count(plan.lines)) key i {
+            let line = plan.lines[i]
+            Text(line.text).font(size: line.size, weight: line.weight).smoothFonts(true).color(line.accent ? accent : ink).lineLimit(1).textAlign(.leading)
+                .frame(maxWidth: line.room).pixelSnap(false).offset(x: line.x, y: line.y)
+        }
+    }.frame(width: plan.w, height: plan.h).accessibility(role: "none")
+}
 component CanvasItemHandle() {
     Rect()
         .fill("#2481cc")

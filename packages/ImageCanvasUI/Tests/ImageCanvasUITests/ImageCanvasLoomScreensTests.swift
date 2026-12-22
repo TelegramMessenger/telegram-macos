@@ -147,7 +147,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertNil(try cameraInset(cameraPhoto(8, 6), frame: CGRect(x: 0, y: 0, width: 40, height: 0)))
     }
 
-    private func restoredDraft(_ entity: EditImageCanvasEntity) throws -> [EditImageCanvasEntity] {
+    private func decoded<T>(_ work: @escaping () throws -> T) throws -> T {
         let service = ImageDecodeService()
         service.requiresSandbox = false
         let listener = NSXPCListener.anonymous()
@@ -160,15 +160,19 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             service.invalidateAll()
             listener.invalidate()
         }
-        let data = try EditImageCanvasArchive.encode(paintings: [], entities: [entity])
         let decoded = expectation(description: "decoded")
-        var draft: [EditImageCanvasEntity]?
+        var result: T?
         DispatchQueue.global().async {
-            draft = try? EditImageCanvasArchive.decode(data).entities
+            result = try? work()
             decoded.fulfill()
         }
         wait(for: [decoded], timeout: 15)
-        return try XCTUnwrap(draft)
+        return try XCTUnwrap(result)
+    }
+
+    private func restoredDraft(_ entity: EditImageCanvasEntity) throws -> [EditImageCanvasEntity] {
+        let data = try EditImageCanvasArchive.encode(paintings: [], entities: [entity])
+        return try decoded { try EditImageCanvasArchive.decode(data).entities }
     }
 
     func testRestoredCameraDraftLooksTheSameInPreviewAndExport() throws {
@@ -285,6 +289,26 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         return .location(location)
     }
 
+    private func link(_ title: String, style: EditImageCanvasBadgeStyle = .white, headline: String? = nil, picture: CGImage? = nil, large: Bool = true, below: Bool = false) throws -> EditImageCanvasLink {
+        var link = try XCTUnwrap(EditImageCanvasLink(address: "https://telegram.org", title: title))
+        link.style = style
+        guard let headline else { return link }
+        var preview = EditImageCanvasLinkPreview(site: "HHHH", headline: headline, summary: "")
+        if let picture {
+            let data = try XCTUnwrap(NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]))
+            preview = try decoded {
+                var preview = preview
+                preview.setThumbnail(data)
+                return preview
+            }
+            XCTAssertTrue(preview.hasImage)
+        }
+        preview.largeMedia = large
+        preview.positionBelowText = below
+        link.preview = preview
+        return link
+    }
+
     private func badgeSize(_ entity: EditImageCanvasEntity) -> CGSize {
         entity.localSize { _, _ in .zero }
     }
@@ -306,7 +330,9 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
 
     func testRestoredBadgesHaveTheSameBoundsInPreviewAndExport() throws {
         let contents = [location(longTitles[0]), location(longTitles[1], "PL", style: .black), location("Oslo", "NO"),
-                        .weather(EditImageCanvasWeather(emoji: "\u{1F324}", temperature: -18)), .weather(EditImageCanvasWeather(emoji: "\u{2600}", temperature: 104, style: .black))]
+                        .weather(EditImageCanvasWeather(emoji: "\u{1F324}", temperature: -18)), .weather(EditImageCanvasWeather(emoji: "\u{2600}", temperature: 104, style: .black)),
+                        .link(try link(longTitles[0])), .link(try link("Telegram", style: .black)),
+                        .link(try link(longTitles[0], style: .black, headline: longTitles[0], picture: cameraPhoto(80, 40), below: true)), .link(try link("Telegram", headline: longTitles[1], picture: cameraPhoto(80, 40), large: false))]
         for content in contents {
             for (rotation, mirrored) in [(CGFloat(0), false), (.pi / 2, false), (0, true)] {
                 let entity = badge(content, rotation: rotation, mirrored: mirrored)
@@ -443,6 +469,80 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
                 XCTAssertEqual(pin.midY, 240, accuracy: 2)
                 XCTAssertGreaterThan(pin.height, pin.width)
                 XCTAssertEqual(pin.midX, frame.minX + frame.height * 0.48, accuracy: 2)
+            }
+        }
+    }
+
+    func testLinkBadgesColorThePlateTheTitleAndTheIcon() throws {
+        XCTAssertNotNil(TelegramVectorIcons.bundledImage(named: "Icon_EditImageStoryLink"))
+        for (address, height) in [("t.me", 47), ("telegram.org", 35)] as [(String, CGFloat)] {
+            XCTAssertEqual(try badgeSize(badge(.link(XCTUnwrap(EditImageCanvasLink(address: address, title: "HHHH"))))).height, height)
+        }
+        let blue: [CGFloat] = [0.04, 0.52, 1], cyan: [CGFloat] = [0.39, 0.82, 1], white: [CGFloat] = [1, 1, 1], black: [CGFloat] = [0, 0, 0]
+        for (style, plate, title, icon) in [(.white, [1, 1, 1, 1], blue, blue), (.black, [0, 0, 0, 1], cyan, cyan), (.transparent, [0, 0, 0, 0.2], white, white), (.custom, [0.9, 0.8, 0.2, 1], black, white)] as [(EditImageCanvasBadgeStyle, [CGFloat], [CGFloat], [CGFloat])] {
+            var link = try link("HHHH", style: style)
+            if style == .custom { link.customColor = EditImageCanvasColor(red: 0.9, green: 0.8, blue: 0.2) }
+            var entity = badge(.link(link))
+            entity.scale = 3
+            let size = CGSize(width: badgeSize(entity).width * 1.5, height: badgeSize(entity).height * 1.5)
+            let frame = CGRect(x: 240 - size.width / 2, y: 240 - size.height / 2, width: size.width, height: size.height)
+            for image in try canvasOutputs(entity, scale: 2) {
+                try check(image, 120, Int(frame.minY / 2) + 2, plate)
+                try check(image, 120, Int(frame.minY / 2) - 2, [0, 0, 0, 0])
+                func painted(_ color: [CGFloat], _ x: CGFloat, _ width: CGFloat, _ accuracy: CGFloat) -> CGRect {
+                    bounds(image, in: CGRect(x: x, y: frame.minY, width: width, height: frame.height)) { pixel in
+                        pixel.alphaComponent > 0.5 && zip([pixel.redComponent, pixel.greenComponent, pixel.blueComponent], color).allSatisfy { abs($0 - $1) < accuracy }
+                    }
+                }
+                let (left, right) = (painted(icon, frame.minX, frame.height * 0.8, 0.35), painted(title, frame.minX + frame.height * 0.9, frame.width - frame.height, 0.12))
+                XCTAssertEqual(left.midY, 240, accuracy: 3)
+                XCTAssertEqual(left.midX, frame.minX + frame.height * 0.48, accuracy: 3)
+                XCTAssertEqual(right.midY, 240, accuracy: 3)
+                XCTAssertGreaterThan(right.height, frame.height * 0.4)
+            }
+        }
+    }
+
+    func testLinkCardsPlaceThePictureTheTextAndTheLabelInPreviewAndExport() throws {
+        let picture = try cameraPhoto(80, 40)
+        for dark in [false, true] {
+            for (below, large, hasPicture) in [(false, true, true), (true, true, true), (false, false, true), (true, false, true), (true, true, false)] {
+                let link = try link("HHHH", style: dark ? .black : .white, headline: "HHHH", picture: hasPicture ? picture : nil, large: large, below: below)
+                var entity = badge(.link(link))
+                let height: CGFloat = !hasPicture ? 196 : large ? 486 : 234
+                XCTAssertEqual(badgeSize(entity).width, 620 * 960 / 1080, accuracy: 0.001)
+                XCTAssertEqual(badgeSize(entity).height, height * 960 / 1080, accuracy: 0.001)
+                XCTAssertEqual(link.previewImage(width: 310, dark: dark).map { [$0.width, $0.height] }, [620, Int(height)])
+                entity.scale = 1.5
+                let unit: CGFloat = 960 / 1080 * 1.5 / 4
+                func point(_ x: CGFloat, _ y: CGFloat) -> (Int, Int) { (Int(120 + (x - 310) * unit), Int(120 + (y - height / 2) * unit)) }
+                let top: CGFloat = below ? 76 : 20
+                let paper: [CGFloat] = dark ? [0.11, 0.15, 0.19, 1] : [1, 1, 1, 1], accent: [CGFloat] = dark ? [0.39, 0.82, 1, 1] : [0.04, 0.52, 1, 1]
+                let panel = zip(paper, accent).map { $0 * 0.9 + $1 * 0.1 }
+                for image in try canvasOutputs(entity, scale: 2) {
+                    for (x, y, color) in [(310, 10, paper), (310, height - 8, paper), (310, top + 8, panel), (2, 2, [0, 0, 0, 0])] as [(CGFloat, CGFloat, [CGFloat])] {
+                        let (x, y) = point(x, y)
+                        try check(image, x, y, color)
+                    }
+                    if hasPicture {
+                        let frame = large ? CGRect(x: 36, y: top + 100, width: 548, height: 274) : CGRect(x: 478, y: top + 16, width: 106, height: 106)
+                        for (x, y, color) in [(-0.1, -0.2, [0.8, 0.2, 0.1, 1]), (0.1, -0.2, [0.1, 0.7, 0.2, 1]), (-0.1, 0.2, [0.1, 0.2, 0.8, 1]), (0.1, 0.2, [0.9, 0.9, 0.9, 1])] as [(CGFloat, CGFloat, [CGFloat])] {
+                            let (x, y) = point(frame.midX + x * frame.width, frame.midY + y * frame.height)
+                            try check(image, x, y, color)
+                        }
+                    }
+                    func row(_ baseline: CGFloat, _ color: [CGFloat], _ x: CGFloat, _ cap: CGFloat) {
+                        let left = 240 + (x - 310) * unit * 2, base = 240 + (baseline - height / 2) * unit * 2, size = cap * unit * 2
+                        let found = bounds(image, in: CGRect(x: left, y: base - size - 4, width: size * 3, height: size + 8)) { pixel in
+                            zip([pixel.redComponent, pixel.greenComponent, pixel.blueComponent], color).allSatisfy { abs($0 - $1) < 0.15 }
+                        }
+                        XCTAssertEqual(found.maxY, base, accuracy: 2)
+                        XCTAssertEqual(found.height, size, accuracy: 2)
+                    }
+                    row(top + 41, accent, 40, 17.6)
+                    row(top + 75, dark ? [1, 1, 1] : [0.13, 0.13, 0.13], 36, 20.4)
+                    row(below ? 53 : height - 35, accent, 20, 22.5)
+                }
             }
         }
     }

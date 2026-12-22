@@ -399,7 +399,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             let layout = location.layout(referenceSize: referenceSize)
             return .venue(coordinates: badgeCoordinates(size: layout.size, radius: layout.radius), venue: location.venue)
         case let .link(link):
-            let geometry = link.geometry(referenceSize: referenceSize)
+            let geometry = link.layout(referenceSize: referenceSize)
             return .link(coordinates: badgeCoordinates(size: geometry.size, radius: geometry.radius), url: link.url)
         case let .reaction(reaction):
             var flags: MediaArea.ReactionFlags = []
@@ -514,7 +514,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case let .location(location):
             return location.layout(referenceSize: referenceSize).size
         case let .link(link):
-            return link.geometry(referenceSize: referenceSize).size
+            return link.layout(referenceSize: referenceSize).size
         case .reaction:
             return EditImageCanvasReaction.size(in: referenceSize)
         case let .weather(weather):
