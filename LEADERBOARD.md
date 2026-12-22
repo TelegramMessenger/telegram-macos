@@ -45,5 +45,6 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 12 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
 | 13 | [@ballisarium](https://github.com/ballisarium) | 45 | Newcomer | 3 | 0 |
-| 14 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
-| 15 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
+| 14 | [@oviron](https://github.com/oviron) | 38 | Newcomer | 1 | 0 |
+| 15 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 |
+| 16 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 |
