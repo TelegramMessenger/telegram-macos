@@ -72,14 +72,16 @@ state panelDragHeight = 0
 state panelDragAd = false
 
 on dragControls(dx, dy, ended) {
-    let baseX = panelDragValid() ? panelDragBaseX : 0
-    let baseY = panelDragValid() ? panelDragBaseY : 0
+    if !panelDragValid() {
+        panelDragBaseX = 0
+        panelDragBaseY = 0
+    }
     let minX = 2 - controlsX()
     let maxX = max(2, viewWidth - controlsWidth() - 4) - controlsX()
     let minY = 2 - controlsY()
     let maxY = max(2, viewHeight - controlsHeight() - 4) - controlsY()
-    let nextX = max(minX, min(maxX, baseX + dx))
-    let nextY = max(minY, min(maxY, baseY + dy))
+    let nextX = max(minX, min(maxX, panelDragBaseX + dx))
+    let nextY = max(minY, min(maxY, panelDragBaseY + dy))
     panelDragWidth = viewWidth
     panelDragHeight = viewHeight
     panelDragAd = hasAd()
