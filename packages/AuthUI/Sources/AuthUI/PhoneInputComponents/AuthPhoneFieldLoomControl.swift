@@ -55,7 +55,9 @@ public final class AuthPhoneFields {
 
     public func submit() {
         guard !locked else { return }
+
         let value = model.readyValue
+
         if let onSubmit {
             onSubmit(value)
         } else {
@@ -71,37 +73,55 @@ public final class AuthPhoneFields {
 
     fileprivate func attach(_ control: AuthPhoneFieldLoomControl) {
         switch control.role {
-        case .code: codeControl = control
-        case .number: numberControl = control
+        case .code:
+            codeControl = control
+        case .number:
+            numberControl = control
         }
     }
 
-    fileprivate func handle(_ event: AuthPhoneInputEvent) -> Bool {
+    // MARK: - Portable event handling
+
+    fileprivate func handle(
+        _ event: AuthPhoneInputEvent,
+        afterNativeCommand: Bool = false
+    ) -> Bool {
+
         let change = model.handle(event, locked: locked)
-        guard change?.followsNativeEdit == true else {
-            apply(change)
-            return change != nil
+
+        // Focus changes requested by a native keyboard command
+        // are applied after AppKit finishes processing that command.
+        if afterNativeCommand, change?.focus != nil {
+            DispatchQueue.main.async { [weak self] in
+                self?.apply(change)
+            }
+            return false
         }
-        DispatchQueue.main.async { [weak self] in
-            self?.apply(change)
-        }
-        return false
+
+        apply(change)
+        return change != nil
     }
 
     private func apply(_ change: AuthPhoneInputChange?) {
         guard let change else { return }
+
         if let reported = change.reported {
             typed = !reported.isEmpty
         }
+
         if change.refreshes {
             refresh()
         }
+
         if change.submits {
             submit()
         }
+
         if let focus = change.focus {
-            (focus == .code ? codeControl : numberControl)?.focus(selectsAll: change.focusSelectsAll)
+            (focus == .code ? codeControl : numberControl)?
+                .focus(selectsAll: change.focusSelectsAll)
         }
+
         if let caret = change.numberCaret {
             numberControl?.setCaret(caret)
         }
@@ -111,54 +131,103 @@ public final class AuthPhoneFields {
 private extension AuthPhoneField {
     init?(id: String) {
         switch id {
-        case AuthPhoneFields.codeID: self = .code
-        case AuthPhoneFields.numberID: self = .number
-        default: return nil
+        case AuthPhoneFields.codeID:
+            self = .code
+        case AuthPhoneFields.numberID:
+            self = .number
+        default:
+            return nil
         }
     }
 }
 
-public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
+// MARK: - macOS native input adapter
+
+public final class AuthPhoneFieldLoomControl: NSObject,
+    LoomNativeTextInput,
+    NSTextFieldDelegate {
+
     fileprivate let role: AuthPhoneField
+
     private let fields: AuthPhoneFields
     private let field = NSTextField()
+
     private var windowObservation: NSKeyValueObservation?
     private var applying = false
+
     private var appliedInk: NSColor?
     private var appliedPlaceholder: String?
     private var appliedPlaceholderColor: NSColor?
 
-    public var view: NSView { field }
-    public var responder: NSResponder? { field.currentEditor() ?? field }
+    public var view: NSView {
+        field
+    }
+
+    public var responder: NSResponder? {
+        field.currentEditor() ?? field
+    }
+
     public var onSubmit: ((String) -> Void)?
 
-    public static func environment(_ base: LoomUIEnvironment, fields: AuthPhoneFields) -> LoomUIEnvironment {
+    // MARK: - Loom environment
+
+    public static func environment(
+        _ base: LoomUIEnvironment,
+        fields: AuthPhoneFields
+    ) -> LoomUIEnvironment {
+
         base.derived {
             var context = base.refreshTheme()
+
             context.theme.nativeFonts["authPhone"] = .code(.title)
+
             let make = context.makeNativeControl
             let preview = context.previewNativeControl
+
             context.nativeControls.insert(.textField)
+
             if let preview {
-                context.previewNativeControl = { element, size, scale in
-                    if element.kind == .textField, AuthPhoneField(id: element.style.id) != nil { return nil }
+                context.previewNativeControl = {
+                    element, size, scale in
+
+                    if element.kind == .textField,
+                       AuthPhoneField(id: element.style.id) != nil {
+                        return nil
+                    }
+
                     return preview(element, size, scale)
                 }
             }
-            context.makeNativeControl = { element, changed in
-                if element.kind == .textField, let role = AuthPhoneField(id: element.style.id) {
-                    return AuthPhoneFieldLoomControl(role: role, fields: fields)
+
+            context.makeNativeControl = {
+                element, changed in
+
+                if element.kind == .textField,
+                   let role = AuthPhoneField(id: element.style.id) {
+                    return AuthPhoneFieldLoomControl(
+                        role: role,
+                        fields: fields
+                    )
                 }
+
                 return make?(element, changed)
             }
+
             return context
         }
     }
 
-    private init(role: AuthPhoneField, fields: AuthPhoneFields) {
+    // MARK: - Initialization
+
+    private init(
+        role: AuthPhoneField,
+        fields: AuthPhoneFields
+    ) {
         self.role = role
         self.fields = fields
+
         super.init()
+
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -167,62 +236,124 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
-        windowObservation = field.observe(\.window, options: .new) { [weak self] field, _ in
-            if field.window != nil { self?.focusIfPreferred() }
+
+        windowObservation = field.observe(
+            \.window,
+            options: .new
+        ) { [weak self] field, _ in
+
+            if field.window != nil {
+                self?.focusIfPreferred()
+            }
         }
+
         fields.attach(self)
         sync()
     }
 
-    public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    // MARK: - Updates
+
+    public func update(
+        _ element: Element,
+        theme: LoomTheme,
+        animated: Bool
+    ) {
         let style = element.style
         let font = NSFont.code(.title)
+
         if field.font != font {
             field.font = font
         }
-        let ink = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
+
+        let ink = NSColor(
+            cgColor: theme.color(
+                element.effectiveForeground,
+                default: "text"
+            )
+        )
+
         if appliedInk != ink {
             appliedInk = ink
             field.textColor = ink
         }
+
         let editable = !style.disabled
+
         field.isEditable = editable
+
+        // NSTextView mutation stays inside the native input slot.
         (field.currentEditor() as? NSTextView)?.isEditable = editable
-        field.cell?.setAccessibilityLabel(style.accessibilityLabel)
+
+        field.cell?.setAccessibilityLabel(
+            style.accessibilityLabel
+        )
+
         if role == .code {
-            let secondary = NSColor(cgColor: theme.color(nil, default: "secondary")) ?? .gray
-            if appliedPlaceholder != style.placeholder || appliedPlaceholderColor != secondary {
+            let secondary = NSColor(
+                cgColor: theme.color(nil, default: "secondary")
+            ) ?? .gray
+
+            if appliedPlaceholder != style.placeholder ||
+                appliedPlaceholderColor != secondary {
+
                 appliedPlaceholder = style.placeholder
                 appliedPlaceholderColor = secondary
-                LoomCoreTextBackend.Label(style.placeholder, font: .normal(.header), color: secondary).applyPlaceholder(to: field)
+
+                LoomCoreTextBackend.Label(
+                    style.placeholder,
+                    font: .normal(.header),
+                    color: secondary
+                ).applyPlaceholder(to: field)
             }
         } else {
             fields.placeholder = style.placeholder
         }
+
         sync()
     }
 
+    // MARK: - Synchronization
+
     func sync() {
         applying = true
-        defer { applying = false }
-        let text = role == .code ? fields.model.code : fields.model.number
+        defer {
+            applying = false
+        }
+
+        let text = role == .code
+            ? fields.model.code
+            : fields.model.number
+
         if field.stringValue != text {
             field.stringValue = text
         }
     }
 
     func setCaret(_ location: Int?) {
-        guard let editor = field.currentEditor() else { return }
+        guard let editor = field.currentEditor() else {
+            return
+        }
+
         let length = (field.stringValue as NSString).length
-        editor.selectedRange = NSRange(location: min(location ?? length, length), length: 0)
+
+        editor.selectedRange = NSRange(
+            location: min(location ?? length, length),
+            length: 0
+        )
     }
 
     func focus(selectsAll: Bool) {
-        guard let window = field.window, window.makeFirstResponder(field) else { return }
+        guard let window = field.window,
+              window.makeFirstResponder(field) else {
+            return
+        }
+
         if !selectsAll {
             setCaret(nil)
         }
     }
+
+    // MARK: - Visual feedback
 
     public func shake() {
         field.shake()
@@ -232,34 +363,93 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
         field.shake(beep: !silent)
     }
 
-    public func controlTextDidChange(_ notification: Notification) {
-        guard !applying, let input = notification.object as? NSTextField, input === field else { return }
-        if !fields.handle(.edit(role, text: field.stringValue, caret: field.currentEditor()?.selectedRange.location)) {
+    // MARK: - Native text editing
+
+    public func controlTextDidChange(
+        _ notification: Notification
+    ) {
+        guard !applying,
+              let input = notification.object as? NSTextField,
+              input === field else {
+            return
+        }
+
+        let caret = field.currentEditor()?.selectedRange.location
+
+        if !fields.handle(
+            .edit(
+                role,
+                text: field.stringValue,
+                caret: caret
+            )
+        ) {
             sync()
         }
     }
 
-    public func control(_ control: NSControl, textShouldBeginEditing fieldEditor: NSText) -> Bool {
+    public func control(
+        _ control: NSControl,
+        textShouldBeginEditing fieldEditor: NSText
+    ) -> Bool {
         !fields.locked
     }
 
-    public func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+    // MARK: - Keyboard commands
+
+    public func control(
+        _ control: NSControl,
+        textView: NSTextView,
+        doCommandBy command: Selector
+    ) -> Bool {
+
         switch command {
+
         case #selector(NSResponder.insertNewline(_:)):
             return fields.handle(.submit(role))
+
         case #selector(NSResponder.deleteBackward(_:)):
-            return role == .number && fields.handle(.backspace(selection: textView.selectedRange))
-        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            guard role == .number else {
+                return false
+            }
+
+            // Convert AppKit selection into portable model data.
+            let range = textView.selectedRange
+
+            let selection = AuthPhoneInputSelection(
+                location: range.location,
+                length: range.length
+            )
+
+            return fields.handle(
+                .backspace(selection: selection),
+                afterNativeCommand: true
+            )
+
+        case #selector(NSResponder.insertTab(_:)),
+             #selector(NSResponder.insertBacktab(_:)):
+
             return fields.handle(.tab(role))
+
         default:
             return false
         }
     }
 
+    // MARK: - Focus restoration
+
     private func focusIfPreferred() {
-        guard fields.model.preferredField == role else { return }
+        guard fields.model.preferredField == role else {
+            return
+        }
+
         DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.field.window, window.firstResponder === window || window.firstResponder == nil else { return }
+            guard let self,
+                  let window = self.field.window,
+                  window.firstResponder === window ||
+                  window.firstResponder == nil else {
+                return
+            }
+
             window.makeFirstResponder(self.field)
         }
     }
